@@ -21,7 +21,8 @@ from plexnet import util as pnUtil
 
 from . import util
 from .util import T
-from .windows import signin, userselect
+from .windows import jellyfinsignin as signin
+from .windows import jellyfinuserselect as userselect
 from .windows.dialog import showOptionsDialog
 
 SERVERS_SETTING = 'jellyfin_servers_json'
