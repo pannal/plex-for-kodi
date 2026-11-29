@@ -18,6 +18,11 @@ import unittest
 from tests import REPO_ROOT
 from tests.base import MEDIA_DIR, make_engine
 
+# ids a window class declares but only compares in onClick() or never uses: the Uno look may leave these controls out
+MAY_BE_MISSING = {
+    "playlist": {303},  # OPTIONS_BUTTON_ID, only compared in onClick (playlist.py); Plex Uno's look has no Options button
+    "music_current_playlist": {201},  # POSITION_IMAGE_ID, declared but never used
+}
 THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "uno")
 
 
@@ -77,7 +82,7 @@ class UnoThemeTest(unittest.TestCase):
                 continue
             uno_ids = {int(i) for i in re.findall(r'\bid="(\d+)"', self.uno[name])}
             base_ids = {int(i) for i in re.findall(r'\bid="(\d+)"', self.base[name])}
-            gone = sorted(i for i in ids if i in base_ids and i not in uno_ids)
+            gone = sorted(i for i in ids if i in base_ids and i not in uno_ids and i not in MAY_BE_MISSING.get(name, ()))
             if gone:
                 missing[name] = gone
         self.assertEqual(missing, {})
