@@ -3239,10 +3239,20 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler = AudioPlayerHandler(self, session_id=self.sessionID)
         self.handler.setup()
         self.playerObject = plexplayer.PlexAudioPlayer(session_id=self.sessionID)
+        handler = self.handler
         plist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
         plist.clear()
+
+        tracks = list(playlist.items())
+        # Building a Kodi list item can cost a Plex request per track, so for a plain local playlist only build
+        # the tracks up to the start position before playback begins, and add the rest in the background.
+        # Remote play queues and Kodi-shuffled playlists need the whole list in place first, so they keep
+        # building everything up front.
+        lazy = not playlist.isRemote and not playlist.startShuffled
+        head = min(max(startpos, 0) + 1, len(tracks)) if lazy else len(tracks)
+
         index = 1
-        for track in playlist.items():
+        for track in tracks[:head]:
             url, li = self.createTrackListItem(track, fanart, index=index)
             plist.add(url, li)
             index += 1
@@ -3259,6 +3269,40 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = False
         self.trigger('starting.audio')
         self.play(plist, startpos=startpos, **kwargs)
+
+        if head < len(tracks):
+            thread = threading.Thread(target=self._fillAudioPlaylist,
+                                      args=(plist, tracks[head:], head + 1, fanart, handler),
+                                      name='AudioPlaylistFill')
+            thread.daemon = True
+            thread.start()
+
+    def _fillAudioPlaylist(self, plist, tracks, index, fanart, handler):
+        """Append the remaining tracks to the Kodi playlist once playback has started.
+
+        Stops quietly if another playback has replaced this one (the handler changes on every new play).
+        """
+        added = skipped = 0
+        try:
+            for track in tracks:
+                if util.MONITOR.abortRequested() or self.handler is not handler:
+                    return
+                try:
+                    url, li = self.createTrackListItem(track, fanart, index=index)
+                except Exception:
+                    # One track failing to load (for example a Plex hiccup) must not drop the rest of the queue
+                    skipped += 1
+                    util.ERROR('AudioPlaylistFill: skipping track {}'.format(getattr(track, 'ratingKey', '?')))
+                    continue
+                if util.MONITOR.abortRequested() or self.handler is not handler:
+                    return
+                plist.add(url, li)
+                index += 1
+                added += 1
+            util.DEBUG_LOG('AudioPlaylistFill: appended {} remaining tracks ({} skipped)', added, skipped)
+            self.trigger('playlist.changed')
+        except Exception:
+            util.ERROR()
 
     def createTrackListItem(self, track, fanart=None, index=0):
         data = base64.urlsafe_b64encode(track.serialize().encode("utf8")).decode("utf8")
