@@ -308,12 +308,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                         return
 
             elif action == xbmcgui.ACTION_NAV_BACK:
-                if (not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(
-                        self.OPTIONS_GROUP_ID)) or not controlID) and \
-                        not util.addonSettings.fastBack:
-                    if self.getProperty('on.extras'):
-                        self.setFocusId(self.OPTIONS_GROUP_ID)
-                        return
+                if self.handleBack():
+                    return
 
             elif self.isWatchedAction(action) and xbmc.getCondVisibility('ControlGroup({}).HasFocus(0)'.format(self.MAIN_BUTTON_GROUP_ID)):
                 self.toggleWatched(self.video)
@@ -789,6 +785,17 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                            (self.fillExtras, None, None),
                            (self.fillRelated, None, None),
                            (self.fillCollections, None, None)])
+
+    def handleBack(self):
+        return self.backToRowStartOrRetract()
+
+    def backResetRows(self):
+        rows = {self.ROLES_LIST_ID: self.rolesListControl,
+                self.REVIEWS_LIST_ID: self.reviewsListControl,
+                self.EXTRA_LIST_ID: self.extraListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
+        rows.update(zip(self.COLLECTION_LIST_IDS, self.collectionListControls))
+        return rows
 
     def setProgressProperties(self):
         """in.progress and resume.timeleft: the uno theme's Resume ("50m left") and Restart in place of Play for a

@@ -388,6 +388,10 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
             self.exitCommand = "NODATA"
             self.doClose()
 
+    def handleBack(self):
+        """Back handled within the screen (a row reset, the extras retracting): True when it was, else Back leaves."""
+        return False
+
     def onAction(self, action):
         if XMLBase.goHomeAction(self, action):
             return
