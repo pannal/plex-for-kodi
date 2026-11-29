@@ -923,7 +923,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
             # there are situations where the myPlexManager's resources are ready earlier than
             # any other. In that case, force the check.
-            force = plexapp.MANAGER.gotResources
+            force = bool(plexapp.MANAGER and plexapp.MANAGER.gotResources)  # no plex.tv manager without a Plex account
 
             util.DEBUG_LOG("Plex.direct hosts that we'll add to advancedsettings.xml: {}", pdm.diff)
 
