@@ -5,6 +5,7 @@ TEMPLATE_CONTEXTS = {
         "resolution": (1920, 1080),
         "needs_scaling": False,
         "hub_count": 8,  # Default number of hub rows on home screen
+        "addon_id": "script.plexmod",  # the running add-on's ID, for $ADDON[] string lookups (render_templates sets it)
         "search_hub_count": 12,  # Fixed search result rows; must match SearchDialog.SEARCH_HUB_COUNT
     },
     "indicators": {
