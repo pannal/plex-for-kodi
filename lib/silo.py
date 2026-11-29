@@ -115,7 +115,6 @@ def pickServer(device, session=None, dialog_props=None):
         options + [(ADD_SERVER, T(35312, 'Add server'))],
         non_playback=True,
         selected_idx=len(servers) - 1 if servers else None,
-        dialog_props=dialog_props,
     )
     if choice is None or choice == current:
         return None
@@ -139,7 +138,6 @@ def addServerDialog(device, session=None, address='', dialog_props=None):
                 T(35308, 'Silo servers on your network'),
                 options + [(ENTER_ADDRESS, T(35307, 'Enter address'))],
                 non_playback=True,
-                dialog_props=dialog_props,
             )
             if choice is None:
                 return None

@@ -605,7 +605,7 @@ def start_with_item(video, play):
 def _pick_group(heading, options):
     from lib.windows.dialog import showOptionsDialog
 
-    return showOptionsDialog(heading, options, non_playback=True, menu=True)
+    return showOptionsDialog(heading, options, non_playback=True)
 
 
 def _ask_group_name(default_name):

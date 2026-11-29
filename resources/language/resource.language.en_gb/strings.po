@@ -3989,3 +3989,13 @@ msgstr ""
 msgctxt "#35365"
 msgid "Enter your username."
 msgstr ""
+
+msgctxt "#35366"
+msgid "Quick Connect"
+msgstr ""
+
+
+msgctxt "#35367"
+msgid "Sign in to continue"
+msgstr ""
+
