@@ -3612,3 +3612,19 @@ msgstr ""
 msgctxt "#35406"
 msgid "Change server type"
 msgstr ""
+
+msgctxt "#35059"
+msgid "File info"
+msgstr ""
+
+msgctxt "#35061"
+msgid "Restart"
+msgstr ""
+
+msgctxt "#35062"
+msgid "Add to watchlist"
+msgstr ""
+
+msgctxt "#35064"
+msgid "Watch trailer"
+msgstr ""

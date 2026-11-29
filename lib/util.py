@@ -217,6 +217,15 @@ def durationToShortText(ms, shortHourMins=False, shortSeconds=False, noSpaces=Fa
     return noSpaces and '0s' or '0 s'
 
 
+def remainingTimeToShortText(ms):
+    """Time left as the uno theme's Resume button shows it: minutes up to 90 ("82m"), then hours and minutes
+    ("1h35m"), no spaces."""
+    mins = int(round(ms / 60000.0))
+    if mins <= 90:
+        return '{0}m'.format(mins)
+    return '{0}h{1}m'.format(mins // 60, mins % 60)
+
+
 def cleanLeadingZeros(text):
     if not text:
         return ''
