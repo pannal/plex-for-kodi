@@ -102,6 +102,14 @@ class TemplateEngine(object):
     def get_available_templates(self):
         self.TEMPLATES = self.templates_in(self.template_dir)
 
+    def templates_for(self, theme):
+        """The windows apply() writes for theme: the base templates plus those only the theme has."""
+        templates = list(self.TEMPLATES)
+        theme_dir = self.theme_dir(theme)
+        if theme_dir:
+            templates += [t for t in self.templates_in(theme_dir) if t not in templates]
+        return templates
+
     def theme_dir(self, theme):
         """A theme's own templates and includes (templates/themes/<theme>/), searched before the base ones."""
         path = os.path.join(self.template_dir, "themes", theme)
@@ -158,9 +166,7 @@ class TemplateEngine(object):
     def apply(self, theme, update_callback, templates=None):
         theme_dir = self.theme_dir(theme)
         if templates is None:
-            templates = self.TEMPLATES
-            if theme_dir:
-                templates = templates + [t for t in self.templates_in(theme_dir) if t not in templates]
+            templates = self.templates_for(theme)
         self.prepare_loader([self.custom_template_dir] + ([theme_dir] if theme_dir else []) + [self.template_dir])
         template_context = prepare_template_data(theme, self.context)
         self.debug_log("Final template context: {}".format(pformat(template_context)))
