@@ -1159,7 +1159,9 @@ class JellyfinServer(SignalsMixin):
     def playlists(self):
         return []
 
+    @property
     def library(self):
+        """The library (its sections), as PlexServer.library: a property PM4K's Home reads."""
         from plexnet import plexlibrary
 
         return plexlibrary.Library(self.query('/library/'), server=self)
