@@ -178,6 +178,27 @@ class PickerWindowTest(KodiTestCase):
             with Image.open(os.path.join(MEDIA, serverpicker.MEDIA, provider_id + '.jpg')) as img:
                 self.assertAlmostEqual(img.width / img.height, ratio, places=2)
 
+    def test_heading_at_the_top_prompt_at_the_bottom(self):
+        focused = self.rendered().find('.//focusedlayout')
+        labels = {c.findtext('label'): int(c.findtext('posy')) for c in focused.findall("control[@type='label']")}
+        heading = next(y for label, y in labels.items() if '35404' in label)
+        prompt = next(y for label, y in labels.items() if '35405' in label)
+        logo = next(int(c.findtext('posy')) for c in focused.findall("control[@type='image']")
+                    if 'Property(logo)' in (c.findtext('texture') or ''))
+        self.assertLess(heading, 150)  # the card's top, under its 24 px margin
+        self.assertLess(heading, logo)
+        self.assertGreater(prompt, 900)
+
+    def test_card_edges_are_smoothed(self):
+        # shapes drawn without anti-aliasing step at their curves, doubled on a 4K screen
+        from PIL import Image
+        folder = os.path.join(MEDIA, 'script.plex', 'server_picker')
+        for name, box in (('frame.png', (0, 0, 40, 40)), ('card-mask.png', (0, 0, 40, 40))):
+            with self.subTest(name), Image.open(os.path.join(folder, name)) as img:
+                alpha = img.getchannel('A').crop(box)
+                levels = set(alpha.getdata())
+                self.assertGreater(len(levels), 6, 'only hard edges: %s' % sorted(levels))
+
     def test_edge_tiles_say_which_edge(self):
         w, tiles = self.window()
         items = tiles.addItems.call_args[0][0]
