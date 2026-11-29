@@ -48,7 +48,7 @@
         {% include "includes/server_picker_card.xml.tpl" with card_x=-66 & edge="right" %}
         <control type="label">
             <posx>-41</posx>
-            <posy>{{ vscale(330) }}</posy>
+            <posy>{{ vscale(60) }}</posy>
             <width>723</width>
             <height>{{ vscale(48) }}</height>
             <font>font13</font>
