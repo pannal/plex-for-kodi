@@ -10,7 +10,7 @@ GUI windows are out of scope for this suite.
 
 from __future__ import absolute_import
 
-from kodienv import ENV, SwigType
+from kodienv import ENV, SwigType, kodi_string, kodi_string_map
 
 INPUT_ALPHANUM = 0
 INPUT_NUMERIC = 1
@@ -89,13 +89,14 @@ class Window(object, metaclass=SwigType):
         self.windowId = existingWindowId
 
     def getProperty(self, key):
-        return ENV.window_props[self.windowId].get(key, "")
+        return ENV.window_props[self.windowId].get(kodi_string(key, 'Window_getProperty', 2), "")
 
     def setProperty(self, key, value):
-        ENV.window_props[self.windowId][key] = value
+        key = kodi_string(key, 'Window_setProperty', 2)
+        ENV.window_props[self.windowId][key] = kodi_string(value, 'Window_setProperty', 3)
 
     def clearProperty(self, key):
-        ENV.window_props[self.windowId].pop(key, None)
+        ENV.window_props[self.windowId].pop(kodi_string(key, 'Window_clearProperty', 2), None)
 
     def clearProperties(self):
         ENV.window_props[self.windowId].clear()
@@ -131,9 +132,9 @@ class WindowDialog(Window):
 
 class ListItem(object, metaclass=SwigType):
     def __init__(self, label="", label2="", path="", offscreen=False):
-        self.label = label
-        self.label2 = label2
-        self.path = path
+        self.label = kodi_string(label, 'new_ListItem', 1)
+        self.label2 = kodi_string(label2, 'new_ListItem', 2)
+        self.path = kodi_string(path, 'new_ListItem', 3)
         self._props = {}
         self._art = {}
 
@@ -141,31 +142,31 @@ class ListItem(object, metaclass=SwigType):
         return self.label
 
     def setLabel(self, label):
-        self.label = label
+        self.label = kodi_string(label, 'ListItem_setLabel', 2)
 
     def getLabel2(self):
         return self.label2
 
     def setLabel2(self, label):
-        self.label2 = label
+        self.label2 = kodi_string(label, 'ListItem_setLabel2', 2)
 
     def getPath(self):
         return self.path
 
     def setPath(self, path):
-        self.path = path
+        self.path = kodi_string(path, 'ListItem_setPath', 2)
 
     def getProperty(self, key):
-        return self._props.get(key, "")
+        return self._props.get(kodi_string(key, 'ListItem_getProperty', 2), "")
 
     def setProperty(self, key, value):
-        self._props[key] = value
+        self._props[kodi_string(key, 'ListItem_setProperty', 2)] = kodi_string(value, 'ListItem_setProperty', 3)
 
     def setProperties(self, values):
-        self._props.update(values)
+        self._props.update(kodi_string_map(values, 'ListItem_setProperties', 2))
 
     def setArt(self, dictionary):
-        self._art.update(dictionary)
+        self._art.update(kodi_string_map(dictionary, 'ListItem_setArt', 2))
 
     def getArt(self, key):
         return self._art.get(key, "")
