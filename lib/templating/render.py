@@ -68,6 +68,7 @@ def render_templates(theme=None, templates=None, force=False):
                     "resolution": DISPLAY_RESOLUTION,
                     "needs_scaling": NEEDS_SCALING,
                     "hub_count": hub_count,
+                    "addon_id": ADDON.getAddonInfo('id'),
                 },
                 "indicators": {
                     "START": {
