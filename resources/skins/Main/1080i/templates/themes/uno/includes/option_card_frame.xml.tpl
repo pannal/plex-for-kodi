@@ -152,7 +152,7 @@
                 </control>
                 <!-- the current option (SelectDialog's selected_idx): indicators/tick.png, at the right -->
                 <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(current))</visible>
+                    <visible>!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))</visible>
                     <posx>{{ tick_x }}</posx>
                     <posy>{{ tick_y|vscale }}</posy>
                     <width>26</width>
@@ -164,7 +164,7 @@
                      element): indicators/angle-small-right.png where the tick goes - the tick instead once it's
                      ticked -->
                 <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(current))</visible>
+                    <visible>!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))</visible>
                     <posx>{{ tick_x }}</posx>
                     <posy>{{ tick_y|vscale }}</posy>
                     <width>26</width>
@@ -283,7 +283,7 @@
                 </control>
                 <!-- the current option (SelectDialog's selected_idx): indicators/tick.png, at the right -->
                 <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(current))</visible>
+                    <visible>!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))</visible>
                     <posx>{{ tick_x }}</posx>
                     <posy>{{ tick_y|vscale }}</posy>
                     <width>26</width>
@@ -295,7 +295,7 @@
                      element): indicators/angle-small-right.png where the tick goes - the tick instead once it's
                      ticked -->
                 <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(current))</visible>
+                    <visible>!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))</visible>
                     <posx>{{ tick_x }}</posx>
                     <posy>{{ tick_y|vscale }}</posy>
                     <width>26</width>

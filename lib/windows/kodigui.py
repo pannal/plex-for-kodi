@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import absolute_import
 
+import functools
 import threading
 import time
 import traceback
@@ -144,6 +145,36 @@ LAST_BG_URL = None
 BG_NA = "script.plex/home/background-fallback_black.png"
 
 
+DIALOG_DIM_HELD = False
+
+
+def holdDialogDim():
+    """Keep the pickers' dim on the screen (the uno theme's includes/dialog_gap_dim.xml.tpl) while a dialog closes for
+    another to follow - a menu's action that confirms first, say. Released by the next window or dialog's init, and by
+    releaseDialogDim() once the action's done."""
+    global DIALOG_DIM_HELD
+    DIALOG_DIM_HELD = True
+    util.setGlobalProperty('dialog_dim', '1')
+
+
+def releaseDialogDim():
+    global DIALOG_DIM_HELD
+    if DIALOG_DIM_HELD:
+        DIALOG_DIM_HELD = False
+        util.setGlobalProperty('dialog_dim', '')
+
+
+def releasesDialogDim(method):
+    """For an action run from a menu that held the dim: the dim comes off once it's done, whatever it did."""
+    @functools.wraps(method)
+    def wrapper(*args, **kwargs):
+        try:
+            return method(*args, **kwargs)
+        finally:
+            releaseDialogDim()
+    return wrapper
+
+
 class XMLBase(object):
     defer_init = False
     defer_init_time = 0.25
@@ -285,6 +316,9 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
                 if self.__class__.__name__ not in ("HomeWindow", "BackgroundWindow"):
                     plexapp.util.APP.on('close.windows', self.onCloseSignal)
+
+                # a menu's action opened this: see holdDialogDim()
+                releaseDialogDim()
 
                 if hasattr(self, "onFirstInit"):
                     self.onFirstInit()
@@ -477,6 +511,8 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
         else:
             self.started = True
             plexapp.util.APP.on('close.dialogs', self.onCloseSignal)
+            # this one's own dim, if it has one, has taken over: see holdDialogDim()
+            releaseDialogDim()
             self.onFirstInit()
 
     def onAction(self, action):
