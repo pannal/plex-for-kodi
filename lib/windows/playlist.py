@@ -384,6 +384,13 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
             total = self.playlist.leafCount.asInt()
         total = max(total, len(firstPage))
 
+        if len(firstPage) < total <= util.addonSettings.playlistMaxSize:
+            # Playlists up to playlistMaxSize play from memory, so when that is larger than one page the whole
+            # playlist must be loaded up front, exactly as before
+            self.playlist._itemsLoaded = False
+            self.playlist.items()
+            self.playlist._items[:len(firstPage)] = firstPage
+
         # leafCount can be clamped (Home/PlaylistsHub) or stale (smart playlists), so make it match reality
         self.playlist.set('leafCount', total)
         # extend() sizes _items from the old leafCount, so trim or pad it to the real total
