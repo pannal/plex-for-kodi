@@ -95,6 +95,7 @@ class SiloServer(SignalsMixin):
     supportsPhotoTranscoding = False
     synced = False
     icon = iconmod = iconmod2 = ''  # the server list's Plex device icons
+    sourceType = 'silo'  # not a stored or plex.tv server: Home's plex.direct host check skips it
 
     @property
     def isSecure(self):
@@ -559,7 +560,9 @@ class SiloServer(SignalsMixin):
     def playlists(self):
         return []  # Silo has no playlists
 
+    @property
     def library(self):
+        """The library (its sections), as PlexServer.library: a property PM4K's Home reads."""
         from plexnet import plexlibrary
 
         return plexlibrary.Library(self.query('/library/'), server=self)
