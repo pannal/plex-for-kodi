@@ -766,6 +766,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
     def onAction(self, action):
         try:
+            if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) and \
+                    (self.debouncing or (not self.initialized and not self.currentItemLoaded)):
+                # Back always closes, even while the screen is still loading: the wait below drops every
+                # action that arrives during it, which lost Back presses
+                self.doClose()
+                return
+
             if self.debouncing:
                 util.DEBUG_LOG("Already waiting to work on previous input, debouncing.")
                 return
