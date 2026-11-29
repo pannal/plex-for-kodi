@@ -8,3 +8,5 @@
 __pycache__
 .pytest_cache
 .venv
+.claude/
+.uno_session
