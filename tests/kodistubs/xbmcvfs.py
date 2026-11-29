@@ -12,11 +12,11 @@ from __future__ import absolute_import
 import os
 import shutil
 
-from kodienv import ENV, SwigType
+from kodienv import ENV, SwigType, kodi_string
 
 
 def translatePath(path):
-    return ENV.translate_path(path)
+    return ENV.translate_path(kodi_string(path, 'translatePath', 1))
 
 
 def validatePath(path):

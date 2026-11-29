@@ -50,7 +50,7 @@ class OffscreenItemsTest(KodiTestCase):
         mli = kodigui.ManagedListItem("label")
         mli.setProperty("before", "1")
         manager = FakeManager()
-        handed = mli._takeListItem(manager, 7)
+        handed = mli._takeListItem(manager, '7')  # the list hands out string ids (_nextID())
         self.assertEqual(handed.getProperty("before"), "1")
         mli.setProperty("after", "2")
         mli.setProperty("again", "3")

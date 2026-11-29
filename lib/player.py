@@ -2583,7 +2583,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
     OFFSET_RE = re.compile(r'(offset=)\d+')
 
     def __init__(self, *args, **kwargs):
-        xbmc.Player.__init__(self, *args, **kwargs)
+        super(PlexPlayer, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly
         signalsmixin.SignalsMixin.__init__(self)
         self.sessionID = None
         self._videoStartup = None

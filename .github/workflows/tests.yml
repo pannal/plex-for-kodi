@@ -10,17 +10,24 @@ permissions:
 
 jobs:
   tests:
+    # The Pythons Kodi runs add-ons on: 3.11 (Kodi 21, LibreELEC 12, CoreELEC 21), 3.13 (some CoreELEC 21 builds),
+    # 3.14 (Kodi 22 on LibreELEC/CoreELEC) and 3.15 (Kodi 22's bundled Python on Android and Windows)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.13', '3.14', '3.15']
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Python 3.13, the version CoreELEC's Kodi runs
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: '3.13'
+          python-version: ${{ matrix.python-version }}
+          allow-prereleases: true
       - name: Install the test packages
         # Test-only packages; Kodi supplies six and requests to the add-on itself
         run: python -m pip install pytest==9.2.0 six==1.17.0 requests==2.34.2 pillow==13.0.0
@@ -32,3 +39,21 @@ jobs:
           ran=$(python -m pytest -q -p no:cacheprovider --collect-only | grep -o '^tests/test_[^:]*[.]py' | sort -u | wc -l)
           echo "test files: $files, collected: $ran"
           [ "$files" -eq "$ran" ]
+
+  python-3-8-code:
+    # The add-on's own code stays Python 3.8-compatible: the plex-for-kodi it goes back to still declares Kodi 19+
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install vermin
+        run: python -m pip install vermin==1.9.2
+      - name: Nothing newer than Python 3.8
+        run: vermin --no-tips --violations -t=3.8- lib default.py plugin.py service.py
