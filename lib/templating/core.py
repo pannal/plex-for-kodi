@@ -124,7 +124,9 @@ class TemplateEngine(object):
             return False
 
         leeway = 50
-        expected_len = len(data)
+        # bytes, not characters: ensure_file_exists() compares against st_size, and a template with a non-ASCII
+        # character would otherwise never match (retrying ~5 s, then failing the render)
+        expected_len = len(data.encode('utf-8'))
         # write final file
         count = 0
         fn = os.path.join(self.target_dir, "script-plex-{}.xml".format(template))
