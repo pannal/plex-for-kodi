@@ -690,6 +690,53 @@ class EmptyDataSource(DummyDataSource):
 DUMMY_DATA_SOURCE = DummyDataSource()
 
 
+class ScreenClosed(Exception):
+    """Raised by a guarded control or list item call once its screen has closed (WriteGuard)."""
+
+
+class WriteGuard(object):
+    """Lets a screen stop background work touching its controls once it has closed, without waiting for that work. A
+    screen that runs background fills (mixins/tasks.py's TasksMixin) has one; every ManagedControlList it creates, and
+    the items in it, route their Kodi calls through the guard's lock and raise ScreenClosed once close() has run.
+    close() takes the lock, so it waits for the one call in progress - milliseconds - rather than for a fill's server
+    request, and Kodi then frees the controls with nothing still able to reach them."""
+
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.closed = False
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+
+
+class _Guarded(object):
+    """A Kodi control or ListItem whose method calls go through a WriteGuard."""
+    __slots__ = ('_target', '_guard')
+
+    def __init__(self, target, guard):
+        self._target = target
+        self._guard = guard
+
+    def __getattr__(self, name):
+        attr = getattr(self._target, name)
+        if not callable(attr):
+            return attr
+        guard = self._guard
+
+        def call(*args, **kwargs):
+            with guard.lock:
+                if guard.closed:
+                    raise ScreenClosed(name)
+                return attr(*args, **kwargs)
+        return call
+
+    def __bool__(self):
+        return bool(self._target)
+
+    __nonzero__ = __bool__
+
+
 class ManagedListItem(object):
     __slots__ = ("_listItem", "dataSource", "properties", "label", "label2", "iconImage", "thumbnailImage", "path",
                  "_ID", "_manager", "_valid")
@@ -700,6 +747,7 @@ class ManagedListItem(object):
         # ~700 per show screen). Once _takeListItem() hands it to a list, writes go through the list's item
         # (getListItemFromManagedItem), which Kodi returns locked.
         self._listItem = xbmcgui.ListItem(label, label2, path=path, offscreen=True)
+        self._manager = None  # before any write: listItem reads it for the list's WriteGuard
         # Every ListItem call takes Kodi's GUI lock, so skip the one that would set nothing (a grid's placeholders)
         if thumbnailImage or iconImage:
             self.setArt({"thumb": thumbnailImage, "icon": iconImage})
@@ -732,6 +780,9 @@ class ManagedListItem(object):
             except RuntimeError:
                 return None
 
+        guard = getattr(self._manager, '_guard', None) if self._manager else None
+        if guard is not None:
+            return _Guarded(self._listItem, guard)
         return self._listItem
 
     def invalidate(self):
@@ -866,11 +917,13 @@ class ManagedListItem(object):
 
 class ManagedControlList(object):
     __slots__ = ("controlID", "control", "items", "_sortKey", "_idCounter", "_maxViewIndex", "_properties",
-                 "dataSource")
+                 "dataSource", "_guard")
 
-    def __init__(self, window, control_id, max_view_index, data_source=None):
+    def __init__(self, window, control_id, max_view_index, data_source=None, guard=None):
         self.controlID = control_id
-        self.control = window.getControl(control_id)
+        # The WriteGuard of the screen whose control this is (mixins/tasks.py), if it has one, or the one given
+        self._guard = guard if guard is not None else getattr(window, '_writeGuard', None)
+        self.control = self._guardedControl(window.getControl(control_id))
         self.items = []
         self._sortKey = None
         self._idCounter = 0
@@ -1184,9 +1237,14 @@ class ManagedControlList(object):
         for item in self.items:
             item._listItem = DUMMY_LIST_ITEM
 
-    def newControl(self, window=None, control_id=None):
+    def _guardedControl(self, control):
+        return _Guarded(control, self._guard) if self._guard is not None else control
+
+    def newControl(self, window=None, control_id=None, guard=None):
+        """Rebind to window's native control, re-adding the items, with that control's WriteGuard (as __init__)."""
         self.controlID = control_id or self.controlID
-        self.control = window.getControl(self.controlID)
+        self._guard = guard if guard is not None else getattr(window, '_writeGuard', None)
+        self.control = self._guardedControl(window.getControl(self.controlID))
         self.control.addItems([xbmcgui.ListItem() for i in range(self.size())])
         self._updateItems()
 
