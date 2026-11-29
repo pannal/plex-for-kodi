@@ -95,6 +95,33 @@ class JellyfinServer(SignalsMixin):
     isPrimary = True
     allowsMediaDeletion = False
     platform = 'jellyfin'
+
+    # What PM4K's screens and player ask of a server that a Jellyfin server answers the same way every time
+    DEFER_HUBS = False  # home rows load with the screen
+    anyPDHostNotResolvable = False  # plex.direct host mapping: Plex only
+    sourceType = 'jellyfin'  # not a stored or plex.tv server: Home's plex.direct host check skips it
+    currentHubs = None  # Home keeps the rows it showed for a server here
+    prefs = {}  # Plex server preferences (played threshold and such): Jellyfin has none to read
+    supportsPhotoTranscoding = False
+    synced = False
+    icon = iconmod = iconmod2 = ''  # the server list's Plex device icons
+
+    @property
+    def isSecure(self):
+        return self.client.base_url.startswith('https://')
+
+    def hasHubs(self):
+        return True
+
+    def isSecondary(self):
+        return False
+
+    def getToken(self):
+        return ''  # Jellyfin's requests carry their own MediaBrowser authorization (JellyfinClient)
+
+    def isRequestToServer(self, url):
+        """Whether url points at this Jellyfin server (plexnet asks this of a server before treating a URL as its own)."""
+        return bool(url) and url.startswith(self.client.base_url)
     pendingReachabilityRequests = 0
     supportsVideoTranscoding = True
     supportsVideoRemuxOnly = False
