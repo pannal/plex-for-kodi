@@ -40,13 +40,16 @@ class ServerPickerWindow(kodigui.BaseWindow):
     def onFirstInit(self):
         self.tiles = kodigui.ManagedControlList(self, self.LIST_ID, len(providers.ORDER))
         items = []
-        for provider_id in providers.ORDER:
+        last = len(providers.ORDER) - 1
+        for index, provider_id in enumerate(providers.ORDER):
             label_id, label = providers.get(provider_id).label
             item = kodigui.ManagedListItem(T(label_id, label), data_source=provider_id)
             item.setProperty('art', MEDIA + provider_id + '.jpg')
             item.setProperty('blur', MEDIA + provider_id + '-blur.jpg')
             item.setProperty('logo', MEDIA + provider_id + '-logo.png')
             item.setProperty('accent', ACCENTS[provider_id])
+            # the first and last cards move inward to stay on screen (script-plex-server_picker.xml)
+            item.setProperty('edge', 'left' if index == 0 else 'right' if index == last else '')
             items.append(item)
         self.tiles.addItems(items)
         self.tiles.selectItem(providers.ORDER.index(self.focused))
