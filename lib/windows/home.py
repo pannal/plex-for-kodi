@@ -14,6 +14,7 @@ from six.moves import range
 
 from lib import backgroundthread
 from lib import player
+from lib import providers
 from lib import util
 from lib.path_mapping import pmm
 from lib.plex_hosts import pdm
@@ -2306,6 +2307,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('change:map_button_home', util.homeButtonMapped)
         plexapp.util.APP.on('loaded:server_connections', self.checkPlexDirectHosts)
         plexapp.util.APP.on('account:response', self.displayServerAndUser)
+        plexapp.util.APP.on('account:session_ended', self.onSessionEnded)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.on('change:no_episode_spoilers4', self.setDirty)
@@ -2339,6 +2341,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('change:map_button_home', util.homeButtonMapped)
         plexapp.util.APP.off('loaded:server_connections', self.checkPlexDirectHosts)
         plexapp.util.APP.off('account:response', self.displayServerAndUser)
+        plexapp.util.APP.off('account:session_ended', self.onSessionEnded)
         plexapp.util.APP.off('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.off('change:no_episode_spoilers4', self.setDirty)
@@ -4826,6 +4829,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 util.setSetting('previous_server.{}'.format(plexapp.ACCOUNT.ID), prevUUID)
 
     def showUserMenu(self, mouse=False):
+        provider = providers.activeId() or providers.DEFAULT
         items = []
         if util.getGlobalProperty("update_available"):
             items.append(kodigui.ManagedListItem(T(33670, 'Update available'), data_source='update'))
@@ -4837,6 +4841,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 items.append(kodigui.ManagedListItem(T(32342, 'Switch User'), data_source='switch'))
             else:
                 items.append(kodigui.ManagedListItem(T(32980, 'Refresh Users'), data_source='refresh_users'))
+            if provider != providers.PLEX:
+                # a Silo or Jellyfin server: use another one
+                items.append(kodigui.ManagedListItem(T(35311, 'Switch server'), data_source='switch_server'))
         elif plexapp.ACCOUNT.isOffline and plexapp.util.LOCAL_MODE:
             from lib import localmode
             if len(plexapp.ACCOUNT.homeUsers) > 1:
@@ -4845,7 +4852,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 items.append(kodigui.ManagedListItem(T(35042, 'Local users'), data_source='local_users'))
         items.append(kodigui.ManagedListItem(T(32343, 'Settings'), data_source='settings'))
         if plexapp.ACCOUNT.isSignedIn:
-            items.append(kodigui.ManagedListItem(T(35019, 'Go local'), data_source='go_local'))
+            if provider == providers.PLEX:  # local mode: Plex servers without plex.tv
+                items.append(kodigui.ManagedListItem(T(35019, 'Go local'), data_source='go_local'))
             items.append(kodigui.ManagedListItem(T(32344, 'Sign Out'), data_source='signout'))
         elif plexapp.ACCOUNT.isOffline:
             if plexapp.util.LOCAL_MODE:
@@ -4875,6 +4883,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if not mouse:
             self.setFocusId(self.USER_LIST_ID)
+
+    def onSessionEnded(self, *args, **kwargs):
+        """The server ended the session (Silo or Jellyfin: signed out there, the password changed, the account
+        disabled): Home closes, once however many requests heard it, and start-up signs in again (lib/main.py)."""
+        if self._shuttingDown or self.closeOption:
+            return
+        self.closeOption = 'session_ended'
+        self.doClose()
 
     def doUserOption(self, force_option=None):
         if not force_option:
@@ -4912,6 +4928,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         elif option == 'refresh_users':
             plexapp.ACCOUNT.updateHomeUsers(refreshSubscription=True)
             return True
+        elif option == 'switch_server':
+            module = providers.load(providers.activeId())
+            previous = module.pickServer(module.deviceIdentity(), dialog_props=self.carriedProps)
+            if previous:
+                # start-up again on the server picked (lib/main.py), back on this one if its sign-in is given up
+                self.closeOption = {'switch_server': previous}
+                kill_background()
+                self.doClose()
+            return
         elif option == 'local_users':
             from lib import localmode
             localmode.seedUsersFromServer(reselect=True)
