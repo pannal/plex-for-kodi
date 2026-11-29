@@ -135,6 +135,54 @@ class PickerWindowTest(KodiTestCase):
         for path in textures:
             self.assertTrue(os.path.isfile(os.path.join(MEDIA, path)), path)
 
+    def rendered(self):
+        engine = make_engine(self.mktemp())
+        engine.apply('modern-colored', lambda *args: None, templates=['server_picker'])
+        import xml.etree.ElementTree as ET
+        with open(os.path.join(engine.target_dir, 'script-plex-server_picker.xml'), encoding='utf-8') as fp:
+            return ET.fromstring(fp.read())
+
+    def cards(self):
+        """The focused card's groups by the edge they're shown for ('' for the middle tiles)."""
+        focused = self.rendered().find('.//focusedlayout')
+        cards = {}
+        for group in focused.findall("control[@type='group']"):
+            match = re.search(r'Property\(edge\),(\w*)\)', group.findtext('visible') or '')
+            if match:
+                cards[match.group(1)] = group
+        return cards
+
+    def test_the_focused_card_and_its_glow_stay_on_screen(self):
+        # Kodi stops drawing at the screen's edge: a glow past it shows cut off (the edge tiles' cards move inward)
+        cards = self.cards()
+        self.assertEqual(set(cards), {'', 'left', 'right'})
+        for edge, column_x in (('left', 0), ('', 640), ('right', 1280)):
+            card = cards[edge]
+            for image in card.findall('control'):
+                x = column_x + int(card.findtext('posx')) + int(image.findtext('posx'))
+                y = int(image.findtext('posy'))
+                with self.subTest(edge=edge, texture=image.findtext('texture')):
+                    self.assertGreaterEqual(x, 0)
+                    self.assertLessEqual(x + int(image.findtext('width')), 1920)
+                    self.assertGreaterEqual(y, 0)
+                    self.assertLessEqual(y + int(image.findtext('height')), 1080)
+
+    def test_the_card_art_has_the_cards_shape(self):
+        # the rounded-corner mask only fits a picture Kodi doesn't crop
+        from PIL import Image
+        card = self.cards()['']
+        art = next(c for c in card.findall('control') if 'Property(art)' in (c.findtext('texture') or ''))
+        ratio = int(art.findtext('width')) / int(art.findtext('height'))
+        self.assertNotEqual(art.findtext('aspectratio'), 'scale')
+        for provider_id in providers.ORDER:
+            with Image.open(os.path.join(MEDIA, serverpicker.MEDIA, provider_id + '.jpg')) as img:
+                self.assertAlmostEqual(img.width / img.height, ratio, places=2)
+
+    def test_edge_tiles_say_which_edge(self):
+        w, tiles = self.window()
+        items = tiles.addItems.call_args[0][0]
+        self.assertEqual([i.getProperty('edge') for i in items], ['left', '', 'right'])
+
     def test_the_picker_media_stays_small(self):
         folder = os.path.join(MEDIA, 'script.plex', 'server_picker')
         self.assertLess(sum(os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder)), 512 * 1000)

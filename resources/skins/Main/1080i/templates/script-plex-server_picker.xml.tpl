@@ -4,7 +4,9 @@
 {% block controls %}
 <!-- The server picker (lib/windows/serverpicker.py): a 640-wide column per server type. Both layouts are 640 wide so
      the logos never move; the focused card is drawn wider (723, from x = -41) over its neighbours, which Kodi allows
-     as it draws the focused item last. Art, logo and accent are each item's properties. -->
+     as it draws the focused item last. Art, logo, accent and edge are each item's properties. The card keeps 24 px
+     from the screen's edges, as far as its glow reaches (Kodi draws nothing past the screen): the first and last
+     tiles' cards move inward, their prompts and logo stay over the column. -->
 <control type="list" id="100">
     <posx>0</posx>
     <posy>0</posy>
@@ -41,29 +43,9 @@
         </control>
     </itemlayout>
     <focusedlayout width="640" height="1080">
-        <control type="image">
-            <!-- the accent glow around the card -->
-            <posx>-81</posx>
-            <posy>{{ vscale(-31) }}</posy>
-            <width>803</width>
-            <height>{{ vscale(1140) }}</height>
-            <texture border="72" colordiffuse="$INFO[ListItem.Property(accent)]">script.plex/server_picker/glow.png</texture>
-        </control>
-        <control type="image">
-            <posx>-41</posx>
-            <posy>{{ vscale(9) }}</posy>
-            <width>723</width>
-            <height>{{ vscale(1060) }}</height>
-            <aspectratio>scale</aspectratio>
-            <texture diffuse="script.plex/server_picker/card-mask.png">$INFO[ListItem.Property(art)]</texture>
-        </control>
-        <control type="image">
-            <posx>-41</posx>
-            <posy>{{ vscale(9) }}</posy>
-            <width>723</width>
-            <height>{{ vscale(1060) }}</height>
-            <texture border="40" colordiffuse="E6FFFFFF">script.plex/server_picker/frame.png</texture>
-        </control>
+        {% include "includes/server_picker_card.xml.tpl" with card_x=0 & edge="" %}
+        {% include "includes/server_picker_card.xml.tpl" with card_x=65 & edge="left" %}
+        {% include "includes/server_picker_card.xml.tpl" with card_x=-66 & edge="right" %}
         <control type="label">
             <posx>-41</posx>
             <posy>{{ vscale(330) }}</posy>
