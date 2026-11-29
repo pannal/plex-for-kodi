@@ -373,16 +373,35 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
 
     @busy.dialog()
     def fillPlaylist(self):
-        total = self.playlist.leafCount.asInt()
+        # Fetch only the first page and read the real total from the response container. Previously
+        # len(self.playlist.items()) downloaded and parsed the whole playlist just to learn its length.
+        pageSize = min(util.addonSettings.playlistMaxSize, PLAYLIST_PAGE_SIZE)
+        firstPage = self.playlist.extend(0, pageSize)
 
-        # leafCount is clamped to 6 when coming from Home/PlaylistsHub
-        actualPlaylistLength = len(self.playlist.items())
+        total = firstPage[0].container.totalSize.asInt() if firstPage else 0
+        if not total:
+            # The server did not report totalSize, so fall back to leafCount
+            total = self.playlist.leafCount.asInt()
+        total = max(total, len(firstPage))
 
-        if total < len(self.playlist):
-            total = actualPlaylistLength
+        if len(firstPage) < total <= util.addonSettings.playlistMaxSize:
+            # Playlists up to playlistMaxSize play from memory, so when that is larger than one page the whole
+            # playlist must be loaded up front, exactly as before
+            self.playlist._itemsLoaded = False
+            self.playlist.items()
+            self.playlist._items[:len(firstPage)] = firstPage
 
-        endoffirst = min(util.addonSettings.playlistMaxSize, PLAYLIST_PAGE_SIZE, total)
-        items = [self.updateListItem(i, pi, kodigui.ManagedListItem()) for i, pi in enumerate(self.playlist.extend(0, endoffirst))]
+        # leafCount can be clamped (Home/PlaylistsHub) or stale (smart playlists), so make it match reality
+        self.playlist.set('leafCount', total)
+        # extend() sizes _items from the old leafCount, so trim or pad it to the real total
+        if len(self.playlist._items) != total:
+            self.playlist._items = (self.playlist._items + [None] * total)[:total]
+        if total <= len(firstPage):
+            # The whole playlist is already loaded, so stop items() downloading it again
+            self.playlist._itemsLoaded = True
+
+        endoffirst = min(pageSize, total)
+        items = [self.updateListItem(i, pi, kodigui.ManagedListItem()) for i, pi in enumerate(firstPage)]
 
         items += [kodigui.ManagedListItem() for i in range(total - endoffirst)]
 
