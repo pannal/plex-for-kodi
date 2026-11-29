@@ -1173,7 +1173,7 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
     @property
     def title(self):
         val = getattr(self, "_title", None)
-        if not val or not str(val).strip():
+        if not val or not val.strip():
             if self.grandparentTitle:
                 return self.grandparentTitle
             if self.parentTitle:
