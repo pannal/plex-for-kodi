@@ -175,7 +175,66 @@ def releasesDialogDim(method):
     return wrapper
 
 
-class XMLBase(object):
+def applyCarriedProps(window, props):
+    """Properties carried into a new window or dialog (window_props/dialog_props) go to it and to the window on screen
+    underneath: Home's hub-row labels (carriedProps) must survive on the window beneath a dialog."""
+    under = xbmcgui.Window(xbmcgui.getCurrentWindowId())
+    for key, value in props.items():
+        under.setProperty(key, value)
+        window.setProperty(key, value)
+
+
+# A remote button mapped to a builtin (the power key's ShutDown(), say) reaches the top window as
+# this action before Kodi runs the builtin itself, on its main thread (CApplication::OnAction()).
+ACTION_BUILT_IN_FUNCTION = getattr(xbmcgui, 'ACTION_BUILT_IN_FUNCTION', 122)
+
+
+def _skippingBuiltins(onAction):
+    """onAction, minus builtin actions (_WindowType.__new__(), MultiWindowView). Live-caught 2026-10-03 on
+    the AM6B: the power key on an Episodes screen froze Kodi. Its onAction() asked the episode list
+    for its selection while Kodi was running the suspend, and the two waited on each other - the
+    list call holds the GIL while it waits for Kodi's main thread (a control from getControl() has
+    no language hook, so nothing releases it: Kodi's PythonSwig.cpp.template sets one up for
+    constructors and module functions only), and Kodi's main thread waited for the GIL. Kodi
+    handles a builtin itself, and none of our windows act on one."""
+    @functools.wraps(onAction)
+    def onActionSkippingBuiltins(self, action):
+        # getattr: our own code passes a bare action ID now and then (EpisodesWindow)
+        getId = getattr(action, 'getId', None)
+        if getId is not None and getId() == ACTION_BUILT_IN_FUNCTION:
+            return
+        return onAction(self, action)
+    onActionSkippingBuiltins._skipsBuiltins = True
+    return onActionSkippingBuiltins
+
+
+def _needsBuiltinSkip(onAction):
+    return onAction is not None and not getattr(onAction, '_skipsBuiltins', False)
+
+
+class _WindowType(type(xbmcgui.WindowXML)):
+    """XMLBase's metaclass: every window's own onAction skips builtin actions - see
+    _skippingBuiltins(). One inherited from a class that isn't a window (a mixin listed first, like
+    MultiWindowView) has to be wrapped where it's defined; an unwrapped one fails at import.
+
+    It's wrapped while the class is built, never set on it afterwards. Kodi 22's xbmcgui is built
+    by stock SWIG, and the window types' metatype (SWIG's SwigPyObjectType, which this subclasses
+    there; plain type on Kodi 21) refuses any class attribute set after the class exists: "cannot
+    modify read-only attribute 'lib.windows.kodigui.BaseWindow.onAction'", and the add-on didn't
+    start at all (reported 2026-10-16 on CoreELEC, Kodi 22.0 RC1)."""
+
+    def __new__(mcs, name, bases, namespace, **kwargs):
+        onAction = namespace.get('onAction')
+        if _needsBuiltinSkip(onAction):
+            namespace['onAction'] = _skippingBuiltins(onAction)
+        cls = super(_WindowType, mcs).__new__(mcs, name, bases, namespace, **kwargs)
+        if _needsBuiltinSkip(getattr(cls, 'onAction', None)):
+            raise TypeError('{0}.onAction comes from a class that is not a window; wrap it with '
+                            '_skippingBuiltins() where it is defined'.format(name))
+        return cls
+
+
+class XMLBase(object, metaclass=_WindowType):
     defer_init = False
     defer_init_time = 0.25
 
@@ -262,7 +321,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
         carryProps = kwargs.get("window_props", None)
         if carryProps:
-            self.setProperties(list(carryProps.keys()), list(carryProps.values()))
+            applyCarriedProps(self, carryProps)
         self.setBoolProperty('is_plextuary', util.SKIN_PLEXTUARY)
 
     def onCloseSignal(self, *args, **kwargs):
@@ -375,11 +434,10 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         if self._closing:
             return
 
-        if not self._winID:
-            self._winID = xbmcgui.getCurrentWindowId()
-
+        # Written to this window only. A second write through xbmcgui.Window(self._winID) made three GUI-locked calls
+        # of one, and before the window was open _winID fell back to whichever window was on screen, which then got it
+        # instead. getProperty() already reads from this window.
         try:
-            xbmcgui.Window(self._winID).setProperty(key, value)
             xbmcgui.WindowXML.setProperty(self, key, value)
         except RuntimeError:
             util.DEBUG_LOG('kodigui.BaseWindow.setProperty: Missing window ({}) ({})', self._winID, key)
@@ -492,7 +550,7 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
         carryProps = kwargs.get("dialog_props", None)
         self.dialogProps = carryProps
         if carryProps:
-            self.setProperties(list(carryProps.keys()), list(carryProps.values()))
+            applyCarriedProps(self, carryProps)
         self.setBoolProperty('is_plextuary', util.SKIN_PLEXTUARY)
 
     def onCloseSignal(self, *args, **kwargs):
@@ -642,7 +700,9 @@ class ManagedListItem(object):
         # ~700 per show screen). Once _takeListItem() hands it to a list, writes go through the list's item
         # (getListItemFromManagedItem), which Kodi returns locked.
         self._listItem = xbmcgui.ListItem(label, label2, path=path, offscreen=True)
-        self.setArt({"thumb": thumbnailImage, "icon": iconImage})
+        # Every ListItem call takes Kodi's GUI lock, so skip the one that would set nothing (a grid's placeholders)
+        if thumbnailImage or iconImage:
+            self.setArt({"thumb": thumbnailImage, "icon": iconImage})
         self.dataSource = data_source
         self.properties = {}
         self.label = label
@@ -772,8 +832,13 @@ class ManagedListItem(object):
     def setProperty(self, key, value):
         if self._manager:
             self._manager._properties[key] = 1
+        # Every ListItem call takes Kodi's GUI lock, so skip a write that changes nothing: the value it already has,
+        # or '' for a property it never had. self.properties mirrors the list item: every other path that writes one
+        # (_updateListItem(), clear()) goes from it.
+        unchanged = self.properties.get(key, '') == value
         self.properties[key] = value
-        self.listItem.setProperty(key, value)
+        if not unchanged:
+            self.listItem.setProperty(key, value)
         return self
 
     def setProperties(self, prop_list, val_list_or_val):
@@ -1504,8 +1569,19 @@ class GlobalProperty():
         xbmcgui.Window(10000).setProperty('script.plex.{}'.format(self.prop), self.end or self.old)
 
 
+def sleepForGui(seconds):
+    """Wait for something Kodi's GUI thread applies (a list selection, a control becoming visible) without handing this
+    thread its queued callbacks: MONITOR.waitFor() runs them inside the wait, so a click queued meanwhile ran in the
+    middle of the caller's own setup. Kodi applies these on its own thread whatever this one does, so a plain sleep
+    sees them just as soon."""
+    time.sleep(seconds)
+
+
+VISIBILITY_POLL_SECONDS = 0.02  # about a frame
+
+
 def waitForVisibility(control, amount=5):
-    tries = 0
-    while not xbmc.getCondVisibility('Control.IsVisible({0})'.format(control)) and tries < util.MONITOR.waitAmount(amount):
-        util.MONITOR.waitFor()
-        tries += 1
+    deadline = time.time() + amount
+    while not xbmc.getCondVisibility('Control.IsVisible({0})'.format(control)) and time.time() < deadline \
+            and not util.MONITOR.abortRequested():
+        sleepForGui(VISIBILITY_POLL_SECONDS)
