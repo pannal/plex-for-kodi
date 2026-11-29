@@ -18,7 +18,8 @@ from silonet.servermanager import SiloServerManager
 
 from . import util
 from .util import T
-from .windows import optionsdialog, signin
+from .windows import optionsdialog
+from .windows import silosignin as signin
 from .windows.dialog import showOptionsDialog
 
 SERVERS_SETTING = 'silo_servers_json'

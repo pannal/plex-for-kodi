@@ -86,6 +86,30 @@ class SiloServer(SignalsMixin):
     # the formats Kodi plays a theme song in (ThemePlaybackRequest): Silo sends the original when one matches
     THEME_FORMATS = ('mp3', 'mp4', 'm4a', 'flac', 'ogg', 'opus', 'wav', 'aac')
 
+    # What PM4K's screens and player ask of a server that a Silo server answers the same way every time
+    DEFER_HUBS = False  # home rows load with the screen
+    anyPDHostNotResolvable = False  # plex.direct host mapping: Plex only
+    currentHubs = None  # Home keeps the rows it showed for a server here
+    prefs = {}  # Plex server preferences (played threshold and such): Silo has none to read
+    rawVersion = ''
+    supportsPhotoTranscoding = False
+    synced = False
+    icon = iconmod = iconmod2 = ''  # the server list's Plex device icons
+    sourceType = 'silo'  # not a stored or plex.tv server: Home's plex.direct host check skips it
+
+    @property
+    def isSecure(self):
+        return self.client.baseUrl.startswith('https://')
+
+    def hasHubs(self):
+        return True
+
+    def isSecondary(self):
+        return False
+
+    def getToken(self):
+        return ''  # Silo's requests carry their own bearer token (SiloClient)
+
     def __init__(self, stored, client):
         SignalsMixin.__init__(self)  # the seek dialog's timeline and stream-terminated callbacks
         self.stored = stored
@@ -536,7 +560,9 @@ class SiloServer(SignalsMixin):
     def playlists(self):
         return []  # Silo has no playlists
 
+    @property
     def library(self):
+        """The library (its sections), as PlexServer.library: a property PM4K's Home reads."""
         from plexnet import plexlibrary
 
         return plexlibrary.Library(self.query('/library/'), server=self)
