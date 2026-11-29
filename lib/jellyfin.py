@@ -109,7 +109,6 @@ def pickServer(identity=None, session=None, dialog_props=None):
         options + [(ADD_SERVER, T(35312, 'Add server'))],
         non_playback=True,
         selected_idx=len(servers) - 1 if servers else None,
-        dialog_props=dialog_props,
     )
     if choice is None or choice == current:
         return None
