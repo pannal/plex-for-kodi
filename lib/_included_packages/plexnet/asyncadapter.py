@@ -1,5 +1,6 @@
 from __future__ import absolute_import
 import time
+import select
 import socket
 import six
 import os
@@ -140,6 +141,11 @@ class AsyncConnectionMixin:
                 if sock is not None:
                     #sock.shutdown(socket.SHUT_RDWR)
                     sock.close()
+            except BaseException:
+                # cancelled or timed out: don't leak the half-open socket
+                if sock is not None:
+                    sock.close()
+                raise
 
         if err is not None:
             raise err
@@ -147,21 +153,28 @@ class AsyncConnectionMixin:
             raise socket.error("getaddrinfo returns an empty list")
 
     def _connect(self, sock, sa):
+        # Try at once, then wait until the socket is writable (connected or failed) instead of sleeping a
+        # fixed 10 ms per round: a LAN connect completes in well under a millisecond. The wait is capped at
+        # 50 ms so a cancel or abort is still noticed promptly.
+        status = sock.connect_ex(sa)
         while not self._canceled and not ABORT_FLAG_FUNCTION():
-            time.sleep(0.01)
             self._check_timeout()  # this should be done at the beginning of each loop
-            status = sock.connect_ex(sa)
             if not status or status in (errno.EISCONN, WIN_EISCONN):
                 break
-            elif status in (errno.EINPROGRESS, WIN_EWOULDBLOCK):
+            elif status in (errno.EINPROGRESS, errno.EALREADY, WIN_EWOULDBLOCK):
                 # extend the deadline once at most, otherwise count towards our connect timeout
                 if not self.deadline_extended:
                     self.deadline = time.time() + self._timeout.getConnectTimeout()
                     self.deadline_extended = True
+                select.select([], [sock], [], 0.05)
+            else:
+                # an error status: retry at the old pace until the deadline, as before
+                time.sleep(0.01)
 
             # elif status in (errno.EWOULDBLOCK, errno.EALREADY) or (os.name == 'nt' and status == errno.WSAEINVAL):
             #     pass
             yield
+            status = sock.connect_ex(sa)
 
         if self._canceled or ABORT_FLAG_FUNCTION():
             if DEBUG_REQUESTS:
