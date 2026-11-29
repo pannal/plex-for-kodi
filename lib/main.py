@@ -22,6 +22,7 @@ from kodi_six import xbmc
 sys.modules['_asyncio'] = None
 
 from . import plex
+from . import providers
 from . import localmode
 
 from plexnet import plexapp
@@ -194,7 +195,7 @@ def _main():
 
     try:
         while not util.MONITOR.abortRequested():
-            if plex.init(local=util.getSetting('local_mode', False)):
+            if providers.init(providers.activeId() or providers.DEFAULT):
                 background.setSplash(False)
                 fromSwitch = False
                 while not util.MONITOR.abortRequested():
