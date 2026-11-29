@@ -1793,6 +1793,13 @@ class SeekPlayerHandler(BasePlayerHandler):
             # reinit the auto sync state with our current video
             subs.init_auto_sync(video=self.player.video)
             path = subs.getSubtitleServerPath(auto_sync=subs.should_auto_sync)
+            if not path and getattr(getattr(self.player.playerObject, 'metadata', None), 'isTranscoded', False):
+                # a Jellyfin transcode carries the chosen subtitle as its own file (PlaybackInfo's DeliveryUrl)
+                server = getattr(self.player.video, 'server', None)
+                if getattr(server, 'platform', None) == 'jellyfin' and subs.index:
+                    session = server.playback.find_session(rating_key=self.player.video.ratingKey)
+                    if session is not None:
+                        path = session.external_subtitle_url(subs.index.asInt())
             if self.isDirectPlay:
                 if path:
                     self.player.showSubtitles(False)
@@ -2933,6 +2940,8 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 else:
                     util.DEBUG_LOG('LAV mode switch not necessary')
 
+        is_jellyfin = getattr(getattr(self.video, 'server', None), 'platform', None) == 'jellyfin'
+
         # fixme: this handler might be accessing a new playerObject, not the one it's expecting to access,
         #        especially when .next() is used
         with VideoStartup._lock:
@@ -2940,7 +2949,10 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 return
             handler.reset()
             handler._videoStartup = startup
-        handler.setup(self.video.duration.asInt(), meta, offset, bifURL, title=self.video.grandparentTitle,
+        # Jellyfin's HLS VOD playlist always starts at segment 0 (the whole timeline), so baseOffset stays 0 and resume
+        # or intro seeking uses Kodi's absolute seekOnStart instead of Plex's relative offset= transcode model
+        setup_offset = 0 if (meta.isTranscoded and is_jellyfin) else offset
+        handler.setup(self.video.duration.asInt(), meta, setup_offset, bifURL, title=self.video.grandparentTitle,
                       title2=self.video.title, seeking=seeking, chapters=self.video.chapters,
                       is_mapped=meta.isMapped)
 
@@ -2951,7 +2963,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
             if probOff:
                 introOffset = probOff
 
-        if meta.isTranscoded:
+        if meta.isTranscoded and not is_jellyfin:
             handler.mode = handler.MODE_RELATIVE
 
             if introOffset:
@@ -2998,7 +3010,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
 
             handler.mode = handler.MODE_ABSOLUTE
 
-        if not meta.isMapped:
+        if not meta.isMapped and not is_jellyfin:
             # Kodi 19 will try to look for subtitles in the directory containing the file. '/' and `/file.mkv` both
             # point to the file, and Kodi will happily try to read the whole file without recognizing it isn't a
             # directory. To get around that, we omit the filename here since it is unnecessary.
