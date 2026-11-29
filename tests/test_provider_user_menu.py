@@ -1,19 +1,23 @@
 """
 Home's user menu (the user button's list) for each server type, and Home closing when the server ends the session:
 - Plex keeps PM4K's menu (Go local, no Switch server);
-- Silo and Jellyfin add Switch server, and drop Go local (Plex's local mode);
+- Silo and Jellyfin add Watch together and Switch server, and drop Go local (Plex's local mode);
+- Watch together opens Jellyfin's SyncPlay groups, or Silo's watch party (joined by its code, or the one this profile
+  is in);
 - Switch server closes Home with {'switch_server': <the server left>}, which start-up (lib/main.py) opens the new one with;
 - the server ending the session (account:session_ended, heard by however many requests) closes Home once.
 """
 
 from unittest import mock
 
-from kodienv import ENV  # noqa: F401  (the fake Kodi modules home.py imports)
+from kodienv import ENV
 
-from lib import util
-from lib.windows import home
+ENV.abort_requested = True  # importing lib.windows starts lib.player's monitor thread otherwise
 
-from .base import KodiTestCase, ensure_plex_interface
+from lib import util  # noqa: E402
+from lib.windows import home  # noqa: E402
+
+from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
 
 
 def userMenuHome():
@@ -53,12 +57,14 @@ class ProviderUserMenuTest(KodiTestCase):
         options = self.menu('plex')
         self.assertIn('go_local', options)
         self.assertNotIn('switch_server', options)
+        self.assertNotIn('watch_together', options)
 
-    def test_silo_and_jellyfin_offer_switch_server_not_go_local(self):
+    def test_silo_and_jellyfin_offer_watch_together_and_switch_server_not_go_local(self):
         for server_type in ('silo', 'jellyfin'):
             with self.subTest(server_type):
                 options = self.menu(server_type)
                 self.assertNotIn('go_local', options)
+                self.assertLess(options.index('watch_together'), options.index('settings'))
                 self.assertLess(options.index('switch_server'), options.index('settings'))
 
     def test_switch_server_on_silo_closes_home_for_the_new_server(self):
@@ -83,6 +89,40 @@ class ProviderUserMenuTest(KodiTestCase):
             win.doUserOption('switch_server')
         self.assertIsNone(win.closeOption)
         win.doClose.assert_not_called()
+
+    def test_watch_together_on_jellyfin_opens_syncplay(self):
+        from lib import syncplay
+
+        util.setSetting('server_type', 'jellyfin')
+        server = mock.Mock(platform='jellyfin')
+        win = userMenuHome()
+        with mock.patch.object(home.plexapp, 'SERVERMANAGER', mock.Mock(selectedServer=server)), \
+                mock.patch.object(syncplay, 'open_syncplay') as opened, \
+                mock.patch.object(syncplay, 'player_for', return_value='play') as player_for:
+            win.doUserOption('watch_together')
+        opened.assert_called_once_with(server, 'play')
+        player_for.assert_called_once_with(win)
+        win.doClose.assert_not_called()
+
+    def test_watch_together_on_silo_joins_a_party_or_opens_its_own(self):
+        from lib import watch_together
+
+        util.setSetting('server_type', 'silo')
+        server = mock.Mock(platform='silo')
+        for party in (None, mock.Mock(name='party')):
+            with self.subTest(in_party=party is not None), \
+                    mock.patch.object(home.plexapp, 'SERVERMANAGER', mock.Mock(selectedServer=server)), \
+                    mock.patch.object(watch_together, 'current', return_value=party), \
+                    mock.patch.object(watch_together, 'playerFor', return_value='play'), \
+                    mock.patch.object(watch_together, 'joinParty') as join, \
+                    mock.patch.object(watch_together, 'runParty') as run:
+                userMenuHome().doUserOption('watch_together')
+                if party is None:
+                    join.assert_called_once_with(server, 'play')
+                    run.assert_not_called()
+                else:
+                    run.assert_called_once_with(party, 'play')
+                    join.assert_not_called()
 
     def test_session_end_closes_home_once(self):
         win = userMenuHome()

@@ -27,6 +27,7 @@ from . import optionsdialog
 from . import playlists
 from . import search
 from . import background
+from . import watchtogether
 from .mixins.spoilers import SpoilersMixin
 from .mixins.watchlist import autoRemoveFromWatchlist
 from .mixins.common import CommonMixin
@@ -2456,6 +2457,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.startPathMappingProbe()
 
     def doClose(self, force=True):
+        if self.closeOption != 'recompile':
+            # Home closing for another session (sign out, another profile or server, an ended session, exit), not only
+            # restarting with its new templates: a watch party or SyncPlay group in progress ends for this Kodi
+            watchtogether.leave()
         util.DEBUG_LOG("Home: doClose called, triggering close.windows")
         plexapp.util.APP.trigger('close.windows')
 
@@ -4842,7 +4847,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             else:
                 items.append(kodigui.ManagedListItem(T(32980, 'Refresh Users'), data_source='refresh_users'))
             if provider != providers.PLEX:
-                # a Silo or Jellyfin server: use another one
+                # a Silo or Jellyfin server: watch with others (a watch party, a SyncPlay group), or use another server
+                if watchtogether.offered():
+                    items.append(kodigui.ManagedListItem(T(35260, 'Watch together'), data_source='watch_together'))
                 items.append(kodigui.ManagedListItem(T(35311, 'Switch server'), data_source='switch_server'))
         elif plexapp.ACCOUNT.isOffline and plexapp.util.LOCAL_MODE:
             from lib import localmode
@@ -4928,6 +4935,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         elif option == 'refresh_users':
             plexapp.ACCOUNT.updateHomeUsers(refreshSubscription=True)
             return True
+        elif option == 'watch_together':
+            watchtogether.openRoom(plexapp.SERVERMANAGER.selectedServer, self)
+            return
         elif option == 'switch_server':
             module = providers.load(providers.activeId())
             previous = module.pickServer(module.deviceIdentity(), dialog_props=self.carriedProps)

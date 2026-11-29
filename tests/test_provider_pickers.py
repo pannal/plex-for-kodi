@@ -6,12 +6,14 @@ SelectDialog through dialog.showOptionsDialog(), with the arguments it takes.
 from types import SimpleNamespace
 from unittest import mock
 
-from kodienv import ENV  # noqa: F401  (the fake Kodi modules the add-on imports)
+from kodienv import ENV
 
-from lib import jellyfin, silo
-from lib.windows import dialog
+ENV.abort_requested = True  # importing lib.windows starts lib.player's monitor thread otherwise
 
-from .base import KodiTestCase, ensure_plex_interface
+from lib import jellyfin, silo  # noqa: E402
+from lib.windows import dialog  # noqa: E402
+
+from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
 
 
 def picked(choice):
