@@ -4857,6 +4857,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 items.append(kodigui.ManagedListItem(T(32342, 'Switch User'), data_source='switch'))
             if localmode.isAccountLess():
                 items.append(kodigui.ManagedListItem(T(35042, 'Local users'), data_source='local_users'))
+        # another server type, on the server picker (kept when there's only one profile: Switch User covers profiles)
+        items.append(kodigui.ManagedListItem(T(35406, 'Change server type'), data_source='server_type'))
         items.append(kodigui.ManagedListItem(T(32343, 'Settings'), data_source='settings'))
         if plexapp.ACCOUNT.isSignedIn:
             if provider == providers.PLEX:  # local mode: Plex servers without plex.tv
@@ -4937,6 +4939,16 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return True
         elif option == 'watch_together':
             watchtogether.openRoom(plexapp.SERVERMANAGER.selectedServer, self)
+            return
+        elif option == 'server_type':
+            from . import serverpicker
+            current = providers.active().id
+            choice = serverpicker.pick(current)
+            if choice and choice != current:
+                # a fresh add-on run starts it (lib/main.py), and saves it once it's ready
+                self.closeOption = {'server_type': choice}
+                kill_background()
+                self.doClose()
             return
         elif option == 'switch_server':
             module = providers.load(providers.activeId())
