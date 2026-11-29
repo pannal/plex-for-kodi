@@ -178,12 +178,24 @@ class PickerWindowTest(KodiTestCase):
             with Image.open(os.path.join(MEDIA, serverpicker.MEDIA, provider_id + '.jpg')) as img:
                 self.assertAlmostEqual(img.width / img.height, ratio, places=2)
 
+    def test_text_and_logo_centred_in_each_card(self):
+        # the first and last tiles' cards are nudged inward; their heading, logo and prompt move with them
+        for edge, card in self.cards().items():
+            art = next(c for c in card.findall("control[@type='image']") if 'Property(art)' in (c.findtext('texture') or ''))
+            centre = int(art.findtext('posx')) + int(art.findtext('width')) / 2
+            parts = [c for c in card.findall('control') if c.get('type') == 'label'
+                     or 'Property(logo)' in (c.findtext('texture') or '')]
+            self.assertEqual(len(parts), 3, edge)
+            for part in parts:
+                with self.subTest(edge=edge, part=part.findtext('label') or part.findtext('texture')):
+                    self.assertAlmostEqual(int(part.findtext('posx')) + int(part.findtext('width')) / 2, centre, delta=1)
+
     def test_heading_at_the_top_prompt_at_the_bottom(self):
-        focused = self.rendered().find('.//focusedlayout')
-        labels = {c.findtext('label'): int(c.findtext('posy')) for c in focused.findall("control[@type='label']")}
+        card = self.cards()['']
+        labels = {c.findtext('label'): int(c.findtext('posy')) for c in card.findall("control[@type='label']")}
         heading = next(y for label, y in labels.items() if '35404' in label)
         prompt = next(y for label, y in labels.items() if '35405' in label)
-        logo = next(int(c.findtext('posy')) for c in focused.findall("control[@type='image']")
+        logo = next(int(c.findtext('posy')) for c in card.findall("control[@type='image']")
                     if 'Property(logo)' in (c.findtext('texture') or ''))
         self.assertLess(heading, 150)  # the card's top, under its 24 px margin
         self.assertLess(heading, logo)
