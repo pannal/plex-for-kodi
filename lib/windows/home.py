@@ -3887,13 +3887,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         sections = []
 
+        from .mixins.watchlist import watchlistServer
         # https://discover.provider.plex.tv/library/sections/watchlist/all?includeAdvanced=1&includeMeta=1
-        if not plexapp.ACCOUNT.isOffline and util.getUserSetting("use_watchlist", True) and ("/library/sections/watchlist" not in self.librarySettings
+        # (a server type without a watchlist, Jellyfin, has no watchlist server and no Watchlist section)
+        if watchlistServer() is not None and not plexapp.ACCOUNT.isOffline and util.getUserSetting("use_watchlist", True) and ("/library/sections/watchlist" not in self.librarySettings
                 or ("/library/sections/watchlist" in self.librarySettings and self.librarySettings["/library/sections/watchlist"].get("show", True))):
             # get watchlist
             from plexnet import plexlibrary
             try:
-                from .mixins.watchlist import watchlistServer
                 wl = plexlibrary.WatchlistSection(None, server=watchlistServer())
             except plexnet.exceptions.RateLimited as error:
                 util.LOG('Watchlist temporarily unavailable: {}', error)
