@@ -60,6 +60,15 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
     EXTRA_LIST_ID = 402
     RELATED_LIST_ID = 403
 
+    def handleBack(self):
+        return self.backToRowStartOrRetract()
+
+    def backResetRows(self):
+        # the season posters (SUB_ITEM_LIST_ID) are this screen's own content: Back from them leaves at once
+        return {self.ROLES_LIST_ID: self.rolesListControl,
+                self.EXTRA_LIST_ID: self.extraListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
+
     OPTIONS_GROUP_ID = 200
 
     HOME_BUTTON_ID = 201
@@ -252,13 +261,15 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
                 self.toggleWatched(item.dataSource)
                 return
 
-            elif action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_CONTEXT_MENU):
+            elif action == xbmcgui.ACTION_NAV_BACK:
+                if self.handleBack():
+                    return
+
+            elif action == xbmcgui.ACTION_CONTEXT_MENU:
                 if not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(
-                        self.OPTIONS_GROUP_ID)) and \
-                        (not util.addonSettings.fastBack or action == xbmcgui.ACTION_CONTEXT_MENU):
-                    if self.getProperty('on.extras'):
-                        self.setFocusId(self.OPTIONS_GROUP_ID)
-                        return
+                        self.OPTIONS_GROUP_ID)) and self.getProperty('on.extras'):
+                    self.setFocusId(self.OPTIONS_GROUP_ID)
+                    return
 
             if action == xbmcgui.ACTION_LAST_PAGE and xbmc.getCondVisibility('ControlGroup(300).HasFocus(0)'):
                 next(self)
@@ -716,6 +727,11 @@ class ArtistWindow(ShowWindow):
     EXTRA_LIST_ID = None
     ROLES_LIST_ID = None
     RELATED_LIST_ID = 401
+
+    def backResetRows(self):
+        # no Roles or Extras here; the albums are one row among others, not the screen's main selection
+        return {self.SUB_ITEM_LIST_ID: self.subItemListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
 
     def onFirstInit(self):
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
