@@ -3893,7 +3893,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # get watchlist
             from plexnet import plexlibrary
             try:
-                wl = plexlibrary.WatchlistSection(None, server=plexapp.SERVERMANAGER.getDiscoverServer())
+                from .mixins.watchlist import watchlistServer
+                wl = plexlibrary.WatchlistSection(None, server=watchlistServer())
             except plexnet.exceptions.RateLimited as error:
                 util.LOG('Watchlist temporarily unavailable: {}', error)
                 if not error.from_cooldown:
