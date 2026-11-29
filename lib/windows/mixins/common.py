@@ -47,7 +47,9 @@ class CommonMixin(object):
             if pos is not None and pos > 0:
                 row.selectItem(0)
                 return True
-        if not util.addonSettings.fastBack and self.getProperty('on.extras'):
+        # not from the row Back retracts to (Episodes' episode row is inside the extras group): Back leaves from there
+        if not util.addonSettings.fastBack and self.getProperty('on.extras') \
+                and self.getFocusId() != (self.BACK_RETRACT_ID or self.MAIN_BUTTON_GROUP_ID):
             return self.retractFromExtras()
         return False
 

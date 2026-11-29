@@ -12,6 +12,8 @@ Importing lib.windows.* starts lib.player's monitor thread unless abort_requeste
 
 from __future__ import absolute_import
 
+from unittest import mock
+
 from kodienv import ENV
 
 ENV.abort_requested = True
@@ -189,3 +191,23 @@ class BackResetRowsTest(KodiTestCase):
                     return 'result'
             self.assertEqual('result', cls.handleBack(Probe()), cls.__name__)
             self.assertEqual([True], calls)
+
+
+class RetractTargetTest(KodiTestCase):
+    """Back on the row it would retract to leaves instead: Episodes' episode row sits inside the extras group, so
+    on.extras is set there, and retracting to itself kept Back from ever leaving (with fast back off)."""
+
+    def test_back_on_the_retract_target_leaves(self):
+        from lib.windows import episodes as episodes_mod
+        screen = episodes_mod.EpisodesWindow.__new__(episodes_mod.EpisodesWindow)
+        screen.getFocusId = lambda: episodes_mod.EpisodesWindow.EPISODE_LIST_ID
+        screen.getProperty = lambda key: '1' if key == 'on.extras' else ''
+        screen.setFocusId = mock.Mock()
+        screen.setProperty = mock.Mock()
+        for name in ('rolesListControl', 'extraListControl', 'relatedListControl'):
+            setattr(screen, name, mock.Mock())
+        from lib.windows.mixins import common
+        with mock.patch.object(episodes_mod.util.addonSettings, 'fastBack', False), \
+                mock.patch.object(common.xbmc, 'getCondVisibility', return_value=True):  # the episode row shows
+            self.assertFalse(screen.handleBack())
+        screen.setFocusId.assert_not_called()
