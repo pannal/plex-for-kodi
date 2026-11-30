@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 from __future__ import absolute_import
 
+import colorsys
 import gc
+import hashlib
 import weakref
 import os
 import sys
@@ -861,15 +863,90 @@ def getProgressImage(obj, perc=None, view_offset=None):
     return 'script.plex/progress/{0}.png'.format(pct)
 
 
-def backgroundFromArt(art, width=1920, height=1080, background=colors.noAlpha.Background):
+# Hue offset per corner, applied to _fakeBackgroundPanelCorners()'s single hashed base hue - a
+# small spread rather than one flat wash, so a faked panel still reads as a soft gradient like a
+# real one. Kept subtle (max 0.08 = ~29 degrees) so adjacent corners stay harmonious, not clashing.
+_FAKE_CORNER_HUE_OFFSETS = (('topLeft', -0.04), ('topRight', 0.04), ('bottomLeft', -0.08), ('bottomRight', 0.08))
+
+
+def _fakeBackgroundPanelCorners(seed, maxValue=0.3, saturation=0.4):
+    """Deterministic, neutral-but-colorful stand-in for real ultraBlurColors - used when an item
+    has none (Photo/PhotoDirectory/most Music items, or any item the server just didn't return it
+    for). A flat black/default panel reads as dull next to titles that do have real per-item
+    color, so this hashes a stable identifier (the item's ratingKey, ideally) into a base hue and
+    spreads it gently across the 4 corners (see _FAKE_CORNER_HUE_OFFSETS) - same HSV value clamp
+    and a similarly modest fixed saturation as the real path, so a faked panel reads as "the same
+    kind of tasteful dark panel", not a visually distinct fallback. md5, not the builtin hash():
+    Python's string hash is randomized per-process (PYTHONHASHSEED) unless disabled, which would
+    make the same item's fake color change every time Kodi restarts - md5 is stable forever, so a
+    given item always gets the same color, no flicker across sessions or hub-row scrolling.
+    """
+    base_hue = (int(hashlib.md5(str(seed).encode('utf-8')).hexdigest(), 16) % 360) / 360.0
+    result = {}
+    for corner, offset in _FAKE_CORNER_HUE_OFFSETS:
+        r, g, b = colorsys.hsv_to_rgb((base_hue + offset) % 1.0, saturation, maxValue)
+        result[corner] = 'FF{:02X}{:02X}{:02X}'.format(round(r * 255), round(g * 255), round(b * 255))
+    return result
+
+
+def backgroundPanelCorners(ultraBlurColors, seed=None, maxValue=0.3):
+    """
+    The uno theme's colour panel's 4 corner colours (lib/panel_texture.py), from the item's ultraBlurColors - the server's
+    per-corner colours for its art - rather than pixels of the art itself (Kodi's Python has no image library).
+
+    Each corner's HSV *value* (not HSL lightness) goes through softPanelValue(): dark colours as they are, bright
+    ones rolled off, so the panel never glares while a bright corner still reads brighter than a middling one.
+
+    Returns a dict of up to 4 ARGB hex strings keyed 'topLeft'/'topRight'/'bottomLeft'/'bottomRight'. When the item
+    has no ultraBlurColors data at all: falls back to _fakeBackgroundPanelCorners(seed) if a seed was given (value
+    maxValue), otherwise returns {} - no panel, the window's own colour.
+    """
+    if not ultraBlurColors:
+        if seed is not None:
+            return _fakeBackgroundPanelCorners(seed, maxValue=maxValue)
+        return {}
+
+    result = {}
+    for corner in ('topLeft', 'topRight', 'bottomLeft', 'bottomRight'):
+        rgbHex = ultraBlurColors.get(corner)
+        if not rgbHex:
+            continue
+        try:
+            r, g, b = (int(rgbHex[i:i + 2], 16) for i in (0, 2, 4))
+        except (ValueError, TypeError):
+            continue
+        h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+        v = softPanelValue(v)
+        r, g, b = colorsys.hsv_to_rgb(h, s, v)
+        result[corner] = 'FF{:02X}{:02X}{:02X}'.format(round(r * 255), round(g * 255), round(b * 255))
+    return result
+
+
+# The colour panel's brightness curve for the server's corner colours: HSV value unchanged up to the knee, then
+# rolled off towards knee + rolloff. Chosen on 2026-11-03 against Animal's 715 films and shows: their median panel
+# lands halfway between the old hard 0.3 cap's and Plex's own current apps' (which apply no limit at all), while
+# unlike a raised hard cap a bright corner still reads brighter than a middling one.
+SOFT_PANEL_KNEE = 0.15
+SOFT_PANEL_ROLLOFF = 0.342
+
+
+def softPanelValue(v):
+    if v <= SOFT_PANEL_KNEE:
+        return v
+    return SOFT_PANEL_KNEE + SOFT_PANEL_ROLLOFF * math.tanh((v - SOFT_PANEL_KNEE) / SOFT_PANEL_ROLLOFF)
+
+
+def backgroundFromArt(art, width=1920, height=1080, background=colors.noAlpha.Background, blur=None, opacity=None):
+    """The background's transcode of art: blurred and dimmed by the background settings, unless told otherwise (the
+    uno theme's hero art is sharp and opaque)."""
     if not art:
         return
 
     w, h = scaleResolution(width, height, by=addonSettings.backgroundResolutionScalePerc)
     return art.asTranscodedImageURL(
         w, h,
-        blur=addonSettings.backgroundArtBlurAmount2,
-        opacity=addonSettings.backgroundArtOpacityAmount2,
+        blur=addonSettings.backgroundArtBlurAmount2 if blur is None else blur,
+        opacity=addonSettings.backgroundArtOpacityAmount2 if opacity is None else opacity,
         background=background
     )
 

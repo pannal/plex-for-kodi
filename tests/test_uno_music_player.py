@@ -11,6 +11,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from lib import player  # noqa: E402
+from lib import util  # noqa: E402
 from lib.windows import currentplaylist  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
@@ -31,10 +32,19 @@ class PlayerWindowTest(KodiTestCase):
 
     def test_the_cover(self):
         win = self.window()
-        win.updateFromTrack(SimpleNamespace(defaultThumb=Thumb('/t')))
+        win._setPanelCorners = mock.Mock()
+        win.updateFromTrack(SimpleNamespace(defaultThumb=Thumb('/t'), get=lambda key: None))
         self.assertEqual(win.props['cover.url'], '/t@640x640')
-        win.updateFromTrack(SimpleNamespace(defaultThumb=Thumb('')))
+        win.updateFromTrack(SimpleNamespace(defaultThumb=Thumb(''), get=lambda key: None))
         self.assertEqual(win.props['cover.url'], 'script.plex/thumb_fallbacks/music.png')
+
+    def test_the_colour_panel_from_the_track(self):
+        win = self.window()
+        win._setPanelCorners = mock.Mock()
+        track = SimpleNamespace(defaultThumb=Thumb('/t'), ultraBlurColors={'topLeft': '102030'},
+                                get=lambda key: {'parentRatingKey': '8'}.get(key))
+        win.updateFromTrack(track)
+        win._setPanelCorners.assert_called_once_with(util.backgroundPanelCorners({'topLeft': '102030'}, seed='8'))
 
     def test_no_track_keeps_the_cover(self):
         win = self.window()
@@ -46,7 +56,8 @@ class PlayerWindowTest(KodiTestCase):
     def test_a_track_starting_or_changing(self):
         for callback in ('onAudioStarted', 'onAudioChanged'):
             win = self.window()
-            playing = SimpleNamespace(defaultThumb=Thumb('/n'))
+            playing = SimpleNamespace(defaultThumb=Thumb('/n'), get=lambda key: None)
+            win._setPanelCorners = mock.Mock()
             with mock.patch.object(player.PLAYER, 'currentTrack', return_value=playing):
                 getattr(win, callback)()
             self.assertEqual(win.props['cover.url'], '/n@640x640', callback)

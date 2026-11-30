@@ -315,10 +315,15 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             xbmc.executebuiltin('PlayerControl(Next)')
 
     def setProperties(self):
-        self.setProperty(
-            'background',
-            util.backgroundFromArt(self.playlist.composite, width=self.width, height=self.height)
-        )
+        if self.hasPanel():
+            # the uno theme's colour panel alone, no hero art: the composite is the cover
+            self.updatePanelFrom(self.playlist)
+            self.windowSetBackground('')
+        else:
+            self.setProperty(
+                'background',
+                util.backgroundFromArt(self.playlist.composite, width=self.width, height=self.height)
+            )
         fallback = self.thumbFallback()
         self.setProperty('playlist.thumb.fallback', fallback)
         # an empty playlist has no composite: the stand-in by its own path, or the cover stays blank

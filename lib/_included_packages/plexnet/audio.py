@@ -15,6 +15,7 @@ class Audio(media.MediaItem):
             setattr(self, k, plexobjects.PlexValue(v, self))
 
         self.key = plexobjects.PlexValue(self.key.replace('/children', ''), self)
+        self.ultraBlurColors = self._findUltraBlurColors(data)
 
     def isMusicItem(self):
         return True

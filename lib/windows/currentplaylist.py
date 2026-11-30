@@ -194,6 +194,12 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
             return
         thumb = track.defaultThumb
         self.setProperty('cover.url', (thumb and thumb.asTranscodedImageURL(640, 640)) or self.COVER_FALLBACK)
+        # the colour panel, the whole background here: the track's colours, or a stand-in seeded on its album so a
+        # whole album shares one
+        if util.addonSettings.dynamicBackgrounds:
+            self._setPanelCorners(util.backgroundPanelCorners(
+                getattr(track, 'ultraBlurColors', None),
+                seed=track.get('parentRatingKey') or track.get('ratingKey') or track.get('title')))
 
     def repeatButtonClicked(self):
         if player.PLAYER.handler.playQueue and player.PLAYER.handler.playQueue.isRemote:

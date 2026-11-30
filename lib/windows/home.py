@@ -758,8 +758,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 util.setSetting('player_show_buttons.{}'.format(plexapp.ACCOUNT.ID), json.dumps(button_settings))
             util.setSetting('vs10_button_migrated', True)
 
-        # set last BG image if possible
-        if util.addonSettings.dynamicBackgrounds:
+        # set last BG image if possible (PM4K's blurred background; the uno theme's hero art is the focused item's)
+        if util.addonSettings.dynamicBackgrounds and not self.hasPanel():
             bgUrl = util.getSetting("last_bg_url.{}".format(plexapp.ACCOUNT.ID))
             if bgUrl:
                 self.windowSetBackground(bgUrl)
@@ -2790,6 +2790,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         """The rail's mark on the section Home shows (is.active)."""
         for mli in self.sectionList:
             mli.setBoolProperty('is.active', mli.dataSource is section)
+
+    # the colour panel and its copy over the rows in the uno theme's cover (includes/default_background.xml.tpl)
+    PANEL_TEXTURE_CONTROLS = (2109, 2119)
 
     def updateBackgroundFrom(self, ds):
         """The background from the focused item - and the hero, where there is one, from the same item. With a hero
