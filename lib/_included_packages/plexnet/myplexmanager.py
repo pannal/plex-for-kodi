@@ -1,4 +1,5 @@
 from __future__ import absolute_import
+import ast
 from xml.etree import ElementTree
 import six.moves.urllib.request, six.moves.urllib.parse, six.moves.urllib.error
 
@@ -50,13 +51,15 @@ class MyPlexManager(object):
 
         # Save the last successful response to cache
         if response.isSuccess() and response.event:
-            util.INTERFACE.setRegistry("mpaResources", response.event.text.encode('utf-8'), "xml_cache")
+            # the text, not bytes: a setting holds bytes as their repr (cachedResources())
+            util.INTERFACE.setRegistry("mpaResources", response.event.text, "xml_cache")
             util.DEBUG_LOG("Saved resources response to registry")
         # Load the last successful response from cache
-        elif util.INTERFACE.getRegistry("mpaResources", None, "xml_cache"):
-            data = ElementTree.fromstring(util.INTERFACE.getRegistry("mpaResources", None, "xml_cache"))
-            response.parseFakeXMLResponse(data)
-            util.DEBUG_LOG("Using cached resources")
+        else:
+            data = cachedResources()
+            if data is not None:
+                response.parseFakeXMLResponse(data)
+                util.DEBUG_LOG("Using cached resources")
 
         if response.container:
             for resource in response.container:
@@ -81,6 +84,24 @@ class MyPlexManager(object):
             self.gotResources = True
         plexapp.SERVERMANAGER.updateFromConnectionType(servers, plexconnection.PlexConnection.SOURCE_MYPLEX)
         util.APP.trigger("loaded:myplex_servers", servers=servers, source="myplex")
+
+
+def cachedResources():
+    """The last good resources answer, parsed, or None when there's none or it doesn't parse. Builds before this one
+    saved the answer's bytes, which a setting holds as their repr (b'<?xml ...'): decoded back here."""
+    cached = util.INTERFACE.getRegistry("mpaResources", None, "xml_cache")
+    if not cached:
+        return None
+    if cached[:2] in ("b'", 'b"'):
+        try:
+            cached = ast.literal_eval(cached).decode('utf-8')
+        except (ValueError, SyntaxError, UnicodeDecodeError):
+            return None
+    try:
+        return ElementTree.fromstring(cached)
+    except ElementTree.ParseError as e:
+        util.WARN_LOG("Cached resources don't parse: {0}", e)
+        return None
 
 
 MANAGER = MyPlexManager()

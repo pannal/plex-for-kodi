@@ -395,22 +395,11 @@ class LibrarySettings(object):
         self._loadSettings()
 
     def _loadSettings(self):
-        if self.ignoreLibrarySettings:
-            self._settings = {}
-            return
-
-        if not self.sectionID:
-            return
-
-        jsonString = util.getSetting('library.settings.{0}'.format(self.serverID), '')
         self._settings = {}
-        try:
-            self._settings = json.loads(jsonString)
-        except ValueError:
-            pass
-        except:
-            util.ERROR()
+        if self.ignoreLibrarySettings or not self.sectionID:
+            return
 
+        self._settings = self._readSettings()
         setItemType(self.forcedItemType or self.getItemType() or ITEM_TYPE)
 
     def getItemType(self):
@@ -421,17 +410,30 @@ class LibrarySettings(object):
 
     def setItemType(self, item_type):
         setItemType(item_type)
+        self._mutate(lambda entry: entry.update({'ITEM_TYPE': item_type}))
 
-        if self.sectionID not in self._settings:
-            self._settings[self.sectionID] = {}
+    def _readSettings(self):
+        """The server's saved blob, every section in it, as it stands now."""
+        jsonString = util.getSetting('library.settings.{0}'.format(self.serverID), '')
+        settings = {}
+        try:
+            settings = json.loads(jsonString)
+        except ValueError:
+            pass
+        except:
+            util.ERROR()
+        return settings if isinstance(settings, dict) else {}
 
-        self._settings[self.sectionID]['ITEM_TYPE'] = item_type
-
-        self._saveSettings()
-
-    def _saveSettings(self):
-        jsonString = json.dumps(self._settings)
-        util.setSetting('library.settings.{0}'.format(self.serverID), jsonString)
+    def _mutate(self, apply_):
+        """One change to this section's entry, made against the blob as it stands now: the blob holds every
+        section's settings, and writing this instance's copy from when it loaded would undo whatever another
+        screen saved since. Without a section there's nothing to write."""
+        if not self.sectionID:
+            return
+        settings = self._readSettings()
+        apply_(settings.setdefault(self.sectionID, {}))
+        self._settings = settings
+        util.setSetting('library.settings.{0}'.format(self.serverID), json.dumps(settings))
 
     def setSection(self, section_id):
         self.sectionID = section_id
@@ -446,15 +448,10 @@ class LibrarySettings(object):
         return self._settings[self.sectionID][ITEM_TYPE].get(setting, default)
 
     def setSetting(self, setting, value):
-        if self.sectionID not in self._settings:
-            self._settings[self.sectionID] = {}
+        def apply_(entry):
+            entry.setdefault(ITEM_TYPE, {})[setting] = value
 
-        if ITEM_TYPE not in self._settings[self.sectionID]:
-            self._settings[self.sectionID][ITEM_TYPE] = {}
-
-        self._settings[self.sectionID][ITEM_TYPE][setting] = value
-
-        self._saveSettings()
+        self._mutate(apply_)
 
 
 class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, windowutils.SidebarMixin,
@@ -612,6 +609,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.setFocusId(self.POSTERS_PANEL_ID)
 
     def onReInit(self):
+        # back on the grid (from the player, say): Play and "Shuffle All" take a press again
+        PlaybackBtnMixin.onReInit(self)
         if self.refill:
             self.doRefill()
         if player.PLAYER.bgmPlaying:

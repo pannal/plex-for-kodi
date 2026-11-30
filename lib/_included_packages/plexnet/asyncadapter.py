@@ -21,6 +21,8 @@ from requests.adapters import HTTPAdapter, Retry
 from requests.compat import urlparse
 from requests_cache import CachedSession
 
+from .util import cleanToken
+
 #from six.moves.http_client import HTTPConnection
 import errno
 
@@ -405,7 +407,8 @@ class Session(CachedSession):
     def request(self, method, url, *args, **kwargs):
         self._is_cache_disabled = not kwargs.pop('with_cache', False)
         if DEBUG_REQUESTS:
-            xbmc.log("Session.request: (cache enabled: %s) %s %s" % (not self._is_cache_disabled, method, url), xbmc.LOGINFO)
+            xbmc.log("Session.request: (cache enabled: %s) %s %s" % (not self._is_cache_disabled, method, cleanToken(url)),
+                     xbmc.LOGINFO)
         return CachedSession.request(self, method, url, *args, **kwargs)
 
     def cancel(self):

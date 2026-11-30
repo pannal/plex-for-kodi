@@ -371,7 +371,8 @@ class PlexServer(plexresource.PlexResource, signalsmixin.SignalsMixin):
                 if url not in base[cache_ref]:
                     base[cache_ref].append(url)
                     if util.DEBUG_REQUESTS:
-                        util.DEBUG_LOG('Storing URL for cached response in {0}: {1}: {2}'.format(base_key, cache_ref, url))
+                        util.DEBUG_LOG('Storing URL for cached response in {0}: {1}: {2}'.format(base_key, cache_ref,
+                                                                                               util.cleanToken(url)))
 
             data = response.text.encode('utf8')
         except asyncadapter.TimeoutException:
