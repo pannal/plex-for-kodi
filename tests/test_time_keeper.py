@@ -6,13 +6,15 @@ OSD isn't kept alive until then (a 110-117 ms collection on every playback stop 
 
 import gc
 import weakref
+from types import SimpleNamespace
+from unittest import mock
 
 from kodienv import ENV
 
 ENV.abort_requested = True
 from plexnet import util as pnUtil  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
 
 
 class Owner(object):
@@ -21,10 +23,16 @@ class Owner(object):
 
 
 class TimeKeeperTest(KodiTestCase):
+    def setUp(self):
+        super(TimeKeeperTest, self).setUp()
+        ensure_plex_interface()  # the timer thread logs through plexnet's interface
+        patcher = mock.patch.object(pnUtil, 'APP', SimpleNamespace(timers=[]))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_a_stopped_timer_lets_its_owner_go(self):
         owner = Owner()
-        timer = pnUtil.RepeatingCounterTimer(60, owner.tick)
-        timer.start()
+        timer = pnUtil.RepeatingCounterTimer(60, owner.tick)  # starts itself
         timer.stop()
         self.assertFalse(timer.is_alive())
         ref = weakref.ref(owner)
