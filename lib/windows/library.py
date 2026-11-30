@@ -612,6 +612,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.setFocusId(self.POSTERS_PANEL_ID)
 
     def onReInit(self):
+        # back on the grid (from the player, say): Play and "Shuffle All" take a press again
+        PlaybackBtnMixin.onReInit(self)
         if self.refill:
             self.doRefill()
         if player.PLAYER.bgmPlaying:
