@@ -527,14 +527,24 @@ class PlayQueue(signalsmixin.SignalsMixin):
         if self.isRepeatOne:
             return True
 
-        if not self.allowSkipNext and -1 < list(self.items()).index(self.current()) < (len(list(self.items())) - 1):  # TODO: Was 'or' - did change cause issues?
-            return self.isRepeat and not self.isWindowed()
+        if not self.allowSkipNext:
+            items = list(self.items())
+            current = self.current()
+            # no current item yet (between a track starting and the queue catching up): nothing to skip to
+            if current is None or current not in items:
+                return False
+            if -1 < items.index(current) < (len(items) - 1):  # TODO: Was 'or' - did change cause issues?
+                return self.isRepeat and not self.isWindowed()
 
         return True
 
     def hasPrev(self):
         # return self.allowSkipPrev or self.items().index(self.current()) > 0
-        return list(self.items()).index(self.current()) > 0
+        items = list(self.items())
+        current = self.current()
+        if current is None or current not in items:
+            return False
+        return items.index(current) > 0
 
     def next(self):
         if self.isRepeatOne:
