@@ -174,8 +174,10 @@ class PlexServer(plexresource.PlexResource, signalsmixin.SignalsMixin):
         if search_query:
             q = '/hubs/search'
             params['query'] = search_query.lower()
-            if section:
-                params['sectionId'] = section
+            # what limits a search to one library: PMS ignores sectionId here. Only a library's own id: Playlists',
+            # the Watchlist's and a collection's keys aren't libraries, and search everything
+            if section and str(section).isdigit():
+                params['contentDirectoryID'] = section
 
             if count is not None:
                 params['limit'] = count
