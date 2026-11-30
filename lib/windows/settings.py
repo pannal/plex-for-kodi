@@ -15,6 +15,7 @@ from threading import Timer
 from iso639 import languages
 
 import lib.cache
+from lib import kodi_util
 from lib import util
 from lib import genres
 from lib import actions
@@ -1184,8 +1185,9 @@ class Settings(object):
                             util.translatePath("special://profile")),
                 InfoSetting('service_status', T(33689, 'Service running'),
                             lambda: "{} ({})".format(
-                                util.getGlobalProperty("service.started") and T(32328, "Yes") or T(32329, "No"),
-                                util.getGlobalProperty("service.version"))),
+                                util.getGlobalProperty(kodi_util.SERVICE_STARTED_PROP) and T(32328, "Yes")
+                                or T(32329, "No"),
+                                util.getGlobalProperty(kodi_util.SERVICE_VERSION_PROP))),
                 InfoSetting('i_last_update_check', T(33690, "Last update check"),
                             lambda: util.getGlobalProperty('last_update_check', datetime.datetime.fromtimestamp(0).strftime('%Y-%m-%dT%H:%M:%S.%f'))),
             )

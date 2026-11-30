@@ -9,6 +9,19 @@ from kodi_six import xbmc, xbmcgui, xbmcvfs, xbmcaddon
 ADDON = xbmcaddon.Addon()
 # the running add-on's own ID, so a copy installed under another ID starts, stops and reads strings from itself
 ADDON_ID = ADDON.getAddonInfo('id')
+# the stock add-on's ID: PM4K, which may be installed beside this copy
+STOCK_ADDON_ID = 'script.plexmod'
+
+
+def serviceProp(name, addon_id=ADDON_ID):
+    """The service's global property name for this copy. script.plex.* is shared by every installed copy, so a renamed
+    copy keeps its own: with a shared service.started, whichever copy's service ran second at boot took itself for a
+    restart after an update and skipped its kiosk start. The stock ID keeps the plain names."""
+    return name if addon_id == STOCK_ADDON_ID else '{0}.{1}'.format(name, addon_id)
+
+
+SERVICE_STARTED_PROP = serviceProp('service.started')
+SERVICE_VERSION_PROP = serviceProp('service.version')
 
 _build = None
 # buildversion looks like: XX.X[-TAG] (a+.b+.c+) (.+); there are kodi builds that don't set the build version
