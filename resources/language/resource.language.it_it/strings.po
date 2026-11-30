@@ -4343,3 +4343,11 @@ msgstr ""
 msgctxt "#35242"
 msgid "You're away after {time} with no user input (Note: playback never counts as being away)."
 msgstr ""
+
+msgctxt "#35407"
+msgid "Recommended"
+msgstr ""
+
+msgctxt "#35408"
+msgid "Library"
+msgstr ""
