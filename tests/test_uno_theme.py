@@ -37,6 +37,10 @@ MAY_BE_MISSING = {
     # DISCOVER_LIST_BASE_ID/DISCOVER_GROUP_BASE_ID: Plex Uno's person screen has no Discover rows - its credits are on
     # the Filmography screen (PersonWindow builds the rows only where the template has no Filmography button)
     "person": {401, 501},
+    # PM4K's transport row (repeat, shuffle, prev, skip back, play/pause, stop, skip forward, next, playlist) and its
+    # selection indicator group: Plex Uno's OSD has none - the uno theme's player opens seekdialog_uno.UnoSeekDialog,
+    # with Repeat and Shuffle as Settings rows and the play queue as a card row
+    "seek_dialog": {203, 401, 402, 404, 405, 406, 407, 408, 409, 410},
 }
 THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "uno")
 
