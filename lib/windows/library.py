@@ -539,12 +539,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             key = self.section.getLibrarySectionId()
         viewtype = util.getSetting('viewtype.{0}.{1}'.format(self.section.server.uuid, key))
 
-        if self.section.TYPE in ('artist', 'photo', 'photodirectory'):
-            self.setWindows(VIEWS_SQUARE.get('all'))
-            self.setDefault(VIEWS_SQUARE.get(viewtype))
-        else:
-            self.setWindows(VIEWS_POSTER.get('all'))
-            self.setDefault(VIEWS_POSTER.get(viewtype))
+        views = viewsFor(self.section)
+        self.setWindows(views.get('all'))
+        self.setDefault(views.get(viewtype))
 
     def setWatchlistDirty(self, *args, **kwargs):
         if self.section.TYPE == 'movies_shows':
@@ -1969,6 +1966,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             thumbDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie'])['thumb_dim']
             artDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie']).get('art_dim', (256, 256))
+            # the uno theme's Other Videos tiles (16:9 art) and track list rows (viewsFor())
+            uno = kodigui.themeShipsTemplates()
+            wide = uno and collection.isOtherVideos(self.section)
+            trackRows = uno and self.section.TYPE == 'artist'
 
             if not self.showPanelControl:
                 return
@@ -2018,6 +2019,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         # the uno theme's tile: the title, the artist dimmed under it
                         mli.setProperty('album.title', obj.title)
                         mli.setProperty('album.artist', obj.parentTitle)
+                        if trackRows:
+                            setTrackRow(mli, obj)
 
                         mli.setThumbnailImage(obj.defaultThumb.asTranscodedImageURL(*thumbDim))
 
@@ -2059,10 +2062,14 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         else:
                             if obj.TYPE == 'photodirectory' and obj.composite:
                                 mli.setThumbnailImage(obj.composite.asTranscodedImageURL(*thumbDim))
+                            elif wide and obj.TYPE == 'movie':
+                                mli.setThumbnailImage(wideThumb(obj))
                             else:
                                 mli.setThumbnailImage(obj.defaultThumb.asTranscodedImageURL(*thumbDim))
                         mli.dataSource = obj
                         mli.setProperty('summary', obj.get('summary'))
+                        if trackRows:
+                            setTrackRow(mli, obj)
 
                         # get secondary sort based info
                         sk_data = SORT_KEYS[self.section.TYPE].get(self.sort, {'subDisplay': None})
@@ -2221,3 +2228,66 @@ VIEWS_SQUARE = {
     'list': ListViewSquareWindow,
     'all': (SquaresWindow, ListViewSquareWindow)
 }
+
+
+class Ar16x9Window(PostersWindow):
+    """The uno theme's grid of an Other Videos section (Plex Uno's): its 16:9 tiles, three to a row, and no other
+    view."""
+    xmlFile = 'script-plex-ar16x9.xml'
+    VIEWTYPE = 'panel'
+    MULTI_WINDOW_ID = 0
+    ROW_SIZE = 3
+
+
+VIEWS_AR16X9 = {
+    'panel': Ar16x9Window,
+    'all': (Ar16x9Window,)
+}
+
+
+class TrackListWindow(ListViewSquareWindow):
+    """The uno theme's list view of a music section (Plex Uno's): the Artist screen's Popular Tracks rows - title,
+    artist under it, duration - without the detail pane (setTrackRow())."""
+    xmlFile = 'script-plex-listview-tracks.xml'
+
+
+# a music section's views under the uno theme: the same keys, the list its track rows
+VIEWS_SQUARE_MUSIC = {
+    'panel': SquaresWindow,
+    'list': TrackListWindow,
+    'all': (SquaresWindow, TrackListWindow)
+}
+
+# an Other Videos tile's art (Plex Uno's library grid)
+THUMB_WIDE_DIM = util.scaleResolution(512, 288)
+
+
+def viewsFor(section):
+    """The section's views: under the uno theme an Other Videos section's 16:9 grid alone and a music section's
+    track list; PM4K's otherwise."""
+    if kodigui.themeShipsTemplates():
+        if collection.isOtherVideos(section):
+            return VIEWS_AR16X9
+        if section.TYPE == 'artist':
+            return VIEWS_SQUARE_MUSIC
+    if section.TYPE in ('artist', 'photo', 'photodirectory'):
+        return VIEWS_SQUARE
+    return VIEWS_POSTER
+
+
+def wideThumb(obj):
+    """An Other Videos film's 16:9 tile: its art, or its thumb, a frame too."""
+    return (obj.defaultArt or obj.defaultThumb).asTranscodedImageURL(*THUMB_WIDE_DIM)
+
+
+def setTrackRow(mli, obj):
+    """A row of the uno theme's track list (includes/track_row.xml.tpl): a track's title, artist and duration; an
+    album's or artist's title, and an album's artist, so they read as rows there too."""
+    if obj.TYPE == 'track':
+        mli.setProperty('track.title', obj.title or '')
+        mli.setProperty('track.artist', obj.grandparentTitle or '')
+        mli.setProperty('track.duration', util.simplifiedTimeDisplay(obj.duration.asInt()))
+    else:
+        mli.setProperty('track.title', obj.defaultTitle or '')
+        mli.setProperty('track.artist', obj.parentTitle if obj.TYPE == 'album' else '')
+        mli.setProperty('track.duration', '')

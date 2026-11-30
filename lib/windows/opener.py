@@ -171,16 +171,11 @@ def sectionClicked(section, filter_=None, item_type=None, **kwargs):
     if not key.isdigit():
         key = section.getLibrarySectionId()
     viewtype = util.getSetting('viewtype.{0}.{1}'.format(section.server.uuid, key))
-    if section.TYPE in ('artist', 'photo', 'photodirectory'):
-        default = library.VIEWS_SQUARE.get(viewtype)
-        return handleOpen(
-            library.LibraryWindow, windows=library.VIEWS_SQUARE.get('all'), default_window=default, section=section, filter_=filter_, **kwargs
-        )
-    else:
-        default = library.VIEWS_POSTER.get(viewtype)
-        return handleOpen(
-            library.LibraryWindow, windows=library.VIEWS_POSTER.get('all'), default_window=default, section=section, filter_=filter_, **kwargs
-        )
+    views = library.viewsFor(section)
+    return handleOpen(
+        library.LibraryWindow, windows=views.get('all'), default_window=views.get(viewtype), section=section,
+        filter_=filter_, **kwargs
+    )
 
 
 def genreClicked(genre, **kwargs):
