@@ -87,6 +87,11 @@ class UnoThemeTest(unittest.TestCase):
         cls.uno = compiled("uno", [theme_dir])
         cls.base = compiled("modern-colored", [])
 
+    def test_the_compact_poster_views_are_the_small_poster_grid(self):
+        # Plex Uno has no compact variant: both compact views (ten across) show its small-poster grid
+        for name in ("posters-compact", "posters-small-compact"):
+            self.assertEqual(self.uno[name], self.uno["posters-small"], name)
+
     def test_every_uno_window_has_the_controls_its_python_uses(self):
         missing = {}
         for name, ids in window_control_ids().items():
