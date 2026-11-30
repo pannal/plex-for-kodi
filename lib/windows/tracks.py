@@ -348,6 +348,7 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
     def playButtonClicked(self, shuffle=False):
         pl = playlist.LocalPlaylist(self.album.all(), self.album.getServer())
         pl.startShuffled = shuffle
+        pl.sourcePath = '/library/metadata/{0}'.format(self.album.ratingKey)
         self.openWindow(musicplayer.MusicPlayerWindow, track=pl.current(), playlist=pl)
 
     def trackPanelClicked(self):

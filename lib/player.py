@@ -2128,6 +2128,7 @@ class AudioPlayerHandler(BasePlayerHandler):
     def __init__(self, player, session_id=None):
         BasePlayerHandler.__init__(self, player, session_id=session_id)
         self.timelineType = 'music'
+        self.source = ''  # the path a local queue was built from; a server queue says its own
         util.setGlobalProperty('track.ID', '')
         self.extractTrackInfo()
 
@@ -2583,20 +2584,23 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
 
     OFFSET_RE = re.compile(r'(offset=)\d+')
 
-    def playingAudioQueue(self):
-        """The server play queue the music playing now comes from, or None."""
+    def playingAudioSource(self):
+        """The path the music playing now was queued from, as a queue's uri carries it, or '': a server queue's own
+        record of it (its playQueueSourceURI), else what the local queue was built from (an album, a list given a
+        sourcePath)."""
         if not isinstance(self.handler, AudioPlayerHandler) or not self.isPlayingAudio():
-            return None
-        return getattr(self.handler, 'playQueue', None)
+            return ''
+        pq = self.handler.playQueue
+        if pq is not None:
+            return pq.sourcePath
+        return self.handler.source and playqueue.queueSourcePath(self.handler.source)
 
     def isPlayingAudioFrom(self, path):
-        """Whether the music playing now comes from a queue built from the directory at path (an album's
-        /library/metadata/<ratingKey>), on PMS's own record of the queue's source: a track of it playing from another
-        list doesn't count."""
-        pq = self.playingAudioQueue()
-        if pq is None or not path:
+        """Whether the music playing now was queued from the directory at path (an album's /library/metadata/
+        <ratingKey>): a track of it playing from another list doesn't count."""
+        if not path:
             return False
-        return playqueue.sameQueueSource(getattr(pq, 'sourcePath', ''), playqueue.queueSourcePath(path))
+        return playqueue.sameQueueSource(self.playingAudioSource(), playqueue.queueSourcePath(path))
 
     def __init__(self, *args, **kwargs):
         super(PlexPlayer, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly
@@ -3243,6 +3247,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = True
         self.sessionID = "ALB%s" % album.ratingKey
         self.handler = AudioPlayerHandler(self, session_id=self.sessionID)
+        self.handler.source = '/library/metadata/%s' % album.ratingKey
         self.handler.setup()
         self.playerObject = plexplayer.PlexAudioPlayer(session_id=self.sessionID)
         plist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
@@ -3265,6 +3270,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = True
         self.sessionID = "PLS%s" % getattr(playlist, "ratingKey", getattr(playlist, "id", random.randint(0, 1000)))
         self.handler = AudioPlayerHandler(self, session_id=self.sessionID)
+        self.handler.source = playlist.sourcePath
         self.handler.setup()
         self.playerObject = plexplayer.PlexAudioPlayer(session_id=self.sessionID)
         plist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
