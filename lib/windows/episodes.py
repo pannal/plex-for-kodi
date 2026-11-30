@@ -624,7 +624,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                     return
 
                 kodigui.waitForVisibility(set_focus, amount=2)
-                self.setCondFocusId(set_focus)
+                if xbmc.getCondVisibility('Control.IsVisible({0})'.format(set_focus)):
+                    self.setCondFocusId(set_focus)
+                else:
+                    # never visible in time (a slow reload): focus forced onto it anyway is refused by Kodi, which
+                    # left the window with no focused control at all - the episode list instead
+                    util.DEBUG_LOG("Episodes: Play button {0} never became visible, focusing the episode list", set_focus)
+                    self.setCondFocusId(self.EPISODE_LIST_ID)
 
     @busy.dialog()
     def setup(self):

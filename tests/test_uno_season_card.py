@@ -233,6 +233,22 @@ class CardMenuTest(KodiTestCase):
         win.updateItems.assert_called_once_with(None)
 
 
+class PlayFocusTest(KodiTestCase):
+    def test_the_list_when_play_never_shows(self):
+        win = window([ep(1)])
+        win.closing = False
+        win.fromWatchlist = False
+        win.currentItemLoaded = True
+        win.hadUserInteraction = False
+        win.episodeListControl = Row([kodigui.ManagedListItem('')])
+        win.getFocusId = lambda: 0
+        win.setCondFocusId = mock.Mock()
+        with mock.patch.object(episodes.kodigui, 'waitForVisibility'), \
+                mock.patch.object(episodes.xbmc, 'getCondVisibility', return_value=False):
+            win.selectPlayButton()
+        win.setCondFocusId.assert_called_once_with(episodes.EpisodesWindow.EPISODE_LIST_ID)
+
+
 class TemplateTest(KodiTestCase):
     def test_the_uno_row_has_resume_and_restart(self):
         engine = make_engine(tempfile.mkdtemp(prefix='um4k-card-'))
