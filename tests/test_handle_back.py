@@ -164,11 +164,15 @@ class BackResetRowsTest(KodiTestCase):
         self.assertNotIn(subitems.ShowWindow.SUB_ITEM_LIST_ID, rows)
 
     def test_artist_includes_albums_and_has_no_roles_or_extras(self):
-        # UM4K's Artist screen (PM4K's): albums 400 and Related 401; Plex Uno's popular tracks (402) and album-type
-        # rows (404, 405) join when its music screens come over
-        rows = subitems.ArtistWindow.backResetRows(_Controls(subitems.ArtistWindow))
+        # PM4K's Artist template: albums 400 and Related 401; the uno theme's adds popular tracks (402) and its
+        # album-type rows (404, 405 here)
+        controls = _Controls(subitems.ArtistWindow)
+        controls.hasTypeRows = False
+        rows = subitems.ArtistWindow.backResetRows(controls)
         self.assertEqual({400, 401}, set(rows))
         self.assertNotIn(None, rows)
+        controls.hasTypeRows = True
+        self.assertEqual({400, 401, 402, 404, 405}, set(subitems.ArtistWindow.backResetRows(controls)))
 
     def test_preplay(self):
         rows = preplay.PrePlayWindow.backResetRows(_Controls(preplay.PrePlayWindow))
