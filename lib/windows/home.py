@@ -21,6 +21,7 @@ from lib.path_mapping import pmm
 from lib.plex_hosts import pdm
 from lib.util import T
 from . import busy
+from . import dialog
 from . import dropdown
 from . import kodigui
 from . import opener
@@ -4989,7 +4990,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             else:
                 util.setSetting('previous_server.{}'.format(plexapp.ACCOUNT.ID), prevUUID)
 
-    def showUserMenu(self, mouse=False):
+    def userMenuItems(self):
+        """The user menu's options, as list items whose data source is the option (doUserOption())."""
         provider = providers.activeId() or providers.DEFAULT
         items = []
         if util.getGlobalProperty("update_available"):
@@ -5029,6 +5031,17 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             items.append(kodigui.ManagedListItem(T(32460, 'Sign In'), data_source='signin'))
         items.append(kodigui.ManagedListItem(T(32924, 'Minimize'), data_source='minimize'))
         items.append(kodigui.ManagedListItem(T(32336, 'Exit'), data_source='exit'))
+        return items
+
+    def showUserMenu(self, mouse=False):
+        items = self.userMenuItems()
+        if self.hasRail:
+            # the uno theme's own dialog beside the sidebar, where PM4K's Home has an in-screen dropdown
+            choice = dialog.showOptionsDialog('', [(mli.dataSource, mli.getLabel()) for mli in items], menu=True,
+                                              user_menu=True, hold_dim=True)
+            if choice:
+                self.doUserOption(force_option=choice)
+            return
 
         if len(items) > 1:
             items[0].setProperty('first', '1')

@@ -200,11 +200,33 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         self.setFocusId(self.OPTIONS_LIST_ID)
 
 
+class UserMenuDialog(SelectDialog):
+    """The uno theme's user menu, beside the sidebar (script-plex-user_menu.xml.tpl): the picker's cards in a frame of
+    their own, with no heading, as tall as its options - its panel's top at 42, where PM4K's in-screen dropdown
+    started, and the list at 345, beside the sidebar's rail."""
+    xmlFile = 'script-plex-user_menu.xml'
+
+    FRAME_X = 345  # the list's left, 20 inside the panel's
+    FRAME_TOP = 42  # the panel's top
+    PAD = 17  # panel above the first row and below the last (their cards 3 in: 20 to each)
+
+    def fitFrame(self, rows):
+        """The panel round the rows, up to the template's 13 (then it scrolls)."""
+        listHeight = min(rows * self.ROW_HEIGHT, util.vscalei(self.LIST_HEIGHT))
+        height = listHeight + util.vscalei(2 * self.PAD)
+        self.optionsList.setHeight(listHeight)
+        self.getControl(self.FRAME_BACKDROP_ID).setHeight(height)
+        self.getControl(self.FRAME_SHADOW_ID).setHeight(height + util.vscalei(80))
+        self.getControl(self.FRAME_GROUP_ID).setPosition(self.FRAME_X, util.vscalei(self.FRAME_TOP + self.PAD))
+
+
 def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, trim=True, on_choice=None, menu=False,
-                      nested=False, beside_sidebar=False, hold_dim=False):
-    w = SelectDialog.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,
-                          trim=trim, on_choice=on_choice, menu=menu, nested=nested, beside_sidebar=beside_sidebar,
-                          hold_dim=hold_dim)
+                      nested=False, beside_sidebar=False, hold_dim=False, user_menu=False):
+    """user_menu: the uno theme's user menu (UserMenuDialog)."""
+    cls = UserMenuDialog if user_menu else SelectDialog
+    w = cls.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,
+                 trim=trim, on_choice=on_choice, menu=menu, nested=nested, beside_sidebar=beside_sidebar,
+                 hold_dim=hold_dim)
     choice = w.choice
     del w
     util.garbageCollect()
