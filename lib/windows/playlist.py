@@ -97,6 +97,7 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def onFirstInit(self):
         self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSummary()
         self.playlistListControl = kodigui.ManagedControlList(self, self.PLAYLIST_LIST_ID, 5)
         self.setProperties()
         player.PLAYER.on('new.video', self.onNewVideo)
@@ -159,6 +160,8 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.playlistListClicked(no_item=True, shuffle=False, play=True)
         elif controlID == self.SHUFFLE_BUTTON_ID:
             self.playlistListClicked(no_item=True, shuffle=True, play=True)
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.showFullSummary(self.playlist.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
         elif controlID == self.SEARCH_BUTTON_ID:
@@ -337,7 +340,7 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         # cleared: a reused window id can carry another playlist's; noteArtShape() sets it as the rows fill
         self.setProperty('playlist.mixed', '')
         self.setProperty('playlist.meta', T(35159, 'Smart playlist') if self.playlist.smart.asBool() else '')
-        self.setProperty('summary', util.summaryForBox(self.playlist.get('summary')))
+        self.setSummary(self.playlist.get('summary'))
 
     def thumbFallback(self, name=None):
         """A stand-in image's skin path: by the art's shape (music, movie, movie16x9), else by the playlist's type."""
