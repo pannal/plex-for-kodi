@@ -92,6 +92,10 @@ class UnoThemeTest(unittest.TestCase):
         for name in ("posters-compact", "posters-small-compact"):
             self.assertEqual(self.uno[name], self.uno["posters-small"], name)
 
+    def test_the_big_confirm_box_is_the_confirm_box(self):
+        # sized to its message by OptionsDialog.fitFrame(), up to 12 lines, then it scrolls
+        self.assertEqual(self.uno["options_dialog_big"], self.uno["options_dialog"])
+
     def test_every_uno_window_has_the_controls_its_python_uses(self):
         missing = {}
         for name, ids in window_control_ids().items():
