@@ -14,7 +14,7 @@ ENV.abort_requested = True
 from lib import util  # noqa: E402
 from lib.windows import home, windowutils  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, UnoTestCase  # noqa: E402
 
 MOVIES = SimpleNamespace(key='1', title='Movies', type='movie')
 SHOWS = SimpleNamespace(key='2', title='TV Shows', type='show')
@@ -50,7 +50,7 @@ def homeWindow():
                            getProperty=lambda key: props.get(key, ''))
 
 
-class UnoSidebarTest(KodiTestCase):
+class UnoSidebarTest(UnoTestCase, KodiTestCase):
     def setUp(self):
         super().setUp()
         patch = mock.patch.object(windowutils, 'HOME', homeWindow())

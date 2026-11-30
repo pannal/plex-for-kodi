@@ -20,7 +20,7 @@ ENV.abort_requested = True
 from plexnet import audio, video  # noqa: E402
 from lib import panel_texture  # noqa: E402
 from lib import util  # noqa: E402
-from lib.windows import kodigui  # noqa: E402
+from lib.windows import kodigui, windowutils  # noqa: E402
 
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
 
@@ -87,6 +87,15 @@ class ThemeTest(KodiTestCase):
         for theme, ships in (('uno', True), ('modern', False), ('custom', False)):
             with mock.patch.object(util, 'getSetting', return_value=theme):
                 self.assertIs(kodigui.themeShipsTemplates(), ships, theme)
+
+    def test_pm4ks_themes_never_ask_a_window_for_the_uno_controls(self):
+        window = mock.Mock()
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=False):
+            self.assertFalse(windowutils.hasControl(window, 9001))
+        window.getControl.assert_not_called()
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            self.assertTrue(windowutils.hasControl(window, 9001))
+        window.getControl.assert_called_once_with(9001)
 
 
 class Image(object):

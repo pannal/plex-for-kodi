@@ -14,7 +14,7 @@ ENV.abort_requested = True
 from lib import util  # noqa: E402
 from lib.windows import genres, kodigui, library, windowutils  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, UnoTestCase  # noqa: E402
 
 
 def window(kind='movie', tabs=True):
@@ -56,7 +56,7 @@ class SortTest(KodiTestCase):
         self.assertEqual(util.getGlobalProperty('sort.alpha'), '')
 
 
-class TabsTest(KodiTestCase):
+class TabsTest(UnoTestCase, KodiTestCase):
     def tabs(self, win):
         return [(m.getProperty('content.mode'), m.getProperty('current')) for m in win.tabList.items]
 
@@ -129,7 +129,7 @@ class AlbumTilesTest(KodiTestCase):
         self.assertEqual(tile.getLabel(), 'Band\nRecord')  # PM4K's own templates' two lines
 
 
-class GenresTest(KodiTestCase):
+class GenresTest(UnoTestCase, KodiTestCase):
     """The genres screen (Categories) in the uno theme: the library shell's rail, its section active; no tabs yet."""
 
     def window(self):

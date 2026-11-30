@@ -39,7 +39,11 @@ class GoHomeMixin():
 
 
 def hasControl(window, control_id):
-    """Whether the window's template has the control: how a screen finds out which theme's layout it has."""
+    """Whether the window's template has the control: how a screen finds out which theme's layout it has. The controls
+    asked about are the uno theme's: under a theme without templates of its own, Kodi isn't asked (it logs every
+    miss)."""
+    if not kodigui.themeShipsTemplates():
+        return False
     try:
         window.getControl(control_id)
     except RuntimeError:
