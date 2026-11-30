@@ -1257,6 +1257,9 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
     def getRelated(self, offset=None, limit=None, _max=36):
         return self.show().getRelated(offset=offset, limit=limit, _max=_max)
 
+    def relatedKey(self, _max=36):
+        return self.show().relatedKey(_max=_max)
+
 
 @plexobjects.registerLibType
 class Clip(PlayableVideo):

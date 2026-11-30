@@ -41,6 +41,11 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.mediaItem.getRelated(offset=offset, limit=amount)
 
 
+# The uno theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
+class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+    pass
+
+
 class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, SeasonsMixin,
                  DeleteMediaMixin, RatingsMixin, RolesMixin, PlaybackBtnMixin, WatchlistUtilsMixin, ThemeMusicMixin,
                  CommonMixin, TasksMixin, playbacksettings.PlaybackSettingsMixin):
@@ -146,8 +151,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             # fixme, multiple? choice?
             self.mediaItem.related_source = "more-from-credits"
         self.mediaItem.reload(includeExtras=1, includeExtrasCount=10, includeOnDeck=1)
-        self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
-                                                 parent_window=self)
+        cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+        self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
+                                    parent_window=self)
 
         self.watchlist_setup(self.mediaItem)
         if self.fromWatchlist:
@@ -328,7 +334,13 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            self.openItem(self.relatedListControl)
+            if pagination.isMoreSelected(self.relatedListControl):
+                # its whole list in the poster grid (RelatedRowPaginator)
+                from . import see_more
+                see_more.openRowGrid(self, self.mediaItem.server, self.mediaItem.relatedKey(),
+                                     self.getProperty('related.header'), self.relatedListControl)
+            else:
+                self.openItem(self.relatedListControl)
         elif controlID == self.ROLES_LIST_ID:
             if not self.roleClicked():
                 return

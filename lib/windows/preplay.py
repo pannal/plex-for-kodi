@@ -88,6 +88,15 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
         mli.setProperty('progress', util.getProgressImage(item))
 
 
+# The uno theme's rows of a server item: the first 20 and "See more", as the Home rows (pagination.rowMax())
+class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+    pass
+
+
+class CollectionRowPaginator(pagination.RowMaxMixin, CollectionPaginator):
+    pass
+
+
 class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, RatingsMixin,
                     PlaybackBtnMixin, ThemeMusicMixin, RolesMixin, CommonMixin, WatchlistUtilsMixin, TasksMixin,
                     PlaybackReturnMixin):
@@ -357,9 +366,23 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            self.openItem(self.relatedListControl)
+            if pagination.isMoreSelected(self.relatedListControl):
+                # its whole list in the poster grid (RelatedRowPaginator)
+                from . import see_more
+                see_more.openRowGrid(self, self.video.server, self.video.relatedKey(),
+                                     self.getProperty('related.header'), self.relatedListControl)
+            else:
+                self.openItem(self.relatedListControl)
         elif controlID in self.COLLECTION_LIST_IDS:
-            self.openItem(self.collectionListControls[self.COLLECTION_LIST_IDS.index(controlID)])
+            idx = self.COLLECTION_LIST_IDS.index(controlID)
+            control = self.collectionListControls[idx]
+            paginator = self.collectionPaginators[idx]
+            if paginator and pagination.isMoreSelected(control):
+                from . import see_more
+                see_more.openRowGrid(self, self.video.server, paginator._path,
+                                     self.getProperty('collection.header.{0}'.format(idx)), control)
+            else:
+                self.openItem(control)
         elif controlID == self.ROLES_LIST_ID:
             if not self.roleClicked():
                 return
@@ -779,8 +802,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.video.related_source = "more-from-credits"
         self.video.reload(checkFiles=1, **VIDEO_RELOAD_KW)
         try:
-            self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.video.relatedCount),
-                                                     parent_window=self)
+            cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+            self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.video.relatedCount),
+                                        parent_window=self)
         except ValueError:
             raise util.NoDataException
 
@@ -1001,6 +1025,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         except Exception:
             util.ERROR()
 
+        rowCls = CollectionRowPaginator if pagination.rowMax(self.fromWatchlist) else CollectionPaginator
         for i, list_control in enumerate(self.collectionListControls):
             if i >= len(collections):
                 list_control.reset()
@@ -1016,7 +1041,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 # Fallback: filter-based path. Works but ignores custom sort order.
                 path = '/library/sections/{0}/all?type=1&{1}'.format(section_id, collection.filter)
 
-            paginator = CollectionPaginator(list_control, parent_window=self, leaf_count=0)
+            paginator = rowCls(list_control, parent_window=self, leaf_count=0)
             paginator.setup(self.video.server, path)
             try:
                 paginator.paginate()
