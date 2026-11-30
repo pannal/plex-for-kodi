@@ -1663,7 +1663,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 mli.setBoolProperty('unwatched.count.large', mli.dataSource.unViewedLeafCount > 999)
             else:
                 mli.setProperty('unwatched', '1')
-        mli.setBoolProperty('watched', mli.dataSource.isFullyWatched)
+        mli.setBoolProperty('watched', mli.dataSource.isPlayed)
         mli.setProperty('progress', util.getProgressImage(mli.dataSource))
 
     def setTitle(self):
@@ -2136,7 +2136,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         mli.setProperty('art', obj.defaultArt.asTranscodedImageURL(*artDim))
                         if not obj.isWatched:
                             mli.setProperty('unwatched', '1')
-                        mli.setBoolProperty('watched', obj.isFullyWatched)
+                        mli.setBoolProperty('watched', obj.isPlayed)
                         mli.setProperty('initialized', '1')
                     else:
                         mli.clear()

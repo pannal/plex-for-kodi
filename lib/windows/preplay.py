@@ -95,7 +95,7 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
 
     def prepareListItem(self, item, mli):
         mli.setProperty('unwatched', not item.isWatched and '1' or '')
-        mli.setBoolProperty('watched', item.isFullyWatched)
+        mli.setBoolProperty('watched', item.isPlayed)
         mli.setProperty('progress', util.getProgressImage(item))
 
 
@@ -867,7 +867,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setProperty('duration', self.video.duration and util.durationToText(self.video.duration.asInt()))
         self.setSummary(self.video.summary.strip().replace('\t', ' '))
         self.setProperty('unwatched', not self.video.isWatched and '1' or '')
-        self.setBoolProperty('watched', self.video.isFullyWatched)
+        self.setBoolProperty('watched', self.video.isPlayed)
         self.setBoolProperty('disable_playback', self.fromWatchlist)
         self.setProgressProperties()
 

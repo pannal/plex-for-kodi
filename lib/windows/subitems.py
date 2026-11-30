@@ -183,11 +183,12 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         self.setProperty('date', self.mediaItem.year)
         self.setSeasonCount()
         self.setBoolProperty('disable_playback', self.fromWatchlist)
-        if not self.mediaItem.isWatched:
+        # Plex's "played" (every episode played): a re-watch in progress keeps the tick
+        if not self.mediaItem.isPlayed:
             self.setProperty('unwatched.count', str(self.mediaItem.unViewedLeafCount) or '')
             self.setBoolProperty('unwatched.count.large', self.mediaItem.unViewedLeafCount > 999)
         else:
-            self.setBoolProperty('watched', self.mediaItem.isWatched)
+            self.setBoolProperty('watched', self.mediaItem.isPlayed)
 
         self.setProperty('extras.header', T(32305, 'Extras'))
         self.setProperty('related.header', T(32306, 'Related Shows') if not self.fromWatchlist else T(34018, 'Related Media'))
