@@ -29,6 +29,7 @@ from . import kodigui
 from . import opener
 from . import videoplayer
 from . import optionsdialog
+from . import panel_colors
 from . import preplay
 from . import search
 from . import subitems
@@ -323,7 +324,13 @@ class ChunkRequestTask(backgroundthread.Task):
 
             if self.isCanceled():
                 return
+            # the uno theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
+            # albums' and tracks' covers after (one request each)
+            panel_colors.warm(items)
+            if self.isCanceled():
+                return
             self.callback(items, self.start)
+            panel_colors.warmLater(items)
         except plexnet.exceptions.BadRequest:
             util.DEBUG_LOG('404 on section: {0}', repr(self.section.title))
 

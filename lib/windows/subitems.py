@@ -19,6 +19,7 @@ from . import kodigui
 from . import musicplayer
 from . import opener
 from . import pagination
+from . import panel_colors
 from . import playbacksettings
 from . import search
 from . import tracks
@@ -857,6 +858,9 @@ class ArtistWindow(ShowWindow):
         if self.hasTypeRows:
             self.fillTypeRows()
             self.updatePopularPlayingHere()
+        # the albums' covers' colours (panel_colors.py), ready for the Album screens they open
+        rows = [self.subItemListControl] + list(getattr(self, 'albumTypeListControls', {}).values())
+        panel_colors.warmLater([mli.dataSource for control in rows for mli in control if mli.dataSource is not None])
 
     def playButtonClicked(self, shuffle=False):
         pl = playlist.LocalPlaylist(self.mediaItem.all(), self.mediaItem.getServer(), self.mediaItem)
