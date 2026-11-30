@@ -183,11 +183,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setBoolProperty("is_watchlisted", self.is_watchlisted)
 
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
-        try:
-            self.getControl(self.RESUME_BUTTON_ID)
-            self.hasResumeButtons = True
-        except RuntimeError:
-            self.hasResumeButtons = False  # PM4K's own template: Play and its In Progress menu
+        # without them (PM4K's own template): Play and its In Progress menu
+        self.hasResumeButtons = windowutils.hasControl(self, self.RESUME_BUTTON_ID)
         self.setup()
         self.initialized = True
 
