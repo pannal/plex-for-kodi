@@ -119,6 +119,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
     def onFirstInit(self):
         self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSummary()
         self.focusPlayButton()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
@@ -165,7 +166,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
     def updateProperties(self):
         self.setProperty('title', self.mediaItem.title)
         self.setProperty('clear.logo', util.clearLogoFrom(self.mediaItem, *self.CLEAR_LOGO_DIM))
-        self.setProperty('summary', self.mediaItem.summary)
+        self.setSummary(self.mediaItem.summary)
         self.setProperty('thumb', self.mediaItem.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[self.mediaItem.type]['main.thumb']))
         self.updateBackgroundFrom(self.mediaItem)
         self.setProperty('duration', util.durationToText(self.mediaItem.fixedDuration()))
@@ -341,6 +342,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.waitAndSetFocus(self.WL_BTN_STATE_WATCHLISTED if is_watchlisted else self.WL_BTN_STATE_NOT_WATCHLISTED)
         elif controlID == self.SHUFFLE_BUTTON_ID:
             self.shuffleButtonClicked()
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.showFullSummary(self.mediaItem.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
         elif controlID == self.SEARCH_BUTTON_ID:
@@ -807,6 +810,7 @@ class ArtistWindow(ShowWindow):
 
     def onFirstInit(self):
         self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSummary()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
         self.hasTypeRows = windowutils.hasControl(self, self.POPULAR_TRACKS_LIST_ID)
@@ -882,7 +886,7 @@ class ArtistWindow(ShowWindow):
             control.removeItem(mli.pos())
 
     def updateProperties(self):
-        self.setProperty('summary', self.mediaItem.summary)
+        self.setSummary(self.mediaItem.summary)
         self.setProperty('thumb', self.mediaItem.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[self.mediaItem.type]['main.thumb']))
         self.setProperty('related.header', T(32960, 'Similar Artists'))
         if self.hasTypeRows:
@@ -901,6 +905,8 @@ class ArtistWindow(ShowWindow):
         else:
             self.mediaItem.reload(includeRelated=1, includeRelatedCount=20)
             albums = self.mediaItem.albums() + list(self.mediaItem.otherAlbums)
+        # again from the full artist: one from the music grid comes without its biography
+        self.setSummary(self.mediaItem.summary)
         self.setProperty('artist.title', self.mediaItem.title)
         genres = u' / '.join([g.tag for g in util.removeDups(self.mediaItem.genres())][:6])
         self.setProperty('artist.genre', genres)

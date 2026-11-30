@@ -150,8 +150,27 @@ class SidebarMixin(object):
             setSidebarFocus('')
 
 
+# The uno theme's button over a screen's summary box, which opens the whole summary (UtilMixin.setupSummary())
+SUMMARY_BUTTON_ID = 350
+
+
 class UtilMixin(GoHomeMixin):
     _rowFocused = False
+    hasSummaryButton = False
+    _summaryText = ''
+
+    def setupSummary(self):
+        """The uno theme's summary button over the summary box (350): the box then shows the summary cut to fit, the
+        button opens the whole of it (showFullSummary())."""
+        self.hasSummaryButton = hasControl(self, SUMMARY_BUTTON_ID)
+
+    def setSummary(self, text):
+        self._summaryText = text or ''
+        self.setProperty('summary', util.summaryForBox(text) if self.hasSummaryButton else self._summaryText)
+
+    def showFullSummary(self, title):
+        from . import info
+        info.showSummary(title, self._summaryText)
 
     def __init__(self):
         self.exitCommand = None
