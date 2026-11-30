@@ -830,6 +830,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setInfo()
         if self.hasResumeButtons and self.getProperty('in.progress'):
             self.focusPlayButton()  # Play has made way for Resume now that setInfo() knows the video's progress
+        # a Discover film with the Watchlist off: no button in the row - the summary, else the first row
+        self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
         self.setBoolProperty("initialized", True)
         self.batch_simple([(self.fillRoles, None, None),
                            (self.fillReviews, None, None),

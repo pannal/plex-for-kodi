@@ -166,6 +166,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.setBoolProperty("is_watchlisted", self.is_watchlisted)
 
         self.updateProperties()
+        # a Discover show with the Watchlist off: no button in the row - the summary, else the seasons
+        self.focusWithoutWatchlist(fallback=self.SUB_ITEM_LIST_ID)
         self.setBoolProperty("initialized", True)
         self.batch_simple([(self.fill, None, None),
                            (self.fillExtras, None, None),
