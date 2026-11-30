@@ -22,13 +22,10 @@ KNOWN_UNSET = frozenset((
     'is.offline',
     'is.skip.children.card',
     'no.hubs',
-    'popular.playing.here',
-    'popular_tracks.header',
     'restore.item',
     'row.focused',
     'script.plex.nav_hidden',
     'server.unavailable',
-    'track.album',
     'track.artist',
     'track.title',
 ))
