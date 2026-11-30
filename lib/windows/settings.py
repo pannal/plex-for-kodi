@@ -3,10 +3,8 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 
 import json
-import re
 import sys
 import datetime
-import textwrap
 import types
 
 import plexnet
@@ -1621,19 +1619,6 @@ def showQualityDialog(video):
     video.settings.setPrefOverride('online_quality2', choice)
 
 
-# The uno theme's settings pickers' description panel: about this many characters of font10 to a line of its 590
-DESCRIPTION_LINE_CHARS = 52
-
-
-def descriptionLines(text, width=DESCRIPTION_LINE_CHARS):
-    """How many lines a description takes in the uno settings pickers' panel: wrapped at word boundaries, Kodi's
-    formatting tags ([B], [COLOR ...]) taking no room, an empty line still one."""
-    lines = 0
-    for para in re.sub(r'\[/?[A-Z]+[^\]]*\]', '', text or '').split('\n'):
-        lines += max(1, len(textwrap.wrap(para, width)))
-    return lines
-
-
 class SettingsPickerDialog(dialog.SelectDialog):
     """
     The add-on's Settings in the uno theme, as pickers (script-plex-settings_picker.xml.tpl): the option picker beside
@@ -1714,7 +1699,7 @@ class SettingsPickerDialog(dialog.SelectDialog):
         if desc:
             lines = self._descLines.get(desc)
             if lines is None:
-                lines = self._descLines[desc] = max(1, min(descriptionLines(desc), self.MAX_LINES))
+                lines = self._descLines[desc] = max(1, min(util.wrappedLines(desc), self.MAX_LINES))
             height = lines * self.LINE_HEIGHT + 2 * self.PAD
             if height != self._descHeight:
                 self._descHeight = height

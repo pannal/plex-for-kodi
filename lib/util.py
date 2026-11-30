@@ -17,6 +17,7 @@ import contextlib
 import subprocess
 import unicodedata
 import pprint
+import textwrap
 
 import six.moves.urllib.request, six.moves.urllib.parse, six.moves.urllib.error
 import six
@@ -162,6 +163,20 @@ def showTextDialog(heading, text):
 
 def sortTitle(title):
     return title.startswith('The ') and title[4:] or title
+
+
+# About this many characters of font10 to a line of the uno theme's 590-wide message boxes (wrappedLines())
+WRAP_CHARS = 52
+
+
+def wrappedLines(text, width=WRAP_CHARS):
+    """How many lines text takes in a message box, wrapped at word boundaries at about width characters: Kodi's
+    formatting tags ([B], [COLOR ...]) take no room, an empty line still one. Plex Uno measures the glyphs; a count of
+    characters errs a line either way."""
+    lines = 0
+    for para in re.sub(r'\[/?[A-Z]+[^\]]*\]', '', text or '').split('\n'):
+        lines += max(1, len(textwrap.wrap(para, width)))
+    return lines
 
 
 def widenParagraphBreaks(text):

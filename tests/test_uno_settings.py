@@ -124,7 +124,7 @@ class DescriptionTest(KodiTestCase):
         controls = {}
         dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
         dlg.fitDescription()
-        lines = settings.descriptionLines('word ' * 30)
+        lines = settings.util.wrappedLines('word ' * 30)
         self.assertGreater(lines, 1)
         self.assertEqual(dlg.props['description'], 'word ' * 30)
         height = lines * settings.SettingsPickerDialog.LINE_HEIGHT + 2 * settings.SettingsPickerDialog.PAD
