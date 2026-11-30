@@ -6,7 +6,6 @@ import atexit
 import threading
 import six
 import sys
-import logging
 import time
 
 try:
@@ -26,12 +25,13 @@ from . import providers
 from . import localmode
 
 from plexnet import plexapp
+from plexnet.util import cleanToken
 from .templating import render_templates
 from .windows import background, userselect, home, windowutils, kodigui, busy
 from . import player
 from . import backgroundthread
 from . import util
-from .logging import KodiLogProxyHandler
+from .logging import logUrllib3
 from .kodi_util import ADDON_ID
 from .data_cache import dcm
 
@@ -48,10 +48,7 @@ else:
 
 
 if util.addonSettings.debugRequests:
-    logger = logging.getLogger("urllib3")
-    logger.addHandler(KodiLogProxyHandler(level=logging.DEBUG,
-                                          log_func=lambda *a, **kw: util.log(*a, prepend_msg="[urllib3]", **kw)))
-    logger.setLevel(logging.DEBUG)
+    logUrllib3(cleanToken)
 
 
 def waitForThreads():
