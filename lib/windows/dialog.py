@@ -208,6 +208,13 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         return items
 
 
+class SidebarMenuDialog(SelectDialog):
+    """A section's menu beside the uno theme's sidebar (HomeWindow._showSectionMenu()): the option picker without the
+    zorder that keeps the others above the video player's OSD, so what its rows open over it (Manage Hubs, Kodi's
+    folder browser) opens on top (script-plex-sidebar_menu.xml.tpl)."""
+    xmlFile = 'script-plex-sidebar_menu.xml'
+
+
 class UserMenuDialog(SelectDialog):
     """The uno theme's user menu, beside the sidebar (script-plex-user_menu.xml.tpl): the picker's cards in a frame of
     their own, with no heading, as tall as its options - its panel's top at 42, where PM4K's in-screen dropdown
