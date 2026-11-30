@@ -39,9 +39,9 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.mediaItem.getRelated(offset=offset, limit=amount)
 
 
-class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, DeleteMediaMixin, RatingsMixin,
-                 RolesMixin, PlaybackBtnMixin, WatchlistUtilsMixin, ThemeMusicMixin, CommonMixin, TasksMixin,
-                 playbacksettings.PlaybackSettingsMixin):
+class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, SeasonsMixin,
+                 DeleteMediaMixin, RatingsMixin, RolesMixin, PlaybackBtnMixin, WatchlistUtilsMixin, ThemeMusicMixin,
+                 CommonMixin, TasksMixin, playbacksettings.PlaybackSettingsMixin):
     xmlFile = 'script-plex-seasons.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -113,6 +113,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
         TasksMixin.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
         self.focusPlayButton()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
@@ -302,6 +303,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
         kodigui.ControlledWindow.onAction(self, action)
 
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.SUB_ITEM_LIST_ID:
@@ -341,6 +344,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
 
         if 399 < controlID < 500:
@@ -436,6 +440,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
             self.mediaItem = self.mediaItems[pos]
 
         return True
+
+    def sidebarSectionKey(self):
+        return windowutils.librarySectionKey(getattr(self, 'mediaItem', None))
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self, section_id=self.mediaItem.getLibrarySectionId() or None))
@@ -734,6 +741,7 @@ class ArtistWindow(ShowWindow):
                 self.RELATED_LIST_ID: self.relatedListControl}
 
     def onFirstInit(self):
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
 

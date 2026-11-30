@@ -15,7 +15,9 @@
     <defaultcontrol>9001</defaultcontrol>
 
     <!-- User button at top (overlays avatar area) -->
-    <control type="button" id="202">
+    <!-- The user and server buttons: 9002/9003 (windowutils.SIDEBAR_*), clear of the 201/202 most screens use for
+         Home and Search; Home passes its own 202/201 (sidebar_user_id/sidebar_server_id). -->
+    <control type="button" id="{{ sidebar_user_id|default(9002) }}">
         <posx>8</posx>
         <!-- posy=42, not 30: measured against official Plex, the avatar's center sits at y=74, not the
              62 this (and the avatar group below, which this button overlays) computed to. -->
@@ -37,7 +39,7 @@
     <!-- User avatar area at top (visual overlay, not focusable) -->
     <control type="group">
         <posx>0</posx>
-        <!-- posy=42, not 30: see button 202's own comment above - moves the 44-tall avatar image (itself
+        <!-- posy=42, not 30: see the user button's own comment above - moves the 44-tall avatar image (itself
              at posy=10 within this group) down 12px so its center lands at y=74, matching official
              Plex's own measured avatar position (was y=62). -->
         <posy>{{ vscale(42) }}</posy>
@@ -111,12 +113,12 @@
         <posy>{{ vscale(118) }}</posy>
         <width>300</width>
         <!-- height=880 (10 items x 88): raised from 792 (9 items) to fit a 10th sidebar entry - the
-             hard ceiling before overlapping the server button (id 201, posy=1009) is 1009-118=891 (this
+             hard ceiling before overlapping the server button (posy=1009) is 1009-118=891 (this
              list's own posy is 118), so 880 leaves 11px of margin, no pitch/icon shrink needed. -->
         <height>{{ vscale(880) }}</height>
         <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
-        <onup>202</onup>
-        <ondown>201</ondown>
+        <onup>{{ sidebar_user_id|default(9002) }}</onup>
+        <ondown>{{ sidebar_server_id|default(9003) }}</ondown>
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
         <focusposition>3</focusposition>
@@ -487,7 +489,7 @@
 
     <!-- Server button at bottom of sidebar -->
     {% endwith %}
-    <control type="button" id="201">
+    <control type="button" id="{{ sidebar_server_id|default(9003) }}">
         <posx>8</posx>
         <!-- posy=1009, not 990: measured against official Plex, the bottom gear icon's center sits at
              y=1034, not the 1015 this (and the icon+name overlay group below, which this button
@@ -511,7 +513,7 @@
     <!-- Server icon + name overlay -->
     <control type="group">
         <posx>10</posx>
-        <!-- posy=1009, not 990: see button 201's own comment above - moves the icon (itself at posy=10
+        <!-- posy=1009, not 990: see the server button's own comment above - moves the icon (itself at posy=10
              within this group) down 19px so its center lands at y=1034, matching official Plex's own
              measured gear position (was y=1015). -->
         <posy>{{ vscale(1009) }}</posy>
