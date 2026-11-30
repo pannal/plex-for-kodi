@@ -3073,6 +3073,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.processCommand(command)
 
     def processCommand(self, command):
+        # another screen's uno sidebar: its user and server buttons open Home's (windowutils.SidebarMixin)
+        if command == 'HOME:@user':
+            self.setFocusId(self.USER_BUTTON_ID)
+            self.showUserMenu()
+            return
+        if command == 'HOME:@server':
+            self.setFocusId(self.SERVER_BUTTON_ID)
+            self.showServers()
+            return
         if command.startswith('HOME:'):
             sectionID = command.split(':', 1)[-1]
             for mli in self.sectionList:

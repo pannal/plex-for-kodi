@@ -1,6 +1,6 @@
 {% extends "default.xml.tpl" %}
 {# Slots the persistent sidebar rail in at the header's left. Its server/user buttons are ids
-   201/202, handled with the section list below. The rail itself is NOT filled in via default.xml.tpl's header_sidebar
+   9003/9002, handled with the section list below (windowutils.SidebarMixin). The rail itself is NOT filled in via default.xml.tpl's header_sidebar
    block - that block sits inside header group 200, which slides off-screen on scroll
    (header_anim above it), and the rail must stay fixed. Instead header is overridden here to
    render default's header via super() and then append the rail outside/after it, mirroring
