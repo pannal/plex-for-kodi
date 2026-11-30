@@ -201,6 +201,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
         genres = self.mediaItem.genres()
         self.setProperty('info', genres and (u' / '.join([g.tag for g in genres][:3])) or '')
+        # a show's edition, the uno meta row's pill
+        self.setProperty('edition', u'{0}'.format(self.mediaItem.get('editionTitle') or ''))
 
         if self.fromWatchlist and not self.wl_availability:
             self.setProperty('wl_server_availability_verbose',

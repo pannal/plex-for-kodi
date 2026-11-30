@@ -14,6 +14,7 @@ from lib.util import T
 from lib.language_util import getNativeLanguages
 from . import busy
 from . import dropdown
+from . import grid_labels
 from . import info
 from . import kodigui
 from . import opener
@@ -36,14 +37,22 @@ from .mixins.playbackreturn import PlaybackReturnMixin
 VIDEO_RELOAD_KW = dict(includeExtras=1, includeExtrasCount=10, includeChapters=1, includeReviews=1)
 
 
+def yearLine(item):
+    """A row tile's second line under PM4K's themes: the bare year."""
+    return str(item.year) if item.year else ''
+
+
 class RelatedPaginator(pagination.BaseRelatedPaginator):
+    # the tiles' second line
+    yearLine = staticmethod(yearLine)
+
     def getData(self, offset, amount):
         return self.parentWindow.video.getRelated(offset=offset, limit=amount)
 
     def createListItem(self, rel):
         return kodigui.ManagedListItem(
             rel.title or '',
-            str(rel.year) if rel.year else '',
+            self.yearLine(rel),
             thumbnailImage=rel.defaultThumb.asTranscodedImageURL(*self.parentWindow.RELATED_DIM),
             data_source=rel
         )
@@ -54,6 +63,8 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
     pageSize = 8
     orphans = 4
     thumbFallback = 'script.plex/thumb_fallbacks/movie.png'
+    # the tiles' second line
+    yearLine = staticmethod(yearLine)
 
     def setup(self, server, path):
         self._server = server
@@ -77,7 +88,7 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
     def createListItem(self, item):
         return kodigui.ManagedListItem(
             item.title or '',
-            str(item.year) if item.year else '',
+            self.yearLine(item),
             thumbnailImage=item.defaultThumb.asTranscodedImageURL(*self.parentWindow.RELATED_DIM),
             data_source=item
         )
@@ -88,13 +99,14 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
         mli.setProperty('progress', util.getProgressImage(item))
 
 
-# The uno theme's rows of a server item: the first 20 and "See more", as the Home rows (pagination.rowMax())
+# The uno theme's rows of a server item: the first 20 and "See more", as the Home rows (pagination.rowMax()), each
+# tile's edition before its year ("The Final Cut • 1982")
 class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
-    pass
+    yearLine = staticmethod(grid_labels.editionLine)
 
 
 class CollectionRowPaginator(pagination.RowMaxMixin, CollectionPaginator):
-    pass
+    yearLine = staticmethod(grid_labels.editionLine)
 
 
 class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, RatingsMixin,
@@ -901,6 +913,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), self.video.media()))) > 1)
 
         self.populateRatings(self.video, self)
+        # a film's edition ("Director's Cut"), the uno meta row's pill; written empty too, as next and previous reuse
+        # this window
+        self.setProperty('edition', u'{0}'.format(self.video.get('editionTitle') or ''))
 
         if not self.fromWatchlist:
             self.setAudioAndSubtitleInfo()
