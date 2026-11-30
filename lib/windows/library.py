@@ -364,9 +364,32 @@ SECTION_TAB_LABELS = {'recommended': (35407, 'Recommended'), 'library': (35408, 
                       'collections': (32490, 'Collections'), 'categories': (34102, 'Categories')}
 
 
+# Libraries found empty, (server uuid, section key): by their rows on Home, or their grid. They get no tabs, there being
+# nothing to switch between, from the moment they open next time; dropped as soon as one shows content.
+_emptySections = set()
+
+
+def _emptyKey(section):
+    return getattr(getattr(section, 'server', None), 'uuid', None), section.key
+
+
+def markSectionEmpty(section, empty):
+    """Remembers whether section came back empty (_emptySections). True when that changed what's remembered: the
+    caller's tabs row then follows (sectionTabModes())."""
+    key = _emptyKey(section)
+    if empty == (key in _emptySections):
+        return False
+    if empty:
+        _emptySections.add(key)
+    else:
+        _emptySections.discard(key)
+    return True
+
+
 def sectionTabModes(section):
-    """The tabs a section gets (SECTION_TAB_LABELS' keys): none for a pinned type's view, a virtual one or Home."""
-    if realSection(section) is not section:
+    """The tabs a section gets (SECTION_TAB_LABELS' keys): none for a pinned type's view, a virtual one, Home or an
+    empty library (markSectionEmpty())."""
+    if realSection(section) is not section or _emptyKey(section) in _emptySections:
         return ()
     kind = section.TYPE
     if kind in ('movie', 'show'):
@@ -865,6 +888,12 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
     def sectionTabModes(self):
         return sectionTabModes(self.section)
+
+    def sectionFoundEmpty(self, empty):
+        """The grid found the library's own items empty, or not (no filter, no item type): remembered, and the tabs
+        row follows (markSectionEmpty())."""
+        if markSectionEmpty(self.section, empty):
+            self.setupSectionTabs()
 
     def setupSectionTabs(self):
         """In onFirstInit(): the uno theme's tabs, where the template has them, the one showing marked (current)."""
@@ -1726,9 +1755,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                     self.setBoolProperty('no.content.filtered', True)
                 else:
                     self.setBoolProperty('no.content', True)
+                    self.sectionFoundEmpty(True)
 
                 return
             else:
+                self.sectionFoundEmpty(False)
                 for startPosition in range(0, totalSize, self.getDefChunkSize(totalSize)):
                     tasks.append(CreateDefaultItemsTask().setup(startPosition, self.getDefChunkSize(totalSize), totalSize, self.thumb_fallback, self._defaultItemsCallback))
         else:
@@ -1753,12 +1784,16 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                     self.setBoolProperty('no.content.filtered', True)
                 else:
                     self.setBoolProperty('no.content', True)
+                    if jumpList is not None:
+                        # None is a failed request: it says nothing about the library
+                        self.sectionFoundEmpty(True)
 
                 if jumpList is None:
                     util.messageDialog("Error", "There was an error.")
 
                 return
 
+            self.sectionFoundEmpty(False)
             idx = 0
             for kidx, ji in enumerate(jumpList):
                 ji_size = ji.size.asInt()
