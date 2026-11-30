@@ -482,6 +482,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     def _reinit(self):
         self.playBtnClicked = False
         self.themeMusicReinit(self.show_)
+        # asked for now if the watchlist has just come on (the account back online): checkIsWatchlisted() further
+        # down isn't always reached
+        if self.watchlist_reinit(self.show_):
+            self.checkIsWatchlisted(self.show_)
         if not self.tasks:
             self.tasks = backgroundthread.Tasks()
 

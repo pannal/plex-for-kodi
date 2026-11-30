@@ -2374,6 +2374,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('change:map_button_home', util.homeButtonMapped)
         plexapp.util.APP.on('loaded:server_connections', self.checkPlexDirectHosts)
         plexapp.util.APP.on('account:response', self.displayServerAndUser)
+        plexapp.util.APP.on('account:online', self.onAccountOnline)
         plexapp.util.APP.on('account:session_ended', self.onSessionEnded)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
@@ -2408,6 +2409,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('change:map_button_home', util.homeButtonMapped)
         plexapp.util.APP.off('loaded:server_connections', self.checkPlexDirectHosts)
         plexapp.util.APP.off('account:response', self.displayServerAndUser)
+        plexapp.util.APP.off('account:online', self.onAccountOnline)
         plexapp.util.APP.off('account:session_ended', self.onSessionEnded)
         plexapp.util.APP.off('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
@@ -3086,6 +3088,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def setDirty(self, *args, **kwargs):
         self._reloadOnReinit = True
         self.cacheSpoilerSettings()
+
+    def onAccountOnline(self, *args, **kwargs):
+        """plex.tv answers after the account went offline (MyPlexAccount.scheduleOfflineRetry()): what offline mode
+        turned off - the Watchlist's sidebar entry and rows - comes back as Home is shown again (onReInit()'s
+        serverRefresh()), as when the Watchlist setting comes on. The item screens show its buttons when shown again
+        (WatchlistUtilsMixin.watchlist_reinit())."""
+        self.setDirty()
 
     def setHostsDirty(self, *args, **kwargs):
         self._recheckPD = True
