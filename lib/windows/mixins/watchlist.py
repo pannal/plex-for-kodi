@@ -132,6 +132,57 @@ def GUIDToRatingKey(guid):
     return guid.rsplit("/")[-1]
 
 
+def is_continuing_series(guid, server):
+    """Is a show still being made? Discover's isContinuingSeries="1"; an ended show has no such attribute. True when
+    Discover couldn't be asked: a show stays on the watchlist rather than coming off on a guess."""
+    try:
+        res = server.query("/library/metadata/{}".format(guid))
+    except Exception as e:
+        util.LOG("Watchlist: series status check for {} failed: {}", guid, repr(e))
+        return True
+    if res is not None:
+        for child in res:
+            return child.get("isContinuingSeries") == "1"
+    return True
+
+
+def regular_episode_count(guid, server):
+    """A show's episodes outside the specials (season 0), by Discover's seasons - its show-level leafCount counts the
+    specials too. None when Discover couldn't be asked."""
+    try:
+        res = server.query("/library/metadata/{}/children".format(guid))
+    except Exception as e:
+        util.LOG("Watchlist: season check for {} failed: {}", guid, repr(e))
+        return None
+    if res is None:
+        return None
+    return sum(int(child.get("leafCount") or 0) for child in res if child.get("index") != "0")
+
+
+def showFinished(ref):
+    """Whether a fully watched watchlist item may come off: anything but a show, yes; a show once Discover says it has
+    ended and the server holds at least the episodes Discover lists outside the specials. One still being made, or
+    with episodes the server hasn't got, stays on for those still to watch."""
+    if ref.TYPE != 'show' or not (ref.guid and ref.guid.startswith("plex://")):
+        return True
+    server = pnUtil.SERVERMANAGER.getDiscoverServer()
+    key = GUIDToRatingKey(ref.guid)
+    if is_continuing_series(key, server):
+        util.LOG("Watchlist: show {} is still running, keeping it on the watchlist", ref.ratingKey)
+        return False
+    expected = regular_episode_count(key, server)
+    try:
+        have = sum(s.leafCount.asInt() for s in ref.seasons() if s.index.asInt() != 0)
+    except Exception as e:
+        util.LOG("Watchlist: couldn't count the episodes of show {}: {}", ref.ratingKey, repr(e))
+        have = None
+    if expected is None or have is None or have < expected:
+        util.LOG("Watchlist: show {} has {} of {} episodes here, keeping it on the watchlist", ref.ratingKey, have,
+                 expected)
+        return False
+    return True
+
+
 def autoRemoveFromWatchlist(item, fully_watched=None):
     """Use known session completion when supplied, otherwise verify show metadata."""
     if (not util.getUserSetting('watchlist_auto_remove', True)
@@ -140,7 +191,7 @@ def autoRemoveFromWatchlist(item, fully_watched=None):
 
     try:
         if fully_watched is not None:
-            if fully_watched and item.TYPE in ('show', 'movie'):
+            if fully_watched and item.TYPE in ('show', 'movie') and showFinished(item):
                 removeFromWatchlistBlind(item.guid, item)
             return
         ref = item
@@ -163,7 +214,7 @@ def autoRemoveFromWatchlist(item, fully_watched=None):
         elif item.TYPE != 'movie':
             return
 
-        if ref.isFullyWatched:
+        if ref.isFullyWatched and showFinished(ref):
             removeFromWatchlistBlind(ref.guid, ref)
     except Exception:
         util.ERROR('Watchlist: Could not verify completion for automatic removal')
@@ -319,7 +370,8 @@ class WatchlistUtilsMixin(object):
     @wl_wrap
     def wl_auto_remove(self, ref):
         util.LOG("Watchlist: DEBUG: %s, %s, %s %s" % (ref.ratingKey, self.is_watchlisted, ref.isFullyWatched, util.getUserSetting('watchlist_auto_remove', True)))
-        if self.is_watchlisted and ref.isFullyWatched and util.getUserSetting('watchlist_auto_remove', True):
+        if self.is_watchlisted and ref.isFullyWatched and util.getUserSetting('watchlist_auto_remove', True) \
+                and showFinished(ref):
             # _modifyWatchlist returns the new watchlisted state; anything other than False means
             # the removal couldn't be verified (e.g. gateway timeout)
             if self.removeFromWatchlist(ref) is not False:
