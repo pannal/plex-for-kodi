@@ -156,11 +156,12 @@ def collectionClicked(collection, **kwargs):
     return sectionClicked(collection, **kwargs)
 
 
-def sectionClicked(section, filter_=None, **kwargs):
+def sectionClicked(section, filter_=None, item_type=None, **kwargs):
     from . import library
-    # a section pinned to the top bar as an item-type view opens in that type; __dict__ is
-    # deliberate, PlexObject.__getattr__ invents an empty attribute for anything asked of it
-    library.ITEM_TYPE = section.__dict__.get('itemType') or section.TYPE
+    # item_type: the grid in that type (the uno theme's Collections tab); a section pinned to the top bar as an
+    # item-type view opens in that type; __dict__ is deliberate, PlexObject.__getattr__ invents an empty attribute
+    # for anything asked of it
+    library.ITEM_TYPE = item_type or section.__dict__.get('itemType') or section.TYPE
     key = section.key
     if not key.isdigit():
         key = section.getLibrarySectionId()

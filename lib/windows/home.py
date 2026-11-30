@@ -779,6 +779,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.sectionList = kodigui.ManagedControlList(self, self.SECTION_LIST_ID, 7)
         self.serverList = kodigui.ManagedControlList(self, self.SERVER_LIST_ID, 10)
         self.userList = kodigui.ManagedControlList(self, self.USER_LIST_ID, 5)
+        if self.hasRail and windowutils.hasControl(self, self.TAB_LIST_ID):
+            self.tabList = kodigui.ManagedControlList(self, self.TAB_LIST_ID, 5)
 
         # Dynamic hub control generation based on hub_count setting
         hub_count = util.getSetting('hub_count', 8)
@@ -2730,7 +2732,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self._ignoreInput:
             return
 
-        if controlID == self.SECTION_LIST_ID:
+        if controlID == self.TAB_LIST_ID:
+            self.sectionTabClicked()
+        elif controlID == self.SECTION_LIST_ID:
             if not self.movingSection:
                 self.sectionClicked()
         # elif controlID == self.SERVER_BUTTON_ID:
@@ -2794,6 +2798,45 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     # the colour panel and its copy over the rows in the uno theme's cover (includes/default_background.xml.tpl)
     PANEL_TEXTURE_CONTROLS = (2109, 2119)
+
+    # the uno theme's section tabs over a library section's rows (showSectionTabs())
+    TAB_LIST_ID = 320
+    tabList = None
+    _tabsSection = False  # the section the tabs were built for (built once per section: showHubs() also refreshes)
+
+    def showSectionTabs(self, section):
+        """The tabs for the section Home shows: Recommended (these rows, marked current), then the library's own -
+        none on Home's root or a pinned view (library.sectionTabModes())."""
+        if self.tabList is None or section is self._tabsSection:
+            return
+        self._tabsSection = section
+        from . import library
+        modes = library.sectionTabModes(section) if section is not None else ()
+        self.setBoolProperty('hide.section_tabs', not modes)
+        items = []
+        for mode in modes:
+            mli = kodigui.ManagedListItem(T(*library.SECTION_TAB_LABELS[mode]), data_source=section)
+            mli.setProperty('item', '1')
+            mli.setProperty('content.mode', mode)
+            mli.setBoolProperty('current', mode == 'recommended')
+            items.append(mli)
+        self.tabList.reset()
+        self.tabList.addItems(items)
+        if items:
+            self.tabList.selectItem(0)
+
+    def sectionTabClicked(self):
+        mli = self.tabList and self.tabList.getSelectedItem()
+        if not mli:
+            return
+        mode, section = mli.getProperty('content.mode'), mli.dataSource
+        if mode == 'library':
+            self.processCommand(opener.sectionClicked(section))
+        elif mode == 'collections':
+            self.processCommand(opener.sectionClicked(section, item_type='collection'))
+        elif mode == 'categories':
+            from . import genres, library
+            self.processCommand(opener.handleOpen(genres.GenreBrowserWindow, section=library.realSection(section)))
 
     def updateBackgroundFrom(self, ds):
         """The background from the focused item - and the hero, where there is one, from the same item. With a hero
@@ -4243,6 +4286,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.setProperty('drawing', '1')
             if self.hasRail:
                 self.markActiveSection(section or home_section)
+                self.showSectionTabs(section or home_section)
             try:
                 self._showHubs(section=section, update=update, force=force, reselect_pos_dict=reselect_pos_dict)
             finally:
