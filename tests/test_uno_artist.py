@@ -106,10 +106,11 @@ class ArtistWindowTest(KodiTestCase):
         win = self.window()
         self.fill(win)
         win.mediaItem.reload.assert_called_once_with(includeRelated=1, includeRelatedCount=20, includePopularLeaves=1)
-        self.assertEqual(win.subItemListControl.titles(), ['First', 'Second'])
+        # the server's order (the library's own album sort, Plex Uno 4df86dd9), not by year
+        self.assertEqual(win.subItemListControl.titles(), ['Second', 'First'])
         rows = win.albumTypeListControls
         self.assertEqual(rows[404].titles(), ['Live'])
-        self.assertEqual(rows[405].titles(), ['Best', 'Best II'])
+        self.assertEqual(rows[405].titles(), ['Best II', 'Best'])
         self.assertEqual(rows[406].items, [])
         popular = win.popularTracksListControl.items
         self.assertEqual([mli.getLabel() for mli in popular], ['Hit', 'Other'])
@@ -176,5 +177,5 @@ class ArtistWindowTest(KodiTestCase):
         row.selected = row.items[0]
         with mock.patch('lib.windows.tracks.AlbumWindow.open') as opened:
             win.onClick(405)
-        self.assertEqual(opened.call_args[1]['album'].title, 'Best')
+        self.assertEqual(opened.call_args[1]['album'].title, 'Best II')
         self.assertIs(opened.call_args[1]['parent_list'], row)
