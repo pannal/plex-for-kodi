@@ -202,6 +202,37 @@ class PlayTest(KodiTestCase):
         self.assertEqual(win.episodeListControl.selected, 0)
 
 
+class CardMenuTest(KodiTestCase):
+    def setUp(self):
+        super(CardMenuTest, self).setUp()
+        ensure_plex_interface()
+
+    def menu(self, choice):
+        win = window([ep(1)])
+        win.season.refresh = mock.Mock()
+        win.show_.getLibrarySectionTitle.return_value = 'TV'
+        win.episodeListControl = Row([win.createSeasonCardItem()])
+        win.updateItems = mock.Mock()
+        offered = []
+
+        def showDropdown(options, *args, **kwargs):
+            offered.extend(o['key'] for o in options if o)
+            return {'key': choice}
+        with mock.patch.object(episodes.dropdown, 'showDropdown', side_effect=showDropdown), \
+                mock.patch.object(episodes.plexapp, 'ACCOUNT', mock.Mock(isAdmin=True)), \
+                mock.patch.object(episodes.util, 'getSetting', return_value=''):
+            win.optionsButtonClicked()
+        return win, offered
+
+    def test_the_cards_menu_is_the_seasons(self):
+        win, offered = self.menu('refresh')
+        self.assertIn('refresh', offered)
+        self.assertNotIn('delete', offered)
+        self.assertNotIn('mark_watched', offered)
+        win.season.refresh.assert_called_once_with()
+        win.updateItems.assert_called_once_with(None)
+
+
 class TemplateTest(KodiTestCase):
     def test_the_uno_row_has_resume_and_restart(self):
         engine = make_engine(tempfile.mkdtemp(prefix='um4k-card-'))
