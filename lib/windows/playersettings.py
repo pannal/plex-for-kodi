@@ -22,6 +22,16 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
     height = 1080
 
     SETTINGS_LIST_ID = 100
+    # the uno theme's frame, the option pickers' (dialog.SelectDialog's): 876 high from 103, 13 rows of 61, then it
+    # scrolls - so each of its pickers opens exactly over it
+    FRAME_GROUP_ID = 200
+    FRAME_BACKDROP_ID = 201
+    FRAME_SHADOW_ID = 202
+    ROW_HEIGHT = util.vscalei(61)
+    FRAME_X = 1290
+    FRAME_TOP = 103
+    FRAME_HEIGHT = 876
+    LIST_HEIGHT = 793
 
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
@@ -150,11 +160,22 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         else:
             self.settingsList.replaceItems(items)
 
-        if self.nonPlayback:
-            # we don't have enough items for a scrollbar, increase width
-            self.settingsList.setWidth(1000)
-
+        self.fitList(len(items))
         self.setFocusId(self.SETTINGS_LIST_ID)
+
+    def fitList(self, rows):
+        """The uno theme's frame: the list as many rows high as there are, up to 13 (then it scrolls). PM4K's own
+        themes: away from the player there aren't enough rows for a scrollbar, so the list takes its room."""
+        if not kodigui.themeShipsTemplates():
+            if self.nonPlayback:
+                self.settingsList.setWidth(1000)
+            return
+        header = util.vscalei(66)
+        height = util.vscalei(self.FRAME_HEIGHT)
+        self.settingsList.setHeight(min(rows * self.ROW_HEIGHT, util.vscalei(self.LIST_HEIGHT)))
+        self.getControl(self.FRAME_BACKDROP_ID).setHeight(height)
+        self.getControl(self.FRAME_SHADOW_ID).setHeight(height + util.vscalei(80))
+        self.getControl(self.FRAME_GROUP_ID).setPosition(self.FRAME_X, util.vscalei(self.FRAME_TOP) + header)
 
     def getAudioAndSubtitleInfo(self):
         sas = self.video.selectedAudioStream()
