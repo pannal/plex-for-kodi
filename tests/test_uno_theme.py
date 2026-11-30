@@ -29,6 +29,9 @@ MAY_BE_MISSING = {
     # INFO_BUTTON_ID, only compared in onClick/onFocus (subitems.py): Plex Uno's show screen has no Info button, its
     # summary opens instead
     "seasons": {301},
+    # SETTINGS_BUTTON_ID (305), only compared in onClick: Plex Uno's episode screen has no playback settings button;
+    # SEASONS_LIST_ID's 401: the uno theme's season tabs are 205 (EpisodesWindow.useSeasonTabs())
+    "episodes": {305, 401},
 }
 THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "uno")
 
