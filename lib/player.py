@@ -22,6 +22,7 @@ from . import util
 from . import seamless_branching
 from .language_util import getNativeLanguages, resolveLanguage
 from plexnet import plexplayer
+from plexnet import playqueue
 from plexnet import plexapp
 from plexnet import plexstream as plexstreamModule
 from plexnet import signalsmixin
@@ -2581,6 +2582,21 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
     STATE_BUFFERING = "buffering"
 
     OFFSET_RE = re.compile(r'(offset=)\d+')
+
+    def playingAudioQueue(self):
+        """The server play queue the music playing now comes from, or None."""
+        if not isinstance(self.handler, AudioPlayerHandler) or not self.isPlayingAudio():
+            return None
+        return getattr(self.handler, 'playQueue', None)
+
+    def isPlayingAudioFrom(self, path):
+        """Whether the music playing now comes from a queue built from the directory at path (an album's
+        /library/metadata/<ratingKey>), on PMS's own record of the queue's source: a track of it playing from another
+        list doesn't count."""
+        pq = self.playingAudioQueue()
+        if pq is None or not path:
+            return False
+        return playqueue.sameQueueSource(getattr(pq, 'sourcePath', ''), playqueue.queueSourcePath(path))
 
     def __init__(self, *args, **kwargs):
         super(PlexPlayer, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly

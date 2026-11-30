@@ -17,13 +17,11 @@ PROPERTY = re.compile(r'(?:Window(?:\([^)]*\))?|ListItem|ListItemAbsolute\(\d+\)
 
 KNOWN_UNSET = frozenset((
     'album.artist',
-    'album.meta',
     'art.type',
     'cover.url',
     'is.offline',
     'is.skip.children.card',
     'no.hubs',
-    'playing.here',
     'playlist.meta',
     'playlist.mixed',
     'playlist.subtitle',
