@@ -24,7 +24,9 @@ from lib import util
 from lib import shuffle
 from lib.util import T
 from . import busy
+from . import collection
 from . import dropdown
+from . import itemmenu
 from . import kodigui
 from . import opener
 from . import videoplayer
@@ -739,10 +741,12 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if mli.dataSource is None:
             return True
 
+        if kodigui.themeShipsTemplates():
+            return self.unoItemOptions(mli)
+
         if mli.dataSource.TYPE in ('episode', 'season', 'movie', 'show'):
             options = []
             ds = mli.dataSource
-            wl_ref = ds.show() if ds.TYPE in ('episode', 'season') else ds
 
             if self.section.TYPE != "movies_shows":
                 # we don't want mark watched for watchlist items
@@ -775,29 +779,48 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             )
 
             if choice and choice["key"] in ("mark_watched", "mark_unwatched", "remove_from_watchlist"):
-                if util.getSetting('home_confirm_actions'):
-                    button = optionsdialog.show(
-                        T(32319, "Mark Played") if choice["key"] == "mark_watched"
-                        else T(34011,"Remove from watchlist")
-                        if choice["key"] == "remove_from_watchlist" else T(32318, "Mark Unplayed"),
-                        label,
-                        T(32328, 'Yes'),
-                        T(32329, 'No'),
-                    )
-
-                    if button != 0:
-                        return True
-
-                if choice["key"] == "mark_watched":
-                    self.toggleWatched(mli, state=True)
-
-                elif choice["key"] == "mark_unwatched":
-                    self.toggleWatched(mli, state=False)
-
-                elif choice["key"] == "remove_from_watchlist":
-                    removeFromWatchlistBlind(wl_ref.guid, wl_ref)
-                    self.doRefill()
+                self.runItemChoice(mli, choice["key"], label)
             return True
+
+    def runItemChoice(self, mli, key, label):
+        """Mark Played/Unplayed or Remove from watchlist from the item menu, asked first when the setting's on."""
+        if util.getSetting('home_confirm_actions'):
+            button = optionsdialog.show(
+                T(32319, "Mark Played") if key == "mark_watched"
+                else T(34011, "Remove from watchlist")
+                if key == "remove_from_watchlist" else T(32318, "Mark Unplayed"),
+                label,
+                T(32328, 'Yes'),
+                T(32329, 'No'),
+            )
+
+            if button != 0:
+                return
+
+        if key == "mark_watched":
+            self.toggleWatched(mli, state=True)
+
+        elif key == "mark_unwatched":
+            self.toggleWatched(mli, state=False)
+
+        elif key == "remove_from_watchlist":
+            ds = mli.dataSource
+            wl_ref = ds.show() if ds.TYPE in ('episode', 'season') else ds
+            removeFromWatchlistBlind(wl_ref.guid, wl_ref)
+            self.doRefill()
+
+    def unoItemOptions(self, mli):
+        """The uno theme's item menu (itemmenu.py): PM4K's marking and Remove from watchlist, and Play/Shuffle and Go
+        to for the items PM4K's menu has nothing for."""
+        rows = itemmenu.options(mli, watchlist=self.section.TYPE == "movies_shows")
+        if not rows:
+            return True
+        choice = itemmenu.choose(mli, rows, self)
+        if choice in ("mark_watched", "mark_unwatched", "remove_from_watchlist"):
+            self.runItemChoice(mli, choice, itemmenu.heading(mli.dataSource))
+        elif choice:
+            itemmenu.run(self, mli, choice)
+        return True
 
 
     def updateKey(self, mli=None):
@@ -1522,7 +1545,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 updateUnwatchedAndProgress = True
         elif self.section.TYPE == 'movie' or mli.dataSource.TYPE == 'movie':
             datasource = mli.dataSource
-            if datasource.isDirectory():
+            if datasource.isDirectory() and kodigui.themeShipsTemplates():
+                # the uno theme's folder screen
+                self.processCommand(opener.handleOpen(collection.subDirWindowFor(self.section),
+                                                      section=collection.buildSubDirSection(self.section, datasource)))
+            elif datasource.isDirectory():
                 cls = self.section.__class__
                 section = cls(self.section.data, self.section.initpath, self.section.server, self.section.container)
                 sectionId = section.key

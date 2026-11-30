@@ -153,6 +153,11 @@ def playlistClicked(pl, **kwargs):
 
 
 def collectionClicked(collection, **kwargs):
+    from . import kodigui
+    if kodigui.themeShipsTemplates():
+        # the uno theme's Collection screen
+        from . import collection as collection_window
+        return handleOpen(collection_window.CollectionWindow, collection=collection, **kwargs)
     return sectionClicked(collection, **kwargs)
 
 
