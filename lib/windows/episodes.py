@@ -212,6 +212,11 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.show_.getRelated(offset=offset, limit=amount)
 
 
+# The uno theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
+class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+    pass
+
+
 class RedirectToEpisode(Exception):
     episode = None
     season = None
@@ -614,8 +619,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                                                        parent_window=self)
 
         if not self.relatedPaginator:
-            self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.show_.relatedCount),
-                                                     parent_window=self)
+            cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+            self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.show_.relatedCount),
+                                        parent_window=self)
 
         self.watchlist_setup(self.show_)
         self.updateProperties()
@@ -1043,7 +1049,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            self.openItem(self.relatedListControl)
+            if pagination.isMoreSelected(self.relatedListControl):
+                # its whole list in the poster grid (RelatedRowPaginator)
+                from . import see_more
+                see_more.openRowGrid(self, self.show_.server, self.show_.relatedKey(),
+                                     self.getProperty('related.header'), self.relatedListControl)
+            else:
+                self.openItem(self.relatedListControl)
 
     def onFocus(self, controlID):
         self.trackSidebarFocus(controlID)
@@ -1702,6 +1714,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         mli.setProperty('year', video.year)
         mli.setProperty('content.rating', video.contentRating.split('/', 1)[-1])
         mli.setProperty('genre', self.genre)
+        # the show's edition, which Plex gives each episode too: the uno meta row's pill
+        mli.setProperty('edition', u'{0}'.format(video.get('editionTitle') or ''))
         self.populateRatings(video, mli, hide_ratings=self.hideSpoilers(video) and self.noRatings)
 
     def setPostReloadItemInfo(self, video, mli):

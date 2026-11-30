@@ -2870,6 +2870,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if items:
             self.tabList.selectItem(0)
 
+    def showLibraryEmpty(self, section, empty):
+        """A library's rows came back with nothing in any of them (empty), or not: the uno theme's "This library is
+        empty" (Window.Property(library.empty)), and its tabs row only while it has content (library.markSectionEmpty())."""
+        from . import library
+        self.setBoolProperty('library.empty', empty)
+        if library.markSectionEmpty(section, empty):
+            self._tabsSection = None
+            self.showSectionTabs(section)
+
     def sectionTabClicked(self):
         mli = self.tabList and self.tabList.getSelectedItem()
         if not mli:
@@ -4521,6 +4530,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # passes can never mutate the same hub controls concurrently.
         with self.lock:
             self.setBoolProperty('no.content', False)
+            self.setBoolProperty('library.empty', False)
             if not update:
                 self.setProperty('drawing', '1')
             if self.hasRail:
@@ -4710,6 +4720,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if not hasContent:
             self.setBoolProperty('no.content', True)
+        if self.hasRail and not is_home and not getattr(hubs, 'invalid', False):
+            # a library's rows, fetched: one with anything in it always has a Recently Added row with items - every
+            # row, shown or not, as hiding rows doesn't empty the library
+            self.showLibraryEmpty(section, not any(hub.items for hub in hubs))
 
         # store last visited hubslist identifier (e.g. section key or None for Home)
         self.lastHubs = hubs.identifier

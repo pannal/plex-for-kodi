@@ -71,6 +71,35 @@
     {% endwith %}
     {% endfor %}
 </control>
+<!-- A library whose rows came back with nothing in them (HomeWindow.showLibraryEmpty()): the library grid's message
+     (library.xml.tpl's no_content block). -->
+<control type="group">
+    <visible>!String.IsEmpty(Window.Property(library.empty))</visible>
+    <posx>0</posx>
+    <posy>{{ vscale(465) }}</posy>
+    <control type="label">
+        <scroll>false</scroll>
+        <posx>60</posx>
+        <posy>0</posy>
+        <width>1800</width>
+        <height>{{ vscale(35) }}</height>
+        <font>font13</font>
+        <align>center</align>
+        <textcolor>FFFFFFFF</textcolor>
+        <label>[B]$ADDON[{{ core.addon_id }} 35132][/B]</label>
+    </control>
+    <control type="label">
+        <scroll>false</scroll>
+        <posx>60</posx>
+        <posy>{{ vscale(60) }}</posy>
+        <width>1800</width>
+        <height>{{ vscale(35) }}</height>
+        <font>font13</font>
+        <align>center</align>
+        <textcolor>FFCCCCCC</textcolor>
+        <label>$ADDON[{{ core.addon_id }} 35133]</label>
+    </control>
+</control>
 {% endblock content %}
 
 {% block header %}
