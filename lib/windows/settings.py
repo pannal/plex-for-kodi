@@ -3,8 +3,10 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 
 import json
+import re
 import sys
 import datetime
+import textwrap
 import types
 
 import plexnet
@@ -20,6 +22,7 @@ from lib import genres
 from lib import actions
 from lib import providers
 from lib.util import T
+from . import dialog
 from . import kodigui
 from . import windowutils
 
@@ -1618,6 +1621,281 @@ def showQualityDialog(video):
     video.settings.setPrefOverride('online_quality2', choice)
 
 
+# The uno theme's settings pickers' description panel: about this many characters of font10 to a line of its 590
+DESCRIPTION_LINE_CHARS = 52
+
+
+def descriptionLines(text, width=DESCRIPTION_LINE_CHARS):
+    """How many lines a description takes in the uno settings pickers' panel: wrapped at word boundaries, Kodi's
+    formatting tags ([B], [COLOR ...]) taking no room, an empty line still one."""
+    lines = 0
+    for para in re.sub(r'\[/?[A-Z]+[^\]]*\]', '', text or '').split('\n'):
+        lines += max(1, len(textwrap.wrap(para, width)))
+    return lines
+
+
+class SettingsPickerDialog(dialog.SelectDialog):
+    """
+    The add-on's Settings in the uno theme, as pickers (script-plex-settings_picker.xml.tpl): the option picker beside
+    the sidebar - the sections, a section's settings over them and a setting's values over those (SettingsPickers) -
+    with the focused row's description (its 'description' property) in a panel to the right, as tall as its text.
+    on_context: called with the focused row's choice on Stop or the context menu (a key setting's clear), returning
+    (options, selected_idx) to show, or None.
+    """
+    xmlFile = 'script-plex-settings_picker.xml'
+
+    DESC_BACKDROP_ID = 301
+    DESC_SHADOW_ID = 302
+    DESC_TEXT_ID = 303
+    # font10's 28 a line, 4 past the last for its descenders; 20 above and below; at most the frame's 876
+    LINE_HEIGHT = 28
+    DESCENDER_ROOM = 4
+    PAD = 20
+    MAX_LINES = 29
+
+    # the pickers open now, the topmost last: each hides the panel of the one under it, whose place its own takes
+    _open = []
+
+    def __init__(self, *args, **kwargs):
+        dialog.SelectDialog.__init__(self, *args, **kwargs)
+        self.onContext = kwargs.get('on_context')
+        self._desc = ''
+        self._descHeight = None
+        self._descLines = {}
+
+    def onFirstInit(self):
+        if self._open:
+            self._open[-1].setProperty('covered', '1')
+        self._open.append(self)
+        dialog.SelectDialog.onFirstInit(self)
+
+    def onClosed(self):
+        if self in self._open:
+            self._open.remove(self)
+        if self._open:
+            self._open[-1].setProperty('covered', '')
+        dialog.SelectDialog.onClosed(self)
+
+    def onAction(self, action):
+        if action in (xbmcgui.ACTION_STOP, xbmcgui.ACTION_CONTEXT_MENU):
+            if self.onContext and self.getFocusId() == self.OPTIONS_LIST_ID:
+                refreshed = self.onContext(self.options[self.optionsList.getSelectedPosition()][0])
+                if refreshed is not None:
+                    self.options, self.selectedIdx = refreshed
+                    self.showOptions()
+            return
+
+        dialog.SelectDialog.onAction(self, action)
+        self.fitDescription()
+
+    def showOptions(self):
+        if not self.optionsList.size():
+            dialog.SelectDialog.showOptions(self)
+        else:
+            # a refresh (a change, or back from a value picker): the rows updated in place, so the list keeps its
+            # scroll and the row stays where it was
+            self.optionsList.replaceItems(self.optionItems())
+            self.fitFrame(len(self.options))
+            self.selectOption()
+        self.fitDescription()
+
+    def fitDescription(self):
+        """The panel for the row focus is going to (lastSelectedItem: a selectItem() of the list's is queued), its
+        description: the box sized to it first, then the text, so the textbox lays its lines out in the new size.
+        Nothing changed, no GUI calls: this runs on every move."""
+        if self._closing:
+            return
+        pos = self.lastSelectedItem
+        option = self.options[pos] if 0 <= pos < len(self.options) else ()
+        desc = len(option) > 3 and option[3].get('description') or ''
+        if desc == self._desc:
+            return
+        self._desc = desc
+        if desc:
+            lines = self._descLines.get(desc)
+            if lines is None:
+                lines = self._descLines[desc] = max(1, min(descriptionLines(desc), self.MAX_LINES))
+            height = lines * self.LINE_HEIGHT + 2 * self.PAD
+            if height != self._descHeight:
+                self._descHeight = height
+                try:
+                    self.getControl(self.DESC_TEXT_ID).setHeight(
+                        util.vscalei(lines * self.LINE_HEIGHT + self.DESCENDER_ROOM))
+                    self.getControl(self.DESC_BACKDROP_ID).setHeight(util.vscalei(height))
+                    self.getControl(self.DESC_SHADOW_ID).setHeight(util.vscalei(height + 80))
+                except (RuntimeError, SystemError) as e:
+                    util.LOG('SettingsPickerDialog: no description panel to fit: {}', e)
+        self.setProperty('description', desc)
+
+
+class SettingsPickers(object):
+    """
+    The add-on's Settings in the uno theme (openWindow()): a picker of the sections, a section's settings over it,
+    and a setting's values over that, each Back to the one under it. A setting's row: its name over its value, ticked
+    when it's a switch that's on, a chevron when it opens a picker of values. A change is saved as it's made, and each
+    picker under it shows it on return. The server type's hidden sections and settings stay hidden, as in the
+    Settings window.
+    """
+    def __init__(self):
+        self.settings = Settings()
+        # settings kept per Plex Home user say so (a line heading the description) when there's more than one user
+        account = plexnet.plexapp.ACCOUNT
+        multiUser = bool(account and len(account.homeUsers or ()) > 1)
+        self.userNote = multiUser and T(35179, 'Saved for this user ({0}) only.').format(
+            account.title or account.username) or ''
+
+    @staticmethod
+    def picker(heading, options, **kwargs):
+        # no wrap round from one end to the other
+        return dialog.showOptionsDialog(heading, options, non_playback=True, trim=False, beside_sidebar=True,
+                                        cls=SettingsPickerDialog, round_robin=False, **kwargs)
+
+    def show(self):
+        hidden = providers.active().hiddenSections
+        sectionIDs = [sectionID for sectionID in self.settings.SECTION_IDS if sectionID not in hidden]
+        sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
+
+        def onSection(sectionID):
+            self.showSection(sectionID)
+            return sections, sectionIDs.index(sectionID)
+
+        self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
+
+    def showSection(self, sectionID):
+        label, settings = self.settings[sectionID]
+        hidden = providers.active().hiddenSettings
+
+        def rows():
+            return [self.settingRow(s) for s in settings if s is not None and s.ID not in hidden and s.should_show()]
+
+        def refreshed(setting):
+            options = rows()
+            return options, next((i for i, o in enumerate(options) if o[0] is setting), 0)
+
+        def onSetting(setting):
+            self.editSetting(setting)
+            return refreshed(setting)
+
+        def onContext(setting):
+            if setting.type != 'STRING':
+                return None
+            self.editString(setting, clear=True)
+            return refreshed(setting)
+
+        self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
+
+    def settingRow(self, setting):
+        props = {}
+        desc = setting.desc or ''
+        if setting.userAware and self.userNote:
+            # the note first, on its own line, in bold white over the description's grey
+            note = u'[B][COLOR FFFFFFFF]{0}[/COLOR][/B]'.format(self.userNote)
+            desc = u'{0}\n{1}'.format(note, desc) if desc else note
+        if desc:
+            props['description'] = desc
+        if setting.type in ('LIST', 'OPTIONS', 'MULTI'):
+            props['more'] = '1'
+
+        value = ''
+        if setting.type != 'BOOL':
+            value = setting.valueLabel()
+            value = u'{0}'.format(value) if value not in (None, '') else ''
+        return (setting, (setting.label, value) if value else setting.label,
+                setting.type == 'BOOL' and bool(setting.get()), props)
+
+    def editSetting(self, setting):
+        if setting.type == 'BOOL':
+            setting.set(not setting.get())
+        elif setting.type in ('LIST', 'OPTIONS'):
+            self.chooseValue(setting)
+        elif setting.type == 'MULTI':
+            self.chooseValues(setting)
+        elif setting.type == 'IP':
+            self.editIP(setting)
+        elif setting.type == 'INTEGER':
+            self.editInteger(setting)
+        elif setting.type == 'STRING':
+            self.editString(setting)
+        # INFO (About's): nothing to change
+
+    def chooseValue(self, setting):
+        if setting.type == 'LIST':
+            values = list(enumerate(setting.optionLabels()))
+        else:
+            values = list(setting.options)
+        idx = setting.optionIndex()
+        options = [(value, label, i == idx) for i, (value, label) in enumerate(values)]
+        choice = self.picker(setting.label, options, selected_idx=idx)
+        if choice is not None:
+            setting.set(choice)
+
+    def chooseValues(self, setting):
+        """A multiple choice: Select ticks and unticks a value, saved as it's made; Back is done."""
+        def options():
+            current = setting.get()
+            return [(value, label, value in current) for value, label in setting.options]
+
+        def onToggle(value):
+            values = list(setting.get())
+            if value in values:
+                values.remove(value)
+            else:
+                values.append(value)
+            setting.set(values)
+            refreshed = options()
+            return refreshed, next((i for i, o in enumerate(refreshed) if o[0] == value), 0)
+
+        ticked = setting.optionIndex()
+        self.picker(setting.label, options(), on_choice=onToggle, selected_idx=ticked[-1] if ticked else None)
+
+    def editIP(self, setting):
+        current = setting.get()
+        edit = True
+        if current:
+            edit = xbmcgui.Dialog().yesno(
+                T(32412, 'Edit Or Clear'),
+                T(32413, 'Edit IP address or clear the current setting?'),
+                nolabel=T(32414, 'Clear'),
+                yeslabel=T(32415, 'Edit')
+            )
+
+        if edit:
+            result = xbmcgui.Dialog().input(T(32416, 'Enter IP Address'), current, xbmcgui.INPUT_IPADDRESS)
+            if not result:
+                return
+        else:
+            result = ''
+
+        setting.set(result)
+
+    def editInteger(self, setting):
+        result = xbmcgui.Dialog().input(T(32417, 'Enter Port Number'), str(setting.get()), xbmcgui.INPUT_NUMERIC)
+        if not result:
+            return
+        setting.set(int(result))
+
+    def editString(self, setting, clear=False):
+        if clear:
+            setting.set(None)
+            return
+        if hasattr(setting, "value_setter"):
+            result = setting.value_setter()
+            if result is not None:
+                setting.set(result.code)
+            return
+        result = xbmcgui.Dialog().input(T(32417, 'Enter Port Number'), str(setting.get()), xbmcgui.INPUT_STRING)
+        if result is None:
+            return
+        elif result == -1:
+            setting.set(None)
+            return
+        setting.set(result)
+
+
 def openWindow():
+    if kodigui.themeShipsTemplates():
+        # the uno theme's settings pickers, beside the sidebar
+        SettingsPickers().show()
+        return
     w = SettingsWindow.open()
     del w
