@@ -1973,6 +1973,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         mli.dataSource = obj
                         mli.setProperty('index', str(pos))
                         mli.setLabel(u'{0}\n{1}'.format(obj.parentTitle, obj.title))
+                        # the uno theme's tile: the title, the artist dimmed under it
+                        mli.setProperty('album.title', obj.title)
+                        mli.setProperty('album.artist', obj.parentTitle)
 
                         mli.setThumbnailImage(obj.defaultThumb.asTranscodedImageURL(*thumbDim))
 

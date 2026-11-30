@@ -111,6 +111,24 @@ class TabsTest(KodiTestCase):
             win.switchItemType.assert_called_once_with('movie')
 
 
+class AlbumTilesTest(KodiTestCase):
+    def test_an_album_tile_has_its_title_and_artist(self):
+        win = window(kind='artist')
+        win.section.type = 'artist'
+        win.closing = False
+        win.lock = mock.MagicMock()
+        win.setBackground = mock.Mock()
+        tile = kodigui.ManagedListItem()
+        win.showPanelControl = [tile]
+        thumb = mock.Mock(asTranscodedImageURL=lambda *a: '/thumb')
+        album = SimpleNamespace(parentTitle='Band', title='Record', year='1999', summary='', defaultThumb=thumb)
+        with mock.patch.object(library, 'ITEM_TYPE', 'album'):
+            win._chunkCallback([album], 0)
+        self.assertEqual(tile.getProperty('album.title'), 'Record')
+        self.assertEqual(tile.getProperty('album.artist'), 'Band')
+        self.assertEqual(tile.getLabel(), 'Band\nRecord')  # PM4K's own templates' two lines
+
+
 class GenresTest(KodiTestCase):
     """The genres screen (Categories) in the uno theme: the library shell's rail, its section active; no tabs yet."""
 
