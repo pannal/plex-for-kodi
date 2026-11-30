@@ -15,6 +15,7 @@ from plexnet import util as plexnetUtil
 from lib import util, colors
 from . import busy
 from . import kodigui
+from . import windowutils
 
 
 class PhotoWindow(kodigui.BaseWindow):
@@ -149,7 +150,11 @@ class PhotoWindow(kodigui.BaseWindow):
 
         kodigui.BaseWindow.onAction(self, action)
 
-    def goHome(self, *args, **kwargs):
+    def goHome(self, section=None, with_root=False, **kwargs):
+        """Home, as UtilMixin.goHome() goes (windowutils.py): the windows under this one close on the command. It used
+        to only close, so the Home button from a photo went back to the Photos section."""
+        windowutils.HOME.go_root = with_root
+        self.exitCommand = 'HOME:{0}'.format(section) if section else 'HOME'
         self.doClose()
 
     def checkPqueueListChanged(self):
