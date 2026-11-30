@@ -110,7 +110,7 @@ class EpisodesPaginator(pagination.MCLPaginator):
         return mli
 
     def prepareListItem(self, data, mli):
-        mli.setBoolProperty('watched', mli.dataSource.isFullyWatched)
+        mli.setBoolProperty('watched', mli.dataSource.isPlayed)
         if not mli.dataSource.isWatched:
             mli.setProperty('unwatched.count', str(mli.dataSource.unViewedLeafCount))
             mli.setBoolProperty('unwatched.count.large', mli.dataSource.unViewedLeafCount.asInt() > 999)
@@ -482,6 +482,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     def _reinit(self):
         self.playBtnClicked = False
         self.themeMusicReinit(self.show_)
+        # asked for now if the watchlist has just come on (the account back online): checkIsWatchlisted() further
+        # down isn't always reached
+        if self.watchlist_reinit(self.show_):
+            self.checkIsWatchlisted(self.show_)
         if not self.tasks:
             self.tasks = backgroundthread.Tasks()
 
@@ -698,8 +702,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                             self.setUserItemInfo(mli, fully_watched=True)
 
                         elif progress > 60000:
-                            # ep has progress
-                            mli.setProperty('watched', '')
+                            # ep has progress - the tick stays if it was played before (a re-watch)
+                            mli.setProperty('watched', mli.dataSource.isPlayed and '1' or '')
                             mli.setProperty('progress', util.getProgressImage(mli.dataSource, view_offset=progress))
                             mli.dataSource.set('viewOffset', progress)
                             self.setUserItemInfo(mli, watched=True)
@@ -1621,7 +1625,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     def updateItems(self, item=None):
         if item:
             item.setProperty('unwatched', not item.dataSource.isWatched and '1' or '')
-            item.setProperty('watched', item.dataSource.isFullyWatched and '1' or '')
+            item.setProperty('watched', item.dataSource.isPlayed and '1' or '')
             self.setProgress(item)
             item.setProperty('progress', util.getProgressImage(item.dataSource))
             (self.season or self.show_).reload()
@@ -1722,7 +1726,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not self.fromWatchlist:
             self.setItemAudioAndSubtitleInfo(video, mli)
             mli.setProperty('unwatched', not video.isWatched and '1' or '')
-            mli.setProperty('watched', video.isFullyWatched and '1' or '')
+            mli.setProperty('watched', video.isPlayed and '1' or '')
             mli.setProperty('video.res', video.resolutionString())
             mli.setProperty('audio.codec', video.audioCodecString())
             mli.setProperty('video.codec', video.videoCodecString())
@@ -1803,7 +1807,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         mli.setProperty('episode.number', str(episode.index) or '')
         mli.setProperty('episode.duration', util.durationToText(episode.duration.asInt()))
         mli.setProperty('unwatched', not episode.isWatched and '1' or '')
-        mli.setProperty('watched', episode.isFullyWatched and '1' or '')
+        mli.setProperty('watched', episode.isPlayed and '1' or '')
         # mli.setProperty('progress', util.getProgressImage(obj))
         return mli
 

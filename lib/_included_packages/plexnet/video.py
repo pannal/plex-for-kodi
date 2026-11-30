@@ -993,6 +993,13 @@ class Movie(PlayableVideo):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
 
     @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
+
+    @property
     def isFullyWatched(self):
         return self.get('viewCount').asInt() > 0 and not self.get('viewOffset').asInt()
 
@@ -1032,6 +1039,13 @@ class Show(CachableItemsMixin, Video, media.RelatedMixin, SectionOnDeckMixin):
                     return False
             return True
         return False
+
+    @property
+    def isPlayed(self):
+        """Every episode played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in
+        progress doesn't undo. What the watched tick shows, as the official apps keep it through a re-watch; isWatched
+        stays for picking what to play or focus."""
+        return self.viewedLeafCount.asInt() == self.leafCount.asInt()
 
     @property
     def isFullyWatched(self):
@@ -1128,6 +1142,13 @@ class Season(CachableItemsMixin, Video):
     @property
     def isWatched(self):
         return self.viewedLeafCount == self.leafCount
+
+    @property
+    def isPlayed(self):
+        """Every episode played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in
+        progress doesn't undo. What the watched tick shows, as the official apps keep it through a re-watch; isWatched
+        stays for picking what to play or focus."""
+        return self.viewedLeafCount.asInt() == self.leafCount.asInt()
 
     @property
     def isFullyWatched(self):
@@ -1228,6 +1249,13 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
 
     @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
+
+    @property
     def isFullyWatched(self):
         return self.get('viewCount').asInt() > 0 and not self.get('viewOffset').asInt()
 
@@ -1288,6 +1316,13 @@ class Clip(PlayableVideo):
     @property
     def isWatched(self):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
+
+    @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
 
     @property
     def isFullyWatched(self):

@@ -95,7 +95,7 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
 
     def prepareListItem(self, item, mli):
         mli.setProperty('unwatched', not item.isWatched and '1' or '')
-        mli.setBoolProperty('watched', item.isFullyWatched)
+        mli.setBoolProperty('watched', item.isPlayed)
         mli.setProperty('progress', util.getProgressImage(item))
 
 
@@ -238,6 +238,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.progressImageControl.setWidth(1)
             self.setProperty('remainingTime', T(32914, "Loading"))
         self.video.reload(checkFiles=1, fromMediaChoice=self.video.mediaChoice is not None, skip_cache=True, **VIDEO_RELOAD_KW)
+        # the account may have come back online meanwhile; its watchlisted state is asked for below
+        self.watchlist_reinit(self.video)
         removed_from_wl = False
         if self.fromPlayback:
             removed_from_wl = self.wl_auto_remove(self.video)
@@ -865,7 +867,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setProperty('duration', self.video.duration and util.durationToText(self.video.duration.asInt()))
         self.setSummary(self.video.summary.strip().replace('\t', ' '))
         self.setProperty('unwatched', not self.video.isWatched and '1' or '')
-        self.setBoolProperty('watched', self.video.isFullyWatched)
+        self.setBoolProperty('watched', self.video.isPlayed)
         self.setBoolProperty('disable_playback', self.fromWatchlist)
         self.setProgressProperties()
 
@@ -1070,7 +1072,13 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.collectionPaginators[i] = paginator
             self.setProperty('collection.header.{0}'.format(i), collection.tag)
 
+    def creditsItem(self):
+        return self.video
+
     def fillRoles(self):
+        if kodigui.themeShipsTemplates():
+            # Discover's whole list, the first 20 and See more (RolesMixin.fillCreditsRow())
+            return self.fillCreditsRow()
         items = []
         idx = 0
 

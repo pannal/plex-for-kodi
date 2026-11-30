@@ -14,6 +14,7 @@ from kodi_six import xbmc
 from kodi_six import xbmcgui
 from plexnet import playqueue
 from plexnet import playlist
+from plexnet import plexlibrary
 from plexnet import plexobjects
 from plexnet import util as pnUtil
 from six.moves import range
@@ -137,7 +138,7 @@ SORT_KEYS = {
         'userRating': {'title': T(33103, 'By my Rating'), 'display': T(33104, 'My Rating'), 'defSortDesc': True},
         'contentRating': {'title': T(33105, 'By Content Rating'), 'display': T(33106, 'Content Rating'),
                           'defSortDesc': False, 'subDisplay': 'contentRating'},
-        'resolution': {'title': T(32361, 'By Resolution'), 'display': T(32362, 'Resolution'), 'defSortDesc': True, 'subDisplay': 'resolutionString'},
+        'mediaHeight': {'title': T(32361, 'By Resolution'), 'display': T(32362, 'Resolution'), 'defSortDesc': True, 'subDisplay': 'resolutionString'},
         'duration': {'title': T(32363, 'By Duration'), 'display': T(32364, 'Duration'), 'defSortDesc': True, 'subDisplay': 'duration'},
         'unwatched': {'title': T(32367, 'By Unplayed'), 'display': T(32368, 'Unplayed'), 'defSortDesc': False},
         'year': {'title': T(32377, 'Year'), 'display': T(32377, 'Year'), 'defSortDesc': True},
@@ -167,11 +168,21 @@ SORT_KEYS = {
     },
     'artist': {
         'titleSort': {'title': T(32357, 'By Title'), 'display': T(32358, 'Title'), 'defSortDesc': False},
+        # The server's compound artist.titleSort,album.titleSort,... sort; "Album Artist" is its
+        # own name for it, and for tracks it sits next to the plain track-artist sort below.
+        'artist.titleSort': {'title': T(35091, 'By Album Artist'), 'display': T(35092, 'Album Artist'), 'defSortDesc': False},
+        'originalTitle': {'title': T(32463, 'By Artist'), 'display': T(32462, 'Artist'), 'defSortDesc': False},
+        'album.titleSort': {'title': T(34042, 'By Album'), 'display': T(34043, 'Album'), 'defSortDesc': False},
         'userRating': {'title': T(33103, 'By my Rating'), 'display': T(33104, 'My Rating'), 'defSortDesc': True},
         'addedAt': {'title': T(32351, 'By Date Added'), 'display': T(32352, 'Date Added'), 'defSortDesc': True, 'subDisplay': 'addedAt'},
-        'lastViewedAt': {'title': T(32369, 'By Date Played'), 'display': T(32370, 'Date Played'), 'defSortDesc': False},
+        'lastViewedAt': {'title': T(32369, 'By Date Played'), 'display': T(32370, 'Date Played'), 'defSortDesc': True},
         'viewCount': {'title': T(32371, 'By Play Count'), 'display': T(32372, 'Play Count'), 'defSortDesc': True, 'subDisplay': 'viewCount'},
         'random': {'title': T(33730, 'Randomly'), 'display': T(33730, 'Randomly'), 'defSortDesc': True},
+        # Track-only on the server side (like originalTitle/album.titleSort above); here because
+        # sortButtonClicked()/sortDisplay() look labels up by section type, and a music section's
+        # TYPE is 'artist' whatever ITEM_TYPE is.
+        'lastRatedAt': {'title': T(35087, 'By Date Rated'), 'display': T(35088, 'Date Rated'), 'defSortDesc': True},
+        'ratingCount': {'title': T(35089, 'By Popularity'), 'display': T(35090, 'Popularity'), 'defSortDesc': True},
     },
     'track': {
         'titleSort': {'title': T(32357, 'By Title'), 'display': T(32358, 'Title'), 'defSortDesc': False},
@@ -184,7 +195,7 @@ SORT_KEYS = {
         'addedAt': {'title': T(32351, 'By Date Added'), 'display': T(32352, 'Date Added'), 'defSortDesc': True, 'subDisplay': 'addedAt'},
         'originallyAvailableAt': {'title': T(32373, 'By Date Taken'), 'display': T(32374, 'Date Taken'),
                                   'defSortDesc': True, 'subDisplay': 'originallyAvailableAt', 'subDisplayExclusive': True},
-        'photos.titleSort': {'title': T(32357, 'By Title'), 'display': T(32358, 'Title'), 'defSortDesc': False},
+        'photo.titleSort': {'title': T(32357, 'By Title'), 'display': T(32358, 'Title'), 'defSortDesc': False},
         'mediaCount': {'title': T(34042, 'By Album'), 'display': T(34043, 'Album'), 'defSortDesc': False},
     },
     'photodirectory': {},
@@ -200,6 +211,15 @@ SORT_KEYS = {
                            'defSortDesc': True},
     }
 }
+
+# Sort keys the addon used to persist under its own spelling, mapped to the server's (as /sorts advertises them, and
+# as SORT_KEYS/serverSortOptions() key them). Applied when a stored 'sort' setting is read back; both spellings sort
+# identically server-side, this keeps an old setting matching its menu entry.
+LEGACY_SORT_KEYS = {
+    'resolution': 'mediaHeight',
+    'photos.titleSort': 'photo.titleSort',
+}
+
 
 ITEM_TYPE = None
 
@@ -544,6 +564,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.boolFilters = self.librarySettings.getSetting('filter.bools', {}) or {}
         self.filter = self.filter or self.librarySettings.getSetting('filter', None)
         self.sort = self.librarySettings.getSetting('sort', self.section.DEFAULT_SORT)
+        self.sort = LEGACY_SORT_KEYS.get(self.sort, self.sort)
         self.sortDesc = self.librarySettings.getSetting('sort.desc', self.section.DEFAULT_SORT_DESC)
 
         self.alreadyFetchedChunkList = set()
@@ -608,13 +629,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         # Seed the filter display from current state (value filter + any active booleans),
         # not just unwatched, since boolFilters persists across sessions.
         self.updateFilterDisplay()
-        try:
-            self.setProperty('sort.display',
-                             SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
-        except TypeError:
+        display = self.sortDisplay()
+        if display is None:
             self.resetSort()
-            self.setProperty('sort.display',
-                             SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
+        else:
+            self.setProperty('sort.display', display)
         self.setProperty('media.itemType', ITEM_TYPE or self.section.TYPE)
         self.setProperty('media.type', TYPE_PLURAL.get(ITEM_TYPE or self.section.TYPE, self.section.TYPE))
         self.setProperty('media', self.section.TYPE)
@@ -978,7 +997,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             args[filter_[0]] = filter_[1]
 
         if sort:
-            args['sort'] = '{0}:{1}'.format(*sort)
+            args['sort'] = plexlibrary.sortArg(sort)
 
         if self.section.TYPE == 'movie':
             args['sourceType'] = '1'
@@ -1204,11 +1223,12 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
         if not self.nextWindow(False):
             self.setProperty('media.type', TYPE_PLURAL.get(ITEM_TYPE or self.section.TYPE, self.section.TYPE))
-            try:
-                self.setProperty('sort.display', SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
-            except TypeError:
+            display = self.sortDisplay()
+            if display is None:
                 # stored sort isn't valid for this item type
                 self.resetSort()
+            else:
+                self.setProperty('sort.display', display)
             self.fill()
 
     def sortButtonClicked(self):
@@ -1219,10 +1239,19 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         options = []
         defSortByOption = {}
 
-        if self.section.TYPE == 'movie':
+        # The static lists below are the fallback for when the server has no /sorts answer (old PMS, request
+        # failed) and for the section types usesServerSorts() excludes.
+        serverOptions = self.usesServerSorts() and self.serverSortOptions() or []
+
+        if serverOptions:
+            for opt in serverOptions:
+                option = dict(opt, indicator=self.sort == opt['type'] and ind or '')
+                defSortByOption[opt['type']] = opt['defSortDesc']
+                options.append(option)
+        elif self.section.TYPE == 'movie':
             searchTypes = ['titleSort', 'year', 'originallyAvailableAt', 'rating', 'audienceRating', 'userRating',
                            'contentRating', 'duration', 'viewOffset', 'viewCount', 'addedAt', 'lastViewedAt',
-                           'resolution', 'mediaBitrate', 'random']
+                           'mediaHeight', 'mediaBitrate', 'random']
             if ITEM_TYPE == 'collection':
                 searchTypes = ['titleSort', 'addedAt', 'contentRating']
 
@@ -1267,7 +1296,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 defSortByOption[stype] = option.get('defSortDesc')
                 options.append(option)
         elif self.section.TYPE == 'photo':
-            searchTypes = ['addedAt', 'originallyAvailableAt', 'photos.titleSort', 'mediaCount']
+            searchTypes = ['addedAt', 'originallyAvailableAt', 'photo.titleSort', 'mediaCount']
             for stype in searchTypes:
                 option = SORT_KEYS['photo'].get(stype, SORT_KEYS['movie'].get(stype)).copy()
                 option['type'] = stype
@@ -1368,7 +1397,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         elif choice == 'contentRating':
             self.showPanelControl.sort(lambda i: i.dataSource.get('titleSort') or i.dataSource.title)
             self.showPanelControl.sort(lambda i: i.dataSource.get('contentRating'), reverse=self.sortDesc)
-        elif choice == 'resolution':
+        elif choice == 'mediaHeight':
             self.showPanelControl.sort(lambda i: i.dataSource.maxHeight, reverse=self.sortDesc)
         elif choice == 'duration':
             self.showPanelControl.sort(lambda i: i.dataSource.duration.asInt(), reverse=self.sortDesc)
@@ -1516,7 +1545,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
         util.setGlobalProperty('sort', self.sort)
         self.updateSortIcon()
-        self.setProperty('sort.display', SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
+        self.setProperty('sort.display', self.sortDisplay())
 
     def updateFilterDisplay(self):
         boolLabels = [self._filterLabel(k, k) for k, on in self.boolFilters.items() if on]
@@ -1634,7 +1663,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 mli.setBoolProperty('unwatched.count.large', mli.dataSource.unViewedLeafCount > 999)
             else:
                 mli.setProperty('unwatched', '1')
-        mli.setBoolProperty('watched', mli.dataSource.isFullyWatched)
+        mli.setBoolProperty('watched', mli.dataSource.isPlayed)
         mli.setProperty('progress', util.getProgressImage(mli.dataSource))
 
     def setTitle(self):
@@ -1692,7 +1721,78 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if not self.sort:
             return None
 
-        return (self.sort, self.sortDesc and 'desc' or 'asc')
+        key = self.sort
+        if self.usesServerSorts():
+            # The server's canonical key rather than the short one self.sort holds: for Album Artist that's the
+            # compound 'artist.titleSort,album.titleSort,album.index,...', which pins the secondary order (and what
+            # :desc flips, see plexlibrary.sortArg()) to the server's own definition.
+            for opt in self.serverSortOptions():
+                if opt['type'] == key:
+                    key = opt['serverKey']
+                    break
+
+        return (key, self.sortDesc and 'desc' or 'asc')
+
+    def usesServerSorts(self):
+        """Whether this section's sort menu comes from the server (/sorts?includeAdvanced=1) rather than the static
+        lists in sortButtonClicked(): every real library section. With includeAdvanced the server's list is a superset
+        of the static one for every item type (checked against PMS 1.43.4), adding the sorts the static lists lacked
+        for episodes, albums and especially tracks.
+
+        Not for: the watchlist (not a library section), folder sections (subDir - their key is a path), a section whose
+        key isn't a number (a server answering /sorts in its own way keeps the static lists), and collections, where
+        the server only advertises Title but Date Added and Content Rating work too."""
+        return self.section.TYPE in ('movie', 'show', 'artist', 'photo') \
+            and bool(self.section.key) and self.section.key.isdigit() \
+            and self.librarySettings.getItemType() != 'collection'
+
+    def serverSortOptions(self):
+        """The sorts the server advertises for the current section and item type, as dropdown option dicts in server
+        order, or [] when it has nothing usable (old server, request failed) so callers fall back to the static lists.
+
+        'type' is the leading component of the server key - 'artist.titleSort' for the compound Album Artist sort - and
+        is what self.sort holds and LibrarySettings persists, so every existing reader of self.sort works unchanged;
+        only getSortOpts() expands it to the full 'serverKey'. Labels come from SORT_KEYS where there's a translated
+        one, else the server's own title."""
+        libtype = self.librarySettings.getItemType() or self.section.TYPE
+        try:
+            sorts = self.section.listSorts(libtype=libtype)
+        except Exception:
+            util.ERROR('serverSortOptions: listSorts failed')
+            return []
+
+        options = []
+        seen = set()
+        for srt in sorts:
+            serverKey = srt.key
+            if not serverKey:
+                continue
+            key = serverKey.split(',')[0]
+            if key in seen:
+                continue
+            seen.add(key)
+            known = SORT_KEYS[self.section.TYPE].get(key) or SORT_KEYS['movie'].get(key) or {}
+            title = srt.title or key
+            options.append({
+                'type': key,
+                'serverKey': serverKey,
+                'title': known.get('title', title),
+                'display': known.get('display', title),
+                'defSortDesc': srt.defaultDirection == 'desc',
+            })
+        return options
+
+    def sortDisplay(self):
+        """The sort button's label for self.sort: the translated SORT_KEYS title where there's one, else the server's
+        title for that sort, else None - the key is unknown to both, so the caller resets the sort."""
+        known = SORT_KEYS.get(self.section.TYPE, {}).get(self.sort) or SORT_KEYS['movie'].get(self.sort)
+        if known:
+            return known['title']
+        if self.usesServerSorts():
+            for opt in self.serverSortOptions():
+                if opt['type'] == self.sort:
+                    return opt['title']
+        return None
 
 
     def getDefChunkSize(self, size):
@@ -1769,7 +1869,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                                                        {"value": plexobjects.PlexValue(2)})["value"].asInt()
 
             jl_type = type_
-            if collection_mode == 2 and not (self.filter or self.boolFilters.get('unwatched')):
+            # collectionMode ("hide items which are in collections") is a movie/show library pref; music and photo
+            # sections have none in /prefs, so the default of 2 above would make one up for them - and the merged type
+            # it leads to makes the server 500 on the artist-joined Album Artist sort
+            if self.section.TYPE != 'artist' and collection_mode == 2 \
+                    and not (self.filter or self.boolFilters.get('unwatched')):
                 jl_type = getQueryItemType(self.section, fallback_to_section_type=True, force_include_collections=True)
 
             jumpList = self.section.jumpList(filter_=self.getFilterOpts(), sort=self.getSortOpts(),
@@ -2032,7 +2136,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         mli.setProperty('art', obj.defaultArt.asTranscodedImageURL(*artDim))
                         if not obj.isWatched:
                             mli.setProperty('unwatched', '1')
-                        mli.setBoolProperty('watched', obj.isFullyWatched)
+                        mli.setBoolProperty('watched', obj.isPlayed)
                         mli.setProperty('initialized', '1')
                     else:
                         mli.clear()
