@@ -243,6 +243,13 @@ def playlistSubtitle(playlistType, count, duration):
     return u' \u2022 '.join(parts)
 
 
+def standInThumb(fallback):
+    """A stand-in image (a skin path such as script.plex/thumb_fallbacks/music.png) as an item's own thumb, by its
+    absolute path: Kodi only draws an image's fallback when the image that failed isn't the fallback itself."""
+    return os.path.join(translatePath(ADDON.getAddonInfo('path')), 'resources', 'skins', 'Main', 'media',
+                        *fallback.split('/'))
+
+
 # The hero's summary box (three lines of font10, 813 wide) holds about this many characters
 SUMMARY_BOX_CHARS = 330
 

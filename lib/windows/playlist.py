@@ -77,6 +77,7 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     LI_AR16X9_THUMB_DIM = util.scaleResolution(178, 100)
     LI_SQUARE_THUMB_DIM = util.scaleResolution(100, 100)
+    LI_POSTER_THUMB_DIM = util.scaleResolution(53, 80)
 
     ALBUM_THUMB_DIM = util.scaleResolution(630, 630)
 
@@ -90,6 +91,8 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.tasks = backgroundthread.Tasks()
         self.isPlaying = False
         self.video_progress = {}
+        self.seenPoster = False
+        self.seenWide = False
         ChunkRequestTask.WINDOW = self
 
     def onFirstInit(self):
@@ -316,9 +319,26 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             'background',
             util.backgroundFromArt(self.playlist.composite, width=self.width, height=self.height)
         )
-        self.setProperty('playlist.thumb', self.playlist.composite.asTranscodedImageURL(*self.ALBUM_THUMB_DIM))
+        fallback = self.thumbFallback()
+        self.setProperty('playlist.thumb.fallback', fallback)
+        # an empty playlist has no composite: the stand-in by its own path, or the cover stays blank
+        if self.playlist.composite:
+            thumb = self.playlist.composite.asTranscodedImageURL(*self.ALBUM_THUMB_DIM)
+        else:
+            thumb = util.standInThumb(fallback)
+        self.setProperty('playlist.thumb', thumb)
         self.setProperty('playlist.title', self.playlist.title)
         self.setProperty('playlist.duration', util.durationToText(self.playlist.duration.asInt()))
+        # cleared: a reused window id can carry another playlist's; noteArtShape() sets it as the rows fill
+        self.setProperty('playlist.mixed', '')
+        self.setProperty('playlist.meta', T(35159, 'Smart playlist') if self.playlist.smart.asBool() else '')
+        self.setProperty('summary', util.summaryForBox(self.playlist.get('summary')))
+
+    def thumbFallback(self, name=None):
+        """A stand-in image's skin path: by the art's shape (music, movie, movie16x9), else by the playlist's type."""
+        if name is None:
+            name = 'music' if self.playlist.playlistType == 'audio' else 'movie16x9'
+        return 'script.plex/thumb_fallbacks/{0}.png'.format(name)
 
     def updateListItem(self, idx, pi, mli=None):
         mli = mli or self.playlistListControl.getListItem(idx)
@@ -326,6 +346,8 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         mli.setProperty('track.ID', pi.ratingKey)
         mli.setProperty('track.number', str(idx + 1))
         mli.dataSource = pi
+        mli.setProperty('thumb.fallback', self.thumbFallback({'track': 'music', 'movie': 'movie'}.get(pi.type,
+                                                                                                     'movie16x9')))
 
         if pi.type == 'track':
             self.createTrackListItem(mli, pi)
@@ -336,8 +358,23 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         if pi.type in ('episode', 'movie', 'clip'):
             mli.setProperty('progress', util.getProgressImage(mli.dataSource))
+            self.noteArtShape(poster=pi.type == 'movie')
 
         return mli
+
+    def noteArtShape(self, poster):
+        """Sets playlist.mixed once the rows have shown both a film's poster and 16:9 art: the uno theme then moves
+        the poster rows' text to the 16:9 rows' column, so the list's text lines up."""
+        if poster:
+            if self.seenPoster:
+                return
+            self.seenPoster = True
+        else:
+            if self.seenWide:
+                return
+            self.seenWide = True
+        if self.seenPoster and self.seenWide:
+            self.setProperty('playlist.mixed', '1')
 
     def createTrackListItem(self, mli, track):
         mli.setLabel2(u'{0} / {1}'.format(track.grandparentTitle, track.parentTitle))
@@ -360,6 +397,8 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         mli.setLabel(movie.defaultTitle)
         mli.setLabel2(movie.year)
         mli.setThumbnailImage(movie.art.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM))
+        if movie.type == 'movie':
+            mli.setProperty('poster', movie.thumb.asTranscodedImageURL(*self.LI_POSTER_THUMB_DIM))
         mli.setProperty('track.duration', util.durationToShortText(movie.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('watched', movie.isWatched and '1' or '')
@@ -391,6 +430,10 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         if total < len(self.playlist):
             total = actualPlaylistLength
+
+        # here, not in setProperties(): total is the real count, not the clamped leafCount
+        self.setProperty('playlist.subtitle', util.playlistSubtitle(self.playlist.playlistType, total,
+                                                                    self.playlist.duration.asInt()))
 
         endoffirst = min(util.addonSettings.playlistMaxSize, PLAYLIST_PAGE_SIZE, total)
         items = [self.updateListItem(i, pi, kodigui.ManagedListItem()) for i, pi in enumerate(self.playlist.extend(0, endoffirst))]
