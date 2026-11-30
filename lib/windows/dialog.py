@@ -168,6 +168,20 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         self.doClose()
 
     def showOptions(self):
+        self.optionsList.reset()
+        self.optionsList.addItems(self.optionItems())
+        self.fitFrame(len(self.options))
+        self.selectOption()
+
+    def selectOption(self):
+        if self.selectedIdx is not None:
+            self.optionsList.selectItem(self.selectedIdx)
+
+        self.setFocusId(self.OPTIONS_LIST_ID)
+
+    def optionItems(self):
+        """The options' rows. An option is (choice, title or (title, value)[, ticked[, its row's own properties - the
+        uno theme's 'more' for one that opens more choices, a settings row's 'description']])."""
         items = []
         for option in self.options:
             ds, title1 = option[0], option[1]
@@ -188,16 +202,10 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
                 item.setProperty('selected', '1')  # the current choice, for a template to mark (the uno theme ticks it)
             if self.menu:
                 item.setProperty('menu', '1')
+            for key, value in (option[3] if len(option) > 3 else {}).items():
+                item.setProperty(key, value)
             items.append(item)
-
-        self.optionsList.reset()
-        self.optionsList.addItems(items)
-        self.fitFrame(len(self.options))
-
-        if self.selectedIdx is not None:
-            self.optionsList.selectItem(self.selectedIdx)
-
-        self.setFocusId(self.OPTIONS_LIST_ID)
+        return items
 
 
 class UserMenuDialog(SelectDialog):
@@ -221,12 +229,13 @@ class UserMenuDialog(SelectDialog):
 
 
 def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, trim=True, on_choice=None, menu=False,
-                      nested=False, beside_sidebar=False, hold_dim=False, user_menu=False):
-    """user_menu: the uno theme's user menu (UserMenuDialog)."""
-    cls = UserMenuDialog if user_menu else SelectDialog
+                      nested=False, beside_sidebar=False, hold_dim=False, user_menu=False, cls=None, **kwargs):
+    """user_menu: the uno theme's user menu (UserMenuDialog). cls: a SelectDialog of another kind to open (the uno
+    theme's settings pickers: settings.SettingsPickerDialog), kwargs any more of its own."""
+    cls = cls or (UserMenuDialog if user_menu else SelectDialog)
     w = cls.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,
                  trim=trim, on_choice=on_choice, menu=menu, nested=nested, beside_sidebar=beside_sidebar,
-                 hold_dim=hold_dim)
+                 hold_dim=hold_dim, **kwargs)
     choice = w.choice
     del w
     util.garbageCollect()
