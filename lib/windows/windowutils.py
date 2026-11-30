@@ -38,6 +38,24 @@ class GoHomeMixin():
         HOME.show()
 
 
+def hasControl(window, control_id):
+    """Whether the window's template has the control: how a screen finds out which theme's layout it has."""
+    try:
+        window.getControl(control_id)
+    except RuntimeError:
+        return False
+    return True
+
+
+def setSidebarFocus(value):
+    """script.plex.sidebar_focus, which the sidebar's rows read (includes/sidebar.xml.tpl): "list" while its list has
+    focus, "other" while one of its buttons has, else empty. A global property, as a list row's controls have no window
+    of their own to ask; written only when it changes."""
+    if value != _SIDEBAR_FOCUS[0]:
+        _SIDEBAR_FOCUS[0] = value
+        util.setGlobalProperty('sidebar_focus', value)
+
+
 def librarySectionKey(item):
     """The key of the library an item is in, as Home's section list has it; None when it isn't known."""
     key = getattr(item, 'librarySectionID', None)
@@ -57,9 +75,7 @@ class SidebarMixin(object):
 
     def setupSidebar(self):
         """In onFirstInit(): fill the sidebar if the template has one. False when it hasn't."""
-        try:
-            self.getControl(SIDEBAR_LIST_ID)
-        except RuntimeError:
+        if not hasControl(self, SIDEBAR_LIST_ID):
             return False
         self.sidebarList = kodigui.ManagedControlList(self, SIDEBAR_LIST_ID, 12)
         self.buildSidebar()
@@ -121,18 +137,13 @@ class SidebarMixin(object):
         return False
 
     def trackSidebarFocus(self, controlID):
-        """In onFocus(): script.plex.sidebar_focus, which the sidebar's rows read - "list" while its list has focus,
-        "other" while its buttons have, else empty. A global property, as a list row's controls have no window of their
-        own to ask; written only when it changes."""
+        """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""
         if controlID == SIDEBAR_LIST_ID:
-            value = 'list'
+            setSidebarFocus('list')
         elif controlID in (SIDEBAR_GROUP_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
-            value = 'other'
+            setSidebarFocus('other')
         else:
-            value = ''
-        if value != _SIDEBAR_FOCUS[0]:
-            _SIDEBAR_FOCUS[0] = value
-            util.setGlobalProperty('sidebar_focus', value)
+            setSidebarFocus('')
 
 
 class UtilMixin(GoHomeMixin):

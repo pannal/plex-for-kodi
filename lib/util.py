@@ -218,6 +218,50 @@ def durationToShortText(ms, shortHourMins=False, shortSeconds=False, noSpaces=Fa
     return noSpaces and '0s' or '0 s'
 
 
+def durationToHoursMinutes(ms):
+    """Total runtime as hours and minutes ("146h 39m", "3h", "25m"), never rolling over into days, for playlist totals
+    that often run past one. '' for none."""
+    if not ms:
+        return ''
+    hours, mins = divmod(int(ms) // 60000, 60)
+    return ' '.join(p for p in (hours and '{0}h'.format(hours), mins and '{0}m'.format(mins)) if p)
+
+
+def playlistSubtitle(playlistType, count, duration):
+    """A playlist's line under its title: its item count in its own kind's word ("24 tracks", "12 videos"), then the
+    total runtime after a bullet when there is one."""
+    if playlistType == 'audio':
+        text = T(35074, '{} track') if count == 1 else T(35073, '{} tracks')
+    elif playlistType == 'video':
+        text = T(35157, '{} video') if count == 1 else T(35156, '{} videos')
+    else:
+        text = T(35158, '{} item') if count == 1 else T(35055, '{0} items')
+    parts = [text.format(count)]
+    runtime = durationToHoursMinutes(duration)
+    if runtime:
+        parts.append(runtime)
+    return u' \u2022 '.join(parts)
+
+
+# The hero's summary box (three lines of font10, 813 wide) holds about this many characters
+SUMMARY_BOX_CHARS = 330
+
+
+def summaryForBox(text, limit=SUMMARY_BOX_CHARS):
+    """A summary for a small summary box: tabs flattened, blank lines dropped, and cut at a word before `limit`
+    with an ellipsis. Kodi lays a textbox's text out whole each time it changes, and the hero's changes on every move
+    along a row."""
+    if not text:
+        return ''
+    text = u'\n'.join(line.strip() for line in str(text).replace('\t', ' ').splitlines() if line.strip())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    if ' ' in cut:
+        cut = cut.rsplit(None, 1)[0]
+    return cut.rstrip(u' ,;:-') + u'\u2026'
+
+
 def remainingTimeToShortText(ms):
     """Time left as the uno theme's Resume button shows it: minutes up to 90 ("82m"), then hours and minutes
     ("1h35m"), no spaces."""
