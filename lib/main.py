@@ -39,6 +39,9 @@ BACKGROUND = None
 quitKodi = False
 restart = False
 skipEnsureLastUsed = False
+# a sign-out this session: exit skips ensure_lastused. Its RunAddon + Action(back) pair isn't synchronised, and after a
+# sign-out and sign-in Kodi is slow enough for the Back to land before the browser opens, leaving it up over black
+signedOut = False
 
 
 if six.PY2:
@@ -96,7 +99,7 @@ def realExit():
     elif restart:
         xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
     else:
-        if not skipEnsureLastUsed and util.getSetting('ensure_lastused'):
+        if not skipEnsureLastUsed and not signedOut and util.getSetting('ensure_lastused'):
             updateLastUsedAddon()
 
 
@@ -107,6 +110,8 @@ def pickServerType(focused):
 
 
 def signout():
+    global signedOut
+    signedOut = True
     util.setSetting('auth.token', '')
     # signing out always leaves local mode - staying in it would bounce us straight
     # back into an account-less local session, making the sign-out a visual no-op
