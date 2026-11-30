@@ -1,10 +1,14 @@
 """
 Search in the uno theme: its type buttons show once a search has found something it can show, whichever type is
-chosen - a type with nothing for this query can still be changed (has.results).
+chosen - a type with nothing for this query can still be changed (has.results). Its results are one grid (2100, where
+PM4K's own template has a row per type): every type's results in their rows' order, each drawn in its art's shape
+(art.type) with a line saying what it is. Its type buttons are 911-916, People among them.
 """
 
 from types import SimpleNamespace
 from unittest import mock
+
+from lib.util import T
 
 from kodienv import ENV
 
@@ -53,3 +57,82 @@ class HasResultsTest(KodiTestCase):
         win.props['has.results'] = '1'
         win.clearHubs()
         self.assertEqual(win.props['has.results'], '')
+
+
+class Art(str):
+    def asTranscodedImageURL(self, w, h, **kw):
+        return '{0}@{1}x{2}'.format(self, w, h)
+
+
+class Item(dict):
+    def __init__(self, TYPE, **values):
+        dict.__init__(self, values)
+        self.TYPE = TYPE
+        self.title = values.get('title', '')
+        self.tag = values.get('tag', '')
+        self.reasonTitle = ''
+
+    def get(self, key, default=''):
+        value = dict.get(self, key, default)
+        return Art(value) if key in ('thumb', 'composite') else value
+
+
+class Grid(object):
+    def __init__(self):
+        self.items = []
+
+    def reset(self):
+        self.items = []
+
+    def addItems(self, items):
+        self.items.extend(items)
+
+
+class GridTest(KodiTestCase):
+    def window(self, section='all'):
+        win = dialog(section)
+        win.grid = Grid()
+        win.hubControls = [win.grid]
+        return win
+
+    def results(self, win, *hubs):
+        win.showHubs([SimpleNamespace(type=kind, size=V(str(len(items))), title=kind, items=items)
+                      for kind, items in hubs])
+        return win.grid.items
+
+    def test_one_grid_of_every_type(self):
+        win = self.window()
+        items = self.results(win, ('movie', [Item('movie', title='Heat', year='1995', thumb='/m')]),
+                             ('episode', [Item('episode', title='Pilot', grandparentTitle='Show', parentIndex='1',
+                                               index='2', thumb='/e')]),
+                             ('actor', [Item('Role', tag='Al Pacino', thumb='/a')]))
+        self.assertEqual([mli.getLabel() for mli in items], ['Heat', 'Pilot', 'Al Pacino'])
+        self.assertEqual([mli.getProperty('art.type') for mli in items], ['poster', 'ar16x9', 'circle'])
+        self.assertEqual(items[0].getLabel2(), u'1995 \u00b7 ' + T(35144, 'Movie'))
+        self.assertEqual(items[1].getProperty('subtitle'), 'Show')
+        self.assertEqual(items[1].getLabel2(), u'{0} {1} \u00b7 {2}'.format(T(32310, 'S{}').format('1'),
+                                                                    T(32311, 'E{}').format('2'), T(35145, 'Episode')))
+        self.assertEqual(items[2].getLabel2(), T(32473, 'Actor'))
+        self.assertTrue(items[1].thumbnailImage.endswith('@%dx%d' % search.util.scaleResolution(133, 75)))
+        self.assertEqual(win.props['no.results'], '')
+
+    def test_a_type_button_keeps_its_types(self):
+        win = self.window('people')
+        items = self.results(win, ('movie', [Item('movie', title='Heat', thumb='/m')]),
+                             ('actor', [Item('Role', tag='Al Pacino', thumb='/a')]))
+        self.assertEqual([mli.getLabel() for mli in items], ['Al Pacino'])
+        self.assertEqual(self.results(self.window('people'), ('movie', [Item('movie', thumb='/m')])), [])
+
+    def test_the_type_buttons(self):
+        self.assertEqual([search.SearchDialog.SECTION_BUTTONS[cid] for cid in range(911, 917)],
+                         ['all', 'movie', 'show', 'artist', 'photo', 'people'])
+
+    def test_its_lists_are_the_ones_the_template_has(self):
+        win = search.SearchDialog.__new__(search.SearchDialog)
+
+        def getControl(cid):
+            if cid != 2100:
+                raise RuntimeError('Non-Existent Control %d' % cid)
+            return mock.Mock()
+        win.getControl = getControl
+        self.assertEqual([c.controlID for c in win.hubLists()], [2100])

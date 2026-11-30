@@ -16,7 +16,6 @@ PROPERTY = re.compile(r'(?:Window(?:\([^)]*\))?|ListItem|ListItemAbsolute\(\d+\)
                       r'([A-Za-z0-9_.]+)\)')
 
 KNOWN_UNSET = frozenset((
-    'art.type',
     'is.offline',
     'is.skip.children.card',
     'no.hubs',
