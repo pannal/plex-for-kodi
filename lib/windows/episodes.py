@@ -120,6 +120,21 @@ class EpisodesPaginator(pagination.MCLPaginator):
     def setEpisode(self, ep):
         self._currentEpisode = ep
 
+    def leadingItem(self):
+        # the uno theme's season card, ahead of episode 1 (EpisodesWindow.createSeasonCardItem())
+        if getattr(self.parentWindow, 'seasonCard', False):
+            return self.parentWindow.createSeasonCardItem()
+        return None
+
+    @property
+    def boundaryHit(self):
+        # the season card carries is.boundary (every "not a real episode" guard skips it) but is no paging marker
+        mli = self.control.getSelectedItem() if self._readyForPaging else None
+        if mli and mli.getProperty('is.season.card'):
+            self._boundaryHit = False
+            return False
+        return pagination.MCLPaginator.boundaryHit.fget(self)
+
     @property
     def initialPage(self):
         episode = self.parentWindow.episode
@@ -320,6 +335,14 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     OPTIONS_BUTTON_ID = 303
     INFO_BUTTON_ID = 304
     SETTINGS_BUTTON_ID = 305
+    # the uno theme's Resume and Restart, in place of Play for a part-watched episode (or the season card's pick);
+    # 318/319, the ids its media info pills (310-322) leave free
+    RESUME_BUTTON_ID = 318
+    RESTART_BUTTON_ID = 319
+    # off until __init__ decides (the uno theme): PM4K's row, no season card
+    unoButtons = False
+    seasonCard = False
+    _seasonCardPick = None
     MEDIA_BUTTON_ID = 307
 
     SEASONS_CONTROL_ATTR = "seasonsListControl"
@@ -337,6 +360,12 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.parentList = kwargs.get('parentList')
         self.cameFrom = kwargs.get('came_from')
         self.fromWatchlist = kwargs.get('from_watchlist')
+        # the uno theme's button row (Resume/Restart) and season card (createSeasonCardItem()) - not for a Watchlist
+        # item's Discover seasons
+        self.unoButtons = kodigui.themeShipsTemplates()
+        self.seasonCard = self.unoButtons and not self.fromWatchlist
+        # the season card's episode, (season ratingKey, episode) - _cacheSeasonCardPick()
+        self._seasonCardPick = None
         self.directlyFromWatchlist = kwargs.get('directly_from_watchlist')
         self.is_watchlisted = kwargs.get('is_watchlisted', False)
         self.startOver = kwargs.get('start_over')
@@ -648,6 +677,14 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         util.DEBUG_LOG("SelectEpisode called: {}, {}, {}, {}, {}, {}", from_reinit, self.episode, self.season,
                        self.show_, VIDEO_PROGRESS, self.cameFrom)
         if not self.episodesPaginator:
+            return
+
+        if self.seasonCard and not self.episode and not from_reinit and self.season \
+                and self.season.viewedLeafCount.asInt() == 0:
+            # a season nothing of has been watched: the season card, ahead of episode 1, not the episode itself
+            self.episodeListControl.selectItem(0)
+            self.episodesPaginator.setEpisode(None)
+            self.episode = None
             return
 
         had_progress_data = False
@@ -1020,6 +1057,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.showAudioPlayer()
         elif controlID in (self.PLAY_BUTTON_ID, self.PLAY_BUTTON_ID+1000):
             self.playButtonClicked()
+        elif controlID == self.RESUME_BUTTON_ID:
+            self.playButtonClicked(resume_now=True)
+        elif controlID == self.RESTART_BUTTON_ID:
+            self.playButtonClicked(start_over=True)
         elif controlID in (self.SHUFFLE_BUTTON_ID, self.SHUFFLE_BUTTON_ID+1000):
             self.shuffleButtonClicked()
         elif controlID in (self.OPTIONS_BUTTON_ID, self.OPTIONS_BUTTON_ID+1000):
@@ -1212,7 +1253,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.processCommand(search.dialog(self, section_id=section_id or None))
 
     def playButtonClicked(self, shuffle=False, force_episode=None, from_auto_play=False, force_resume_menu=False,
-                          start_over=False):
+                          start_over=False, resume_now=False):
         if shuffle:
             seasonOrShow = self.season or self.show_
             items = seasonOrShow.all()
@@ -1225,7 +1266,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         else:
             return self.episodeListClicked(force_episode=force_episode, from_auto_play=from_auto_play,
-                                           force_resume_menu=force_resume_menu, start_over=start_over)
+                                           force_resume_menu=force_resume_menu, start_over=start_over,
+                                           resume_now=resume_now)
 
     def shuffleButtonClicked(self):
         self.playButtonClicked(shuffle=True)
@@ -1278,7 +1320,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.cameFrom = "info"
 
     def episodeListClicked(self, force_episode=None, from_auto_play=False, force_resume_menu=False,
-                           start_over=False):
+                           start_over=False, resume_now=False):
+        """resume_now: the uno theme's Resume (or the season card itself) - an episode with a resume point resumes,
+        without asking. start_over: Restart."""
 
         if self._returnRefreshFailed and not from_auto_play:
             self._returnRefreshFailed = False
@@ -1317,10 +1361,18 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         if not force_episode:
             mli = self.episodeListControl.getSelectedItem()
-            if not mli or mli.getProperty("is.boundary"):
+            if mli and mli.getProperty("is.season.card"):
+                # the season card has no episode of its own: its pick (seasonCardEpisode()), as its buttons name it,
+                # resumed as Resume would (the card itself resumes)
+                episode = self.seasonCardEpisode()
+                if not episode:
+                    util.DEBUG_LOG("Episodes: season card has no episode to play")
+                    return
+                resume_now = True
+            elif not mli or mli.getProperty("is.boundary"):
                 return
-
-            episode = mli.dataSource
+            else:
+                episode = mli.dataSource
         else:
             episode = force_episode
 
@@ -1330,7 +1382,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         resume = False
         if episode.viewOffset.asInt() and not start_over:
-            if not util.getSetting('assume_resume') or force_resume_menu:
+            if resume_now and not force_resume_menu:
+                resume = True
+            elif not util.getSetting('assume_resume') or force_resume_menu:
                 choice = dropdown.showDropdown(
                     options=[
                         {'key': 'resume', 'display': T(32429, 'Resume from {0}').format(util.timeDisplay(episode.viewOffset.asInt()).lstrip('0').lstrip(':'))},
@@ -1567,6 +1621,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             return True
 
         mli = self.episodeListControl.getSelectedItem()
+        if mli and mli.getProperty('is.season.card'):
+            # its button row: Play, or Resume and Restart, for its episode
+            self.updateSeasonCardPlayState(mli)
+            return
         if not mli or mli.getProperty("is.boundary"):
             return
 
@@ -1788,8 +1846,114 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if view_offset:
             mli.setProperty('remainingTime', T(33615,
                                                "{time} left").format(time=video._remainingTimeString(view_offset)))
+            # the uno theme's Resume/Restart in place of Play (getPlayButtonID()), Resume's label its time left
+            mli.setBoolProperty('in.progress', True)
+            mli.setProperty('resume.timeleft', T(33615, "{time} left").format(
+                time=util.remainingTimeToShortText(video.duration.asInt() - view_offset)))
         else:
             mli.setProperty('remainingTime', '')
+            mli.setBoolProperty('in.progress', False)
+            mli.setProperty('resume.timeleft', '')
+
+    def createSeasonCardItem(self):
+        """The uno theme's season card, ahead of episode 1 on the first page (EpisodesPaginator.leadingItem()): the
+        season's art (the show's when it has none of its own), its title and summary for the header, and its watched
+        state. No dataSource, and is.boundary, so every "not a real episode" guard here skips it; is.season.card
+        sets it apart from a paging marker (EpisodesPaginator.boundaryHit) and in the template. Its Play plays
+        seasonCardEpisode()."""
+        seasonOrShow = self.season or self.show_
+        artSource = self.season if self.season and self.season.__dict__.get('art') else self.show_ or seasonOrShow
+        mli = kodigui.ManagedListItem('', thumbnailImage=artSource.art.asTranscodedImageURL(*self.THUMB_AR16X9_DIM))
+        mli.setBoolProperty('is.boundary', True)
+        mli.setBoolProperty('is.season.card', True)
+        mli.setProperty('show.title', self.show_.title if self.show_ else '')
+        mli.setProperty('title', seasonOrShow.title)
+        mli.setProperty('summary', util.summaryForBox(seasonOrShow.summary))
+        mli.setBoolProperty('watched', seasonOrShow.isPlayed)
+        if not seasonOrShow.isWatched:
+            mli.setProperty('unwatched', '1')
+        return mli
+
+    def _seasonPick(self):
+        """The season's own "where were we": (episode, in_progress, first episode) - an in-progress episode first, even
+        a later one, else the first unwatched. From the season's own listing, not the show's on-deck, which can be in
+        another season. One request, cached per season (_cacheSeasonCardPick())."""
+        try:
+            first = None
+            firstUnwatched = None
+            for ep in (self.season or self.show_).episodes():
+                if first is None:
+                    first = ep
+                if ep.isWatched and not ep.isFullyWatched:
+                    return ep, True, first
+                if firstUnwatched is None and not ep.isWatched:
+                    firstUnwatched = ep
+            return firstUnwatched, False, first
+        except Exception:
+            util.ERROR('EpisodesWindow._seasonPick: failed')
+        return None, False, None
+
+    def _cacheSeasonCardPick(self, pick, first):
+        if pick is None and first is None:
+            # a failed listing isn't kept: the next focus on the card asks again
+            self._seasonCardPick = None
+            return
+        self._seasonCardPick = ((self.season or self.show_).ratingKey, pick if pick is not None else first)
+
+    def seasonCardEpisode(self):
+        """The episode the season card's Play/Resume/Restart start: _seasonPick()'s, or the first episode for a fully
+        watched season (a rewatch from the top). None if the listing failed."""
+        key = (self.season or self.show_).ratingKey
+        cached = self._seasonCardPick
+        if cached and cached[0] == key:
+            return cached[1]
+        pick, in_progress, first = self._seasonPick()
+        self._cacheSeasonCardPick(pick, first)
+        return pick if pick is not None else first
+
+    def updateSeasonCardPlayState(self, mli):
+        """The button row for the season card: Play, or Resume and Restart, naming its episode. Known already, at once;
+        otherwise the listing goes to a worker and the row follows when it lands."""
+        key = (self.season or self.show_).ratingKey
+        cached = self._seasonCardPick
+        if cached and cached[0] == key:
+            self.applySeasonCardPlayState(mli, cached[1])
+        else:
+            self.postpone_simple(self.resolveSeasonCardPlayState, mli)
+
+    def resolveSeasonCardPlayState(self, mli):
+        key = (self.season or self.show_).ratingKey
+        episode = self.seasonCardEpisode()
+        if (self.season or self.show_).ratingKey != key:
+            # another season meanwhile
+            return
+        self.applySeasonCardPlayState(mli, episode)
+
+    def applySeasonCardPlayState(self, mli, episode):
+        """in.progress/resume.timeleft on the card, as setProgress() sets them on an episode, and play.episode ("S1E4")
+        for the card's own button labels (script-plex-episodes.xml.tpl)."""
+        if episode is None:
+            mli.setBoolProperty('in.progress', False)
+            mli.setProperty('resume.timeleft', '')
+            self.setProperty('play.episode', '')
+            return
+        view_offset = episode.viewOffset.asInt()
+        duration = episode.duration.asInt()
+        in_progress = bool(view_offset and duration)
+        mli.setBoolProperty('in.progress', in_progress)
+        mli.setProperty('resume.timeleft', in_progress and T(33615, "{time} left").format(
+            time=util.remainingTimeToShortText(duration - view_offset)) or '')
+        self.setProperty('play.episode', u'{0}{1}'.format(
+            T(32310, 'S').format(episode.parentIndex), T(32311, 'E').format(episode.index)))
+        # landing while the row has focus: Play and Resume swap, and Kodi drops focus from one going invisible
+        focused = self.getFocusId()
+        if focused in (self.PLAY_BUTTON_ID, self.PLAY_BUTTON_DISABLED_ID, self.RESUME_BUTTON_ID,
+                       self.RESTART_BUTTON_ID):
+            target = self.getPlayButtonID(mli)
+            if target != focused:
+                kodigui.waitForVisibility(target, amount=2)
+                if xbmc.getCondVisibility('Control.IsVisible({0})'.format(target)):
+                    self.setCondFocusId(target)
 
     def createListItem(self, episode):
         if episode.index:
@@ -1863,6 +2027,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.currentItemLoaded = True
             self.lastItem = cur_mli
             self.setBoolProperty('current_item.loaded', True)
+        elif cur_mli and cur_mli.getProperty('is.season.card'):
+            # the season card: nothing of its own to load, but the button row waits on current_item.loaded. lastItem
+            # stays an episode's - the paginator's wrap() reads its index, which the card hasn't
+            self.currentItemLoaded = True
+            self.lastItem = None
+            self.setBoolProperty('current_item.loaded', True)
+            self.updateSeasonCardPlayState(cur_mli)
         else:
             util.LOG("Episodes: There's no current item to be loaded, something's wrong.")
 
@@ -1928,6 +2099,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                              update=True, do_focus=not self.manuallySelectedSeason, seasons=seasons)
 
     def getPlayButtonID(self, mli, base=None):
+        if self.unoButtons:
+            # one button row: Resume, not Play, for a part-watched episode (base - the still-loading Play - first)
+            if not base and mli.getProperty('in.progress'):
+                base = self.RESUME_BUTTON_ID
+            return base or self.PLAY_BUTTON_ID
         return (base and base or self.PLAY_BUTTON_ID) + (mli.getProperty('media.multiple') and 1000 or 0)
 
     @close_safe
@@ -2015,7 +2191,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         items = []
         idx = 0
 
-        ds = self.episodeListControl.getSelectedItem().dataSource
+        selected = self.episodeListControl.getSelectedItem()
+        # the season card has no episode: the show's cast
+        ds = selected and selected.dataSource or self.show_
 
         if not ds.roles:
             self.rolesListControl.reset()
