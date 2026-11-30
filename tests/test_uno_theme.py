@@ -34,6 +34,9 @@ MAY_BE_MISSING = {
     "episodes": {305, 401},
     # ROLES_LIST_ID: Plex Uno's post-play has no cast row (VideoPlayerWindow builds it only where the template has it)
     "video_player": {403},
+    # DISCOVER_LIST_BASE_ID/DISCOVER_GROUP_BASE_ID: Plex Uno's person screen has no Discover rows - its credits are on
+    # the Filmography screen (PersonWindow builds the rows only where the template has no Filmography button)
+    "person": {401, 501},
 }
 THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "uno")
 
