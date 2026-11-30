@@ -347,6 +347,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
     def onFocus(self, controlID):
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
+        self.setRowFocused(399 < controlID < 500)
 
         if 399 < controlID < 500:
             self.setProperty('hub.focus', str(self.hubFocusTier(controlID)))
