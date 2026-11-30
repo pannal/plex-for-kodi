@@ -13,6 +13,7 @@ from six.moves import range
 from six.moves import zip
 
 from .. import panel_texture
+from . import panel_colors
 from .. import util
 
 from plexnet import plexapp
@@ -92,9 +93,10 @@ class BaseFunctions(object):
 
     def updatePanelFrom(self, ds):
         """The colour panel from ds alone, for a screen that shows no hero art: the server's corner colours for its
-        art, or a stand-in hashed from the item when it has none."""
+        art (panel_colors.coloursFor(): an episode's season's, an album's cover's), or a stand-in hashed from the
+        item when it has none."""
         if util.addonSettings.dynamicBackgrounds and ds is not None:
-            self._setPanelCorners(util.backgroundPanelCorners(getattr(ds, 'ultraBlurColors', None),
+            self._setPanelCorners(util.backgroundPanelCorners(panel_colors.coloursFor(ds),
                                                               seed=ds.get('ratingKey') or ds.get('title')))
 
     def setNeutralPanel(self):

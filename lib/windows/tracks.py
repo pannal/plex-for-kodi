@@ -12,6 +12,7 @@ from . import dropdown
 from . import kodigui
 from . import musicplayer
 from . import opener
+from . import panel_colors
 from . import search
 from . import windowutils
 
@@ -363,10 +364,16 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
         self.openWindow(musicplayer.MusicPlayerWindow, track=mli.dataSource, album=self.album)
 
     def updateProperties(self):
-        self.setProperty(
-            'background',
-            util.backgroundFromArt(self.album.art, width=self.width, height=self.height)
-        )
+        if self.hasPanel():
+            # the uno theme: the colour panel from the album's cover (panel_colors.py: one request, if the rows it
+            # was opened from haven't asked already) under the shared hero art, as on the other detail screens
+            panel_colors.warmCovers([self.album])
+            self.updateBackgroundFrom(self.album)
+        else:
+            self.setProperty(
+                'background',
+                util.backgroundFromArt(self.album.art, width=self.width, height=self.height)
+            )
         self.setProperty('album.thumb', self.album.thumb.asTranscodedImageURL(*self.THUMB_SQUARE_DIM))
         self.setProperty('artist.title', self.album.parentTitle or '')
         self.setProperty('album.title', self.album.title)

@@ -26,6 +26,7 @@ from . import dropdown
 from . import kodigui
 from . import opener
 from . import optionsdialog
+from . import panel_colors
 from . import playlists
 from . import search
 from . import background
@@ -94,7 +95,13 @@ class SectionHubsTask(backgroundthread.Task):
             hubs.identifier = self.section.key
             if self.isCanceled():
                 return
+            # the uno theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
+            # albums' and tracks' covers after
+            panel_colors.warm([item for hub in hubs for item in (hub.items or ())])
+            if self.isCanceled():
+                return
             self.callback(self.section, hubs, reselect_pos_dict=self.reselect_pos_dict)
+            panel_colors.warmLater([item for hub in hubs for item in (hub.items or ())])
         except plexnet.exceptions.BadRequest:
             util.DEBUG_LOG('404 on section: {0}', repr(self.section.title))
             hubs = HubsList().init()
@@ -205,7 +212,9 @@ class UpdateHubTask(backgroundthread.Task):
             self.hub.reload(limit=HUB_PAGE_SIZE)
             if self.isCanceled():
                 return
+            panel_colors.warm(self.hub.items)
             self.callback(self.hub, reselect_pos=self.reselect_pos)
+            panel_colors.warmLater(self.hub.items)
         except plexnet.exceptions.BadRequest:
             util.DEBUG_LOG('404 on hub: {0}', repr(self.hub.hubIdentifier))
         except util.NoDataException:
@@ -246,7 +255,9 @@ class ExtendHubTask(backgroundthread.Task):
                 if self.canceledCallback:
                     self.canceledCallback(self.hub)
                 return
+            panel_colors.warm(items)
             self.callback(self.hub, items, reselect_pos=self.reselect_pos)
+            panel_colors.warmLater(items)
         except plexnet.exceptions.BadRequest:
             util.DEBUG_LOG('404 on hub: {0}', repr(self.hub.hubIdentifier))
             if self.canceledCallback:
