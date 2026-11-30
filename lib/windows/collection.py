@@ -144,7 +144,7 @@ class BoundedGridWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowu
                     if mli and mli.dataSource is not None and mli.dataSource.TYPE in itemmenu.VIDEO_TYPES:
                         self.markWatched(mli)
                     return
-                if action in MOVE_SET:
+                if action.getId() in MOVE_SET:
                     if self.paginator and self.paginator.boundaryHit:
                         self.paginator.paginate()
                     if self.BACKGROUND_FOLLOWS_FOCUS:

@@ -3221,10 +3221,27 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         self.lastSection = mli.dataSource
             return True
 
+    def seeMoreOpensGrid(self, hub):
+        """Whether a row's end tile is the uno theme's See more pill, which opens the row's every item in a grid
+        (see_more.py): under the uno theme, for a row the server lists (one with a key)."""
+        return self.hasRail and bool(getattr(hub, 'key', None))
+
+    def openSeeMore(self, hub):
+        """A row's every item, in a grid of the row's tile shape (see_more.hubGridWindow())."""
+        from . import see_more
+        display = self.getHubDisplayType(hub, hub.hubIdentifier)
+        section = self.lastSection
+        self.openWindow(see_more.hubGridWindow(display, see_more.grid_labels.baseIdentifier(hub)), hub=hub,
+                        section_id=section.key if section is not None and section is not home_section else None)
+
     def hubItemClicked(self, hubControlID, auto_play=False):
         control = self.hubControls[hubControlID - 400]
         mli = control.getSelectedItem()
         if not mli:
+            return
+
+        if mli.getProperty('is.more') and self.seeMoreOpensGrid(control.dataSource):
+            self.openSeeMore(control.dataSource)
             return
 
         if mli.dataSource is None:
@@ -4065,6 +4082,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         backgroundthread.BGThreader.addTask(task)
                     return
                 self._lastSelectedItem = (controlID, mlipos)
+            return
+
+        if self.seeMoreOpensGrid(control.dataSource):
+            # the uno theme's See more pill opens the row's grid when selected (hubItemClicked()), not more in place
             return
 
         mli.setBoolProperty('is.updating', True)
