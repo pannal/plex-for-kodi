@@ -17,6 +17,7 @@ from . import kodigui
 from . import opener
 from . import optionsdialog
 from . import windowutils
+from .mixins.spoilers import SpoilersMixin
 
 
 class HistoryItem(object):
@@ -28,7 +29,7 @@ class HistoryItem(object):
         self.is_clear = is_clear
 
 
-class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.SidebarMixin):
+class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.SidebarMixin, SpoilersMixin):
     xmlFile = 'script-plex-search.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -94,6 +95,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
         windowutils.UtilMixin.__init__(self)
+        # episodes' titles and stills in the uno theme's grid (episodeSpoilers())
+        SpoilersMixin.__init__(self)
         self.parentWindow = kwargs.get('parent_window')
         self.sectionID = kwargs.get('section_id')
         self.resultsThread = None
@@ -452,7 +455,10 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
             for hubItem in hub.items:
                 if hub.type == 'collection' and allowed and hubItem.get('librarySectionType') not in allowed:
                     continue
-                mli = self.createListItem(hubItem, size=util.scaleResolution(*self.ART_SIZES[info['type']]))
+                size = util.scaleResolution(*self.ART_SIZES[info['type']])
+                mli = self.createListItem(hubItem, size=size)
+                if mli and hubItem.TYPE == 'episode':
+                    self.episodeSpoilers(mli, hubItem, size)
                 if mli:
                     mli.setProperty('art.type', info['type'])
                     mli.setProperty('subtitle', self.subtitle(hubItem))
@@ -464,6 +470,20 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         if items:
             self.opaqueBackground()
         return bool(items)
+
+    def episodeSpoilers(self, mli, episode, size, redo=False):
+        """An episode the spoiler settings cover: its title hidden and its still blurred, as on the Episodes screen.
+        redo: its show's genres are in (spoilerCovered()), so both are set either way."""
+        if not (self.noTitles or self.noImages):
+            return
+        covered = self.spoilerCovered(
+            episode, on_known=lambda ep, mli=mli: mli.dataSource is ep and self.episodeSpoilers(mli, ep, size, True))
+        if not covered and not redo:
+            return
+        mli.setLabel(covered and self.noTitles and T(33008, '[Spoilers removed]') or episode.title)
+        opts = covered and self.noImages and {'blur': util.addonSettings.episodeNoSpoilerBlur} or {}
+        if opts or redo:
+            mli.setThumbnailImage(episode.get('thumb').asTranscodedImageURL(*size, **opts))
 
     # A result's type, last on the line under its title in the uno theme's grid (typeLine())
     TYPE_NAMES = {
