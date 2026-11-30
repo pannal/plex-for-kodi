@@ -70,6 +70,10 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                 self.EXTRA_LIST_ID: self.extraListControl,
                 self.RELATED_LIST_ID: self.relatedListControl}
 
+    # the uno theme's season tabs over the screen (fillSeasonTabs())
+    SEASON_TABS_LIST_ID = 205
+    seasonTabsControl = None
+
     OPTIONS_GROUP_ID = 200
 
     HOME_BUTTON_ID = 201
@@ -120,6 +124,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
         self.extraListControl = kodigui.ManagedControlList(self, self.EXTRA_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
+        if windowutils.hasControl(self, self.SEASON_TABS_LIST_ID):
+            self.seasonTabsControl = kodigui.ManagedControlList(self, self.SEASON_TABS_LIST_ID, 5)
 
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
 
@@ -165,6 +171,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         self.setProperty('duration', util.durationToText(self.mediaItem.fixedDuration()))
         self.setProperty('info', '')
         self.setProperty('date', self.mediaItem.year)
+        self.setSeasonCount()
         self.setBoolProperty('disable_playback', self.fromWatchlist)
         if not self.mediaItem.isWatched:
             self.setProperty('unwatched.count', str(self.mediaItem.unViewedLeafCount) or '')
@@ -309,16 +316,11 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.SUB_ITEM_LIST_ID:
-            if not self.fromWatchlist:
-                self.subItemListClicked()
-            else:
-                mli = self.subItemListControl.getSelectedItem()
-                if not mli:
-                    return
-                if self.wl_availability:
-                    self.wl_item_opener(mli.dataSource, self.openItem)
-                else:
-                    self.openItem(item=mli.dataSource, inherit_from_watchlist=False)
+            mli = self.subItemListControl.getSelectedItem()
+            if mli:
+                self.seasonClicked(mli)
+        elif controlID == self.SEASON_TABS_LIST_ID:
+            self.seasonTabClicked()
         elif controlID == self.PLAYER_STATUS_BUTTON_ID:
             self.showAudioPlayer()
         elif controlID == self.EXTRA_LIST_ID:
@@ -361,8 +363,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.setProperty('on.extras', '1')
 
     def hubFocusTier(self, controlID):
-        """hub.focus for a row's list: the row's place from the top, which the template's slides key on."""
-        return controlID - 400
+        """hub.focus for a row's list: the row's place from the top, which the template's slides key on - from 1 at
+        the season row in the uno theme's template (the one with season tabs), from 0 in PM4K's."""
+        return controlID - (399 if self.seasonTabsControl is not None else 400)
 
     def toggleWatched(self, item, state=None, **kw):
         watched = super(ShowWindow, self).toggleWatched(item, state=state, **kw)
@@ -463,8 +466,44 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         self.processCommand(opener.open(item, from_watchlist=self.fromWatchlist if inherit_from_watchlist else False,
                                         server=server, is_watchlisted=is_watchlisted, **kw))
 
-    def subItemListClicked(self):
-        mli = self.subItemListControl.getSelectedItem()
+    def setSeasonCount(self):
+        """season.count, the uno theme's header line: "3 Seasons"."""
+        count = self.mediaItem.childCount
+        words = (T(34006, '{} season') if int(count or 0) == 1 else T(34003, '{} seasons')).format(count).split(' ')
+        words[-1] = words[-1].capitalize()
+        self.setProperty('season.count', ' '.join(words))
+
+    def fillSeasonTabs(self):
+        """The uno theme's season tabs: this screen's own (Show, marked current), then a tab per season in the row."""
+        if self.seasonTabsControl is None:
+            return
+        items = [kodigui.ManagedListItem(T(35058, 'Show'))]
+        items[0].setBoolProperty('current', True)
+        items += [kodigui.ManagedListItem(mli.dataSource.title or '', data_source=mli.dataSource)
+                  for mli in self.subItemListControl if mli.dataSource]
+        self.seasonTabsControl.reset()
+        self.seasonTabsControl.addItems(items)
+
+    def seasonTabClicked(self):
+        """A season's tab opens it as its poster in the season row does; the Show tab is this screen."""
+        tab = self.seasonTabsControl.getSelectedItem()
+        if not tab or not tab.dataSource:
+            return
+        for mli in self.subItemListControl:
+            if mli.dataSource is tab.dataSource:
+                self.seasonClicked(mli)
+                return
+
+    def seasonClicked(self, mli):
+        if not self.fromWatchlist:
+            self.subItemListClicked(mli)
+        elif self.wl_availability:
+            self.wl_item_opener(mli.dataSource, self.openItem)
+        else:
+            self.openItem(item=mli.dataSource, inherit_from_watchlist=False)
+
+    def subItemListClicked(self, mli=None):
+        mli = mli or self.subItemListControl.getSelectedItem()
         if not mli:
             return
 
@@ -667,6 +706,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
     @busy.dialog()
     def fill(self, update=False):
         self.fillSeasons(self.mediaItem, update=update, do_focus=not self.manuallySelectedSeason)
+        self.fillSeasonTabs()
 
     def fillExtras(self):
         items = []
