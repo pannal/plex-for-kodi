@@ -142,6 +142,11 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         try:
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 self.isActive = False
+            elif action == xbmcgui.ACTION_CONTEXT_MENU and len(self.hubControls) == 1 \
+                    and self.getFocusId() == self.hubControls[0].controlID:
+                # the uno grid: Open from, for a card with copies or versions (openFrom())
+                if self.openFrom():
+                    return
             elif action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_UP):
                 if self._skipEmptyRow(action):
                     return
@@ -334,8 +339,10 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         mli = control.getSelectedItem()
         if not mli:
             return
+        self.openResult(mli.dataSource, control, mli)
 
-        hubItem = mli.dataSource
+    def openResult(self, hubItem, control=None, mli=None):
+        """Open a result: the focused card's (hubItemClicked()), or one of its copies (openFrom())."""
         if hubItem.TYPE == 'playlist' and not hubItem.exists():  # Workaround for server bug
             util.messageDialog('No Access', 'Playlist not accessible by this user.')
             util.DEBUG_LOG('Search: Playlist does not exist - probably wrong user')
@@ -346,7 +353,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         try:
             command = opener.open(hubItem)
 
-            if not hubItem.exists():
+            if control is not None and not hubItem.exists():
                 control.removeManagedItem(mli)
 
             self.processCommand(command)
@@ -355,6 +362,24 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                 self.show()
             else:
                 self.isActive = False
+
+    def openFrom(self):
+        """The uno grid's context menu on a card with more than one copy (dedupeResults()) or version: which to open -
+        a row for each version of each copy, its library and quality, the copy then opened with that version chosen
+        (copies.chooseVersion()). True if it was one."""
+        if len(self.hubControls) != 1:
+            return False
+        mli = self.hubControls[0].getSelectedItem()
+        # not for a person: their screen gathers every library's films whichever copy opens it
+        if not mli or mli.dataSource is None or mli.dataSource.TYPE in ('Role', 'Director'):
+            return False
+        entries = openFromEntries(mli.dataSource)
+        if len(entries) < 2:
+            return False
+        picked = copies.chooseFrom(entries, False)
+        if picked is not None:
+            self.openResult(picked[0])
+        return True
 
     def hubLists(self):
         """The result lists the template has: a row per type from 2100 up (PM4K's own), or the one grid (the uno
@@ -743,3 +768,9 @@ def placesLine(item):
     if not found or item.TYPE in ('Role', 'Director'):
         return ''
     return u'{0} + {1}'.format(item.get('librarySectionTitle') or '', len(found) - 1)
+
+
+def openFromEntries(item):
+    """Open from's rows for a result (SearchDialog.openFrom()): every version of each of its copies
+    (copies.versionEntries())."""
+    return copies.versionEntries(copiesOf(item) or [item])

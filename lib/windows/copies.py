@@ -1,10 +1,16 @@
 # coding=utf-8
 """
-Copies of one title in two libraries of the server: what makes two items the same title, and which
-copy opens. The uno theme's Search (search.dedupeResults()) shows one card per title. Ported from
-Plex Uno's copies.py, which also spans servers; here serverOrder is the one selected server.
+Copies of one title in two libraries of the server and their versions: what makes two items the same
+title, which copy opens, and the Open from list of every version of every copy. The uno theme's Search
+(search.dedupeResults(), SearchDialog.openFrom()) shows one card per title. Ported from Plex Uno's
+copies.py, which also spans servers; here serverOrder is the one selected server.
 """
 from __future__ import absolute_import
+
+from plexnet import util as plexnetUtil
+
+from lib.util import T
+from .dialog import showOptionsDialog
 
 
 def sameTitleKey(item):
@@ -68,3 +74,69 @@ def pickCopy(copies, serverOrder, positions=None):
         return (not partWatched, -viewed, place, -width, -bitrate,
                 serverOrder.get(uuid, len(serverOrder)), i)
     return min(enumerate(copies), key=rank)[1]
+
+
+# The types whose versions Open from offers one by one, the one picked opened chosen
+# (chooseVersion()): the ones with a version to play
+VERSIONED_TYPES = ('movie', 'episode')
+
+
+def versionEntries(copies):
+    """Open from's rows for a title's copies: (copy, version) for each version of each copy that
+    has more than one - a film's 4K and 1080p in one library are two rows - else (copy, None)."""
+    entries = []
+    for copy in copies:
+        versions = _versions(copy) if copy.TYPE in VERSIONED_TYPES else []
+        if len(versions) > 1:
+            entries.extend((copy, media) for media in versions)
+        else:
+            entries.append((copy, None))
+    return entries
+
+
+def chooseVersion(copy, media):
+    """copy opened with media its chosen version, as Settings > Video does (playersettings.showVideoDialog()):
+    pre-play keeps it through its first load, and the episode screen gives it to its own copy of the episode
+    (EpisodesPaginator._carryVersion())."""
+    for version in _versions(copy):
+        version.set('selected', '')
+    media.set('selected', 1)
+    copy.setMediaChoice(media)
+
+
+def copyLabel(copy, multiServer, media=None):
+    """A row in the Open from list: the copy's library, its server on a multi-server account, then
+    the quality of media - a version of it, else its first - "Films · Animal · 1080p (12.5 Mbps)",
+    the dot the cards' lines use (the user, 2026-10-07)."""
+    parts = [u'{0}'.format(copy.get('librarySectionTitle') or '')]
+    server = getattr(copy, 'server', None)
+    if multiServer and server is not None:
+        parts.append(server.name)
+    if media is None:
+        versions = _versions(copy)
+        media = versions[0] if versions else None
+    if media is not None:
+        resolution = u'{0}'.format(media.get('videoResolution') or '')
+        resolution = resolution + 'p' if resolution.isdigit() else resolution.upper()
+        bitrate = _int(media.get('bitrate'))
+        rate = plexnetUtil.bitrateToString(bitrate * 1000) if bitrate else ''
+        if resolution and rate:
+            parts.append(u'{0} ({1})'.format(resolution, rate))
+        else:
+            parts.append(resolution or rate)
+    return u' · '.join(part for part in parts if part)
+
+
+def chooseFrom(entries, multiServer):
+    """The Open from list for entries (versionEntries()): the (copy, version) picked, its version
+    chosen on it (chooseVersion()); None if dismissed."""
+    # in the option picker; its rows keyed by their place in entries (0 is a choice: tested against None)
+    choice = showOptionsDialog(T(35151, 'Open from'),
+                               [(i, copyLabel(copy, multiServer, media)) for i, (copy, media) in enumerate(entries)],
+                               non_playback=True, menu=True)
+    if choice is None:
+        return None
+    copy, media = entries[choice]
+    if media is not None:
+        chooseVersion(copy, media)
+    return copy, media
