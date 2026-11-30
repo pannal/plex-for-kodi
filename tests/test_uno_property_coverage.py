@@ -20,7 +20,6 @@ KNOWN_UNSET = frozenset((
     'is.skip.children.card',
     'no.hubs',
     'restore.item',
-    'row.focused',
     'script.plex.nav_hidden',
     'server.unavailable',
 ))

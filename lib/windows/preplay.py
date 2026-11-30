@@ -394,6 +394,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def onFocus(self, controlID):
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
+        self.setRowFocused(399 < controlID < 500)
 
         if 399 < controlID < 500:
             self.setProperty('hub.focus', str(controlID - 400))
