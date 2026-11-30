@@ -1070,7 +1070,13 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.collectionPaginators[i] = paginator
             self.setProperty('collection.header.{0}'.format(i), collection.tag)
 
+    def creditsItem(self):
+        return self.video
+
     def fillRoles(self):
+        if kodigui.themeShipsTemplates():
+            # Discover's whole list, the first 20 and See more (RolesMixin.fillCreditsRow())
+            return self.fillCreditsRow()
         items = []
         idx = 0
 
