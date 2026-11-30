@@ -12,6 +12,8 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
+from kodi_six import xbmcgui  # noqa: E402
+from plexnet import playlist  # noqa: E402
 from plexnet import playqueue  # noqa: E402
 from lib import player  # noqa: E402
 from lib.windows import tracks  # noqa: E402
@@ -61,6 +63,42 @@ class PlayingFromTest(KodiTestCase):
         self.assertFalse(self.player('').isPlayingAudioFrom('/library/metadata/5'))
 
 
+class LocalPlayTest(KodiTestCase):
+    """PM4K plays an album, and the lists it builds itself, as a Kodi playlist with no server queue behind it: those
+    count as playing from what they were built from too."""
+    def setUp(self):
+        p = player.PLAYER
+        saved = {k: getattr(p, k, None) for k in ('handler', 'sessionID', 'playerObject', 'ignoreStopEvents')}
+        self.addCleanup(lambda: [setattr(p, k, v) for k, v in saved.items()])
+
+    def play(self, method, *args):
+        p = player.PLAYER
+        with mock.patch.object(p, 'createTrackListItem', return_value=('url', xbmcgui.ListItem())), \
+                mock.patch.object(p, 'stopAndWait'), mock.patch.object(p, 'play'):
+            getattr(p, method)(*args)
+
+    def playingFrom(self, path):
+        with mock.patch.object(player.PLAYER, 'isPlayingAudio', return_value=True):
+            return player.PLAYER.isPlayingAudioFrom(path)
+
+    def test_an_album_played_from_its_screen(self):
+        self.play('playAlbum', SimpleNamespace(ratingKey='5', tracks=lambda: ['t']), 0)
+        self.assertTrue(self.playingFrom('/library/metadata/5'))
+        self.assertFalse(self.playingFrom('/library/metadata/6'))
+
+    def test_a_list_built_from_a_container(self):
+        pl = playlist.LocalPlaylist(['t'], None)
+        pl.sourcePath = '/library/sections/1/all?artist.id=3&type=10'
+        self.play('playAudioPlaylist', pl, 0)
+        self.assertTrue(self.playingFrom('/library/sections/1/all?artist.id=3&type=10'))
+
+    def test_a_list_from_nowhere(self):
+        self.play('playAudioPlaylist', playlist.LocalPlaylist(['t'], None), 0)
+        self.assertFalse(self.playingFrom('/library/metadata/5'))
+        self.play('playAudio', SimpleNamespace(ratingKey='9'))
+        self.assertFalse(self.playingFrom('/library/metadata/5'))
+
+
 class V(str):
     def asDatetime(self, fmt=None):
         day = datetime.datetime.strptime(self, '%Y-%m-%d')
@@ -82,6 +120,14 @@ class AlbumTest(KodiTestCase):
         self.assertEqual(self.window().albumMetaLine(), u'16 Mar 1998 \u2022 Electronic \u2022 Downtempo')
         self.assertEqual(self.window(originallyAvailableAt=V('1998-01-01'), genres=lambda: []).albumMetaLine(), '1998')
         self.assertEqual(self.window(originallyAvailableAt=None, year='', genres=lambda: []).albumMetaLine(), '')
+
+    def test_its_play_button_plays_from_the_album(self):
+        win = self.window()
+        win.album.all = lambda: ['t']
+        win.album.getServer = lambda: None
+        win.openWindow = mock.Mock()
+        win.playButtonClicked()
+        self.assertEqual(win.openWindow.call_args[1]['playlist'].sourcePath, '/library/metadata/5')
 
     def test_playing_here(self):
         win = self.window()
