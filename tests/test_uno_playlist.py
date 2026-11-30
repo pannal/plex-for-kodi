@@ -12,6 +12,7 @@ from kodienv import ENV
 ENV.abort_requested = True
 from lib import util  # noqa: E402
 from lib.windows import busy  # noqa: E402
+from lib.windows import kodigui  # noqa: E402
 from lib.windows import playlist  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
@@ -71,7 +72,7 @@ class PlaylistTest(KodiTestCase):
                     duration=Value('5580000'), leafCount=Value('2'), summary='')
         data.update(values)
         win.playlist = mock.MagicMock(**{k: v for k, v in data.items() if k != 'summary'})
-        win.playlist.get = lambda key, default=None: data.get(key, default)
+        win.playlist.get = lambda key, default=None: data.get(key, getattr(win.playlist, key, default))
         return win
 
     def test_its_hero(self):
@@ -82,6 +83,18 @@ class PlaylistTest(KodiTestCase):
         self.assertEqual(win.props['playlist.meta'], util.T(35159, 'Smart playlist'))
         self.assertEqual(win.props['summary'], 'A list.')
         self.assertEqual(win.props['playlist.mixed'], '')
+
+    def test_the_colour_panel_alone(self):
+        win = self.window()
+        win.started = True
+        win.getControl = lambda cid: mock.Mock()
+        win.playlist.ratingKey = '9'
+        win.playlist.ultraBlurColors = None
+        win._setPanelCorners = mock.Mock()
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            win.setProperties()
+        win._setPanelCorners.assert_called_once_with(util.backgroundPanelCorners(None, seed='9'))
+        self.assertEqual(win.props['background'], '')
 
     def test_a_music_playlist_without_a_cover(self):
         win = self.window(composite=Art(''), playlistType='audio')
