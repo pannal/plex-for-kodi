@@ -367,6 +367,9 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
     def showHubs(self, hubs):
         self.clearHubs()
         self.opaqueBackground(on=False)
+        # the uno theme's type buttons: shown once the search has found anything it can show, whichever type is
+        # chosen - one with nothing for this query can still be changed
+        self.setBoolProperty('has.results', any(h.size.asInt() > 0 and h.type in self.HUBMAP for h in hubs))
 
         allowed = None
         if self.getProperty('search.section') == 'movie':
@@ -424,6 +427,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
     def clearHubs(self):
         self.opaqueBackground(on=False)
         self.setProperty('no.results', '')
+        self.setProperty('has.results', '')
         for i, control in enumerate(self.hubControls):
             control.reset()
             hub_id = 2100 + i
