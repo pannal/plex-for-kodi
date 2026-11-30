@@ -350,6 +350,25 @@ def realSection(section):
     return section.__dict__.get('librarySection') or section
 
 
+# The uno theme's section tabs, over a library's grid and its rows on Home (sectionTabModes())
+SECTION_TAB_LABELS = {'recommended': (35407, 'Recommended'), 'library': (35408, 'Library'),
+                      'collections': (32490, 'Collections'), 'categories': (34102, 'Categories')}
+
+
+def sectionTabModes(section):
+    """The tabs a section gets (SECTION_TAB_LABELS' keys): none for a pinned type's view, a virtual one or Home."""
+    if realSection(section) is not section:
+        return ()
+    kind = section.TYPE
+    if kind in ('movie', 'show'):
+        return 'recommended', 'library', 'collections', 'categories'
+    if kind == 'artist':
+        return 'recommended', 'library', 'collections'
+    if kind == 'photo':
+        return 'recommended', 'library'
+    return ()
+
+
 class LibrarySettings(object):
     def __init__(self, section_or_server_id, ignoreLibrarySettings=False):
         self.ignoreLibrarySettings = ignoreLibrarySettings
@@ -439,8 +458,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     # The uno theme's tabs over the grid (includes/section_tabs.xml.tpl): Recommended, the section's hubs on Home;
     # Library, this grid; and where the section has them, its collections and its categories (genres)
     TAB_LIST_ID = 320
-    SECTION_TAB_LABELS = {'recommended': (35407, 'Recommended'), 'library': (35408, 'Library'),
-                          'collections': (32490, 'Collections'), 'categories': (34102, 'Categories')}
+    SECTION_TAB_LABELS = SECTION_TAB_LABELS
     tabList = None
 
     # Needs to be an even multiple of 6(posters) and 10(small posters) and 12(list)
@@ -820,17 +838,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         util.setGlobalProperty('sort.alpha', items and '1' or '')
 
     def sectionTabModes(self):
-        """The tabs this section gets (SECTION_TAB_LABELS' keys): none for a pinned type's view or a virtual one."""
-        if realSection(self.section) is not self.section:
-            return ()
-        kind = self.section.TYPE
-        if kind in ('movie', 'show'):
-            return 'recommended', 'library', 'collections', 'categories'
-        if kind == 'artist':
-            return 'recommended', 'library', 'collections'
-        if kind == 'photo':
-            return 'recommended', 'library'
-        return ()
+        return sectionTabModes(self.section)
 
     def setupSectionTabs(self):
         """In onFirstInit(): the uno theme's tabs, where the template has them, the one showing marked (current)."""
