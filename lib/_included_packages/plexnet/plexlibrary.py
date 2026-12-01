@@ -641,6 +641,16 @@ class Collection(media.MediaItem):
     def _setData(self, data):
         media.MediaItem._setData(self, data)
         self.ultraBlurColors = self._findUltraBlurColors(data)
+        # its <Image> children (clearLogo among them): only Video._setData() built self.images, so a collection's
+        # clearLogo always answered None
+        self.images = plexobjects.PlexItemList(data, media.Image, media.Image.TYPE, server=self.server)
+
+    @property
+    def clearLogo(self):
+        for image in self.images:
+            if image.type == 'clearLogo':
+                return image.url
+        return None
 
     def all(self, start=None, size=None, filter_=None, sort=None, unwatched=False, type_=None, **kwargs):
         items = plexobjects.listItems(self.server, self.key, offset=start, limit=size)

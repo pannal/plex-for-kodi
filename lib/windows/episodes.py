@@ -624,7 +624,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                     return
 
                 kodigui.waitForVisibility(set_focus, amount=2)
-                self.setCondFocusId(set_focus)
+                if xbmc.getCondVisibility('Control.IsVisible({0})'.format(set_focus)):
+                    self.setCondFocusId(set_focus)
+                else:
+                    # never visible in time (a slow reload): focus forced onto it anyway is refused by Kodi, which
+                    # left the window with no focused control at all - the episode list instead
+                    util.DEBUG_LOG("Episodes: Play button {0} never became visible, focusing the episode list", set_focus)
+                    self.setCondFocusId(self.EPISODE_LIST_ID)
 
     @busy.dialog()
     def setup(self):
@@ -1440,8 +1446,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         options = []
 
         mli = self.episodeListControl.getSelectedItem()
+        # the episode selected; None on the season card (and a paging marker), whose menu is the season's and show's
+        episode = mli.dataSource if mli and not mli.getProperty("is.boundary") else None
 
-        if mli and not mli.getProperty("is.boundary"):
+        if episode is not None:
             inProgress = mli.dataSource.viewOffset.asInt()
             if inProgress and util.getSetting('assume_resume'):
                 options.append({'key': 'play_startover', 'display': T(32317, 'Play from beginning')})
@@ -1477,7 +1485,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if plexapp.ACCOUNT.isAdmin:
             options.append({'key': 'refresh', 'display': T(33719, 'Refresh metadata')})
 
-            if mli.dataSource.server.allowsMediaDeletion:
+            if episode is not None and episode.server.allowsMediaDeletion:
                 options.append({'key': 'delete', 'display': T(32322, 'Delete')})
 
         # if xbmc.getCondVisibility('Player.HasAudio') and self.section.TYPE == 'artist':
@@ -1522,17 +1530,14 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.toggleWatched(item=self.season, state=False)
         elif choice['key'] == 'to_show':
             self.cameFrom = "show"
-            self.processCommand(opener.open(
-                mli.dataSource.show().ratingKey,
-                came_from=mli.dataSource.season().ratingKey,
-                server=mli.dataSource.server)
-            )
+            show = episode.show() if episode is not None else self.show_
+            season = episode.season() if episode is not None else (self.season or self.show_)
+            self.processCommand(opener.open(show.ratingKey, came_from=season.ratingKey, server=show.server))
         elif choice['key'] == 'to_section':
             self.cameFrom = "library"
-            section = plexlibrary.LibrarySection.fromFilter(mli.dataSource.show())
-            self.processCommand(opener.sectionClicked(section,
-                came_from=mli.dataSource.show().ratingKey)
-            )
+            show = episode.show() if episode is not None else self.show_
+            section = plexlibrary.LibrarySection.fromFilter(show)
+            self.processCommand(opener.sectionClicked(section, came_from=show.ratingKey))
         elif choice['key'] == 'delete':
             self.delete(mli.dataSource)
             self.episodesPaginator.leafCount = int(self.season.leafCount) if self.season else 0
@@ -1540,16 +1545,18 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         elif choice['key'] == 'playback_settings':
             self.playbackSettings(self.show_, pos, bottom)
         elif choice['key'] == 'refresh':
-            mli.dataSource.refresh()
-            self.updateItems(mli)
+            # the season card's: the season's (updateItems() with no item rebuilds the list)
+            (episode or self.season or self.show_).refresh()
+            self.updateItems(mli if episode is not None else None)
         elif choice['key'] == 'play_startover':
             self.episodeListClicked(start_over=True)
         elif choice["key"] == "cache_reset":
             try:
-                util.DEBUG_LOG('Clearing requests cache for {}...', mli.dataSource)
-                mli.dataSource.clearCache()
-                mli.dataSource.reload()
-                self.updateItems(mli)
+                target = episode or self.season or self.show_
+                util.DEBUG_LOG('Clearing requests cache for {}...', target)
+                target.clearCache()
+                target.reload()
+                self.updateItems(mli if episode is not None else None)
             except Exception as e:
                 util.DEBUG_LOG("Couldn't clear cache: {}", e)
 

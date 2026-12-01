@@ -830,6 +830,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setInfo()
         if self.hasResumeButtons and self.getProperty('in.progress'):
             self.focusPlayButton()  # Play has made way for Resume now that setInfo() knows the video's progress
+        # a Discover film with the Watchlist off: no button in the row - the summary, else the first row
+        self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
         self.setBoolProperty("initialized", True)
         self.batch_simple([(self.fillRoles, None, None),
                            (self.fillReviews, None, None),
@@ -1021,8 +1023,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         return True
 
     def fillCollections(self):
-        collections = self.video.collections() if self.video.type == 'movie' and self.video.collections else []
         section_id = self.video.getLibrarySectionId()
+        # Both ways to a collection's listing below are in the film's library section, so none without one: a
+        # Watchlist (Discover) film's every row 404'd on '/library/sections//all'.
+        collections = self.video.collections() if (self.video.type == 'movie' and self.video.collections
+                                                   and section_id) else []
 
         # Fetch the section's collection metadata items to get their proper keys,
         # which respect the sort order set in Plex (Custom / Alphabetical / Release Date).
@@ -1030,10 +1035,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         # so we can't use it directly — match by title instead.
         col_key_map = {}  # title → key (e.g. "/library/metadata/12345/children")
         try:
-            col_items = plexobjects.listItems(
+            # no collections, no request
+            col_items = collections and plexobjects.listItems(
                 self.video.server,
                 '/library/sections/{0}/collections'.format(section_id)
-            )
+            ) or []
             for col_item in col_items:
                 title = str(col_item.title)
                 key = str(col_item.key)

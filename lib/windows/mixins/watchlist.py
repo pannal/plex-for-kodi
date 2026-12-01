@@ -297,6 +297,19 @@ class WatchlistUtilsMixin(object):
         self.setBoolProperty("watchlist_enabled", self.wl_enabled)
         return self.wl_enabled and not wasEnabled
 
+    def focusWithoutWatchlist(self, fallback):
+        """A Discover item with the Watchlist off has no button in its row: its availability button comes from the
+        Watchlist's check, which doesn't run, and focus was left on the hidden Play. The summary instead, or fallback
+        (a show's seasons) without one. True if it was such an item."""
+        # the uno theme's row hides that button with the Watchlist off; PM4K's keeps it
+        if not self.fromWatchlist or self.wl_enabled or not kodigui.themeShipsTemplates():
+            return False
+        from lib.windows import windowutils
+        target = windowutils.SUMMARY_BUTTON_ID if self.getProperty('summary') else fallback
+        kodigui.waitForVisibility(target, amount=1)
+        self.setFocusId(target)
+        return True
+
     def watchlist_reinit(self, item):
         """Shown again (onReInit()): watchlist_setup() again, as the account may have come back online
         meanwhile (MyPlexAccount.scheduleOfflineRetry()) or gone offline - set up once, a screen opened

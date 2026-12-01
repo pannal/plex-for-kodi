@@ -20,6 +20,7 @@ except ImportError:
 from requests.adapters import HTTPAdapter, Retry
 from requests.compat import urlparse
 from requests_cache import CachedSession
+import threading
 
 from .util import cleanToken
 
@@ -394,6 +395,7 @@ class StoppableRetry(Retry):
 
 class Session(CachedSession):
     def __init__(self, *args, **kwargs):
+        self._cacheState = threading.local()
         kwargs['cache_name'] = os.path.join(TEMP_PATH, "pm4k_requests_cache")
         kwargs['backend'] = "sqlite"
         kwargs['fast_save'] = True
@@ -403,6 +405,22 @@ class Session(CachedSession):
 
         self.mount('https://', AsyncHTTPAdapter(max_retries=StoppableRetry(MAX_RETRIES)))
         self.mount('http://', AsyncHTTPAdapter(max_retries=StoppableRetry(MAX_RETRIES)))
+
+    # Whether the cache is off for the request being made: request() sets it and CachedSession's send() and request()
+    # read it, all on the requesting thread. Each thread its own, as a server's session is every thread's asking it:
+    # shared, a request wanting the server's answer could have another's setting by the time it was sent, and be
+    # answered from the cache. Off until a request on the thread says otherwise.
+    @property
+    def _is_cache_disabled(self):
+        state = self.__dict__.get('_cacheState')
+        return getattr(state, 'disabled', True)
+
+    @_is_cache_disabled.setter
+    def _is_cache_disabled(self, value):
+        state = self.__dict__.get('_cacheState')
+        if state is None:
+            state = self._cacheState = threading.local()
+        state.disabled = value
 
     def request(self, method, url, *args, **kwargs):
         self._is_cache_disabled = not kwargs.pop('with_cache', False)

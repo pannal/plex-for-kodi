@@ -1,4 +1,6 @@
 # coding=utf-8
+import traceback
+
 try:
     from importlib import reload
 except ImportError:
@@ -19,13 +21,13 @@ from lib.properties import getGlobalProperty, setGlobalProperty
 MONITOR = xbmc.Monitor()
 
 def main(restarting_service=False):
-    service_started = getGlobalProperty('service.started')
+    service_started = getGlobalProperty(ku.SERVICE_STARTED_PROP)
     if service_started and not restarting_service:
         # Prevent add-on updates from starting a new version of the addon
         return
 
     lo.service_log('Started', realm="Service")
-    setGlobalProperty('service.started', '1', wait=True)
+    setGlobalProperty(ku.SERVICE_STARTED_PROP, '1', wait=True)
 
     if ku.ADDON.getSetting('kiosk.mode') == 'true' and not service_started:
         ku.xbmc.log('script.plexmod: Starting from service (Kiosk Mode)', ku.xbmc.LOGINFO)
@@ -36,8 +38,18 @@ def main(restarting_service=False):
     if not ku.FROM_KODI_REPOSITORY and ku.ADDON.getSetting('auto_update_check') != "false":
         while not MONITOR.abortRequested():
             # enter the update loop. if it exits positively, it wants to be reloaded
-            setGlobalProperty('service.version', ku.ADDON.getAddonInfo('version'))
-            if uc.update_loop():
+            setGlobalProperty(ku.SERVICE_VERSION_PROP, ku.ADDON.getAddonInfo('version'))
+            try:
+                loop_result = uc.update_loop()
+            except Exception:
+                # logged and started again, rather than ending the service thread for the session
+                lo.service_log("Update loop crashed unexpectedly, restarting it", realm="Service")
+                lo.service_log(traceback.format_exc(), realm="Service")
+                if MONITOR.waitForAbort(5):
+                    break
+                continue
+
+            if loop_result:
                 lo.service_log("Reloading service due to code changes", realm="Service")
                 reload(uc)
                 reload(ku)

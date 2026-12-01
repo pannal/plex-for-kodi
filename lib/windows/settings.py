@@ -15,6 +15,7 @@ from threading import Timer
 from iso639 import languages
 
 import lib.cache
+from lib import kodi_util
 from lib import util
 from lib import genres
 from lib import actions
@@ -213,6 +214,13 @@ class OptionsSetting(BasicSetting):
     def __init__(self, ID, label, default, options, **kwargs):
         BasicSetting.__init__(self, ID, label, default, **kwargs)
         self.options = options
+        self.optionDescs = {}
+
+    def optionDescriptions(self, descs):
+        """Help for single options, {option ID: text}: shown in the description's place while that option has focus in
+        the options list (script-plex-settings.xml.tpl), the setting's own otherwise."""
+        self.optionDescs = descs
+        return self
 
     def translate(self, val):
         for ID, label in self.options:
@@ -438,6 +446,10 @@ class KeySetting(BasicSetting):
         if code is not None and code != "None":
             ak = actions.ActionKey(int(code))
             return ak
+
+# the uno theme's video player (seekdialog_uno.py): its spoiler option hides previews rather than blurring them
+UNO_PLAYER = kodigui.themeShipsTemplates()
+
 
 class Settings(object):
     SETTINGS = {
@@ -763,11 +775,17 @@ class Settings(object):
                         ('no_unwatched_episode_titles', T(33012, '')),
                         ('blur_images', T(33706, '')),
                         ('blur_resume_images', T(33707, '')),
-                        ('blur_chapters', T(33081, '')),
+                        # stored as blur_chapters, its name when it blurred them: the uno theme's player hides the
+                        # previews and covers the chapter images, PM4K's blurs them
+                        ('blur_chapters', T(35190, 'Hide preview thumbnails and chapter images') if UNO_PLAYER
+                         else T(33081, '')),
                         ('hide_summary', T(33708, '')),
                         ('hide_ratings', T(33705, '')),
                     )
-                ).description(T(33007, "")),
+                ).description(T(35193, "") if UNO_PLAYER else T(33007, "")).optionDescriptions({
+                    'no_unwatched_episode_titles': T(35192, ''),
+                    'blur_chapters': T(35191, ''),
+                } if UNO_PLAYER else {}),
                 MultiOptionsSetting(
                     'spoilers_allowed_genres2', T(33016, ''),
                     ["Reality", "Game Show", "Documentary", "Sport"],
@@ -1184,8 +1202,9 @@ class Settings(object):
                             util.translatePath("special://profile")),
                 InfoSetting('service_status', T(33689, 'Service running'),
                             lambda: "{} ({})".format(
-                                util.getGlobalProperty("service.started") and T(32328, "Yes") or T(32329, "No"),
-                                util.getGlobalProperty("service.version"))),
+                                util.getGlobalProperty(kodi_util.SERVICE_STARTED_PROP) and T(32328, "Yes")
+                                or T(32329, "No"),
+                                util.getGlobalProperty(kodi_util.SERVICE_VERSION_PROP))),
                 InfoSetting('i_last_update_check', T(33690, "Last update check"),
                             lambda: util.getGlobalProperty('last_update_check', datetime.datetime.fromtimestamp(0).strftime('%Y-%m-%dT%H:%M:%S.%f'))),
             )
@@ -1392,7 +1411,8 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
                 items.append(kodigui.ManagedListItem(label))
         elif setting.type in ('OPTIONS', 'MULTI'):
             for ID, label in setting.options:
-                items.append(kodigui.ManagedListItem(label, data_source=ID))
+                items.append(kodigui.ManagedListItem(label, data_source=ID,
+                                                     properties={'description': setting.optionDescs.get(ID, '')}))
 
         self.optionsList.reset()
         self.optionsList.addItems(items)
