@@ -551,6 +551,20 @@ class SeekPlayerHandler(BasePlayerHandler):
     def skipMarkersBefore(self, offset):
         return self.getDialog().displayMarkers(setMarkersSkipped=True, offset=offset)
 
+    def hasNext(self):
+        if self.terminated or not self.playlist:
+            return False
+        if callable(getattr(type(self.playlist), 'getNext', None)):
+            return bool(self.playlist.isRepeatOne or self.playlist.getNext())
+        return bool(self.playlist.hasNext())
+
+    def hasPrev(self):
+        if self.terminated or not self.playlist:
+            return False
+        if callable(getattr(type(self.playlist), 'getPrev', None)):
+            return bool(self.playlist.isRepeatOne or self.playlist.getPrev())
+        return bool(self.playlist.hasPrev())
+
     def next(self, on_end=False):
         # Server killed the stream — don't auto-advance into the next item.
         if self.terminated:
@@ -1139,6 +1153,7 @@ class SeekPlayerHandler(BasePlayerHandler):
             if self.queuingNext:
                 if self.next(on_end=not self.skipPostPlay):
                     return
+                self.queuingNext = False
 
         if self.seeking not in (self.SEEK_IN_PROGRESS, self.SEEK_REWIND):
             if not self.queuingSpecific:
@@ -2090,6 +2105,8 @@ class SeekPlayerHandler(BasePlayerHandler):
         if self.ended:
             return
         self.ended = True
+        self.queuingNext = False
+        self.queuingSpecific = False
         util.DEBUG_LOG('Player: Video session ended')
 
         # Restore LAV filter setting
@@ -2695,10 +2712,12 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler.hideOSD()
 
         if action == "next":
-            self.handler.next()
+            if not self.handler.next() and getattr(self.handler, 'dialog', None):
+                self.handler.dialog.cancelNewPlayback()
 
         elif action == "prev":
-            self.handler.prev()
+            if not self.handler.prev() and getattr(self.handler, 'dialog', None):
+                self.handler.dialog.cancelNewPlayback()
 
         elif action == "playAt":
             self.handler.playAt(kwargs['pos'])
@@ -3625,10 +3644,14 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 # onPlaybackStarted could push an invalid trueTime
                 util.DEBUG_LOG("VideoMonitor: Waiting for next item to queue...")
                 while (self.handler and (self.handler.queuingNext or self.handler.queuingSpecific)
+                       and not self.handler.ended
                        and not util.MONITOR.abortRequested() and not self._closed):
                     util.MONITOR.waitForAbort(0.1)
 
                 util.DEBUG_LOG("VideoMonitor: Started")
+
+                if not self.isPlayingVideo():
+                    break
 
             if not self.isExternal:
                 p_time = None
