@@ -240,7 +240,10 @@ def cleanObjTokens(dorig,
                    flistkeys=("streamUrls", "streams",),
                    mask_keys=("token", "authToken"),
                    dict_cls=dict):
-    dcopy = copy(dorig)
+    if isinstance(dorig, dict):
+        dcopy = dict(dorig)
+    else:
+        dcopy = copy(dorig)
     if not isinstance(dcopy, dict):
         if isinstance(dcopy, Iterable) and not isinstance(dcopy, six.string_types):
             return [cleanObjTokens(a, flistkeys=flistkeys, mask_keys=mask_keys) for a in dcopy]
