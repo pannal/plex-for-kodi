@@ -162,11 +162,24 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
         self.tasks.cancel()
         ChunkRequestTask.reset()
 
-    def plItemPlaybackMenu(self, select_choice='visit'):
-        mli = self.playlistListControl.getSelectedItem()
+    def _refreshItemProgress(self, mli):
+        if not mli or not mli.dataSource:
+            return
+        if mli.dataSource.type not in ('episode', 'movie', 'clip'):
+            return
+        rk = str(mli.dataSource.ratingKey)
+        if rk in self.video_progress:
+            self.video_progress.pop(rk, None)
+            mli.dataSource.clearCache()
+            mli.dataSource.reload(skip_cache=True)
+            self.updateListItem(mli.pos(), mli.dataSource)
+
+    def plItemPlaybackMenu(self, select_choice='visit', mli=None, no_item=False):
+        mli = mli or self.playlistListControl.getSelectedItem()
         if not mli or not mli.dataSource:
             return
 
+        self._refreshItemProgress(mli)
         can_resume = mli.dataSource.viewOffset.asInt()
 
         options = [
@@ -192,9 +205,9 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
         if choice['key'] == 'visit':
             self.openItem(mli.dataSource)
         elif choice['key'] == 'play':
-            self.playlistListClicked(resume=False, play=True)
+            self.playlistListClicked(no_item=no_item, resume=False, play=True)
         elif choice['key'] == 'resume':
-            self.playlistListClicked(resume=True, play=True)
+            self.playlistListClicked(no_item=no_item, resume=True, play=True)
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self))
@@ -206,6 +219,16 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
             mli = self.playlistListControl.getSelectedItem()
             if not mli or not mli.dataSource:
                 return
+
+        if self.playlist.playlistType == 'video' and (not util.addonSettings.playlistVisitMedia or play):
+            target_mli = mli
+            if not target_mli and not shuffle and self.playlistListControl.size():
+                target_mli = self.playlistListControl.getListItem(0)
+            self._refreshItemProgress(target_mli)
+            if resume is None and target_mli and target_mli.dataSource and bool(target_mli.dataSource.viewOffset.asInt()):
+                if not util.getSetting('assume_resume'):
+                    return self.plItemPlaybackMenu(select_choice='resume', mli=target_mli, no_item=no_item)
+                resume = True
 
         try:
             self.isPlaying = True
@@ -224,11 +247,6 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
                     opener.open(pq)
             elif self.playlist.playlistType == 'video':
                 if not util.addonSettings.playlistVisitMedia or play:
-                    if resume is None and mli and bool(mli.dataSource.viewOffset.asInt()):
-                        if not util.getSetting('assume_resume'):
-                            return self.plItemPlaybackMenu(select_choice='resume')
-                        resume = True
-
                     if self.playlist.leafCount.asInt() <= util.addonSettings.playlistMaxSize:
                         self.playlist.setShuffle(shuffle)
                         self.playlist.setCurrent(mli and mli.pos() or 0)
@@ -250,13 +268,15 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
 
         finally:
             self.isPlaying = False
-            self.restartFill()
+            progress = dict(self.video_progress)
             self.video_progress = {}
+            self.restartFill(progress)
 
-    def restartFill(self):
-        threading.Thread(target=self._restartFill).start()
+    def restartFill(self, progress=None):
+        threading.Thread(target=self._restartFill, args=(progress,)).start()
 
-    def _restartFill(self):
+    def _restartFill(self, progress=None):
+        progress = progress or {}
         util.DEBUG_LOG('Checking if playlist list is full...')
         for idx, mli in enumerate(self.playlistListControl):
             if self.isPlaying or not self.isOpen or util.MONITOR.abortRequested():
@@ -268,9 +288,9 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
                 else:
                     break
             # Update the progress for videos
-            elif mli.dataSource.type in ('episode', 'movie', 'clip') and mli.dataSource.ratingKey in self.video_progress:
+            elif mli.dataSource.type in ('episode', 'movie', 'clip') and str(mli.dataSource.ratingKey) in progress:
                 mli.dataSource.clearCache()
-                mli.dataSource.reload()
+                mli.dataSource.reload(skip_cache=True)
                 self.updateListItem(idx, mli.dataSource)
         else:
             util.DEBUG_LOG('Playlist list is full - nothing to do')
