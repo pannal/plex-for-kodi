@@ -542,24 +542,28 @@ class PlayQueue(signalsmixin.SignalsMixin):
         if self.isRepeatOne:
             return True
 
-        if not self.allowSkipNext:
-            items = list(self.items())
-            current = self.current()
-            # no current item yet (between a track starting and the queue catching up): nothing to skip to
-            if current is None or current not in items:
-                return False
-            if -1 < items.index(current) < (len(items) - 1):  # TODO: Was 'or' - did change cause issues?
-                return self.isRepeat and not self.isWindowed()
-
-        return True
+        items = list(self.items())
+        current = self.current()
+        # no current item yet (between a track starting and the queue catching up): nothing to skip to
+        if current is None or current not in items:
+            return False
+        if items.index(current) < len(items) - 1:
+            return True
+        # On the last item held, only two things can follow: more of the queue the server hasn't sent yet, or a wrap
+        # to the top with repeat-all. This keyed off allowSkipNext, which is position-independent, and answered True
+        # on the last item: Next stayed live and clicking it got Kodi's "cannot find a next item" banner.
+        return self.isWindowed() or self.isRepeat
 
     def hasPrev(self):
-        # return self.allowSkipPrev or self.items().index(self.current()) > 0
         items = list(self.items())
         current = self.current()
         if current is None or current not in items:
             return False
-        return items.index(current) > 0
+        if items.index(current) > 0:
+            return True
+        # hasNext()'s mirror: on the first item, repeat-all wraps backwards to the last (Kodi's
+        # CPlayListPlayer::PlayPrevious does), and a windowed queue has more before it on the server
+        return self.isWindowed() or self.isRepeat
 
     def next(self):
         if self.isRepeatOne:
