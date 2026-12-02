@@ -443,6 +443,25 @@ class EpisodeWithoutShowTest(KodiTestCase):
         self.assertEqual([], list(self.episode.writers()))
 
 
+
+class MovieInProgressTest(KodiTestCase):
+    """A movie being recorded: the Play screen crashed calling directors() (PlexValue, not a list)."""
+
+    def setUp(self):
+        super(MovieInProgressTest, self).setUp()
+        ensure_plex_interface()
+        from plexnet import plexobjects
+        elem = ET.fromstring('<Video ratingKey="482767" type="movie" title="A Movie" year="2001" live="1" '
+                             'key="/livetv/sessions/00000000-0000-4000-8000-000000000002"><Media id="1"/></Video>')
+        self.movie = plexobjects.buildItem(FakeServer(), elem, "/library/metadata/482767")
+
+    def test_live_movie_is_a_full_object(self):
+        self.assertNotEqual(self.movie.initpath, self.movie.key)
+        self.assertEqual([], list(self.movie.directors()))
+        self.assertEqual([], list(self.movie.writers()))
+        self.assertEqual([], list(self.movie.roles()))
+        self.assertEqual(1, len(self.movie.media()))
+
 DVRS = """<MediaContainer size="2">
   <Dvr key="7" uuid="a"><Device key="1"><ChannelMapping channelKey="lineup-other" enabled="1"/></Device></Dvr>
   <Dvr key="14" uuid="b"><Device key="13"><ChannelMapping channelKey="lineup-fox" enabled="1"/></Device></Dvr>

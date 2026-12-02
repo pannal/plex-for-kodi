@@ -753,7 +753,8 @@ class Movie(PlayableVideo):
 
     def _setData(self, data):
         PlayableVideo._setData(self, data)
-        if self.isFullObject():
+        # A DVR recording in progress (live="1") is loaded from /library/metadata/ but keyed by its live session.
+        if self.isFullObject() or data.attrib.get('live') == '1':
             self.collections = plexobjects.PlexItemList(data, media.Collection, media.Collection.TYPE,
                                                         server=self.server)
             self.countries = plexobjects.PlexItemList(data, media.Country, media.Country.TYPE, server=self.server)
