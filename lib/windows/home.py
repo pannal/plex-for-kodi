@@ -3771,7 +3771,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             on_home = self.lastSection and self.lastSection.key is None
             has_cross = self.hasCrossSectionHubs(None) if on_home else False
 
-            if is_home:
+            if is_home and not on_home:
+                # Home's hubs arrived while a library is selected (a refresh that stays on that library):
+                # they are stored above and drawn when Home is selected, not over the library's hubs
+                pass
+            elif is_home:
                 if has_cross:
                     # Cross-section hubs need library data — defer drawing until all sources complete
                     pending_libs = getattr(self, '_pendingLibrarySections', -1)
