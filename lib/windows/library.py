@@ -411,7 +411,8 @@ def sectionTabModes(section):
     empty library (markSectionEmpty())."""
     if realSection(section) is not section or _emptyKey(section) in _emptySections:
         return ()
-    kind = section.TYPE
+    # Home's own section and Playlists (home.VirtualSection) are no library and have no TYPE
+    kind = getattr(section, 'TYPE', None)
     if kind in ('movie', 'show'):
         return 'recommended', 'library', 'collections', 'categories'
     if kind == 'artist':

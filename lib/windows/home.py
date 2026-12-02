@@ -4542,10 +4542,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setBoolProperty('library.empty', False)
             if not update:
                 self.setProperty('drawing', '1')
-            if self.hasRail:
-                self.markActiveSection(section or home_section)
-                self.showSectionTabs(section or home_section)
+            # the uno Home hides its rows while 'drawing' is set: whatever fails on the way, it's cleared again
             try:
+                if self.hasRail:
+                    self.markActiveSection(section or home_section)
+                    self.showSectionTabs(section or home_section)
                 self._showHubs(section=section, update=update, force=force, reselect_pos_dict=reselect_pos_dict)
             finally:
                 self.setProperty('drawing', '')
