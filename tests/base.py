@@ -8,6 +8,7 @@ from io import open
 import copy
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -80,6 +81,13 @@ class KodiTestCase(unittest.TestCase):
         xbmc.PlayList.lists = {}
         del xbmcplugin.DIRECTORY_ITEMS[:]
         self._tempdirs = []
+        # The uno colour panel's dither the classic way (lib/panel_texture.py) unless a test picks another: with
+        # Pillow installed it would bake, on timer threads, into the real temp folder
+        panel = sys.modules.get('lib.panel_texture')
+        if panel is not None:
+            patcher = mock.patch.object(panel, '_mode', panel.CLASSIC)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self):
         for path in getattr(self, "_tempdirs", []):

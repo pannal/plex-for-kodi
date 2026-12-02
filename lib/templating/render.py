@@ -9,6 +9,7 @@ from .core import engine
 from lib.util import (DEF_THEME, ADDON, PROFILE, getSetting, translatePath, THEME_VERSION, setSetting, DEBUG_LOG, LOG,
                       T, MONITOR, xbmcvfs, addonSettings, DISPLAY_RESOLUTION, NEEDS_SCALING)
 from .context import TEMPLATE_CONTEXTS
+from lib import panel_texture
 from .util import deep_update
 from lib.os_utils import fast_glob
 from lib.windows.busy import ProgressDialog
@@ -49,6 +50,7 @@ def render_templates(theme=None, templates=None, force=False):
 
     engine.context = context
     engine.debug_log = DEBUG_LOG
+    panelDither = panel_texture.mode()
 
     def apply():
         LOG("Rendering templates")
@@ -69,6 +71,7 @@ def render_templates(theme=None, templates=None, force=False):
                     "needs_scaling": NEEDS_SCALING,
                     "hub_count": hub_count,
                     "addon_id": ADDON.getAddonInfo('id'),
+                    "panel_dither": panelDither,
                 },
                 "indicators": {
                     "START": {
@@ -91,13 +94,16 @@ def render_templates(theme=None, templates=None, force=False):
     lastRes = getSetting('last_resolution', "1920x1080").split("x")
     lastSeenRes = [int(lastRes[0]), int(lastRes[1])]
 
+    # a Kodi update can bring its own dither, or Pillow: the uno panel's template then draws it another way
     if curThemeVer != THEME_VERSION or (force or
                                        lastSeenRes != DISPLAY_RESOLUTION or
+                                       getSetting('panel_dither', '') != panelDither or
                                        addonSettings.alwaysCompileTemplates or
                                        len(engine.templates_for(theme)) !=
                                        len(fast_glob(os.path.join(engine.target_dir, "script-plex-*.xml")))):
         setSetting('theme_version', THEME_VERSION)
         setSetting('last_resolution', "x".join(list(map(str, DISPLAY_RESOLUTION))))
+        setSetting('panel_dither', panelDither)
         # apply seekdialog button theme
         apply()
 
