@@ -462,6 +462,56 @@ class MovieInProgressTest(KodiTestCase):
         self.assertEqual([], list(self.movie.roles()))
         self.assertEqual(1, len(self.movie.media()))
 
+
+class FinishedRecordingTest(KodiTestCase):
+    """
+    Past the end of a recording its live session goes on with the channel's next program (seen on a box: 8 minutes
+    of the next show, still titled as the recording, tuner held). The finished copy in the library tells the end.
+    """
+
+    LISTING = """<MediaContainer size="3">
+      <Video ratingKey="100" key="/library/metadata/100" guid="plex://episode/e" addedAt="1795000000" duration="1800000"/>
+      <Video ratingKey="482772" key="/livetv/sessions/x" live="1" guid="plex://episode/e" addedAt="1796228767"/>
+      <Video ratingKey="482773" key="/library/metadata/482773" guid="plex://episode/e" addedAt="1796228998"
+        duration="1800000"/>
+    </MediaContainer>"""
+
+    def setUp(self):
+        super(FinishedRecordingTest, self).setUp()
+        ensure_plex_interface()
+        from plexnet import plexobjects
+        self.item = plexobjects.PlexObject(ET.fromstring(
+            '<Video ratingKey="482772" key="/livetv/sessions/x" live="1" guid="plex://episode/e" '
+            'addedAt="1796228767"/>'), server=None)
+        self.calls = []
+
+    def server(self, listing):
+        calls = self.calls
+
+        class Server(object):
+            def query(self, path, params=None, **kwargs):
+                calls.append((path, params))
+                if path == "/library/all":
+                    return ET.fromstring(listing)
+                return ET.fromstring('<MediaContainer><Video key="{0}"><Media duration="231000"/></Video>'
+                                     '</MediaContainer>'.format(path))
+        return Server()
+
+    def test_still_recording(self):
+        listing = '<MediaContainer><Video key="/livetv/sessions/x" live="1" guid="plex://episode/e"/></MediaContainer>'
+        self.assertIsNone(dvr.finishedLength(self.server(listing), self.item))
+
+    def test_finished_length_is_what_was_recorded(self):
+        """The listing says 30 min (the slot); the finished copy's media has the 3m51s that was recorded."""
+        self.assertEqual(231, dvr.finishedLength(self.server(self.LISTING), self.item))
+        self.assertEqual(("/library/metadata/482773", None), self.calls[-1])
+
+    def test_an_older_copy_is_not_this_recording(self):
+        only_old = """<MediaContainer><Video key="/library/metadata/100" guid="plex://episode/e"
+            addedAt="1795000000"/></MediaContainer>"""
+        self.assertIsNone(dvr.finishedLength(self.server(only_old), self.item))
+
+
 DVRS = """<MediaContainer size="2">
   <Dvr key="7" uuid="a"><Device key="1"><ChannelMapping channelKey="lineup-other" enabled="1"/></Device></Dvr>
   <Dvr key="14" uuid="b"><Device key="13"><ChannelMapping channelKey="lineup-fox" enabled="1"/></Device></Dvr>

@@ -370,6 +370,39 @@ def recordedAvailable(server, liveKey):
     return None
 
 
+def finishedLength(server, item):
+    """
+    Once a recording in progress has finished: how long it is (s), from its finished copy in the library; None while
+    it is still recording. Past the end the live session goes on with whatever the channel airs next.
+    The live item and the finished copy share the guid; a copy added before this recording started is another one.
+    """
+    guid = str(item.guid or '')
+    if not guid:
+        return None
+    started = item.addedAt.asInt() if item.addedAt else 0
+    try:
+        data = server.query('/library/all', params={'guid': guid})
+        if data is None:
+            return None
+        for video in data:
+            attrs = video.attrib
+            if attrs.get('live') == '1' or not attrs.get('key'):
+                continue
+            if started and int(attrs.get('addedAt') or 0) < started:
+                continue
+            # the listing has the scheduled length; the finished copy's media has what was recorded
+            full = server.query(attrs['key'])
+            if full is None:
+                continue
+            for media in full.iter('Media'):
+                duration = media.attrib.get('duration')
+                if duration:
+                    return int(duration) // 1000
+    except Exception as e:
+        util.DEBUG_LOG('DVR: could not look for the finished recording: {0}', e)
+    return None
+
+
 def _text(body):
     if isinstance(body, bytes):
         return body.decode('utf8', 'replace')
