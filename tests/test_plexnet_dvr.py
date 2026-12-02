@@ -626,6 +626,8 @@ class LiveRecordingStreamTest(KodiTestCase):
         self.player = plexplayer.PlexPlayer.__new__(plexplayer.PlexPlayer)
         self.player.item, self.player.media, self.player.choice = Item(), Media(), Choice()
         self.player.seekValue, self.player.sessionID = 0, "sess-1"
+        self.player.dvrTuned = self.player.dvrLiveStart = None
+        self.Media = Media
         self.pnUtil = pnUtil
         self.obj = self.build(seek_ms=0, now=1795370400 + 3600)
 
@@ -647,10 +649,33 @@ class LiveRecordingStreamTest(KodiTestCase):
     def test_jump_to_live_starts_at_the_recorded_edge(self):
         """Jump to live: 40 min recorded (server says 2400.5s) -> start 30s before the edge; only for that start."""
         dvr.requestLiveStart(self.player.item)
+        self.player.dvrLiveStart = None  # each play or seek gets a new player
         obj = self.build(seek_ms=0, now=1795370400 + 3600)
         self.assertEqual(str(2400 - dvr.LIVE_EDGE_MARGIN), self.split(obj.streamUrls[0])[1]["offset"])
+        self.player.dvrLiveStart = None  # each play or seek gets a new player
         obj = self.build(seek_ms=0, now=1795370400 + 3600)
         self.assertEqual("0", self.split(obj.streamUrls[0])[1]["offset"])
+
+    def rebuildFromDecision(self):
+        """What the server's decision does: the same player rebuilt from the server's media, which has no channel."""
+        class DecisionMedia(self.Media):
+            channelIdentifier = None
+        self.player.media = DecisionMedia()
+
+    def test_seek_stays_capped_after_the_decision_rebuild(self):
+        """Seen on a box: the decision rebuild could not tune, lost what is recorded, and sent the seek past it."""
+        self.build(seek_ms=2 * 3600 * 1000, now=1795370400 + 3600)
+        self.rebuildFromDecision()
+        obj = self.build(seek_ms=2 * 3600 * 1000, now=1795370400 + 3600)
+        self.assertEqual(str(2400 - dvr.LIVE_EDGE_MARGIN), self.split(obj.streamUrls[0])[1]["offset"])
+
+    def test_jump_to_live_survives_the_decision_rebuild(self):
+        dvr.requestLiveStart(self.player.item)
+        self.player.dvrLiveStart = None
+        self.build(seek_ms=0, now=1795370400 + 3600)
+        self.rebuildFromDecision()
+        obj = self.build(seek_ms=0, now=1795370400 + 3600)
+        self.assertEqual(str(2400 - dvr.LIVE_EDGE_MARGIN), self.split(obj.streamUrls[0])[1]["offset"])
 
     def test_seek_restarts_the_stream_at_that_point(self):
         """Skipping commercials: the stream restarts at the new position, like any converted stream."""

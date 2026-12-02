@@ -43,6 +43,10 @@ class PlexPlayer(BasePlayer):
         self.seekValue = seekValue
         self.metadata = None
         self.sessionID = session_id
+        # A recording in progress: what tuning it told and whether Jump to live was asked for. Kept here because the
+        # server's decision rebuilds this player from its own copy of the media, which has no channel to tune.
+        self.dvrTuned = None
+        self.dvrLiveStart = None
         self.init(item, forceUpdate)
 
     def init(self, item, forceUpdate=False):
@@ -661,7 +665,14 @@ class PlexPlayer(BasePlayer):
         if liveRecording:
             # A recording in progress, played from its start the way Plex Web does it: tune the channel as this
             # playback session (joins the live session the recording fills), then stream it as HLS from offset 0.
-            tuned = dvr.tune(self.item.getServer(), self.media.channelIdentifier, self.sessionID)
+            tuned = None
+            if self.media.channelIdentifier:
+                tuned = dvr.tune(self.item.getServer(), self.media.channelIdentifier, self.sessionID)
+            if tuned:
+                self.dvrTuned = tuned
+            else:
+                # rebuilt from the server's decision: already tuned, and its media has no channel
+                tuned = self.dvrTuned
             if tuned and tuned.duration:
                 # the library item has no length; without one the seek bar cannot move
                 if not self.item.duration:
@@ -725,7 +736,9 @@ class PlexPlayer(BasePlayer):
                 startOffset = 0
 
             if liveRecording and obj.get("tunedRecording"):
-                if dvr.takeLiveStart(self.item):
+                if self.dvrLiveStart is None:
+                    self.dvrLiveStart = dvr.takeLiveStart(self.item)
+                if self.dvrLiveStart:
                     # Jump to live: as far as the cap below allows
                     startOffset = obj.tunedRecording.duration // 1000 or 10 ** 7
                 # seeking restarts the stream at that point; it can't go past what is recorded so far
