@@ -40,6 +40,9 @@ GUIDE_PARENT_ATTRS = ('grandparentKey', 'grandparentRatingKey', 'parentKey', 'pa
 IN_PROGRESS_FLAG = 'dvrInProgress'
 GUIDE_FLAG = '_dvrGuide'
 LIVE_START_FLAG = 'dvrStartAtLive'
+# The recording's guid and channel. A programme the server could not match gets a generic live session item
+# ("Live Session ...", type clip) with neither, and the play item is reloaded from it.
+RECORDING_FLAG = '_dvrRecording'
 # What the recording keeps from the guide when the library item is reloaded (past its slot, that item carries
 # whatever the channel airs now).
 GUIDE_KEEP = ('title', 'grandparentTitle', 'parentTitle', 'summary', 'art', 'thumb', 'grandparentThumb',
@@ -49,6 +52,12 @@ GUIDE_KEEP = ('title', 'grandparentTitle', 'parentTitle', 'summary', 'art', 'thu
 def guideDetails(item):
     """The guide attributes a Recording Now item keeps across reloads, or None."""
     return item.__dict__.get(GUIDE_FLAG) if item is not None else None
+
+
+def recordingDetail(item, name):
+    """The recording's guid or channelIdentifier as the grab gave it, or None."""
+    details = item.__dict__.get(RECORDING_FLAG) if item is not None else None
+    return details.get(name) if details else None
 
 
 def requestLiveStart(item):
@@ -115,7 +124,11 @@ def _libraryRatingKey(server, guid):
     return None
 
 
-def _liveSessionRatingKey(server, channelIdentifier):
+GENERIC_SESSION_GUID = 'plex://livetv/session/'
+_LOOKUP_FAILED = object()
+
+
+def _liveSessionRatingKey(server, channelIdentifier, beginsAt=0):
     """
     The library ratingKey of the live session recording this channel. Past its scheduled slot (recording padding)
     the session's item takes the next program's guid, so the guid lookup no longer finds it.
@@ -129,25 +142,48 @@ def _liveSessionRatingKey(server, channelIdentifier):
         return None
     if data is None:
         return None
+    unknown = []
     for video in data.iter('Video'):
         ratingKey = video.attrib.get('ratingKey')
-        if ratingKey and _channelOf(server, video, ratingKey) == channelIdentifier:
+        if not ratingKey:
+            continue
+        channel = _channelOf(server, video, ratingKey)
+        if channel == channelIdentifier:
             return ratingKey
+        if not channel and _isGenericSince(video, beginsAt):
+            unknown.append(ratingKey)
+    # Until a player joins, a recording's session item can be generic ("Live Session ...", type clip) with neither
+    # the programme's guid nor its channel. When it is the only such session, it is this recording's.
+    if len(unknown) == 1:
+        return unknown[0]
     return None
+
+
+def _isGenericSince(video, beginsAt):
+    """A generic live session item, created no earlier than the recording was scheduled to begin."""
+    if not video.attrib.get('guid', '').startswith(GENERIC_SESSION_GUID):
+        return False
+    added = plexobjects.PlexValue(video.attrib.get('addedAt', '')).asInt()
+    return not (beginsAt and added and added < beginsAt)
+
+
+def _mediaChannel(elem):
+    """The channelIdentifier of an item's first Media, or None."""
+    media = elem.find('Media') if elem is not None else None
+    return media.attrib.get('channelIdentifier') or None if media is not None else None
 
 
 def _channelOf(server, video, ratingKey):
     """A live session's channel: the sessions list leaves it out, the item's own metadata has it."""
-    media = video.find('Media')
-    if media is not None and media.attrib.get('channelIdentifier'):
-        return media.attrib['channelIdentifier']
+    channel = _mediaChannel(video)
+    if channel:
+        return channel
     try:
         data = server.query(LIBRARY_KEY_PREFIX + ratingKey)
     except Exception as e:
         util.DEBUG_LOG('DVR: metadata for live session item {0} failed: {1}', ratingKey, e)
-        return None
-    media = data.find('Video/Media') if data is not None else None
-    return media.attrib.get('channelIdentifier') if media is not None else None
+        return _LOOKUP_FAILED  # unknown is not "no channel": never taken for an unmatched recording
+    return _mediaChannel(data.find('Video')) if data is not None else None
 
 
 def _toLibraryElem(server, op, elem):
@@ -161,7 +197,8 @@ def _toLibraryElem(server, op, elem):
     ratingKey = _libraryRatingKey(server, elem.attrib.get('guid'))
     if not ratingKey:
         media = elem.find('Media')
-        ratingKey = _liveSessionRatingKey(server, media.attrib.get('channelIdentifier') if media is not None else None)
+        beginsAt = plexobjects.PlexValue(media.attrib.get('beginsAt', '') if media is not None else '').asInt()
+        ratingKey = _liveSessionRatingKey(server, _mediaChannel(elem), beginsAt)
     if not ratingKey:
         util.DEBUG_LOG('DVR: recording {0} has no library item yet ({1})', op.attrib.get('id'),
                        elem.attrib.get('guid'))
@@ -204,6 +241,7 @@ def _parse(server, data):
 
         item.__dict__[IN_PROGRESS_FLAG] = True
         item.__dict__[GUIDE_FLAG] = dict((k, elem.attrib[k]) for k in GUIDE_KEEP if elem.attrib.get(k))
+        item.__dict__[RECORDING_FLAG] = {'guid': elem.attrib.get('guid'), 'channelIdentifier': _mediaChannel(elem)}
         recordings.append(ActiveRecording(op, item))
     return recordings
 
@@ -376,12 +414,12 @@ def finishedLength(server, item):
     it is still recording. Past the end the live session goes on with whatever the channel airs next.
     The live item and the finished copy share the guid; a copy added before this recording started is another one.
     """
-    guid = str(item.guid or '')
+    guid = recordingDetail(item, 'guid') or str(item.guid or '')
     if not guid:
         return None
     started = item.addedAt.asInt() if item.addedAt else 0
     try:
-        data = server.query('/library/all', params={'guid': guid})
+        data = server.query(LIBRARY_LOOKUP_PATH, params={'guid': guid})
         if data is None:
             return None
         for video in data:
@@ -395,9 +433,9 @@ def finishedLength(server, item):
             if full is None:
                 continue
             for media in full.iter('Media'):
-                duration = media.attrib.get('duration')
+                duration = plexobjects.PlexValue(media.attrib.get('duration', '')).asInt()
                 if duration:
-                    return int(duration) // 1000
+                    return duration // 1000
     except Exception as e:
         util.DEBUG_LOG('DVR: could not look for the finished recording: {0}', e)
     return None

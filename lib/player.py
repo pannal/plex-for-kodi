@@ -445,7 +445,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.ended = False
         self.baseOffset = offset / 1000.0
         self.dvrEnd = None  # a recording in progress: its length (s) once it has finished
-        self.dvrEndChecked = 0
+        self.dvrEndChecked = 0  # look at once: a seek or Jump to live may land past the end
         self.seeking = seeking
         self.duration = duration
         self._lastDuration = duration
@@ -2060,7 +2060,10 @@ class SeekPlayerHandler(BasePlayerHandler):
                 self.pbStartedRemoved = True
             self.dialog.tick()
 
-    DVR_END_CHECK = 15  # seconds between looks for the finished recording
+    dvrEnd = None
+    dvrEndChecked = 0
+    DVR_END_CHECK = 15  # seconds between looks for the finished recording, past its scheduled end
+    DVR_END_CHECK_EARLY = 120  # before it: only a recording stopped early can have finished
 
     def checkRecordingEnd(self, now=None):
         """
@@ -2071,9 +2074,13 @@ class SeekPlayerHandler(BasePlayerHandler):
         if (not playerObject or not getattr(playerObject, 'dvrTuned', None) or self.ended
                 or self.seeking == self.SEEK_IN_PROGRESS or not self.player.isPlayingVideo()):
             return False
-        if getattr(self, 'dvrEnd', None) is None:
+        if self.dvrEnd is None:
             now = now if now is not None else time.time()
-            if now - getattr(self, 'dvrEndChecked', 0) < self.DVR_END_CHECK:
+            tuned = playerObject.dvrTuned
+            begins, length = getattr(tuned, 'beginsAt', None), getattr(tuned, 'duration', None)
+            scheduledEnd = begins + length // 1000 if begins and length else 0
+            interval = self.DVR_END_CHECK if now >= scheduledEnd else self.DVR_END_CHECK_EARLY
+            if now - self.dvrEndChecked < interval:
                 return False
             self.dvrEndChecked = now
             self.dvrEnd = dvr.finishedLength(self.player.video.getServer(), self.player.video)

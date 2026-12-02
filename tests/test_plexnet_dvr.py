@@ -164,6 +164,68 @@ class ActiveRecordingsTest(KodiTestCase):
         self.assertEqual("482133", rec.item.ratingKey)
         self.assertEqual(TITLE, rec.item.title)
 
+    def sessionsServer(self, sessions, metadata):
+        class Sessions(FakeServer):
+            def query(self, path, **kwargs):
+                if path == dvr.LIVE_SESSIONS_PATH:
+                    return ET.fromstring(sessions)
+                if path in metadata:
+                    return ET.fromstring(metadata[path])
+                return FakeServer.query(self, path, **kwargs)
+        return Sessions(scheduled(), library={})
+
+    GENERIC = ('<Video ratingKey="{0}" guid="plex://livetv/session/{0}" live="1" key="/livetv/sessions/{0}" '
+               'type="clip" title="Live Session "><Media id="{0}"/></Video>')
+
+    def test_unmatched_session_is_the_recording_when_it_is_the_only_one(self):
+        """
+        Seen on a box: until a player joins, the server's session for a recording is a generic "Live Session" clip
+        with neither the programme's guid nor its channel, so neither lookup finds it.
+        """
+        sessions = '<MediaContainer size="1">{0}</MediaContainer>'.format(self.GENERIC.format("482778"))
+        metadata = {"/library/metadata/482778": '<MediaContainer>{0}</MediaContainer>'.format(
+            self.GENERIC.format("482778"))}
+        rec = dvr.activeRecordings(self.sessionsServer(sessions, metadata))[0]
+        self.assertEqual("482778", rec.item.ratingKey)
+        self.assertEqual(TITLE, rec.item.title)
+
+    def test_two_unmatched_sessions_are_not_guessed_between(self):
+        sessions = '<MediaContainer size="2">{0}{1}</MediaContainer>'.format(
+            self.GENERIC.format("482778"), self.GENERIC.format("482779"))
+        metadata = dict(("/library/metadata/" + rk, '<MediaContainer>{0}</MediaContainer>'.format(
+            self.GENERIC.format(rk))) for rk in ("482778", "482779"))
+        self.assertEqual([], dvr.activeRecordings(self.sessionsServer(sessions, metadata)))
+
+    def test_session_whose_metadata_failed_is_not_guessed(self):
+        """A session whose channel could not be read may be on any channel."""
+        sessions = '<MediaContainer size="1">{0}</MediaContainer>'.format(self.GENERIC.format("482778"))
+
+        class Flaky(FakeServer):
+            def query(self, path, **kwargs):
+                if path == dvr.LIVE_SESSIONS_PATH:
+                    return ET.fromstring(sessions)
+                if path.startswith(dvr.LIBRARY_KEY_PREFIX):
+                    raise IOError("timeout")
+                return FakeServer.query(self, path, **kwargs)
+        self.assertEqual([], dvr.activeRecordings(Flaky(scheduled(), library={})))
+
+    def test_session_older_than_the_recording_is_not_it(self):
+        """Created before this recording was due to begin: another recording's, or someone watching live."""
+        older = self.GENERIC.format("482778").replace('live="1"', 'live="1" addedAt="1000"')
+        sessions = '<MediaContainer size="1">{0}</MediaContainer>'.format(older)
+        metadata = {"/library/metadata/482778": '<MediaContainer>{0}</MediaContainer>'.format(older)}
+        self.assertEqual([], dvr.activeRecordings(self.sessionsServer(sessions, metadata)))
+
+    def test_recording_keeps_its_guid_and_channel(self):
+        """The play item is reloaded from the session item, which may name neither."""
+        root = ET.fromstring(scheduled())
+        op = [o for o in root.findall("MediaGrabOperation") if o.get("status") == "inprogress"][0]
+        channel = op.find("Video/Media").get("channelIdentifier")
+        item = dvr.activeRecordings(FakeServer(scheduled()))[0].item
+        self.assertEqual(GUID, dvr.recordingDetail(item, "guid"))
+        self.assertEqual(channel, dvr.recordingDetail(item, "channelIdentifier"))
+        self.assertIsNone(dvr.recordingDetail(None, "guid"))
+
     def test_library_lookup_error_skips_that_recording(self):
         class Flaky(FakeServer):
             def query(self, path, **kwargs):
@@ -443,7 +505,6 @@ class EpisodeWithoutShowTest(KodiTestCase):
         self.assertEqual([], list(self.episode.writers()))
 
 
-
 class MovieInProgressTest(KodiTestCase):
     """A movie being recorded: the Play screen crashed calling directors() (PlexValue, not a list)."""
 
@@ -505,6 +566,12 @@ class FinishedRecordingTest(KodiTestCase):
         """The listing says 30 min (the slot); the finished copy's media has the 3m51s that was recorded."""
         self.assertEqual(231, dvr.finishedLength(self.server(self.LISTING), self.item))
         self.assertEqual(("/library/metadata/482773", None), self.calls[-1])
+
+    def test_found_by_the_recordings_guid_when_the_session_item_has_none(self):
+        self.item.__dict__[dvr.RECORDING_FLAG] = {"guid": "plex://episode/e"}
+        self.item.set("guid", "plex://livetv/session/x")
+        self.assertEqual(231, dvr.finishedLength(self.server(self.LISTING), self.item))
+        self.assertEqual({"guid": "plex://episode/e"}, self.calls[0][1])
 
     def test_an_older_copy_is_not_this_recording(self):
         only_old = """<MediaContainer><Video key="/library/metadata/100" guid="plex://episode/e"
@@ -676,7 +743,7 @@ class LiveRecordingStreamTest(KodiTestCase):
         self.player = plexplayer.PlexPlayer.__new__(plexplayer.PlexPlayer)
         self.player.item, self.player.media, self.player.choice = Item(), Media(), Choice()
         self.player.seekValue, self.player.sessionID = 0, "sess-1"
-        self.player.dvrTuned = self.player.dvrLiveStart = None
+        self.player.dvrTuned = self.player.dvrLiveStart = self.player.dvrChannel = None
         self.Media = Media
         self.pnUtil = pnUtil
         self.obj = self.build(seek_ms=0, now=1795370400 + 3600)
@@ -748,6 +815,30 @@ class LiveRecordingStreamTest(KodiTestCase):
         self.player.dvrLiveStart = None
         self.build(seek_ms=0, now=1795370400 + 3600)
         self.assertEqual((2400 - dvr.LIVE_EDGE_MARGIN) * 1000, self.player.seekValue)
+
+    def test_tunes_the_recordings_channel_when_the_session_item_has_none(self):
+        """An unmatched programme's session item names no channel; the recording's grab did."""
+        self.player.dvrTuned = None
+        self.player.media = type("NoChannel", (self.Media,), {"channelIdentifier": None})()
+        self.player.item.__dict__[dvr.RECORDING_FLAG] = {"channelIdentifier": "lineup-fox"}
+        self.server.calls[:] = []
+        self.build(seek_ms=0, now=1795370400 + 3600)
+        self.assertIn(("post", "/livetv/dvrs/14/channels/lineup-fox/tune", {"X-Plex-Session-Identifier": "sess-1"}),
+                      self.server.calls)
+
+    def test_a_failed_tune_is_retried_after_the_decision_rebuild(self):
+        self.player.dvrTuned = None
+        orig = dvr.tune
+        dvr.tune = lambda *args: None
+        try:
+            self.build(seek_ms=0, now=1795370400 + 3600)
+        finally:
+            dvr.tune = orig
+        self.rebuildFromDecision()
+        self.server.calls[:] = []
+        self.build(seek_ms=0, now=1795370400 + 3600)
+        self.assertIn(("post", "/livetv/dvrs/14/channels/lineup-fox/tune", {"X-Plex-Session-Identifier": "sess-1"}),
+                      self.server.calls)
 
     def test_tunes_the_channel_with_the_playback_session(self):
         self.assertIn(("post", "/livetv/dvrs/14/channels/lineup-fox/tune", {"X-Plex-Session-Identifier": "sess-1"}),

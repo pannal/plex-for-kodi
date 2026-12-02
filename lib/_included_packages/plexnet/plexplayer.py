@@ -46,6 +46,7 @@ class PlexPlayer(BasePlayer):
         # A recording in progress: what tuning it told and whether Jump to live was asked for. Kept here because the
         # server's decision rebuilds this player from its own copy of the media, which has no channel to tune.
         self.dvrTuned = None
+        self.dvrChannel = None
         self.dvrLiveStart = None
         self.init(item, forceUpdate)
 
@@ -665,14 +666,14 @@ class PlexPlayer(BasePlayer):
         if liveRecording:
             # A recording in progress, played from its start the way Plex Web does it: tune the channel as this
             # playback session (joins the live session the recording fills), then stream it as HLS from offset 0.
-            tuned = None
-            if self.media.channelIdentifier:
-                tuned = dvr.tune(self.item.getServer(), self.media.channelIdentifier, self.sessionID)
-            if tuned:
-                self.dvrTuned = tuned
-            else:
-                # rebuilt from the server's decision: already tuned, and its media has no channel
-                tuned = self.dvrTuned
+            # An unmatched programme's session item names no channel; the grab did. Rebuilt from the server's
+            # decision, the item has neither: already tuned, or keep the channel to retry a tune that failed.
+            channel = (self.media.channelIdentifier or dvr.recordingDetail(self.item, 'channelIdentifier')
+                       or self.dvrChannel)
+            self.dvrChannel = channel
+            if channel and not self.dvrTuned:
+                self.dvrTuned = dvr.tune(self.item.getServer(), str(channel), self.sessionID)
+            tuned = self.dvrTuned
             if tuned and tuned.duration:
                 # the library item has no length; without one the seek bar cannot move
                 if not self.item.duration:

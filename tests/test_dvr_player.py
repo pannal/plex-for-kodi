@@ -55,6 +55,16 @@ class StopAtRecordingEndTest(KodiTestCase):
         self.handler.checkRecordingEnd(now=1016)
         self.assertEqual(231, self.handler.dvrEnd)
 
+    def test_before_the_scheduled_end_looks_only_every_2_minutes(self):
+        """Only a recording stopped early can have finished then; each look is a server query on the player thread."""
+        self.handler.player.playerObject.dvrTuned = dvr.TunedRecording("/livetv/sessions/x", 1800 * 1000, 1000)
+        self.handler.checkRecordingEnd(now=1100)
+        self.lengths.append(231)
+        self.handler.checkRecordingEnd(now=1200)
+        self.assertIsNone(self.handler.dvrEnd)
+        self.handler.checkRecordingEnd(now=1221)
+        self.assertEqual(231, self.handler.dvrEnd)
+
     def test_not_for_other_playback(self):
         self.handler.player.playerObject = object()
         self.lengths.append(1)
