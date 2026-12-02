@@ -31,6 +31,7 @@ from .mixins.common import CommonMixin
 
 
 HUBS_REFRESH_INTERVAL = 300  # 5 Minutes
+RECORDINGS_CHECK_INTERVAL = 60  # Home: has a DVR recording started or ended
 REACHABILITY_CHECK_INTERVAL = 600  # 10 Minutes
 PATH_MAPPING_PROBE_INTERVAL = 60  # 1 Minute
 HUB_PAGE_SIZE = 10
@@ -65,6 +66,22 @@ class HubsList(list):
         self.invalid = False
         return self
 
+
+
+class RecordingsCheckTask(backgroundthread.Task):
+    """Mark Home's hubs stale when what the DVR records has changed, so the next tick refreshes Recording Now."""
+    def setup(self, server, hubs):
+        self.server = server
+        self.hubs = hubs
+        return self
+
+    def run(self):
+        if self.isCanceled() or not self.server:
+            return
+        from plexnet import dvr
+        if dvr.recordingsChanged(self.server):
+            util.DEBUG_LOG("Home: recordings changed, refreshing hubs")
+            self.hubs.lastUpdated = 0
 
 
 class SectionHubsTask(backgroundthread.Task):
@@ -683,6 +700,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.lastNonOptionsFocusID = None
         self.sectionHubs = {}
         self.updateHubs = {}
+        self._recordingsChecked = 0
         self.changingServer = False
         self._shuttingDown = False
         self._checkingForExit = False
@@ -2432,6 +2450,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         now = time.time()
         playing = xbmc.Player().isPlayingVideo()
+
+        if (self.is_active and not self._checkingForExit and not playing and self.lastSection.key is None and
+                now - self._recordingsChecked > RECORDINGS_CHECK_INTERVAL):
+            self._recordingsChecked = now
+            backgroundthread.BGThreader.addTask(RecordingsCheckTask().setup(self.lastSection.server, hubs))
 
         if (self.is_active and not self._checkingForExit and now - hubs.lastUpdated > HUBS_REFRESH_INTERVAL and
                 not playing):

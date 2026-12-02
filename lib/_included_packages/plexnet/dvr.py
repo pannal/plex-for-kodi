@@ -246,9 +246,41 @@ def _parse(server, data):
     return recordings
 
 
+# What Home last listed, per server: the in-progress grab ids, and those of them that could be played.
+_listed = {}
+
+
+def _inProgressIds(data):
+    if data is None:
+        return frozenset()
+    return frozenset(op.attrib.get('id') for op in data.findall('MediaGrabOperation')
+                     if op.attrib.get('status') == STATUS_IN_PROGRESS)
+
+
 def activeRecordings(server):
     """What the server is recording right now and can already be played, newest grab first as the server orders them."""
-    return _parse(server, _query(server))
+    data = _query(server)
+    recordings = _parse(server, data)
+    _listed[getattr(server, 'uuid', None)] = (_inProgressIds(data), frozenset(r.id for r in recordings))
+    return recordings
+
+
+def recordingsChanged(server):
+    """
+    Would Recording Now look different from when Home last listed it? A recording started or ended, or one listed
+    before its library item existed can now be played. One query of the scheduled list, more only in that last case.
+    """
+    listed = _listed.get(getattr(server, 'uuid', None))
+    if listed is None:
+        return False
+    ids, playable = listed
+    data = _query(server)
+    current = _inProgressIds(data)
+    if current != ids:
+        return True
+    if playable == current:
+        return False
+    return frozenset(r.id for r in _parse(server, data)) != playable
 
 
 class RecordingsHub(plexlibrary.Hub):

@@ -276,6 +276,42 @@ class ActiveRecordingsTest(KodiTestCase):
         self.assertEqual([], dvr.activeRecordings(FakeServer(xml)))
 
 
+class RecordingsChangedTest(KodiTestCase):
+    """Home asks every minute whether Recording Now would look different, so a new or ended recording shows."""
+
+    def setUp(self):
+        super(RecordingsChangedTest, self).setUp()
+        ensure_plex_interface()
+        dvr._listed.clear()
+
+    def test_nothing_changed_is_one_query(self):
+        dvr.activeRecordings(FakeServer(scheduled()))
+        server = FakeServer(scheduled())
+        self.assertFalse(dvr.recordingsChanged(server))
+        self.assertEqual([dvr.SCHEDULED_PATH], server.queries)
+
+    def test_a_recording_started(self):
+        dvr.activeRecordings(FakeServer(EMPTY))
+        self.assertTrue(dvr.recordingsChanged(FakeServer(scheduled())))
+
+    def test_a_recording_ended(self):
+        dvr.activeRecordings(FakeServer(scheduled()))
+        self.assertTrue(dvr.recordingsChanged(FakeServer(EMPTY)))
+
+    def test_a_recording_became_playable(self):
+        """Listed before the server added its library item: not on Home yet, so look again until it is."""
+        dvr.activeRecordings(FakeServer(scheduled(), library={}))
+        self.assertFalse(dvr.recordingsChanged(FakeServer(scheduled(), library={})))
+        self.assertTrue(dvr.recordingsChanged(FakeServer(scheduled())))
+
+    def test_not_before_home_has_listed(self):
+        self.assertFalse(dvr.recordingsChanged(FakeServer(scheduled())))
+
+    def test_no_dvr(self):
+        dvr.activeRecordings(FakeServer(error=Exception("401")))
+        self.assertFalse(dvr.recordingsChanged(FakeServer(error=Exception("401"))))
+
+
 class RecordingsHubTest(KodiTestCase):
     def setUp(self):
         super(RecordingsHubTest, self).setUp()
