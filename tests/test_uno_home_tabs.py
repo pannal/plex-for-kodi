@@ -4,6 +4,7 @@ rows - Recommended, Home itself - then Library, the grid, Collections and Catego
 library grid's own tabs. None on Home's root or a pinned view, nor in PM4K's own template.
 """
 
+import threading
 from types import SimpleNamespace
 from unittest import mock
 
@@ -66,10 +67,25 @@ class HomeTabsTest(KodiTestCase):
         self.assertIs(win.tabList.selected, win.tabList[0])
 
     def test_none_on_homes_root(self):
+        # Home's own section and Playlists, as Home has them: not libraries, so no TYPE
+        for virtual in (home.home_section, home.playlists_section):
+            win = window()
+            win.showSectionTabs(virtual)
+            self.assertEqual(list(win.tabList), [])
+            self.assertEqual(win.props['hide.section_tabs'], '1')
+
+    def test_a_failure_before_the_draw_leaves_the_rows_shown(self):
+        """The uno Home hides its rows while 'drawing' is set (Window.Property(drawing)): whatever fails on the way to
+        the draw, showHubs() clears it again."""
         win = window()
-        win.showSectionTabs(section(kind='home', key=None))
-        self.assertEqual(list(win.tabList), [])
-        self.assertEqual(win.props['hide.section_tabs'], '1')
+        win.lock = threading.RLock()
+        win.hasRail = True
+        win.markActiveSection = mock.Mock()
+        win.showSectionTabs = mock.Mock(side_effect=RuntimeError('tabs'))
+        win._showHubs = mock.Mock()
+        with self.assertRaises(RuntimeError):
+            win.showHubs(section())
+        self.assertEqual(win.props['drawing'], '')
 
     def test_pm4ks_template_has_none(self):
         win = window()

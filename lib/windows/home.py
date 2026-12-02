@@ -4542,10 +4542,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setBoolProperty('library.empty', False)
             if not update:
                 self.setProperty('drawing', '1')
-            if self.hasRail:
-                self.markActiveSection(section or home_section)
-                self.showSectionTabs(section or home_section)
+            # the uno Home hides its rows while 'drawing' is set: whatever fails on the way, it's cleared again
             try:
+                if self.hasRail:
+                    self.markActiveSection(section or home_section)
+                    self.showSectionTabs(section or home_section)
                 self._showHubs(section=section, update=update, force=force, reselect_pos_dict=reselect_pos_dict)
             finally:
                 self.setProperty('drawing', '')
@@ -5343,8 +5344,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         items = self.userMenuItems()
         if self.hasRail:
             # the uno theme's own dialog beside the sidebar, where PM4K's Home has an in-screen dropdown
+            # non_playback: it's opened with nothing playing, where a playback picker closes itself
             choice = dialog.showOptionsDialog('', [(mli.dataSource, mli.getLabel()) for mli in items], menu=True,
-                                              user_menu=True, hold_dim=True)
+                                              user_menu=True, hold_dim=True, non_playback=True)
             if choice:
                 self.doUserOption(force_option=choice)
             return
