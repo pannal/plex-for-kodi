@@ -743,6 +743,8 @@ class PlexPlayer(BasePlayer):
                     startOffset = obj.tunedRecording.duration // 1000 or 10 ** 7
                 # seeking restarts the stream at that point; it can't go past what is recorded so far
                 startOffset = obj.tunedRecording.seekableOffset(startOffset)
+                # where the stream really starts, for the player's position (Jump to live, or a seek past the edge)
+                self.seekValue = startOffset * 1000
             builder.addParam("offset", str(startOffset))
 
         builder.addParam("session", self.sessionID)

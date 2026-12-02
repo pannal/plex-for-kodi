@@ -687,6 +687,18 @@ class LiveRecordingStreamTest(KodiTestCase):
         obj = self.build(seek_ms=2 * 3600 * 1000, now=1795370400 + 3600)
         self.assertEqual(str(2400 - dvr.LIVE_EDGE_MARGIN), self.split(obj.streamUrls[0])[1]["offset"])
 
+    def test_player_position_is_where_the_stream_starts(self):
+        """
+        Seen on a box: after Jump to live (or a seek capped at the edge) the seek bar kept the position asked for,
+        so the next +30s skip went back to the start and the saved resume point was minutes off.
+        """
+        self.build(seek_ms=2 * 3600 * 1000, now=1795370400 + 3600)
+        self.assertEqual((2400 - dvr.LIVE_EDGE_MARGIN) * 1000, self.player.seekValue)
+        dvr.requestLiveStart(self.player.item)
+        self.player.dvrLiveStart = None
+        self.build(seek_ms=0, now=1795370400 + 3600)
+        self.assertEqual((2400 - dvr.LIVE_EDGE_MARGIN) * 1000, self.player.seekValue)
+
     def test_tunes_the_channel_with_the_playback_session(self):
         self.assertIn(("post", "/livetv/dvrs/14/channels/lineup-fox/tune", {"X-Plex-Session-Identifier": "sess-1"}),
                       self.server.calls)

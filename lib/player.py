@@ -2817,6 +2817,10 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 self.playerObject = plexplayer.PlexPlayer(self.video, offset, forceUpdate=force_update, session_id=self.sessionID)
                 self.playerObject.build()
             self.playerObject = self.playerObject.getServerDecision()
+            if getattr(self.playerObject, 'dvrTuned', None):
+                # a recording in progress streams from where PlexPlayer put it (Jump to live, or capped at what is
+                # recorded so far): position the seek bar and the timeline from there, not from what was asked
+                offset = self.playerObject.seekValue
         except plexplayer.DecisionFailure as e:
             util.showNotification(e.reason, header=util.T(32448, 'Playback Failed!'))
             raise
