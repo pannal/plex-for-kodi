@@ -5344,8 +5344,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         items = self.userMenuItems()
         if self.hasRail:
             # the uno theme's own dialog beside the sidebar, where PM4K's Home has an in-screen dropdown
+            # non_playback: it's opened with nothing playing, where a playback picker closes itself
             choice = dialog.showOptionsDialog('', [(mli.dataSource, mli.getLabel()) for mli in items], menu=True,
-                                              user_menu=True, hold_dim=True)
+                                              user_menu=True, hold_dim=True, non_playback=True)
             if choice:
                 self.doUserOption(force_option=choice)
             return
