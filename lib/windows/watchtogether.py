@@ -1,8 +1,8 @@
 # coding=utf-8
 """
-Watch together on a Silo or Jellyfin server: Silo's watch party (lib/watch_together.py), Jellyfin's SyncPlay groups
-(lib/syncplay.py). Home's user menu opens the room; an item's screen (pre-play, an episode) puts the item on in it.
-Both are imported only when used, so a Plex start never loads them.
+Watch together: Plex's Watch Together rooms (lib/plex_watch_together.py), Silo's watch party (lib/watch_together.py),
+Jellyfin's SyncPlay groups (lib/syncplay.py). Home's user menu opens the room; an item's screen (pre-play, an episode)
+puts the item on in it (Silo and Jellyfin). Each is imported only when used.
 """
 from __future__ import absolute_import
 
@@ -10,18 +10,31 @@ from lib import providers
 
 
 def offered():
-    """Whether the server type has Watch together (Plex has none)."""
-    return providers.activeId() in (providers.SILO, providers.JELLYFIN)
+    """Whether Home offers Watch together: on Silo and Jellyfin, and on Plex with a plex.tv account (its rooms are
+    there)."""
+    provider = providers.activeId()
+    if provider == providers.PLEX:
+        from plexnet import plexapp
+
+        return bool(plexapp.ACCOUNT.isSignedIn and not plexapp.ACCOUNT.isOffline)
+    return provider in (providers.SILO, providers.JELLYFIN)
 
 
 def offers(video):
-    """Whether an item's screen offers Watch together for video: a film or episode, on a server type that has it."""
-    return offered() and video.type in ('movie', 'episode')
+    """Whether an item's screen offers Watch together for video: a film or episode, on Silo or Jellyfin (Plex's rooms
+    are joined from Home)."""
+    return providers.activeId() in (providers.SILO, providers.JELLYFIN) and video.type in ('movie', 'episode')
 
 
 def openRoom(server, window):
-    """Home's Watch together: Jellyfin's SyncPlay groups, or Silo's watch party (join one by its code, or the one this
-    profile is in). window is the screen the player opens over."""
+    """Home's Watch together: Plex's rooms (the one this Kodi is in, or one to join), Jellyfin's SyncPlay groups, or
+    Silo's watch party (join one by its code, or the one this profile is in). window is the screen the player opens
+    over."""
+    if providers.activeId() == providers.PLEX:
+        from lib import plex_watch_together, watch_together
+        plex_watch_together.openRoom(watch_together.playerFor(window))
+        return
+
     if providers.activeId() == providers.JELLYFIN:
         from lib import syncplay
         syncplay.open_syncplay(server, syncplay.player_for(window))
@@ -48,9 +61,13 @@ def start(video, window):
 
 
 def leave():
-    """Home closing for another session: the room in progress ends for this Kodi, and a room it hosts for everyone."""
+    """Home closing for another session: the room in progress ends for this Kodi, and a room it hosts for everyone (a
+    Plex room only loses this Kodi's connection: it stays this account's)."""
     provider = providers.activeId()
-    if provider == providers.JELLYFIN:
+    if provider == providers.PLEX:
+        from lib import plex_watch_together
+        plex_watch_together.leaveCurrent()
+    elif provider == providers.JELLYFIN:
         from lib import syncplay
         syncplay.leaveCurrent()
     elif provider == providers.SILO:
