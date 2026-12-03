@@ -2540,7 +2540,8 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
                 # (delayedSeek()'s, or this tick's own autoSeekTimeout); in case we're still waiting for a seek,
                 # postpone OSD hiding
                 pendingSeek = self._delayedSeekTimeout or self.autoSeekTimeout
-                if t > self.timeout and (not pendingSeek or pendingSeek < self.timeout < t) and not self._scan:
+                if (self.timeout is not None and t > self.timeout and (not pendingSeek or pendingSeek < self.timeout < t)
+                        and not self._scan):
                     xbmc.executebuiltin('Dialog.Close(videoosd,true)')
                     xbmc.executebuiltin('Dialog.Close(seekbar,true)')
                     if not xbmc.getCondVisibility('Window.IsActive(videoosd) | Player.Rewinding | Player.Forwarding'):
