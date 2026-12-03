@@ -44,7 +44,7 @@ class PinLoginWindow(kodigui.BaseWindow):
             ('phone', util.T(35304, 'Use your phone instead')),
             ('server', util.T(35305, 'Server')),
             ('change', util.T(35306, 'Change')),
-            ('changetype', util.T(35406, 'Change server type')),
+            ('changetype', util.T(35422, 'Back to media center selection')),
         ):
             self.setProperty('label.' + name, label)
 

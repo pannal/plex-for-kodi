@@ -116,6 +116,6 @@
     <texturefocus colordiffuse="FFFFFFFF" border="10">script.plex/white-outline-rounded.png</texturefocus>
     <texturenofocus colordiffuse="40FFFFFF" border="10">script.plex/white-outline-rounded.png</texturenofocus>
     <onleft>101</onleft>
-    <label>$ADDON[{{ core.addon_id }} 35406]</label>
+    <label>$ADDON[{{ core.addon_id }} 35422]</label>
 </control>
 {% endblock controls %}

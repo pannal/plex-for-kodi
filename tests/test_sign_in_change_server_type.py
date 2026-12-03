@@ -24,6 +24,7 @@ from .test_silo_signin import DEVICE, OPTIONS, pinWindow
 from .test_silonet_auth import started
 
 CHANGE_LABEL = '35406'  # "Change server type", Home's user menu entry
+BACK_LABEL = '35422'  # "Back to media center selection", the sign-in screens' button
 
 
 class Start:
@@ -221,7 +222,7 @@ class TemplatesTest(KodiTestCase):
         for theme in ('modern-colored', 'uno'):
             with self.subTest(theme=theme):
                 self.assertReachableButton(self.rendered(theme, 'pin_login'),
-                                           plexsignin.PinLoginWindow.CHANGE_TYPE_BUTTON_ID, CHANGE_LABEL)
+                                           plexsignin.PinLoginWindow.CHANGE_TYPE_BUTTON_ID, BACK_LABEL)
 
     def test_silo_and_jellyfin(self):
         for name, controlID in (('silo_signin', silosignin.PinLoginWindow.CHANGE_TYPE_ID),
