@@ -159,12 +159,12 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
 
     def _skipEmptyRow(self, action):
         controlID = self.getFocusId()
-        if not (2100 <= controlID < 2100 + self.SEARCH_HUB_COUNT):
+        if not (2100 <= controlID < 2100 + len(self.hubControls)):
             return False
         idx = controlID - 2100
         step = 1 if action == xbmcgui.ACTION_MOVE_DOWN else -1
         nxt = idx + step
-        while 0 <= nxt < self.SEARCH_HUB_COUNT:
+        while 0 <= nxt < len(self.hubControls):
             control = self.hubControls[nxt]
             if control and control.size() > 0:
                 self.setFocusId(2100 + nxt)
