@@ -72,7 +72,10 @@ class UserSelectWindow(kodigui.BaseWindow):
 
     def onClick(self, controlID):
         if controlID == self.USER_LIST_ID:
-            user = self.userList.getSelectedItem().dataSource
+            mli = self.userList.getSelectedItem()
+            if mli is None:
+                return
+            user = mli.dataSource
             if plexapp.ACCOUNT.hasSession(user.id) or not user.isProtected:
                 self.userSelected(user)
             else:
