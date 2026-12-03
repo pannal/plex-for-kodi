@@ -63,20 +63,20 @@ class StoredServersTest(KodiTestCase):
 
     def test_moved_server_relocated_by_id(self):
         old = jellyfin.addServer('http://192.168.1.10:8096', IDENTITY, session=FakeSession(public_info('srv-1')))
-        found_list = [Found('http://192.168.1.250:8096', 'srv-1', 'Home Jellyfin')]
+        found_list = [Found('http://192.168.1.40:8096', 'srv-1', 'Home Jellyfin')]
 
         with mock.patch.object(jellyfin.discovery, 'discover', return_value=found_list):
             moved = jellyfin.relocate(old, IDENTITY, session=FakeSession(public_info('srv-1')))
 
         self.assertIsNotNone(moved)
-        self.assertEqual(moved.baseUrl, 'http://192.168.1.250:8096')
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.250:8096'])
+        self.assertEqual(moved.baseUrl, 'http://192.168.1.40:8096')
+        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.40:8096'])
 
         # Another server claiming the same discovery ID fails identity verification and leaves stored address untouched.
         impostor = [Found('http://192.168.1.99:8096', 'srv-1', 'Impostor')]
         with mock.patch.object(jellyfin.discovery, 'discover', return_value=impostor):
             self.assertIsNone(jellyfin.relocate(moved, IDENTITY, session=FakeSession(public_info('srv-other'))))
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.250:8096'])
+        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.40:8096'])
 
 
 TWO_SERVERS = [
@@ -139,13 +139,13 @@ class ConnectScreenTest(KodiTestCase):
         self.assertEqual(props.get('host'), 'jellyfin.lan:8096')
 
     def test_a_server_on_the_network_fills_in_the_host(self):
-        self.found = [Found('http://192.168.1.250:8096', 'srv-1', 'TheRubys')]
+        self.found = [Found('http://192.168.1.40:8096', 'srv-1', 'Media Room')]
         window = connect_window(click(signin.PinLoginWindow.CONNECT_ID))
 
         stored = self.connect(window, session=FakeSession(public_info('srv-1')))
 
-        self.assertEqual(stored.baseUrl, 'http://192.168.1.250:8096')
-        self.assertEqual(ENV.window_props[13001].get('found'), 'Found TheRubys on your network')
+        self.assertEqual(stored.baseUrl, 'http://192.168.1.40:8096')
+        self.assertEqual(ENV.window_props[13001].get('found'), 'Found Media Room on your network')
         self.assertFalse([c for c in ENV.dialog_calls if c[0] == 'input'])  # one press of Connect
 
     def test_an_unreachable_host_says_so_and_stays_open(self):
