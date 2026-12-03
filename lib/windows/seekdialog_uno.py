@@ -808,6 +808,7 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
         util.DEBUG_LOG("SeekDialog: Closing")
         if not self._closing:
             self._closing = True
+            util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
         self._endScan()
         previews.store.clear()
@@ -2584,6 +2585,7 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
         self.setProperty('show.OSD', '')
         if closing:
             self._closing = True
+            util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
             return
 
