@@ -2,7 +2,6 @@ from __future__ import absolute_import
 
 import threading
 
-from kodi_six import xbmc
 from kodi_six import xbmcgui
 from plexnet import plexapp
 from jellynet import auth
@@ -11,26 +10,21 @@ from jellynet.errors import JellyfinAuthError, JellyfinError, JellyfinUnavailabl
 from lib import util
 from lib.util import T
 from . import busy
-from . import dropdown
 from . import kodigui
+from . import userselect
 from .signin_qr import qrImage
 
 USERS, FORM, QUICK_CONNECT = '', 'form', 'quickconnect'  # what the screen shows (Window.Property(mode))
 
 
-class UserSelectWindow(kodigui.BaseWindow):
+class UserSelectWindow(userselect.UserSelectWindow):
     """Sign in to continue: the server's users as tiles (those Jellyfin shows on its login screen, and those signed in
     on this Kodi), then Use Quick Connect, Manual Login and Switch server. A user signed in here switches at once;
-    any other, or Manual Login, swaps the tiles for User and Password with a Quick Connect code below them."""
+    any other, or Manual Login, swaps the tiles for User and Password with a Quick Connect code below them. The power
+    button's menu, the user list and the rest Plex's user select has are its (lib/windows/userselect.py)."""
 
     xmlFile = 'script-plex-jellyfin_user_select.xml'
-    path = util.ADDON.getAddonInfo('path')
-    theme = 'Main'
-    res = '1080i'
-    width = 1920
-    height = 1080
 
-    USER_LIST_ID = 101
     USERNAME_ID = 201
     PASSWORD_ID = 202
     SIGN_IN_ID = 203
@@ -39,19 +33,11 @@ class UserSelectWindow(kodigui.BaseWindow):
     QUICK_CONNECT_ID = 401
     MANUAL_LOGIN_ID = 402
     SWITCH_SERVER_ID = 403
-    SHUTDOWN_BUTTON_ID = 500
 
     def __init__(self, *args, **kwargs):
-        self.task = None
-        self.selected = False
         self.username = self.password = ''
         self._qc = 0  # Quick Connect's turn: each form or Quick Connect view asks for a code of its own
-        kodigui.BaseWindow.__init__(self, *args, **kwargs)
-
-    def onFirstInit(self):
-        self.userList = kodigui.ManagedControlList(self, self.USER_LIST_ID, 6)
-
-        self.start()
+        userselect.UserSelectWindow.__init__(self, *args, **kwargs)
 
     def onAction(self, action):
         try:
@@ -98,6 +84,9 @@ class UserSelectWindow(kodigui.BaseWindow):
             self.showUsers()
         elif controlID == self.SHUTDOWN_BUTTON_ID:
             self.shutdownClicked()
+
+    def onFocus(self, controlID):
+        pass  # no PIN entry to reset, unlike Plex's user list
 
     def start(self, with_busy=True):
         if with_busy:
@@ -235,39 +224,6 @@ class UserSelectWindow(kodigui.BaseWindow):
         self.selected = jellyfin.SWITCH_SERVER
         self.doClose()
 
-    def shutdownClicked(self):
-        options = []
-        options.append({'key': 'sign_out', 'display': T(32421, 'Sign Out')})
-        options.append({'key': 'exit', 'display': T(32422, 'Exit')})
-        if util.getSetting('kiosk.mode'):
-            if xbmc.getCondVisibility('System.CanPowerDown'):
-                options.append({'key': 'shutdown', 'display': T(32423, 'Shutdown')})
-            if xbmc.getCondVisibility('System.CanSuspend'):
-                options.append({'key': 'suspend', 'display': T(32424, 'Suspend')})
-            if xbmc.getCondVisibility('System.CanHibernate'):
-                options.append({'key': 'hibernate', 'display': T(32425, 'Hibernate')})
-            if xbmc.getCondVisibility('System.CanReboot'):
-                options.append({'key': 'reboot', 'display': T(32426, 'Reboot')})
-
-        with self.propertyContext('dropdown'):
-            choice = dropdown.showDropdown(options, (60, 101))
-            if not choice:
-                return
-
-        if choice['key'] == 'sign_out':
-            self.selected = 'signout'
-            self.doClose()
-        elif choice['key'] == 'exit':
-            self.doClose()
-        elif choice['key'] == 'shutdown':
-            xbmc.executebuiltin('Powerdown()')
-        elif choice['key'] == 'suspend':
-            xbmc.executebuiltin('Suspend()')
-        elif choice['key'] == 'hibernate':
-            xbmc.executebuiltin('Hibernate()')
-        elif choice['key'] == 'reboot':
-            xbmc.executebuiltin('Reset()')
-
     @busy.dialog()
     def userSelected(self, user):
         # xbmc.sleep(500)
@@ -284,10 +240,6 @@ class UserSelectWindow(kodigui.BaseWindow):
 
         self.selected = True
         self.doClose()
-
-    def finished(self):
-        if self.task:
-            self.task.cancel()
 
 
 def start(base_win_id):
