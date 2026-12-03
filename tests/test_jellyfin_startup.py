@@ -291,7 +291,7 @@ class JellyfinStartupTest(KodiTestCase):
 
         connect_screen.assert_called_once()
         sign_in_screen.assert_called_once()
-        self.assertEqual([s.serverId for s in jellyfin.storedServers()], ['srv-1'])
+        self.assertEqual([s.serverId for s in jellyfin.SERVERS.all()], ['srv-1'])
         self.assertEqual(plexapp.ACCOUNT.ID, 'u1')
         self.assertTrue(plexapp.ACCOUNT.isAdmin)
         self.assertTrue(plexapp.ACCOUNT.isAuthenticated)
@@ -334,7 +334,7 @@ class JellyfinStartupTest(KodiTestCase):
             self.assertTrue(jellyfin.init(session=session))
 
         screen.assert_called_once()
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.40:8096'])
+        self.assertEqual([s.baseUrl for s in jellyfin.SERVERS.all()], ['http://192.168.1.40:8096'])
         self.assertEqual(plexapp.ACCOUNT.authToken, 'TOK-NEW')
 
     def test_a_server_that_stopped_answering_opens_connect_to_server(self):
@@ -407,7 +407,7 @@ class JellyfinStartupTest(KodiTestCase):
                 jellyfin.initAfterSwitch('srv-1', session=FakeSession(PUBLIC_USERS, ME_ALICE, PUBLIC_USERS))
             )
         self.assertEqual(plexapp.SERVERMANAGER.selectedServer.uuid, 'srv-1')
-        self.assertEqual(jellyfin.storedServers()[-1].serverId, 'srv-1')
+        self.assertEqual(jellyfin.SERVERS.all()[-1].serverId, 'srv-1')
 
     def test_session_end_closes_home_once(self):
         from lib.windows import home

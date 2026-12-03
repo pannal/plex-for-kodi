@@ -17,6 +17,7 @@ from silonet.server_info import LoginOptions, loginOptions, probe
 
 from . import util
 from .provider_server import ProviderServerManager
+from .stored_servers import ServerList, StoredServer, normalizeUrl
 from .util import T
 from .windows import optionsdialog
 from .windows import silosignin as signin
@@ -26,7 +27,6 @@ SERVERS_SETTING = 'silo_servers_json'
 CREDENTIALS_SETTING = 'silo_credentials_json'
 USERNAME_SETTING = 'silo_username'  # the last username signed in with; never the password
 CHANGE = 'change'  # signIn(): the user asked for another server address
-ADD_SERVER = 'add'  # pickServer()'s Add server row
 ENTER_ADDRESS = 'enter'  # addServerDialog()'s Enter address row
 
 # how often a wait checks for Back while it sleeps
@@ -38,36 +38,7 @@ FAILURES = {
 }
 
 
-class StoredServer:
-    def __init__(self, baseUrl, serverId, name=None):
-        self.baseUrl = baseUrl
-        self.serverId = serverId
-        self.name = name
-
-    def toJson(self):
-        return {'base_url': self.baseUrl, 'server_id': self.serverId, 'name': self.name}
-
-
-def normalizeUrl(address):
-    """What people type, as a base URL: http:// unless they said otherwise, no trailing slash."""
-    address = address.strip().rstrip('/')
-    return address if '://' in address else 'http://' + address
-
-
-def storedServers():
-    try:
-        data = json.loads(util.getSetting(SERVERS_SETTING, '') or '[]')
-    except ValueError:
-        data = []
-    return [
-        StoredServer(d['base_url'], d['server_id'], d.get('name'))
-        for d in data
-        if isinstance(d, dict) and d.get('base_url') and d.get('server_id')
-    ]
-
-
-def saveServers(servers):
-    util.setSetting(SERVERS_SETTING, json.dumps([s.toJson() for s in servers]))
+SERVERS = ServerList(SERVERS_SETTING)
 
 
 def addServer(address, device, session=None, serverId=None):
@@ -78,7 +49,7 @@ def addServer(address, device, session=None, serverId=None):
     if serverId and info.serverId != serverId:
         raise SiloIncompatible(0, 'other_server', f'{baseUrl} is another server')
     stored = StoredServer(baseUrl, info.serverId, info.name)
-    saveServers([s for s in storedServers() if s.serverId != info.serverId] + [stored])
+    SERVERS.store(stored)
     util.DEBUG_LOG('Silo: stored server {} ({})', stored.name or 'unnamed', info.serverVersion)
     return stored
 
@@ -95,34 +66,12 @@ def relocate(stored, device, session=None):
     return None
 
 
-def useServer(serverId):
-    """Make a stored server the one start-up opens: init() opens the one stored last."""
-    servers = storedServers()
-    saveServers([s for s in servers if s.serverId != serverId] + [s for s in servers if s.serverId == serverId])
-
-
 def pickServer(device, session=None, dialog_props=None):
     """
-    The user menu's Switch server, in SiloMod's picker: the stored servers, the one in use ticked, then Add server. The
-    ID of the server in use when the user picked or added another one, which start-up then opens (initAfterSwitch());
-    else None.
+    The user menu's Switch server (ServerList.pick()), Add server asking for a Silo server: the ID of the server in use
+    when the user picked or added another one, which start-up then opens (initAfterSwitch()); else None.
     """
-    servers = storedServers()
-    current = servers[-1].serverId if servers else None
-    options = [(s.serverId, f'{s.name or s.baseUrl} ({s.baseUrl})') for s in servers]
-    choice = showOptionsDialog(
-        T(35311, 'Switch server'),
-        options + [(ADD_SERVER, T(35312, 'Add server'))],
-        non_playback=True,
-        selected_idx=len(servers) - 1 if servers else None,
-    )
-    if choice is None or choice == current:
-        return None
-    if choice != ADD_SERVER:
-        useServer(choice)
-        return current
-    added = addServerDialog(device, session=session, dialog_props=dialog_props)
-    return current if added is not None and added.serverId != current else None
+    return SERVERS.pick(lambda: addServerDialog(device, session=session, dialog_props=dialog_props))
 
 
 def addServerDialog(device, session=None, address='', dialog_props=None):
@@ -301,7 +250,7 @@ def initAfterSwitch(previousId, session=None):
     start-up on the one the user came from instead."""
     if init(session):
         return True
-    useServer(previousId)
+    SERVERS.use(previousId)
     return init(session)
 
 
@@ -312,7 +261,7 @@ def init(session=None):
     server can't be reached.
     """
     device = deviceIdentity()
-    servers = storedServers()
+    servers = SERVERS.all()
     stored = servers[-1] if servers else addServerDialog(device, session=session)
     if stored is None:
         return False
