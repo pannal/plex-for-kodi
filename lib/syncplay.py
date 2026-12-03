@@ -11,10 +11,10 @@ import time
 from jellynet import syncplay as jf_syncplay
 from jellynet.errors import JellyfinError
 from jellynet.items import seconds_to_ticks, ticks_to_seconds
-from kodi_six import xbmc
 
 from lib import util
 from lib.i18n import T
+from lib.room_player import RoomPlayer
 
 ECHO = 1.5  # seconds after a remote command during which local player events are ignored
 IN_STEP = 1.0  # seconds within which a command does not seek
@@ -449,40 +449,13 @@ class SyncPlayController:
         self.player.notify(text)
 
 
-class KodiPlayer(xbmc.Player):
-    """Kodi player adapter forwarding local transport events to a SyncPlayController."""
+class KodiPlayer(RoomPlayer):
+    """Kodi's player as a SyncPlay group sees it (lib/room_player.py), forwarding local transport events to a
+    SyncPlayController."""
 
     def __init__(self, server):
-        super().__init__()
-        self.server = server
+        super().__init__(server, T(35330, 'Watch together'))
         self.controller = None
-
-    def playingKey(self):
-        from lib import player
-
-        video = player.PLAYER.video if self.isPlayingVideo() else None
-        if video is None or getattr(video, 'server', None) is not self.server:
-            return None
-        return str(video.ratingKey)
-
-    def position(self):
-        try:
-            return self.getTime()
-        except RuntimeError:
-            return 0.0
-
-    def isPaused(self):
-        return bool(xbmc.getCondVisibility('Player.Paused'))
-
-    def seek(self, seconds):
-        self.seekTime(max(0.0, seconds))
-
-    def setPaused(self, paused):
-        if self.isPaused() != paused:
-            self.pause()
-
-    def notify(self, text):
-        util.showNotification(text, header=T(35330, 'Watch together'))
 
     def onAVStarted(self):
         if self.controller:

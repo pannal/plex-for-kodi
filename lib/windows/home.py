@@ -2548,7 +2548,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def doClose(self, force=True):
         if self.closeOption != 'recompile':
             # Home closing for another session (sign out, another profile or server, an ended session, exit), not only
-            # restarting with its new templates: a watch party or SyncPlay group in progress ends for this Kodi
+            # restarting with its new templates: a watch party, SyncPlay group or Plex room in progress ends for this Kodi
             watchtogether.leave()
         util.DEBUG_LOG("Home: doClose called, triggering close.windows")
         plexapp.util.APP.trigger('close.windows')
@@ -5436,10 +5436,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 items.append(kodigui.ManagedListItem(T(32342, 'Switch User'), data_source='switch'))
             else:
                 items.append(kodigui.ManagedListItem(T(32980, 'Refresh Users'), data_source='refresh_users'))
+            if watchtogether.offered():
+                # watch with others: a Plex Watch Together room, a Silo watch party, a Jellyfin SyncPlay group
+                items.append(kodigui.ManagedListItem(T(35260, 'Watch together'), data_source='watch_together'))
             if provider != providers.PLEX:
-                # a Silo or Jellyfin server: watch with others (a watch party, a SyncPlay group), or use another server
-                if watchtogether.offered():
-                    items.append(kodigui.ManagedListItem(T(35260, 'Watch together'), data_source='watch_together'))
+                # a Silo or Jellyfin server: use another server
                 items.append(kodigui.ManagedListItem(T(35311, 'Switch server'), data_source='switch_server'))
         elif plexapp.ACCOUNT.isOffline and plexapp.util.LOCAL_MODE:
             from lib import localmode
