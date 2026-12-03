@@ -297,7 +297,7 @@
                             <posy>{{ vscale(-3) }}</posy>
                             <width>264</width>
                             <height>{{ vscale(264) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="image">
                             <visible>!String.IsEmpty(ListItem.Property(is.folder))</visible>
@@ -305,7 +305,7 @@
                             <posy>{{ vscale(-3) }}</posy>
                             <width>264</width>
                             <height>{{ vscale(304) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                         <control type="image">
@@ -412,7 +412,7 @@
                             <posy>{{ vscale(2) }}</posy>
                             <width>264</width>
                             <height>{{ vscale(264) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="image">
                             <visible>!String.IsEmpty(ListItem.Property(is.folder))</visible>
@@ -420,7 +420,7 @@
                             <posy>{{ vscale(2) }}</posy>
                             <width>264</width>
                             <height>{{ vscale(304) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="group">
                             <posx>5</posx>
