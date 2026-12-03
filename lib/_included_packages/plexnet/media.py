@@ -72,6 +72,8 @@ class MediaItem(plexobjects.PlexObject):
         req = plexrequest.PlexRequest(self.server, '/library/metadata/{0}'.format(self.ratingKey), method='DELETE')
         req.getToStringWithTimeout(10)
         self.deleted = req.wasOK()
+        if self.deleted:
+            self.clearCache()
         return self.deleted
 
     def exists(self, force_full_check=False):
