@@ -174,8 +174,6 @@
         <font>font45_title</font>
         <align>left</align>
         <aligny>top</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFFFFFFF</textcolor>
         <label>$INFO[Window.Property(title)]</label>
     </control>
@@ -196,8 +194,6 @@
         <font>font45_title</font>
         <align>left</align>
         <aligny>bottom</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFFFFFFF</textcolor>
         <label>$INFO[Window.Property(title)]</label>
     </control>
@@ -214,8 +210,6 @@
         <font>font45_title</font>
         <align>left</align>
         <aligny>bottom</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFFFFFFF</textcolor>
         <label>$INFO[Window.Property(title)]</label>
     </control>
@@ -256,8 +250,6 @@
         <font>font32_title</font>
         <align>left</align>
         <aligny>top</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFD2CCCE</textcolor>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
@@ -273,8 +265,6 @@
         <font>font30_title</font>
         <align>left</align>
         <aligny>top</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFD2CCCE</textcolor>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
@@ -288,8 +278,8 @@
         <align>left</align>
         <textcolor>FFD2CCCE</textcolor>
         <shadowcolor>66000000</shadowcolor>
-        <scrolltime>200</scrolltime>
-        <autoscroll delay="2000" time="2000" repeat="10000"/>
+        <!-- No autoscroll: setHeroInfo() cuts the summary to these three lines (HERO_SUMMARY_CHARS), and a scrolling
+             text would redraw the screen every frame for as long as Home sits still on the item. -->
         <label>$INFO[Window.Property(summary)]</label>
     </control>
 </control>
