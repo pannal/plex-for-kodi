@@ -53,7 +53,7 @@ class Packet:
         return bytes(self.data)
 
 
-def answer(instance='Silo', host='silo-1234abcd-a1b2c3.local', ip='192.168.1.250', port=8090, serverId='srv-1'):
+def answer(instance='Silo', host='silo-1234abcd-a1b2c3.local', ip='192.168.1.40', port=8090, serverId='srv-1'):
     packet = Packet()
     full = instance + '._silo._tcp.local'
     packet.record('_silo._tcp.local', discovery.PTR, lambda body, start: packet.name(full, body))
@@ -82,7 +82,7 @@ class FakeSocket:
     def recvfrom(self, size):
         if not self.datagrams:
             raise socket.timeout()  # noqa: UP041 (what discovery.find() catches on Python 3.8 too)
-        return self.datagrams.pop(0), ('192.168.1.250', 5353)
+        return self.datagrams.pop(0), ('192.168.1.40', 5353)
 
     def close(self):
         self.closed = True
@@ -106,7 +106,7 @@ class DiscoveryTest(KodiTestCase):
         self.assertTrue(sock.closed)
 
     def test_a_server_answering(self):
-        self.assertEqual(found(FakeSocket(answer())), [('Silo', 'http://192.168.1.250:8090', 'srv-1')])
+        self.assertEqual(found(FakeSocket(answer())), [('Silo', 'http://192.168.1.40:8090', 'srv-1')])
 
     def test_the_same_server_answering_twice_is_listed_once(self):
         self.assertEqual(len(found(FakeSocket(answer(), answer()))), 1)
@@ -116,7 +116,7 @@ class DiscoveryTest(KodiTestCase):
 
         self.assertEqual(
             sorted(found(FakeSocket(answer(), other))),
-            [('Basement', 'http://192.168.1.20:8091', 'srv-2'), ('Silo', 'http://192.168.1.250:8090', 'srv-1')],
+            [('Basement', 'http://192.168.1.20:8091', 'srv-2'), ('Silo', 'http://192.168.1.40:8090', 'srv-1')],
         )
 
     def test_garbage_and_silence_find_nothing(self):

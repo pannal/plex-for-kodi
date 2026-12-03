@@ -19,7 +19,7 @@ from lib import silo
 from .base import KodiTestCase, fixture
 from .silonet_fakes import FakeResponse, FakeSession, problem
 
-PROFILES = FakeResponse(200, {'items': [{'id': 'p1', 'name': 'Sam', 'has_pin': False, 'is_primary': True}]})
+PROFILES = FakeResponse(200, {'items': [{'id': 'p1', 'name': 'Jordan', 'has_pin': False, 'is_primary': True}]})
 STORED = {'base_url': 'http://silo.lan:8090', 'server_id': 'srv-1', 'name': 'Silo'}
 
 
@@ -132,7 +132,7 @@ class SiloStartupTest(KodiTestCase):
 
         signIn.assert_not_called()
         self.assertEqual(session.calls[0]['headers']['Authorization'], 'Bearer A1')
-        self.assertEqual([u.title for u in plexapp.ACCOUNT.homeUsers], ['Sam'])
+        self.assertEqual([u.title for u in plexapp.ACCOUNT.homeUsers], ['Jordan'])
         self.assertTrue(plexapp.ACCOUNT.isAuthenticated)
 
     def test_ended_session_signs_in_again(self):
@@ -276,13 +276,13 @@ class SiloServerSwitchTest(KodiTestCase):
             self.addCleanup(p.stop)
 
     def test_each_server_keeps_its_own_session(self):
-        silo.saveCredentials('srv-1', silo.Credentials('A1', 'R1', 'p1'), {'username': 'sam'})
+        silo.saveCredentials('srv-1', silo.Credentials('A1', 'R1', 'p1'), {'username': 'jordan'})
         silo.saveCredentials('srv-2', silo.Credentials('B1', 'R2', 'p9'), {'username': 'kim'})
 
         first, firstUser = silo.loadCredentials('srv-1')
         second, _ = silo.loadCredentials('srv-2')
 
-        self.assertEqual((first.accessToken, first.profileId, firstUser['username']), ('A1', 'p1', 'sam'))
+        self.assertEqual((first.accessToken, first.profileId, firstUser['username']), ('A1', 'p1', 'jordan'))
         self.assertEqual((second.accessToken, second.profileId), ('B1', 'p9'))
 
     def test_a_session_stored_before_there_were_several_is_still_read(self):
