@@ -186,10 +186,10 @@ class NowPlayingManager(object):
 
         context = request.createRequestContext("timelineUpdate", callback.Callable(self.onTimelineResponse))
         context.playQueue = timeline.playQueue
-        context.timelineToken = token = object()
+        token = object()
+        context.onFinished = lambda: self._pendingTimelines.discard(token)
         self._pendingTimelines.add(token)
-        if not util.APP.startRequest(request, context):
-            self._pendingTimelines.discard(token)
+        util.APP.startRequest(request, context)
 
     # how long the worker waits for another report before it ends: the add-on's exit waits for every thread
     # (lib/main.py waitForThreads()), so it mustn't outlive the last one
