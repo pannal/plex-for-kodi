@@ -314,3 +314,22 @@ class JellyfinReportingTest(KodiTestCase):
         self.assertEqual(session.calls[2]['url'], f'{BASE}/Sessions/Playing/Progress')
         self.assertFalse(session.calls[2]['json']['IsPaused'])
         self.assertEqual(session.calls[2]['json']['SubtitleStreamIndex'], 3)
+
+
+class SessionLookupTest(KodiTestCase):
+    def test_a_session_started_during_a_lookup_does_not_break_it(self):
+        from jellynet.playback import Playback
+
+        playback = Playback(client=None)
+
+        class Running:
+            play_session_id = 'other'
+
+            @property
+            def ended(self):
+                playback.sessions['late'] = object()  # another thread starts a playback meanwhile
+                return False
+
+        playback.sessions['a'] = Running()
+
+        self.assertIsNone(playback.find_session(session_id='wanted'))

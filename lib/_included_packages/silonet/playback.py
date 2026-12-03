@@ -331,7 +331,9 @@ class Playback:
 
     def attemptFor(self, fileId):
         """The attempt playing the file (the latest), or None."""
-        for attempt in reversed(list(self.attempts.values())):
+        with self._attemptsLock:
+            attempts = list(self.attempts.values())  # start() and timeline() change it on other threads
+        for attempt in reversed(attempts):
             if str(attempt.request.get('file_id')) == str(fileId):
                 return attempt
         return None

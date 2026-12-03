@@ -461,13 +461,15 @@ class Playback:
 
     def find_session(self, session_id=None, rating_key=None):
         """Return the active PlaybackSession matching rating_key or play_session_id, else None."""
+        with self._sessions_lock:
+            sessions = dict(self.sessions)  # start() and timeline() change it on other threads
         if rating_key is not None:
-            session = self.sessions.get(str(rating_key))
+            session = sessions.get(str(rating_key))
             if session is not None and not session.ended:
                 return session
         if session_id is not None:
             wanted = str(session_id)
-            for session in self.sessions.values():
+            for session in sessions.values():
                 if not session.ended and session.play_session_id == wanted:
                     return session
         return None
@@ -475,7 +477,9 @@ class Playback:
     def session_for(self, media_source_id):
         """Return the latest active PlaybackSession for media_source_id, or None."""
         wanted = str(media_source_id)
-        for session in reversed(list(self.sessions.values())):
+        with self._sessions_lock:
+            sessions = list(self.sessions.values())
+        for session in reversed(sessions):
             if not session.ended and session.media_source_id == wanted:
                 return session
         return None
