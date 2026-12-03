@@ -336,10 +336,13 @@ class SiloServer(SignalsMixin):
         return part.id if part is not None else None
 
     def getObject(self, key, assume_container=False):
-        """The item at a Plex path (/library/metadata/<id>), as PlexServer.getObject() builds it."""
+        """The item at a Plex path (/library/metadata/<id>), as PlexServer.getObject() builds it; None when Silo can't
+        give it (no answer, or no such item)."""
         from plexnet import plexobjects, video  # noqa: F401 (video registers the item types)
 
         data = self.query(key)
+        if data is None or not len(data):
+            return None
         container = (
             self if assume_container else plexobjects.PlexContainer(data, initpath=key, server=self, address=key)
         )

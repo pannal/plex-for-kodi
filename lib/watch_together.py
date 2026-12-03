@@ -605,7 +605,13 @@ def runParty(session, play, screen=None, ask=None, askHost=None):
         contentId, fileId, seconds = selection
         revision = session.party.snapshot.get('selection_revision')
         server.pinnedFiles[contentId] = fileId
-        play(server.getObject('/library/metadata/' + contentId), seconds)
+        video = server.getObject('/library/metadata/' + contentId)
+        if video is None:
+            # gone from the server, or it didn't answer: nothing plays, and the questions for a stop here follow
+            util.LOG('Watch party: {0} is not on the server', contentId)
+            util.showNotification(T(32313, 'This item is currently unavailable.'), header=T(35271, 'Watch party'))
+        else:
+            play(video, seconds)
         if not session.active:
             return
         snapshot = session.party.snapshot

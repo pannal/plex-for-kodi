@@ -691,3 +691,23 @@ class PartyEndTest(KodiTestCase):
 
         self.assertEqual(p.selection(), ('movie-tmdb-238', 4711, 61.5))
         self.assertIsNone(party(phase='lobby').selection())
+
+
+class PartyMissingItemTest(KodiTestCase):
+    def test_an_item_the_server_cannot_find_is_not_played(self):
+        session = FakeSession(GUEST_LOBBY, 'guest')
+        session.server.getObject = lambda key: None
+        played = []
+
+        def screen(s):
+            s.party.adopt(dict(s.party.snapshot, phase='playing', playback_state='playing', generation=20))
+            return 'play'
+
+        with mock.patch.object(watch_together.util, 'showNotification') as notify:
+            watch_together.runParty(
+                session, lambda video, seconds: played.append(video), screen=screen, ask=lambda *a: True
+            )
+
+        self.assertEqual(played, [])
+        notify.assert_called_once()
+        self.assertTrue(session.left)
