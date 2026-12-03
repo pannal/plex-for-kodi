@@ -34,8 +34,9 @@ def problem(status, name, detail='', headers=None):
 
 
 class FakeSession:
-    def __init__(self, *responses):
+    def __init__(self, *responses, routes=None):
         self.responses = list(responses)
+        self.routes = routes or {}
         self.calls = []
         self.closed = False
 
@@ -59,6 +60,9 @@ class FakeSession:
                 'timeout': timeout,
             }
         )
+        if url in self.routes:
+            response = self.routes[url]
+            return response() if callable(response) else response
         if not self.responses:
             raise AssertionError(f'unexpected request: {method} {url}')
         response = self.responses.pop(0)

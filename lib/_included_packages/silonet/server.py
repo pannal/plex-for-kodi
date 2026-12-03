@@ -345,16 +345,21 @@ class SiloServer(SignalsMixin):
         )
         return plexobjects.buildItem(self, data[0], key, container=container)
 
-    def watchInfo(self, item, fileId):
+    def fetchWatchInfo(self, item):
+        """Read watch metadata for all versions of this item."""
+        try:
+            return self.client.request('GET', f'/api/v2/watch/{item.ratingKey}') or {}
+        except SiloError as e:
+            log(f'watch info of {item.ratingKey} failed: {e.status} {e.type}')
+            return {}
+
+    def watchInfo(self, item, fileId, answer=None):
         """The played file's skip markers and chapters (silonet.watch), as plexnet Marker and Chapter lists; empty
         when Silo can't say."""
         from plexnet import media, plexobjects
 
-        try:
-            answer = self.client.request('GET', f'/api/v2/watch/{item.ratingKey}') or {}
-        except SiloError as e:
-            log(f'watch info of {item.ratingKey} failed: {e.status} {e.type}')
-            answer = {}
+        if answer is None:
+            answer = self.fetchWatchInfo(item)
         if watch.hasPreviews(answer, fileId):
             self._previews[str(fileId)] = str(item.ratingKey)
         root = container(watch.markerElements(answer, fileId) + watch.chapterElements(answer, fileId))

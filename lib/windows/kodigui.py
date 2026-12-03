@@ -20,6 +20,9 @@ from plexnet import plexapp
 
 MONITOR = None
 
+# Guards a window's panel colours against its rest timer painting colours since left (BaseFunctions._setPanelCorners())
+_PANEL_LOCK = threading.Lock()
+
 
 def themeShipsTemplates():
     """Whether the theme in use has templates of its own (templates/themes/<theme>/: the uno theme). Only its windows
@@ -67,6 +70,9 @@ class BaseFunctions(object):
     _panelColors = ('', '', '', '')
     _panelTexture = ''
     _absentPanelCopies = frozenset()
+    _panelTimer = None
+    # The colour panel holds while the focus moves, and changes once the focus has rested this long (seconds)
+    PANEL_REST = 0.3
 
     # the uno theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
     PANEL_TEXTURE_CONTROLS = (2109,)
@@ -106,14 +112,42 @@ class BaseFunctions(object):
 
     def _setPanelCorners(self, corners):
         """The colour panel for these corner colours: one texture drawn from them (lib/panel_texture.py), which
-        crossfades from the last one by itself (its <fadetime>)."""
+        crossfades from the last one by itself (its <fadetime>). The first colours, and none, show at once; later ones
+        once the focus has rested (PANEL_REST), so the panel changes and crossfades once per stop, not on every move.
+        Where the dither is baked in (panel_texture.BAKE), the bake follows the rest, the small texture standing in for
+        the first."""
         if getattr(self, 'started', False) and not self.hasPanel():
             return
         values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
-        if values == self._panelColors:
+        with _PANEL_LOCK:
+            if values == self._panelColors:
+                return
+            first = not self._panelTexture
+            self._panelColors = values
+            if self._panelTimer is not None:
+                self._panelTimer.cancel()
+                self._panelTimer = None
+            if first or not any(values):
+                self._paintPanelTexture(panel_texture.textureFor(values))
+                if any(values) and panel_texture.mode() == panel_texture.BAKE:
+                    self._restPanel(values, 0)
+            else:
+                self._restPanel(values, self.PANEL_REST)
+
+    def _restPanel(self, values, delay):
+        timer = threading.Timer(delay, self._panelRested, (values,))
+        timer.daemon = True
+        self._panelTimer = timer
+        timer.start()
+
+    def _panelRested(self, values):
+        """The panel for values, on the rest timer's thread, unless the colours have moved on since."""
+        if values != self._panelColors:
             return
-        self._panelColors = values
-        self._paintPanelTexture(panel_texture.textureFor(values))
+        baked = panel_texture.bake(values) if panel_texture.mode() == panel_texture.BAKE else ''
+        with _PANEL_LOCK:
+            if values == self._panelColors:
+                self._paintPanelTexture(baked or panel_texture.textureFor(values))
 
     def _paintPanelTexture(self, path=None):
         """The colour panel's texture straight onto its image with setImage(), not through
@@ -122,6 +156,7 @@ class BaseFunctions(object):
         cache: each set of colours is its own file. path: None repaints the remembered one."""
         if path is not None:
             self._panelTexture = path
+            panel_texture.showing(self, path)
         elif not self._panelTexture:
             return
         if not self.hasPanel():
@@ -1507,21 +1542,29 @@ class MultiWindow(object):
     def open(cls, **kwargs):
         mw = cls(**kwargs)
         b = _MWBackground(mw.bgXML, mw.path, mw.theme, mw.res, multi_window=mw)
-        b.modal()
-        del b
-        import gc
-        gc.collect(2)
+        try:
+            b.modal()
+        finally:
+            b._multiWindow = None
+            ref = util.windowRef(b)
+            del b
+            util.collectIfAlive(ref)
         return mw
 
     def _open(self):
         while not MONITOR.abortRequested() and not self._allClosed:
             self._setupCurrent(self._next)
-            self._current.modal()
+            try:
+                self._current.modal()
+            finally:
+                for name in ('onFirstInit', 'onReInit', 'onClick', 'onFocus', 'onAction'):
+                    delattr(self._current, name)
 
-        self._current.doClose()
-        del self._current
-        del self._next
-        del self._currentOnAction
+        if self._current is not None:
+            self._current.doClose()
+            self._current = None
+            del self._currentOnAction
+        self._next = None
 
     def setProperty(self, key, value):
         self._properties[key] = value

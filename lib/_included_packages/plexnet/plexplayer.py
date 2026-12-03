@@ -239,6 +239,8 @@ class PlexPlayer(BasePlayer):
         original, which Kodi plays and seeks itself. A plan whose timeline Kodi can seek on its own (the original, or
         a transcode with the whole timeline) plays as a direct play; one whose window is still growing (a copy remux)
         as a transcode, which starts a new attempt where a seek lands."""
+        from concurrent.futures import ThreadPoolExecutor
+
         from silonet.errors import SiloError
         from silonet.playback import PlaybackRefused
 
@@ -252,6 +254,9 @@ class PlexPlayer(BasePlayer):
         quality = self.item.settings.getQualityIndex(self.item.getQualityType(server))
         bitrates = self.item.settings.getGlobal("transcodeVideoBitrates")
         cap = int(bitrates[quality]) if 0 <= quality < len(bitrates) else 0
+        # Watch metadata covers all versions. Start the read while Silo negotiates playback of the selected file.
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='silo-watch')
+        watch = pool.submit(server.fetchWatchInfo, self.item)
         try:
             # no subtitle index: Kodi renders the file's own subtitles, and Silo's subtitle index is another
             # numbering (playback protocol v3, section 8)
@@ -260,13 +265,15 @@ class PlexPlayer(BasePlayer):
                                            None,
                                            bandwidthCap=cap or None,
                                            hdr=not self.item.settings.getPreference("disable_hdr", False))
+            # The player reads the played file's markers and chapters from the item (decision D16).
+            self.item.markers, chapters = server.watchInfo(self.item, part.id, watch.result())
         except PlaybackRefused as e:
             raise DecisionFailure(e.reason, e.message)
         except SiloError as e:
             raise DecisionFailure(e.type, e.detail or e.type)
-
-        # the played file's skip markers and chapters, which the player reads off the item (decision D16)
-        self.item.markers, chapters = server.watchInfo(self.item, part.id)
+        finally:
+            watch.cancel()
+            pool.shutdown(wait=False)
         if chapters:
             self.item.chapters = chapters
         if server.hasPreviews(part.id):

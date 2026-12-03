@@ -13,7 +13,7 @@ from plexnet.videosession import VideoSessionInfo
 from .base import KodiTestCase, ensure_plex_interface
 from .silonet_fakes import FakeSession, problem
 from .test_silonet_detail import MOVIE, server, tile
-from .test_silonet_playback import CAPABILITIES, NO_WATCH, decision, ok
+from .test_silonet_playback import CAPABILITIES, NO_WATCH, WATCH_ROUTE, decision, ok
 
 # Twisters, with its audio tracks' bitrates as Silo lists them, so the video's own bitrate is known: 29305 - 4305 - 640
 FILM = copy.deepcopy(MOVIE)
@@ -59,7 +59,8 @@ class SiloStreamInfoTest(KodiTestCase):
 
     def panel(self, answer, film=FILM, connection=LOCAL):
         """The panel's lines while the film plays as answer plans it, as showPPIDialog() fills them, on connection."""
-        srv = server(FakeSession(ok(film), ok(CAPABILITIES), ok(answer, 201), NO_WATCH, connection))
+        srv = server(FakeSession(ok(film), ok(CAPABILITIES), ok(answer, 201), connection,
+                                 routes={WATCH_ROUTE: NO_WATCH}))
         movie = tile(srv, film).reload()
         plexplayer.PlexPlayer(movie, 0).build()
         found = srv.findVideoSession('the-players-session-id', movie.ratingKey)

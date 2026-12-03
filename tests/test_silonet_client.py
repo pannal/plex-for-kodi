@@ -4,6 +4,8 @@ backing off when it is busy or unreachable. Silo's rules: docs/auth-api.md and d
 in Silo-Server/silo-server.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest import mock
 
 import requests
@@ -89,6 +91,27 @@ class SiloClientTest(KodiTestCase):
         self.assertEqual(retry['headers']['Authorization'], 'Bearer A2')
         self.assertEqual(len(changed), 1)
         self.assertEqual((changed[0].accessToken, changed[0].refreshToken), ('A2', 'R2'))
+
+    def test_concurrent_reads_refresh_an_expired_token_only_once(self):
+        expired = Barrier(2)
+        session = mock.Mock()
+        refreshes = []
+
+        def request(method, url, **kwargs):
+            if url.endswith('/auth/refresh'):
+                refreshes.append(kwargs['json'])
+                return FakeResponse(200, {'access_token': 'A2', 'refresh_token': 'R2'})
+            if kwargs['headers']['Authorization'] == 'Bearer A1':
+                expired.wait(timeout=0.5)
+                return problem(401, 'token_refresh_required')
+            return FakeResponse(200, {'ok': True})
+
+        session.request.side_effect = request
+        client = makeClient(session)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = list(pool.map(lambda path: client.request('GET', path), ('/one', '/two')))
+        self.assertEqual(replies, [{'ok': True}, {'ok': True}])
+        self.assertEqual(refreshes, [{'refresh_token': 'R1'}])
 
     def test_a_second_401_after_refreshing_signs_out(self):
         session = FakeSession(

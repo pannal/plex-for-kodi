@@ -13,7 +13,7 @@ from __future__ import absolute_import
 from kodienv import ENV
 
 ENV.abort_requested = True
-from plexnet import http, myplexaccount, myplexmanager, plexapp, playqueue, plexresult, plexserver  # noqa: E402
+from plexnet import http, myplexaccount, myplexmanager, plexapp, playqueue, plexrequest, plexresult, plexserver  # noqa: E402
 from plexnet import util as pnUtil  # noqa: E402
 
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
@@ -38,6 +38,34 @@ class FailingCallersTest(KodiTestCase):
     def setUp(self):
         KodiTestCase.setUp(self)
         ensure_plex_interface()
+
+    def test_successive_xml_reads_reuse_transport_without_reusing_request_headers(self):
+        server = plexserver.createPlexServerForName(UUID, "Oscar")
+        sent = []
+
+        def transport():
+            session = mock.Mock(headers={})
+
+            def get(url, **kwargs):
+                sent.append((session, session.headers.get('X-Example')))
+                return mock.Mock(status_code=200, content=b'<MediaContainer />')
+
+            session.get.side_effect = get
+            return session
+
+        with mock.patch.object(server, 'buildUrl', return_value='http://127.0.0.1/library'), \
+                mock.patch.object(http.asyncadapter, 'Session', side_effect=transport):
+            first = plexrequest.PlexRequest(server, '/library')
+            first.addHeader('X-Example', 'first')
+            self.assertEqual(first.getPostWithTimeout().content, b'<MediaContainer />')
+            with mock.patch.object(first, 'removeAsPending'):
+                first.cancel()
+            second = plexrequest.PlexRequest(server, '/library')
+            self.assertEqual(second.getPostWithTimeout().content, b'<MediaContainer />')
+
+        self.assertIs(sent[0][0], sent[1][0])
+        sent[0][0].cancel.assert_not_called()
+        self.assertEqual([value for _, value in sent], ['first', None])
 
     def test_a_failed_play_queue_request_ends_the_wait(self):
         pq = playqueue.PlayQueue(plexserver.createPlexServerForName(UUID, "Oscar"), "audio")
