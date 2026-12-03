@@ -26,9 +26,6 @@ class SiloServerManager(signalsmixin.SignalsMixin):
     def getServer(self, uuid):
         return self.serversByUuid.get(uuid)
 
-    def serversKnown(self):
-        return True
-
     def getDiscoverServer(self):
         return None  # plex.tv's Discover; Silo has none
 
@@ -39,17 +36,3 @@ class SiloServerManager(signalsmixin.SignalsMixin):
     def periodicReachabilityCheck(self, *args, **kwargs):
         pass
 
-    def checkServersAlive(self, *args, **kwargs):
-        pass
-
-    def retestServerNow(self, *args, **kwargs):
-        return False
-
-    def setWatchedServers(self, *args, **kwargs):
-        pass
-
-    def cancelOfflineRetry(self):
-        pass
-
-    def resumeOfflineRetry(self):
-        pass

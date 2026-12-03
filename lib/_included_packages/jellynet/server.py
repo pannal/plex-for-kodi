@@ -87,12 +87,8 @@ class JellyfinConnection:
 
 
 class JellyfinServer(SignalsMixin):
-    offline = False
-    suspect = False
     gone = False
     owned = True
-    synced = False
-    isPrimary = True
     allowsMediaDeletion = False
     platform = 'jellyfin'
 
@@ -902,25 +898,6 @@ class JellyfinServer(SignalsMixin):
         if not isinstance(answer, dict):
             return None
         state = bool(answer.get('IsFavorite'))
-        self._favorites[item_id] = state
-        return state
-
-    def setFavorite(self, item, add):
-        """Add or remove item from Jellyfin favorites via POST/DELETE /UserFavoriteItems/{id}, updating cache."""
-        item_id = str(getattr(item, 'ratingKey', '') or '')
-        if not item_id:
-            return None
-        quoted = quote(item_id, safe='')
-        try:
-            answer = (
-                self.client.post(f'/UserFavoriteItems/{quoted}')
-                if add
-                else self.client.delete(f'/UserFavoriteItems/{quoted}')
-            )
-        except JellyfinError as e:
-            log(f'set favorite of {item_id} failed: {e.status}')
-            return None
-        state = bool(answer['IsFavorite']) if isinstance(answer, dict) and 'IsFavorite' in answer else bool(add)
         self._favorites[item_id] = state
         return state
 

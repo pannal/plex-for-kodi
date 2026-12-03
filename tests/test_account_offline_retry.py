@@ -181,19 +181,13 @@ class OfflineRetryTest(AccountTestCase):
             verify = self.fire()
         verify.assert_not_called()
 
-    def test_sleep_cancels_and_wake_starts_again_from_the_first_delay(self):
+    def test_cancel_stops_the_retry(self):
         self.answer(503)
         self.fire()
         self.answer(503, background=True)
         timer = self.account.offlineRetry
         self.account.cancelOfflineRetry()
         self.assertTrue(timer.canceled)
-        self.account.resumeOfflineRetry()
-        self.assertEqual(30, self.timers[-1].delay)
-
-    def test_wake_while_online_asks_nothing(self):
-        self.account.resumeOfflineRetry()
-        self.assertEqual([], self.timers)
 
 
 class SignOutTest(AccountTestCase):

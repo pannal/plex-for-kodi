@@ -66,8 +66,6 @@ class SiloConnection:
 
 
 class SiloServer(SignalsMixin):
-    offline = False
-    suspect = False
     gone = False
     owned = True
     allowsMediaDeletion = False  # no deleting through Silo (pre-play's More menu reads it)
@@ -398,9 +396,6 @@ class SiloServer(SignalsMixin):
     def isFavorite(self, item):
         """Whether the item is one of the profile's favorites (decision D19); None when Silo can't say."""
         return lists.isMember(self.client, lists.FAVORITES, item.ratingKey)
-
-    def setFavorite(self, item, add):
-        lists.change(self.client, lists.FAVORITES, item.ratingKey, add)
 
     def themeUrl(self, item):
         """The item's theme song (decision D15) as a short-lived URL (POST .../themes/{id}/playback), or None: no

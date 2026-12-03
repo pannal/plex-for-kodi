@@ -152,7 +152,6 @@ class JellyfinServerTest(KodiTestCase):
             'hasPreviews',
             'trickplayIndex',
             'isFavorite',
-            'setFavorite',
             'themeUrl',
             'rememberStream',
             'searchSubtitles',
@@ -169,7 +168,7 @@ class JellyfinServerTest(KodiTestCase):
         ]
         srv = make_server(FakeSession())
 
-        self.assertEqual(len(required), 28)
+        self.assertEqual(len(required), 27)
         for name in required:
             with self.subTest(method=name):
                 self.assertTrue(hasattr(srv, name), f'JellyfinServer missing {name}')
