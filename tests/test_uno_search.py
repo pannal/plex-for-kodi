@@ -175,3 +175,8 @@ class GridTest(KodiTestCase):
             return mock.Mock()
         win.getControl = getControl
         self.assertEqual([c.controlID for c in win.hubLists()], [2100])
+
+    def test_single_grid_keeps_its_own_down_navigation(self):
+        win = self.window()
+        win.getFocusId = lambda: 2100
+        self.assertFalse(win._skipEmptyRow(search.xbmcgui.ACTION_MOVE_DOWN))
