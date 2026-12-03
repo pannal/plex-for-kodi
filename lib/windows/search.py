@@ -251,11 +251,14 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                     # the uno theme's one grid: one card per title, collections as themselves
                     hubs = dedupeResults(resolveCollections(dropShowNameEpisodes(hubs, query)))
             with self._resultsLock:
-                if request is self._searchRequest and self.isActive and not self._closing:
-                    if query:
-                        self.showHubs(hubs)
-                    else:
-                        self.showSearchHistory()
+                current = request is self._searchRequest and self.isActive and not self._closing
+            # Drawn outside the lock, so typing (updateResults()) never waits for it. One worker draws, in order: a
+            # newer query's results still come last.
+            if current:
+                if query:
+                    self.showHubs(hubs)
+                else:
+                    self.showSearchHistory()
 
     def sectionClicked(self, controlID):
         section = self.SECTION_BUTTONS[controlID]

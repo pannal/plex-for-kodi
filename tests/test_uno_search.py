@@ -180,3 +180,40 @@ class GridTest(KodiTestCase):
         win = self.window()
         win.getFocusId = lambda: 2100
         self.assertFalse(win._skipEmptyRow(search.xbmcgui.ACTION_MOVE_DOWN))
+
+
+class SearchDrawTest(KodiTestCase):
+    def test_typing_goes_on_while_results_are_drawn(self):
+        from threading import Event, Thread
+
+        win = dialog()
+        win.isActive, win._closing, win.sectionID = True, False, None
+        win._resultsLock = Lock()
+        win.resultsThread = mock.Mock()  # a worker is running: typing only queues the query
+        win.edit = mock.Mock()
+        win.edit.getText.return_value = 'Aliens'
+        win.propertyContext = lambda key: nullcontext()
+        drawing, release = Event(), Event()
+
+        def draw(hubs):
+            drawing.set()
+            release.wait(5)
+
+        win.showHubs = draw
+        server = mock.Mock()
+        server.hubs.return_value = ['row']
+        request = win._searchRequest = (0, 'Alien')
+        with mock.patch.object(search.plexapp, 'SERVERMANAGER', SimpleNamespace(selectedServer=server)):
+            worker = Thread(target=win._reallyUpdateResults, args=(request,))
+            worker.start()
+            self.assertTrue(drawing.wait(5))
+            typing = Thread(target=win.updateResults)
+            typing.start()
+            typing.join(1)
+            blocked = typing.is_alive()
+            release.set()
+            worker.join(5)
+            typing.join(5)
+
+        self.assertFalse(blocked)
+        self.assertEqual(win._searchRequest[1], 'Aliens')
