@@ -55,6 +55,7 @@ class Party:
         self.lastCommand, self.lastTarget = None, None
         self._lead = SEEK_LEAD
         self._token = 0  # the latest command's: an older command's convergence stops
+        self._turnLock = threading.Lock()  # see _newTurn()
         self._converging = False
         self.version = 0  # counts the room's changes: the party screen redraws on a new one
         self.titleSource = None  # content id -> its name (silonet.room.titleOf)
@@ -179,6 +180,13 @@ class Party:
         delay = 0.0 if executeAt is None or self.link is None else executeAt - self.link.serverTime()
         self.later(max(0.0, delay), lambda: self._apply(command))
 
+    def _newTurn(self):
+        """The next command's turn: an older command's convergence sees it and stops. Commands run on timer threads,
+        so two can claim at once; each gets its own."""
+        with self._turnLock:
+            self._token += 1
+            return self._token
+
     def _apply(self, command):
         if not self._roomItemPlaying():
             self.lastCommand, self.lastTarget = command, None
@@ -194,8 +202,7 @@ class Party:
                 return base
             return base + max(0.0, self.link.serverTime() - executeAt)
 
-        self._token += 1
-        token = self._token
+        token = self._newTurn()
         self.lastCommand, self.lastTarget = command, roomPosition()
         if command.get('action') == 'seek' and not playing:
             self.lastTarget = base
@@ -525,15 +532,18 @@ def pickItem(video, fileId, play):
         util.showNotification(T(35268, 'In a watch party, the host picks what plays'), header=T(35271, 'Watch party'))
         runParty(session, play)
         return
+    created = None  # the party begun here, left again if its room can't take the item
     try:
         if session is None or not session.party.isHost:
-            session = _begin(server, rooms.create(server.client))
+            session = created = _begin(server, rooms.create(server.client))
         if session.party.snapshot.get('phase') == 'playing':
             session.room.select(server.client, contentId, fileId)
         else:
             session.room.stage(server.client, contentId, fileId)
     except SiloError as e:
         util.LOG('Watch party: hosting failed: {0}', e)
+        if created is not None:
+            created.leave()
         util.showNotification(T(35270, "Couldn't start the watch party"), header=T(35271, 'Watch party'))
         return
     session.party.adopt(session.room.snapshot)
@@ -605,7 +615,13 @@ def runParty(session, play, screen=None, ask=None, askHost=None):
         contentId, fileId, seconds = selection
         revision = session.party.snapshot.get('selection_revision')
         server.pinnedFiles[contentId] = fileId
-        play(server.getObject('/library/metadata/' + contentId), seconds)
+        video = server.getObject('/library/metadata/' + contentId)
+        if video is None:
+            # gone from the server, or it didn't answer: nothing plays, and the questions for a stop here follow
+            util.LOG('Watch party: {0} is not on the server', contentId)
+            util.showNotification(T(32313, 'This item is currently unavailable.'), header=T(35271, 'Watch party'))
+        else:
+            play(video, seconds)
         if not session.active:
             return
         snapshot = session.party.snapshot

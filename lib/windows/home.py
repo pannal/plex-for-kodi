@@ -103,7 +103,7 @@ class SectionHubsTask(backgroundthread.Task):
             if isinstance(self.section, plexlibrary.LibrarySection) and kodigui.themeShipsTemplates():
                 try:
                     hubs.libraryEmpty = int(self.section.all(start=0, size=0).totalSize) == 0
-                except (plexnet.exceptions.BadRequest, TypeError, ValueError):
+                except Exception:  # noqa: BLE001 - the rows are here: a failed count leaves "empty" unknown
                     util.DEBUG_LOG('Could not get item count for section {}', self.section.key)
             # the uno theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
             # albums' and tracks' covers after

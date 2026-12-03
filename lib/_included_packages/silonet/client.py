@@ -153,7 +153,11 @@ class SiloClient:
         if status < 400:
             if status == 204 or not response.content:
                 return None
-            return response.json()
+            try:
+                return response.json()
+            except ValueError:
+                # a success that isn't JSON (a captive portal's or a proxy's page): nothing a caller can read
+                raise SiloError(status, 'invalid_response', 'Invalid JSON response')
 
         name, detail = problemOf(response)
         log(f'answered {status} {name}')
