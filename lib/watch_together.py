@@ -55,6 +55,7 @@ class Party:
         self.lastCommand, self.lastTarget = None, None
         self._lead = SEEK_LEAD
         self._token = 0  # the latest command's: an older command's convergence stops
+        self._turnLock = threading.Lock()  # see _newTurn()
         self._converging = False
         self.version = 0  # counts the room's changes: the party screen redraws on a new one
         self.titleSource = None  # content id -> its name (silonet.room.titleOf)
@@ -179,6 +180,13 @@ class Party:
         delay = 0.0 if executeAt is None or self.link is None else executeAt - self.link.serverTime()
         self.later(max(0.0, delay), lambda: self._apply(command))
 
+    def _newTurn(self):
+        """The next command's turn: an older command's convergence sees it and stops. Commands run on timer threads,
+        so two can claim at once; each gets its own."""
+        with self._turnLock:
+            self._token += 1
+            return self._token
+
     def _apply(self, command):
         if not self._roomItemPlaying():
             self.lastCommand, self.lastTarget = command, None
@@ -194,8 +202,7 @@ class Party:
                 return base
             return base + max(0.0, self.link.serverTime() - executeAt)
 
-        self._token += 1
-        token = self._token
+        token = self._newTurn()
         self.lastCommand, self.lastTarget = command, roomPosition()
         if command.get('action') == 'seek' and not playing:
             self.lastTarget = base

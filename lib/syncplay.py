@@ -65,6 +65,7 @@ class SyncPlayController:
         self.last_target = None
         self._lead = SEEK_LEAD
         self._token = 0
+        self._turn_lock = threading.Lock()  # see _new_turn()
         self._converging = False
         self._echo_until = 0.0
         self._pending_ready = False
@@ -265,12 +266,19 @@ class SyncPlayController:
         delay = 0.0 if when is None or self.link is None else when - self.link.server_time()
         self.later(max(0.0, delay), lambda: self._apply_command(command))
 
+    def _new_turn(self):
+        """The next command's turn: an older command's convergence sees it and stops. Commands run on timer threads,
+        so two can claim at once; each gets its own."""
+        with self._turn_lock:
+            self._token += 1
+            return self._token
+
     def _apply_command(self, command):
         if self._over():
             return
         action = command.get('Command')
         if action == 'Stop':
-            self._token += 1
+            self._new_turn()
             self.state = 'Idle'
             self.is_playing = False
             self.last_command = command
@@ -317,8 +325,7 @@ class SyncPlayController:
                 return base
             return base + max(0.0, self.link.server_time() - execute_at)
 
-        self._token += 1
-        token = self._token
+        token = self._new_turn()
         self.last_command = command
         self.last_target = base if (is_seek and not playing) else group_position()
         self._converge(group_position, playing, is_seek, token)

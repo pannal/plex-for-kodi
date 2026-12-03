@@ -757,3 +757,24 @@ class PartyHostFailureTest(KodiTestCase):
             watch_together.pickItem(movie, 4711, lambda video, seconds: None)
 
         self.assertFalse(session.left)
+
+
+class PartyTurnTest(KodiTestCase):
+    def test_commands_claiming_at_once_each_get_their_own_turn(self):
+        import threading
+
+        p = party()
+        claimed = [[] for _ in range(8)]
+
+        def claim(mine):
+            for _ in range(20000):
+                mine.append(p._newTurn())
+
+        threads = [threading.Thread(target=claim, args=(mine,)) for mine in claimed]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        turns = {turn for mine in claimed for turn in mine}
+        self.assertEqual(len(turns), 8 * 20000)  # every claim made, none shared

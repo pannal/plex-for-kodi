@@ -736,3 +736,24 @@ class StartFailureTest(KodiTestCase):
 
         self.assertEqual(left, [True])
         run_group.assert_not_called()
+
+
+class TurnTest(KodiTestCase):
+    def test_commands_claiming_at_once_each_get_their_own_turn(self):
+        import threading
+
+        ctrl, _ = make_controller()
+        claimed = [[] for _ in range(8)]
+
+        def claim(mine):
+            for _ in range(20000):
+                mine.append(ctrl._new_turn())
+
+        threads = [threading.Thread(target=claim, args=(mine,)) for mine in claimed]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        turns = {turn for mine in claimed for turn in mine}
+        self.assertEqual(len(turns), 8 * 20000)  # every claim made, none shared
