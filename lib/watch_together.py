@@ -525,15 +525,18 @@ def pickItem(video, fileId, play):
         util.showNotification(T(35268, 'In a watch party, the host picks what plays'), header=T(35271, 'Watch party'))
         runParty(session, play)
         return
+    created = None  # the party begun here, left again if its room can't take the item
     try:
         if session is None or not session.party.isHost:
-            session = _begin(server, rooms.create(server.client))
+            session = created = _begin(server, rooms.create(server.client))
         if session.party.snapshot.get('phase') == 'playing':
             session.room.select(server.client, contentId, fileId)
         else:
             session.room.stage(server.client, contentId, fileId)
     except SiloError as e:
         util.LOG('Watch party: hosting failed: {0}', e)
+        if created is not None:
+            created.leave()
         util.showNotification(T(35270, "Couldn't start the watch party"), header=T(35271, 'Watch party'))
         return
     session.party.adopt(session.room.snapshot)
