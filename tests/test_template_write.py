@@ -54,6 +54,26 @@ class TemplateWriteTest(KodiTestCase):
                 render.render_templates(theme='uno')
             apply.assert_not_called()
 
+    def test_upgrade_regenerates_uno_windows_from_the_previous_cache_version(self):
+        from lib.templating import render
+
+        with tempfile.TemporaryDirectory() as target:
+            engine = make_engine(target)
+            for name in engine.templates_for('uno'):
+                engine.write(name, '<window />')
+            with mock.patch.object(render, 'engine', engine), \
+                    mock.patch.object(render, 'getSetting', side_effect=lambda name, default=None: {
+                        'theme_version': 103,
+                        'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
+                        'panel_dither': 'test-mode',
+                        'last_template_theme': 'uno',
+                    }.get(name, default)), \
+                    mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'), \
+                    mock.patch.object(render, 'ProgressDialog'):
+                render.render_templates(theme='uno')
+            with open(os.path.join(target, 'script-plex-posters-small.xml'), encoding='utf-8') as window:
+                self.assertIn('id="304"', window.read())
+
     def test_non_ascii_window_is_written_without_waiting(self):
         target = tempfile.mkdtemp(prefix="um4k-write-")
         try:
