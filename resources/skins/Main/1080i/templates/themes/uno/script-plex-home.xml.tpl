@@ -1,4 +1,9 @@
 {% extends "default.xml.tpl" %}
+{# The colour panel and its copy in the cover (the header block) read one texture, which HomeWindow sets as a global
+   property (PANEL_TEXTURE_PROPERTY): see includes/background_panel.xml.tpl's panel_info. #}
+{% block background %}
+    {% include "includes/default_background.xml.tpl" with panel_info="$INFO[Window(10000).Property(script.plex.home_panel)]" %}
+{% endblock %}
 {#- Home in the uno theme: Plex Uno's look on PM4K's Home. The sidebar rail stands in for the header row (Home's own
     section list 101 and its server, user and Search buttons 201/202/203, in group 200, which Home's Back treats as
     the header); Uno's tiles (includes/hub_*layout_*); and the hero, the focused hub item's title or logo, meta row
@@ -126,7 +131,7 @@
             <texture>script.plex/white-square.png</texture>
             <colordiffuse>$INFO[Window.Property(background_colour)]</colordiffuse>
         </control>
-        {% include "includes/default_background.xml.tpl" with panel_cover=True %}
+        {% include "includes/default_background.xml.tpl" with panel_cover=True & panel_info="$INFO[Window(10000).Property(script.plex.home_panel)]" %}
     </control>
 </control>
 <!-- The hero (HomeWindow.HERO_GROUP_ID): the focused hub item's -->
