@@ -9,7 +9,9 @@
      with no colours at all gets no texture: the window's own colour shows.
 
      Its own <fadetime> crossfades one item's panel into the next's, so it needs no second layer. Python changes it
-     once the focus rests (BaseWindow.PANEL_REST), so that's one crossfade per stop, not one per move. Not
+     once the focus rests (BaseWindow.PANEL_REST), so that's one crossfade per stop, not one per move; with the dither
+     baked in, the small texture's, then, once that is over (BaseWindow.PANEL_FADE, this fadetime), the bake's over the
+     same colours. Not
      background="true": the files are small, and that would put every one in Kodi's texture cache.
 
      The dither (docs/notes/panel-dither.py) goes on whichever way the box can (core.panel_dither,

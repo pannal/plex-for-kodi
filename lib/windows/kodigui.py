@@ -73,6 +73,8 @@ class BaseFunctions(object):
     _panelTimer = None
     # The colour panel holds while the focus moves, and changes once the focus has rested this long (seconds)
     PANEL_REST = 0.3
+    # The panel's own crossfade, its <fadetime> (includes/background_panel.xml.tpl), in seconds
+    PANEL_FADE = 0.2
 
     # the uno theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
     PANEL_TEXTURE_CONTROLS = (2109,)
@@ -114,8 +116,8 @@ class BaseFunctions(object):
         """The colour panel for these corner colours: one texture drawn from them (lib/panel_texture.py), which
         crossfades from the last one by itself (its <fadetime>). The first colours, and none, show at once; later ones
         once the focus has rested (PANEL_REST), so the panel changes and crossfades once per stop, not on every move.
-        Where the dither is baked in (panel_texture.BAKE), the bake follows the rest, the small texture standing in for
-        the first."""
+        Where the dither is baked in (panel_texture.BAKE), the bake follows once the small texture has crossfaded in
+        (_panelRested())."""
         if getattr(self, 'started', False) and not self.hasPanel():
             return
         values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
@@ -141,13 +143,38 @@ class BaseFunctions(object):
         timer.start()
 
     def _panelRested(self, values):
-        """The panel for values, on the rest timer's thread, unless the colours have moved on since."""
+        """The panel for values, on the rest timer's thread, unless the colours have moved on since. Where the dither
+        is baked in, the small texture crossfades in first and the bake follows once that fade is over: a crossfade
+        between two bakes reads both full-screen images on every frame, which on a 4K Mali-G52 cost a tenth of the
+        frame rate on a slow scroll (2026-12-03). The bake's own fade is over the same colours: only the grain fades
+        in."""
         if values != self._panelColors:
             return
-        baked = panel_texture.bake(values) if panel_texture.mode() == panel_texture.BAKE else ''
+        with _PANEL_LOCK:
+            if values != self._panelColors:
+                return
+            small = panel_texture.textureFor(values)
+            if small != self._panelTexture:  # the first colours' is already fading in
+                self._paintPanelTexture(small)
+        if panel_texture.mode() != panel_texture.BAKE:
+            return
+        started = time.time()
+        baked = panel_texture.bake(values)
+        if not baked:
+            return
         with _PANEL_LOCK:
             if values == self._panelColors:
-                self._paintPanelTexture(baked or panel_texture.textureFor(values))
+                timer = threading.Timer(max(0.0, self.PANEL_FADE - (time.time() - started)), self._bakeFadedIn,
+                                        (values, baked))
+                timer.daemon = True
+                self._panelTimer = timer
+                timer.start()
+
+    def _bakeFadedIn(self, values, baked):
+        """The bake for values, once its small texture has crossfaded in, unless the colours have moved on since."""
+        with _PANEL_LOCK:
+            if values == self._panelColors:
+                self._paintPanelTexture(baked)
 
     def _paintPanelTexture(self, path=None):
         """The colour panel's texture straight onto its image with setImage(), not through

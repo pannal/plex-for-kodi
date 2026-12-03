@@ -12,6 +12,7 @@ moves: it changes once, crossfading, after the focus rests.
 import copy
 import importlib.util
 import os
+import re
 import shutil
 import struct
 import sys
@@ -219,7 +220,7 @@ class FakeTimer(object):
 
     def __init__(self, delay, fn, args=()):
         self.delay, self.fn, self.args = delay, fn, args
-        self.cancelled = self.started = False
+        self.cancelled = self.started = self.fired = False
         self.daemon = False
         FakeTimer.made.append(self)
 
@@ -230,6 +231,7 @@ class FakeTimer(object):
         self.cancelled = True
 
     def fire(self):
+        self.fired = True
         self.fn(*self.args)
 
 
@@ -260,7 +262,7 @@ class RestTest(StateTestCase):
         return dict(zip(kodigui.BaseWindow.PANEL_CORNERS, values))
 
     def live(self):
-        return [t for t in FakeTimer.made if t.started and not t.cancelled]
+        return [t for t in FakeTimer.made if t.started and not t.cancelled and not t.fired]
 
     def test_the_first_colours_show_at_once(self):
         win = self.window(panel_texture.KODI)
@@ -298,13 +300,51 @@ class RestTest(StateTestCase):
         first = self.live()
         self.assertEqual([t.delay for t in first], [0])  # baked straight away, not after a rest
         first[0].fire()
+        self.assertEqual(win.image.images, ['small:' + '|'.join(COLOURS)])  # its fade-in not restarted
+        self.live()[0].fire()
         self.assertEqual(win.image.images[-1], 'baked:' + '|'.join(COLOURS))
         win._setPanelCorners(self.corners(OTHER))
         self.assertEqual(len(win.image.images), 2)
         rest = self.live()
         self.assertEqual([t.delay for t in rest], [kodigui.BaseWindow.PANEL_REST])
         rest[0].fire()
+        self.live()[0].fire()
         self.assertEqual(win.image.images[-1], 'baked:' + '|'.join(OTHER))
+
+    def test_the_bake_follows_once_its_stand_in_has_crossfaded(self):
+        # A crossfade between two bakes reads both full-screen images on every frame: on a 4K Mali-G52 it cost a
+        # tenth of the frame rate on a slow scroll (2026-12-03). The small texture crossfades in first; the bake,
+        # over the same colours, only fades the grain in.
+        win = self.window(panel_texture.BAKE)
+        win._setPanelCorners(self.corners(COLOURS))
+        self.live()[0].fire()
+        self.live()[0].fire()
+        win._setPanelCorners(self.corners(OTHER))
+        self.live()[0].fire()
+        self.assertEqual(win.image.images[-1], 'small:' + '|'.join(OTHER))
+        fade = self.live()
+        self.assertEqual(len(fade), 1)
+        self.assertAlmostEqual(fade[0].delay, kodigui.BaseWindow.PANEL_FADE, places=1)
+        fade[0].fire()
+        self.assertEqual(win.image.images[-1], 'baked:' + '|'.join(OTHER))
+
+    def test_a_bake_for_colours_since_left_paints_nothing(self):
+        win = self.window(panel_texture.BAKE)
+        win._setPanelCorners(self.corners(COLOURS))
+        win._setPanelCorners(self.corners(OTHER))
+        self.live()[0].fire()
+        fade = self.live()[0]
+        win._setPanelCorners(self.corners(THIRD))
+        self.assertTrue(fade.cancelled)
+        fade.fire()  # a timer already running when cancelled
+        self.assertNotIn('baked:' + '|'.join(OTHER), win.image.images)
+
+    def test_the_wait_is_the_panels_own_fade(self):
+        tpl = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'resources', 'skins', 'Main', '1080i',
+                           'templates', 'themes', 'uno', 'includes', 'background_panel.xml.tpl')
+        with open(tpl) as f:
+            fadetime = int(re.search(r'<fadetime>(\d+)</fadetime>', f.read()).group(1))
+        self.assertAlmostEqual(kodigui.BaseWindow.PANEL_FADE, fadetime / 1000.0)
 
     def test_a_failed_bake_keeps_the_stand_in(self):
         win = self.window(panel_texture.BAKE)
