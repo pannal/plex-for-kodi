@@ -24,6 +24,7 @@ from .test_silo_signin import DEVICE, OPTIONS, pinWindow
 from .test_silonet_auth import started
 
 CHANGE_LABEL = '35406'  # "Change server type", Home's user menu entry
+BACK_LABEL = '35422'  # "Back to media center selection", the sign-in screens' button
 
 
 class Start:
@@ -78,32 +79,29 @@ class StartTest(KodiTestCase):
 
 class PlexSignInTest(KodiTestCase):
     def window(self):
-        window = plexsignin.PreSignInWindow.__new__(plexsignin.PreSignInWindow)
-        window.doSignin = window.goLocal = False
-        window.doClose = mock.Mock()
+        window = plexsignin.PinLoginWindow.__new__(plexsignin.PinLoginWindow)
+        window.abort = window.goLocal = window.changeType = False
         return window
 
-    def test_the_button_or_ok_on_it_asks_for_another_type(self):
-        clicked = self.window()
-        clicked.onClick(clicked.CHANGE_TYPE_BUTTON_ID)
-        selected = self.window()
-        selected.getFocusId = lambda: selected.CHANGE_TYPE_BUTTON_ID
-        selected.onAction(plexsignin.xbmcgui.ACTION_SELECT_ITEM)
-        for window in (clicked, selected):
-            self.assertTrue(window.changeType)
-            self.assertFalse(window.doSignin or window.goLocal)
-            window.doClose.assert_called_once_with()
+    def test_the_button_asks_for_another_type(self):
+        window = self.window()
+        window.onClick(window.CHANGE_TYPE_BUTTON_ID)
+        self.assertTrue(window.changeType)
+        self.assertFalse(window.abort or window.goLocal)
 
-    def test_sign_in_leaves_for_the_picker_without_a_pin(self):
+    def test_sign_in_leaves_for_the_picker_and_drops_the_code(self):
         back = mock.Mock()
-        pre = SimpleNamespace(goLocal=False, doSignin=False, changeType=True)
+        window = SimpleNamespace(abort=False, goLocal=False, changeType=True, setPin=mock.Mock(), doClose=mock.Mock())
+        pin = mock.Mock(pin='ABCD', **{'finished.return_value': False})
         with mock.patch.object(plexsignin.SignInBackground, 'create', return_value=back), \
-                mock.patch.object(plexsignin.PreSignInWindow, 'open', return_value=pre), \
-                mock.patch.object(plexsignin.PinLoginWindow, 'create') as pin, \
+                mock.patch.object(plexsignin.PinLoginWindow, 'create', return_value=window), \
+                mock.patch.object(plex.myplex, 'PinLogin', return_value=pin), \
                 mock.patch('lib.windows.background.setSplash'), \
+                mock.patch('lib.windows.background.setBusy'), \
                 self.assertRaises(providers.ChangeServerType):
             plex.authorize()
-        pin.assert_not_called()
+        pin.abort.assert_called_once_with()
+        window.doClose.assert_called_once_with()
         back.doClose.assert_called_once_with()
 
 
@@ -223,8 +221,8 @@ class TemplatesTest(KodiTestCase):
     def test_plex_in_both_themes(self):
         for theme in ('modern-colored', 'uno'):
             with self.subTest(theme=theme):
-                self.assertReachableButton(self.rendered(theme, 'pre_signin'),
-                                           plexsignin.PreSignInWindow.CHANGE_TYPE_BUTTON_ID, CHANGE_LABEL)
+                self.assertReachableButton(self.rendered(theme, 'pin_login'),
+                                           plexsignin.PinLoginWindow.CHANGE_TYPE_BUTTON_ID, BACK_LABEL)
 
     def test_silo_and_jellyfin(self):
         for name, controlID in (('silo_signin', silosignin.PinLoginWindow.CHANGE_TYPE_ID),

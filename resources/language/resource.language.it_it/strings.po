@@ -4403,3 +4403,7 @@ msgstr ""
 msgctxt "#35421"
 msgid "This item can't be watched together"
 msgstr ""
+
+msgctxt "#35422"
+msgid "Back to media center selection"
+msgstr ""

@@ -109,7 +109,7 @@ class UserSelectWindow(userselect.UserSelectWindow):
                 ('signin', T(32460, 'Sign In')),
                 ('cancel', T(32337, 'Cancel')),
                 ('qc.heading', T(35366, 'Quick Connect')),
-                ('changetype', T(35406, 'Change server type')),
+                ('changetype', T(35422, 'Back to media center selection')),
             ):
                 self.setProperty('label.' + name, label)
             # sign-in at start-up, not the user picker of someone signed in (main.py's who's watching)

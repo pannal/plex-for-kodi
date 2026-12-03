@@ -38,7 +38,7 @@ class PinLoginWindow(kodigui.BaseWindow):
             ('hint', util.T(35359, '192.168.1.100:8096 or https://myserver.com')),
             ('connect', util.T(35360, 'Connect')),
             ('cancel', util.T(32337, 'Cancel')),
-            ('changetype', util.T(35406, 'Change server type')),
+            ('changetype', util.T(35422, 'Back to media center selection')),
         ):
             self.setProperty('label.' + name, label)
 
