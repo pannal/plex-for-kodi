@@ -21,6 +21,7 @@ import fnmatch
 from kodi_six import xbmcvfs
 
 from . import util
+from plexnet.mixins import EAC3JOC_STR
 
 
 class SeamlessBranchingManager(object):
@@ -50,9 +51,6 @@ class SeamlessBranchingManager(object):
     LAV_MODE_DEBUG = 3
     LAV_MODE_LAV_SB = 4
     LAV_MODE_LAV_FULL = 5
-
-    # Audio detection thresholds
-    TMS_EAC3_MIN_BITRATE = 736  # kbps - DD+ with tms is typically 768kbps+; Plex tends to miscalculate audio bitrates sometimes, though
 
     def __init__(self):
         self.seamless_branching_movies = set()  # Set of IMDB IDs
@@ -134,10 +132,10 @@ class SeamlessBranchingManager(object):
 
     def _is_truehd_or_tms(self, audio_stream):
         """
-        Check if audio stream is TrueHD or tms (DD+ with high bitrate).
+        Check if audio stream is TrueHD or tms (DD+ with JOC/object-based profile).
 
         Args:
-            audio_stream: Audio stream object with .codec and .bitrate properties
+            audio_stream: Audio stream object with .codec and .profile properties
 
         Returns:
             bool: True if stream is TrueHD or tms
@@ -155,11 +153,10 @@ class SeamlessBranchingManager(object):
         if codec_lower == 'truehd':
             return True
 
-        # EAC3 (DD+) only if bitrate indicates tms (768kbps+)
-        # Standard DD+ 5.1/7.1 is typically 384-640kbps
+        # EAC3 (DD+) only if Plex stream profile indicates tms/JOC
         if codec_lower == 'eac3':
-            bitrate = getattr(audio_stream, 'bitrate', None)
-            if bitrate and bitrate.asInt() >= self.TMS_EAC3_MIN_BITRATE:
+            profile = (getattr(audio_stream, 'profile', '') or '').lower()
+            if EAC3JOC_STR in profile:
                 return True
 
         return False
