@@ -527,7 +527,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             return
 
         if self._delete():
-            self.doClose()
+            self.dismiss()
         else:
             util.messageDialog(T(32330, 'Message'), T(32331, 'There was a problem while attempting to delete the media.'))
 
