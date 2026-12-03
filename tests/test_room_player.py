@@ -8,6 +8,8 @@ from unittest import mock
 import xbmc
 from kodienv import ENV
 
+ENV.abort_requested = True  # importing lib.player starts its monitor thread otherwise, and the run never ends
+import lib.player  # noqa: F401 - see above
 from lib import room_player, util
 
 from .base import KodiTestCase
