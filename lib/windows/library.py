@@ -526,6 +526,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     TAB_LIST_ID = 320
     SECTION_TAB_LABELS = SECTION_TAB_LABELS
     tabList = None
+    _scrubberKey = None
 
     # Needs to be an even multiple of 6(posters) and 10(small posters) and 12(list)
     # so that we fill an entire row
@@ -673,6 +674,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     def onReInit(self):
         # back on the grid (from the player, say): Play and "Shuffle All" take a press again
         PlaybackBtnMixin.onReInit(self)
+        self._scrubberKey = None
         if self.refill:
             self.doRefill()
         if player.PLAYER.bgmPlaying:
@@ -685,18 +687,19 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                     self.dragging = False
                     self.setBoolProperty('dragging', self.dragging)
 
-            if action.getId() in MOVE_SET:
-                mli = self.showPanelControl.getSelectedItem()
+            moving = action.getId() in MOVE_SET
+            if moving:
+                pos = self.showPanelControl.getSelectedPos()
+                mli = self.showPanelControl.getItemByPos(pos) if pos is not None else None
                 if mli:
-                    self.requestChunk(mli.pos())
+                    self.requestChunk(pos)
 
-                if util.addonSettings.dynamicBackgrounds:
-                    if mli and mli.dataSource:
+                    if util.addonSettings.dynamicBackgrounds and mli.dataSource:
                         self.updateBackgroundFrom(mli.dataSource)
 
-                controlID = self.getFocusId()
-                if controlID == self.POSTERS_PANEL_ID or controlID == self.SCROLLBAR_ID:
-                    self.updateKey()
+                    if self.getFocusId() in (self.POSTERS_PANEL_ID, self.SCROLLBAR_ID):
+                        self.updateKey(mli)
+                    self.updateItem(mli, pos)
             elif action == xbmcgui.ACTION_MOUSE_DRAG:
                 self.onMouseDrag(action)
             elif action == xbmcgui.ACTION_CONTEXT_MENU:
@@ -728,7 +731,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         self.showPanelControl.selectItem(0)
                         return
 
-            self.updateItem()
+            if not moving:
+                self.updateItem()
 
         except:
             util.ERROR()
@@ -890,9 +894,14 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.lastItem = mli
             self.onItemChanged(mli)
 
-        util.setGlobalProperty('key', mli.getProperty('key'))
+        self._writeScrubberKey(mli.getProperty('key'))
 
         self.selectKey(mli)
+
+    def _writeScrubberKey(self, key):
+        if key != self._scrubberKey:
+            util.setGlobalProperty('key', key)
+            self._scrubberKey = key
 
     def selectKey(self, mli=None):
         if not mli:
@@ -901,9 +910,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 return
 
         li = self.keyItems.get(mli.getProperty('key'))
-        if not li or not li.pos():
-            return
-        self.keyListControl.selectItem(li.pos())
+        pos = li.pos() if li else None
+        if pos and pos != self.keyListControl.getSelectedPosition():
+            self.keyListControl.selectItem(pos)
 
     def sidebarSectionKey(self):
         section = getattr(self, 'section', None)
@@ -1001,7 +1010,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.requestChunk(pos+chunkOC)
 
         self.setFocusId(self.POSTERS_PANEL_ID)
-        util.setGlobalProperty('key', li.dataSource)
+        self._writeScrubberKey(li.dataSource)
 
     def playButtonClicked(self, shuffle=False):
         if self.playBtnClicked:
@@ -1691,13 +1700,15 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
         self.updateFilterDisplay()
 
-    def updateItem(self, mli=None):
+    def updateItem(self, mli=None, pos=None):
         mli = mli or self.showPanelControl.getSelectedItem()
         if not mli or mli.dataSource:
             return
 
+        if pos is None:
+            pos = mli.pos()
         for task in self.tasks:
-            if task.contains(mli.pos()):
+            if task.contains(pos):
                 util.DEBUG_LOG('Moving task to front: {0}', task)
                 backgroundthread.BGThreader.moveToFront(task)
                 break
@@ -1718,6 +1729,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.backgroundSet = True
 
     def fill(self):
+        self._scrubberKey = None
         self.backgroundSet = False
 
         if self.section.TYPE in ('photo', 'photodirectory'):
@@ -1934,7 +1946,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             util.DEBUG_LOG('JumpList item size: {}', totalSize)
 
-            util.setGlobalProperty('key', jumpList[0].key)
+            self._writeScrubberKey(jumpList[0].key)
 
         self.setProperty("items.count", str(totalSize))
 
@@ -2090,7 +2102,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.setKeyListItems(litems)
 
         if keys:
-            util.setGlobalProperty('key', keys[0])
+            self._writeScrubberKey(keys[0])
 
     def _defaultItemsCallback(self, items, key, firstMli):
         if not items:

@@ -8,6 +8,7 @@ Categories (includes/section_tabs.xml.tpl). PM4K's own templates have no tabs: n
 from types import SimpleNamespace
 from unittest import mock
 
+import xbmcgui
 from kodienv import ENV
 
 ENV.abort_requested = True
@@ -54,6 +55,41 @@ class SortTest(KodiTestCase):
         win.keyListControl.addItems.assert_called_once()
         win.setKeyListItems([])
         self.assertEqual(util.getGlobalProperty('sort.alpha'), '')
+
+
+class GridScrollTest(KodiTestCase):
+    def test_the_scrubber_moves_once_per_letter_and_follows_the_next_letter(self):
+        win = window()
+        win.dragging = False
+        win.lastItem = None
+        win.POSTERS_PANEL_ID, win.SCROLLBAR_ID = 101, 102
+        win.getFocusId = lambda: win.POSTERS_PANEL_ID
+        win.requestChunk = mock.Mock()
+        win.updateBackgroundFrom = mock.Mock()
+        win.onItemChanged = mock.Mock()
+        win.keyListControl = mock.Mock()
+        win.keyListControl.getSelectedPosition.return_value = 0
+        win.keyListControl.selectItem.side_effect = (
+            lambda pos: setattr(win.keyListControl.getSelectedPosition, 'return_value', pos)
+        )
+        win.keyItems = {'K': SimpleNamespace(pos=lambda: 11), 'L': SimpleNamespace(pos=lambda: 12)}
+        win.showPanelControl = mock.Mock()
+        action = SimpleNamespace(getId=lambda: xbmcgui.ACTION_MOVE_DOWN)
+
+        with mock.patch.object(kodigui.MultiWindow, 'onAction'), \
+                mock.patch.object(util, 'setGlobalProperty', wraps=util.setGlobalProperty) as write:
+            for pos, key in enumerate(('K', 'K', 'L'), start=50):
+                mli = SimpleNamespace(pos=lambda pos=pos: pos, dataSource=object(),
+                                      getProperty=lambda name, key=key: key)
+                win.showPanelControl.getSelectedItem.return_value = mli
+                win.showPanelControl.getSelectedPos.return_value = pos
+                win.showPanelControl.getItemByPos.return_value = mli
+                win.onAction(action)
+                self.assertEqual(key, util.getGlobalProperty('key'))
+
+        self.assertEqual([mock.call('key', 'K'), mock.call('key', 'L')], write.call_args_list)
+        self.assertEqual([mock.call(11), mock.call(12)], win.keyListControl.selectItem.call_args_list)
+        self.assertEqual([mock.call(50), mock.call(51), mock.call(52)], win.requestChunk.call_args_list)
 
 
 class TabsTest(UnoTestCase, KodiTestCase):
