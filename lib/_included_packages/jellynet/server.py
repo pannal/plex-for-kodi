@@ -643,8 +643,11 @@ class JellyfinServer(SignalsMixin):
         return self._virtualFolders
 
     def libraryLocations(self, libraryId):
-        """Return a library's server-side folder paths from GET /Library/VirtualFolders, or [] on 403/error."""
+        """Return a library's server-side folder paths from GET /Library/VirtualFolders: [] when Jellyfin refuses them
+        (403, an account that isn't an admin), None when it couldn't answer now (asked again next time)."""
         folders = self._loadVirtualFolders()
+        if folders is None:
+            return None
         if not folders:
             return []
         if not libraryId:
