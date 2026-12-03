@@ -41,6 +41,7 @@
     <width>275</width>
     <height>{{ vscale(70) }}</height>
     <onup>100</onup>
+    <ondown>102</ondown>
     <font>font12</font>
     <textcolor>B3FFFFFF</textcolor>
     <focusedcolor>FFFFFFFF</focusedcolor>
@@ -51,5 +52,23 @@
     <textoffsetx>0</textoffsetx>
     <textoffsety>0</textoffsety>
     <label>$ADDON[{{ core.addon_id }} 35022]</label>
+</control>
+
+<control type="button" id="102">
+    <posx>1437</posx>
+    <posy>{{ vperc(vscale(1080)) + vscale(1080) - vscale(95) }}</posy>
+    <width>275</width>
+    <height>{{ vscale(70) }}</height>
+    <onup>101</onup>
+    <font>font12</font>
+    <textcolor>B3FFFFFF</textcolor>
+    <focusedcolor>FFFFFFFF</focusedcolor>
+    <align>center</align>
+    <aligny>center</aligny>
+    <texturefocus>-</texturefocus>
+    <texturenofocus>-</texturenofocus>
+    <textoffsetx>0</textoffsetx>
+    <textoffsety>0</textoffsety>
+    <label>$ADDON[{{ core.addon_id }} 35406]</label>
 </control>
 {% endblock controls %}

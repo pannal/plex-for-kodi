@@ -577,6 +577,10 @@ def authorize():
 
     pre = signin.PreSignInWindow.open()
     try:
+        if pre.changeType:
+            from . import providers
+            back.doClose()
+            raise providers.ChangeServerType()
         if pre.goLocal:
             back.doClose()
             return 'go_local'

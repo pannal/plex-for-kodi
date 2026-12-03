@@ -19,9 +19,10 @@ class PinLoginWindow(kodigui.BaseWindow):
     PASSWORD_ID = 202
     SIGN_IN_ID = 203
     CHANGE_ID = 204
+    CHANGE_TYPE_ID = 205
 
-    # what the user did on the card, read by lib/silo.py's signIn() while it waits
-    abort = submitted = change = False
+    # what the user did on the card, read by lib/silo.py's signIn() while it waits; changeType: Change server type
+    abort = submitted = change = changeType = False
     username = password = ''
 
     def setOptions(self, options, address, username):
@@ -43,6 +44,7 @@ class PinLoginWindow(kodigui.BaseWindow):
             ('phone', util.T(35304, 'Use your phone instead')),
             ('server', util.T(35305, 'Server')),
             ('change', util.T(35306, 'Change')),
+            ('changetype', util.T(35406, 'Change server type')),
         ):
             self.setProperty('label.' + name, label)
 
@@ -74,6 +76,8 @@ class PinLoginWindow(kodigui.BaseWindow):
             self.submitted = True
         elif controlID == self.CHANGE_ID:
             self.change = True
+        elif controlID == self.CHANGE_TYPE_ID:
+            self.changeType = True
 
     def onAction(self, action):
         try:

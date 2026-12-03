@@ -190,7 +190,7 @@
 <control type="label">
     <posx>140</posx>
     <posy>{{ vscale(972) }}</posy>
-    <width>1400</width>
+    <width>1160</width>
     <height>{{ vscale(60) }}</height>
     <font>font10</font>
     <aligny>center</aligny>
@@ -210,6 +210,23 @@
     <texturefocus colordiffuse="FFFFFFFF" border="10">script.plex/white-outline-rounded.png</texturefocus>
     <texturenofocus colordiffuse="40FFFFFF" border="10">script.plex/white-outline-rounded.png</texturenofocus>
     <onup>203</onup>
+    <onleft>205</onleft>
     <label>$INFO[Window.Property(label.change)]</label>
+</control>
+<control type="button" id="205">
+    <posx>1320</posx>
+    <posy>{{ vscale(972) }}</posy>
+    <width>260</width>
+    <height>{{ vscale(60) }}</height>
+    <font>font10</font>
+    <align>center</align>
+    <aligny>center</aligny>
+    <textcolor>FFD4D4D8</textcolor>
+    <focusedcolor>FFFFFFFF</focusedcolor>
+    <texturefocus colordiffuse="FFFFFFFF" border="10">script.plex/white-outline-rounded.png</texturefocus>
+    <texturenofocus colordiffuse="40FFFFFF" border="10">script.plex/white-outline-rounded.png</texturenofocus>
+    <onup>203</onup>
+    <onright>204</onright>
+    <label>$INFO[Window.Property(label.changetype)]</label>
 </control>
 {% endblock controls %}
