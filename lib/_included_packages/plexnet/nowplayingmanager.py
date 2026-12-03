@@ -139,16 +139,22 @@ class NowPlayingManager(object):
             return
 
         serverTimeline = self.getServerTimeline(timelineType)
+        providerTimeline = hasattr(server, 'reportTimeline')
+        playbackSession = server.timelineSession(timeline.itemData.ratingKey) if providerTimeline else None
+        if providerTimeline and playbackSession is None:
+            return
 
         # Only send timeline if it's the first, item changes, playstate changes or timer pops
         itemsEqual = timeline.itemData and serverTimeline.itemData \
-            and timeline.itemData.ratingKey == serverTimeline.itemData.ratingKey
+            and timeline.itemData.ratingKey == serverTimeline.itemData.ratingKey \
+            and playbackSession is serverTimeline.playbackSession
         if itemsEqual and timeline.state == serverTimeline.state and not serverTimeline.isExpired() and not force:
             return
 
         serverTimeline.reset()
         serverTimeline.itemData = timeline.itemData
         serverTimeline.state = timeline.state
+        serverTimeline.playbackSession = playbackSession
 
         # It's possible with timers and in player seeking for the time to be greater than the
         # duration, which causes a 400, so in that case we'll set the time to the duration.
@@ -173,7 +179,8 @@ class NowPlayingManager(object):
         if timeline.playQueue:
             params["playQueueItemID"] = timeline.playQueue.selectedId
 
-        if hasattr(server, 'reportTimeline'):
+        if providerTimeline:
+            params["playbackSession"] = playbackSession
             self._toSilo(server, params)
             return
 

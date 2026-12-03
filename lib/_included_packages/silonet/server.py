@@ -510,9 +510,14 @@ class SiloServer(SignalsMixin):
             raise exceptions.NotFound  # the panel says the info isn't available
         return plexobjects.buildItem(self, streaminfo.sessionElement(attempt), '/status/sessions')
 
+    def timelineSession(self, rating_key):
+        return self.playback.attempts.get(str(rating_key))
+
     def reportTimeline(self, params):
         """A player timeline (plexnet nowplayingmanager): progress or stop for the item's attempt."""
-        self.playback.timeline(str(params.get('ratingKey')), params.get('state'), params.get('time'))
+        key = str(params.get('ratingKey'))
+        attempt = params['playbackSession'] if 'playbackSession' in params else self.timelineSession(key)
+        self.playback.timeline(key, params.get('state'), params.get('time'), attempt)
 
     def updateReachability(self, force=True, allowFallback=False):
         pass  # no connection to test: a request that fails says so itself
