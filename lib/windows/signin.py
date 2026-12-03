@@ -4,6 +4,10 @@ from kodi_six import xbmcgui
 
 from lib import util
 from . import kodigui
+from .signin_qr import qrImage
+
+# plex.tv/link fills its code box in from token: a phone's camera opens it ready to submit
+LINK_URL = 'https://plex.tv/link/?token={0}'
 
 
 class SignInBackground(kodigui.BaseWindow):
@@ -62,52 +66,6 @@ class SignInPlexPass(kodigui.BaseWindow):
             self.doClose()
 
 
-class PreSignInWindow(kodigui.BaseWindow):
-    xmlFile = 'script-plex-pre_signin.xml'
-    path = util.ADDON.getAddonInfo('path')
-    theme = 'Main'
-    res = '1080i'
-    width = 1920
-    height = 1080
-
-    SIGNIN_BUTTON_ID = 100
-    LOCAL_BUTTON_ID = 101
-    CHANGE_TYPE_BUTTON_ID = 102
-
-    def __init__(self, *args, **kwargs):
-        self.doSignin = False
-        self.goLocal = False
-        self.changeType = False  # Change server type: back to the server picker (providers.start())
-        kodigui.BaseWindow.__init__(self, *args, **kwargs)
-
-    def onFirstInit(self):
-        self.signinButton = self.getControl(self.SIGNIN_BUTTON_ID)
-
-    def onAction(self, action):
-        if action == xbmcgui.ACTION_SELECT_ITEM:
-            focused = self.getFocusId()
-            if focused == self.LOCAL_BUTTON_ID:
-                self.goLocal = True
-            elif focused == self.CHANGE_TYPE_BUTTON_ID:
-                self.changeType = True
-            else:
-                self.doSignin = True
-            self.doClose()
-        elif action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
-            self.doClose()
-
-    def onClick(self, controlID):
-        if controlID == self.SIGNIN_BUTTON_ID:
-            self.doSignin = True
-            self.doClose()
-        elif controlID == self.LOCAL_BUTTON_ID:
-            self.goLocal = True
-            self.doClose()
-        elif controlID == self.CHANGE_TYPE_BUTTON_ID:
-            self.changeType = True
-            self.doClose()
-
-
 class PinLoginWindow(kodigui.BaseWindow):
     xmlFile = 'script-plex-pin_login.xml'
     path = util.ADDON.getAddonInfo('path')
@@ -116,8 +74,14 @@ class PinLoginWindow(kodigui.BaseWindow):
     width = 1920
     height = 1080
 
+    LOCAL_BUTTON_ID = 101
+    CHANGE_TYPE_BUTTON_ID = 102
+
     def __init__(self, *args, **kwargs):
+        # what the user did, read by lib/plex.py's authorize() while it waits for the code to be linked
         self.abort = False
+        self.goLocal = False  # Use a local server
+        self.changeType = False  # Change server type: back to the server picker (providers.start())
         kodigui.BaseWindow.__init__(self, *args, **kwargs)
 
     def setPin(self, pin):
@@ -125,9 +89,11 @@ class PinLoginWindow(kodigui.BaseWindow):
         self.setProperty('pin.image.1', 'script.plex/sign_in/digits/{0}.png'.format(pin[1].upper()))
         self.setProperty('pin.image.2', 'script.plex/sign_in/digits/{0}.png'.format(pin[2].upper()))
         self.setProperty('pin.image.3', 'script.plex/sign_in/digits/{0}.png'.format(pin[3].upper()))
+        self.setProperty('qr', qrImage(LINK_URL.format(pin.upper())))
 
     def setLinking(self):
         self.setProperty('linking', '1')
+        self.setProperty('qr', '')
         self.setProperty('pin.image.0', '')
         self.setProperty('pin.image.1', '')
         self.setProperty('pin.image.2', '')
@@ -141,6 +107,12 @@ class PinLoginWindow(kodigui.BaseWindow):
             util.ERROR()
 
         kodigui.BaseWindow.onAction(self, action)
+
+    def onClick(self, controlID):
+        if controlID == self.LOCAL_BUTTON_ID:
+            self.goLocal = True
+        elif controlID == self.CHANGE_TYPE_BUTTON_ID:
+            self.changeType = True
 
 
 class ExpiredWindow(kodigui.BaseWindow):

@@ -1,4 +1,5 @@
 {% extends "base.xml.tpl" %}
+{% block headers %}<defaultcontrol>101</defaultcontrol>{% endblock %}
 {% block controls %}
 <control type="image">
     <posx>0</posx>
@@ -75,5 +76,46 @@
         <texture>$INFO[Window.Property(pin.image.3)]</texture>
     </control>
 
+</control>
+<control type="image">
+    <visible>!String.IsEmpty(Window.Property(qr)) + String.IsEmpty(Window.Property(linking))</visible>
+    <posx>1380</posx>
+    <posy>{{ vscale(548) }}</posy>
+    <width>360</width>
+    <height>{{ vscale(360) }}</height>
+    <aspectratio>keep</aspectratio>
+    <texture background="true">$INFO[Window.Property(qr)]</texture>
+</control>
+
+<control type="button" id="101">
+    <posx>265</posx>
+    <posy>{{ vscale(972) }}</posy>
+    <width>420</width>
+    <height>{{ vscale(60) }}</height>
+    <font>font10</font>
+    <align>center</align>
+    <aligny>center</aligny>
+    <textcolor>FFD4D4D8</textcolor>
+    <focusedcolor>FFFFFFFF</focusedcolor>
+    <texturefocus colordiffuse="FFFFFFFF" border="10">script.plex/white-outline-rounded.png</texturefocus>
+    <texturenofocus colordiffuse="40FFFFFF" border="10">script.plex/white-outline-rounded.png</texturenofocus>
+    <onright>102</onright>
+    <label>$ADDON[{{ core.addon_id }} 35022]</label>
+</control>
+
+<control type="button" id="102">
+    <posx>705</posx>
+    <posy>{{ vscale(972) }}</posy>
+    <width>420</width>
+    <height>{{ vscale(60) }}</height>
+    <font>font10</font>
+    <align>center</align>
+    <aligny>center</aligny>
+    <textcolor>FFD4D4D8</textcolor>
+    <focusedcolor>FFFFFFFF</focusedcolor>
+    <texturefocus colordiffuse="FFFFFFFF" border="10">script.plex/white-outline-rounded.png</texturefocus>
+    <texturenofocus colordiffuse="40FFFFFF" border="10">script.plex/white-outline-rounded.png</texturenofocus>
+    <onleft>101</onleft>
+    <label>$ADDON[{{ core.addon_id }} 35406]</label>
 </control>
 {% endblock controls %}

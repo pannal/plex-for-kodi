@@ -569,45 +569,39 @@ def requirePlexPass():
 
 
 def authorize():
-    from .windows import signin, background
+    from .windows import signin, background, optionsdialog
 
     background.setSplash(False)
 
     back = signin.SignInBackground.create()
-
-    pre = signin.PreSignInWindow.open()
-    try:
-        if pre.changeType:
-            from . import providers
-            back.doClose()
-            raise providers.ChangeServerType()
-        if pre.goLocal:
-            back.doClose()
-            return 'go_local'
-        if not pre.doSignin:
-            return None
-    finally:
-        del pre
+    leaving = False  # Use a local server or Change server type: start-up goes on elsewhere, without the busy screen
 
     try:
         while True:
             pinLoginWindow = signin.PinLoginWindow.create()
             try:
-                pl = myplex.PinLogin()
-            except requests.ConnectionError:
-                util.ERROR()
-                util.messageDialog(util.T(32427, 'Failed'), util.T(32449, 'Sign-in failed. Cound not connect to plex.tv'))
-                return
+                try:
+                    pl = myplex.PinLogin()
+                except requests.ConnectionError:
+                    util.ERROR()
+                    # Use a local server needs no plex.tv: still on offer
+                    choice = optionsdialog.show(util.T(32427, 'Failed'),
+                                                util.T(32449, 'Sign-in failed. Cound not connect to plex.tv'),
+                                                util.T(35022, 'Use a local server'), util.T(32337, 'Cancel'))
+                    leaving = choice == 0
+                    return 'go_local' if leaving else None
 
-            pinLoginWindow.setPin(pl.pin)
-
-            try:
+                pinLoginWindow.setPin(pl.pin)
                 pl.startTokenPolling()
                 while not pl.finished():
-                    if pinLoginWindow.abort:
+                    if pinLoginWindow.abort or pinLoginWindow.goLocal or pinLoginWindow.changeType:
                         util.DEBUG_LOG('SIGN IN: Pin login aborted')
                         pl.abort()
-                        return None
+                        leaving = pinLoginWindow.goLocal or pinLoginWindow.changeType
+                        if pinLoginWindow.changeType:
+                            from . import providers
+                            raise providers.ChangeServerType()
+                        return 'go_local' if pinLoginWindow.goLocal else None
                     xbmc.sleep(100)
                 else:
                     if not pl.expired():
@@ -632,5 +626,6 @@ def authorize():
     finally:
         back.doClose()
         del back
-        background.setBusy()
-        util.MONITOR.trigger("background.activate")
+        if not leaving:
+            background.setBusy()
+            util.MONITOR.trigger("background.activate")
