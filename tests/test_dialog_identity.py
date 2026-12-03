@@ -26,7 +26,7 @@ class PlaybackDialog(seekdialog.SeekDialog):
         self.windowId = SEEK_ID
         kodigui.BaseDialog.__init__(self)
         self.handler = SimpleNamespace(
-            queuingNext=False, queuingSpecific=False,
+            queuingNext=False, queuingSpecific=False, hasNext=lambda: True, hasPrev=lambda: True,
             player=SimpleNamespace(STATE_STOPPED='stopped', STATE_PLAYING='playing',
                                    playState='playing', trigger=Mock()))
         self.focus = self.NO_OSD_BUTTON_ID

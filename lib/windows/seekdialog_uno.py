@@ -631,11 +631,13 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
                     # Alt-right
                     builtin.PlayerControl('tempoup')
                 elif action == xbmcgui.ACTION_NEXT_ITEM:
-                    self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
-                    self.player.trigger("action", action="next")
+                    if not self.handler.queuingNext and self.handler.hasNext():
+                        self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
+                        self.player.trigger("action", action="next")
                 elif action == xbmcgui.ACTION_PREV_ITEM:
-                    self.prepareNewPlayback(ignore_tick=True)
-                    self.player.trigger("action", action="prev")
+                    if self.handler.hasPrev():
+                        self.prepareNewPlayback(ignore_tick=True)
+                        self.player.trigger("action", action="prev")
 
                 if action in cancelActions + (xbmcgui.ACTION_SELECT_ITEM,):
                     if action in cancelActions:
