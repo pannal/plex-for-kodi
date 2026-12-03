@@ -3405,11 +3405,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self._restarting:
             return
 
-        if not ds_changed:
-            self.updateListItem(mli)
-
         if not mli:
             return
+
+        if not ds_changed and not getattr(mli.dataSource, 'deleted', False):
+            self.updateListItem(mli)
 
         # MediaItem.exists checks for the deleted and deletedAt flags. We still want to show the media if it's still
         # valid, but has deleted files. Do a more thorough check for existence in this case

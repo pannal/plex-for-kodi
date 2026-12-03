@@ -685,11 +685,14 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             if self.delete(item):
                 # cheap way of requesting a home hub refresh because of major deletion
                 util.MONITOR.watchStatusChanged()
-                self.initialized = False
-                self.setBoolProperty("initialized", False)
-                self.setup()
-                self.initialized = True
-                self.setFocusId(self.PLAY_BUTTON_ID)
+                if item == self.mediaItem:
+                    self.dismiss(force=True)
+                else:
+                    self.initialized = False
+                    self.setBoolProperty("initialized", False)
+                    self.setup()
+                    self.initialized = True
+                    self.setFocusId(self.PLAY_BUTTON_ID)
         elif choice['key'] == 'refresh':
             item.refresh()
             self.updateItems()
