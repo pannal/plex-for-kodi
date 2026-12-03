@@ -10,7 +10,7 @@
                 <posy>0</posy>
                 <width>{{ wbg_w }}</width>
                 <height>{{ wbg_h|vscale }}</height>
-                <texture diffuse="{{ wbg|default('script.plex/masks/badge-mask-tr.png') }}">script.plex/white-square.png</texture>
+                <texture>{{ wbg|default('script.plex/masks/badge-mask-tr.png') }}</texture>
                 <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
             </control>
             {% endif %}
@@ -31,7 +31,7 @@
                 <posy>{{ yoff|vscale }}</posy>
                 <width>{{ wbg_w }}</width>
                 <height>{{ wbg_h|vscale }}</height>
-                <texture diffuse="{{ wbg|default('script.plex/masks/badge-mask-tr.png') }}">script.plex/white-square.png</texture>
+                <texture>{{ wbg|default('script.plex/masks/badge-mask-tr.png') }}</texture>
                 <colordiffuse>{{ indicators.unwatched_count_bg|default("FFCC7B19") }}</colordiffuse>
             </control>
             <control type="image">
@@ -40,7 +40,7 @@
                 <posy>{{ yoff|vscale }}</posy>
                 <width>{{ wbg_w + 16 }}</width>
                 <height>{{ wbg_h|vscale }}</height>
-                <texture diffuse="{{ wbg|default('script.plex/masks/badge-mask-tr.png') }}">script.plex/white-square.png</texture>
+                <texture>{{ wbg|default('script.plex/masks/badge-mask-tr.png') }}</texture>
                 <colordiffuse>{{ indicators.unwatched_count_bg|default("FFCC7B19") }}</colordiffuse>
             </control>
             {# The count is drawn at font32_title's 32px and zoomed down, so this label has to hold the

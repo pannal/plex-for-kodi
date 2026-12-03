@@ -76,8 +76,7 @@
                     <posy>{{ vscale(12) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(168) }}</height>
-                    <texture diffuse="script.plex/masks/ar16x9-mask-300.png">script.plex/white-square.png</texture>
-                    <aspectratio scalediffuse="false">scale</aspectratio>
+                    <texture>script.plex/masks/ar16x9-mask-300.png</texture>
                     <colordiffuse>FF262626</colordiffuse>
                 </control>
                 <control type="image">
@@ -109,8 +108,7 @@
                     <posy>{{ vscale(12) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(168) }}</height>
-                    <texture diffuse="script.plex/masks/ar16x9-mask-300.png">script.plex/white-square.png</texture>
-                    <aspectratio scalediffuse="false">scale</aspectratio>
+                    <texture>script.plex/masks/ar16x9-mask-300.png</texture>
                     <colordiffuse>FF000000</colordiffuse>
                 </control>
                 {% endif %}
@@ -132,8 +130,7 @@
                         <posy>{{ vscale(12) }}</posy>
                         <width>300</width>
                         <height>{{ vscale(168) }}</height>
-                        <texture diffuse="script.plex/masks/ar16x9-mask-300.png">script.plex/white-square.png</texture>
-                        <aspectratio scalediffuse="false">scale</aspectratio>
+                        <texture>script.plex/masks/ar16x9-mask-300.png</texture>
                         <colordiffuse>FF262626</colordiffuse>
                     </control>
                     <control type="image">
@@ -219,8 +216,7 @@
                         <posy>{{ vscale(12) }}</posy>
                         <width>300</width>
                         <height>{{ vscale(168) }}</height>
-                        <texture diffuse="script.plex/masks/ar16x9-mask-300.png">script.plex/white-square.png</texture>
-                        <aspectratio scalediffuse="false">scale</aspectratio>
+                        <texture>script.plex/masks/ar16x9-mask-300.png</texture>
                         <colordiffuse>FF262626</colordiffuse>
                     </control>
                     <control type="image">
@@ -248,8 +244,7 @@
                         <posy>{{ vscale(12) }}</posy>
                         <width>300</width>
                         <height>{{ vscale(168) }}</height>
-                        <texture diffuse="script.plex/masks/ar16x9-mask-300.png">script.plex/white-square.png</texture>
-                        <aspectratio scalediffuse="false">scale</aspectratio>
+                        <texture>script.plex/masks/ar16x9-mask-300.png</texture>
                         <colordiffuse>FF000000</colordiffuse>
                     </control>
                     {% endif %}
@@ -270,8 +265,7 @@
                             <posy>{{ vscale(12) }}</posy>
                             <width>300</width>
                             <height>{{ vscale(168) }}</height>
-                            <texture diffuse="script.plex/masks/ar16x9-mask-300.png">script.plex/white-square.png</texture>
-                            <aspectratio scalediffuse="false">scale</aspectratio>
+                            <texture>script.plex/masks/ar16x9-mask-300.png</texture>
                             <colordiffuse>FF262626</colordiffuse>
                         </control>
                         <control type="image">
@@ -312,7 +306,7 @@
                         <posy>{{ vscale(9) }}</posy>
                         <width>306</width>
                         <height>{{ vscale(174) }}</height>
-                        <texture diffuse="script.plex/masks/ring-mask-ar16x9-300.png">script.plex/white-square.png</texture>
+                        <texture>script.plex/masks/ring-mask-ar16x9-300.png</texture>
                         <colordiffuse>FFE9A20D</colordiffuse>
                     </control>
                 </control>

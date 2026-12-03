@@ -35,8 +35,7 @@
                     <posy>0</posy>
                     <width>240</width>
                     <height>{{ vscale(360) }}</height>
-                    <texture diffuse="script.plex/masks/poster-mask.png">script.plex/white-square.png</texture>
-                    <aspectratio scalediffuse="false">scale</aspectratio>
+                    <texture>script.plex/masks/poster-mask.png</texture>
                     <colordiffuse>0AFFFFFF</colordiffuse>
                 </control>
                 <control type="image">
@@ -60,7 +59,7 @@
                         <posy>0</posy>
                         <width>224</width>
                         <height>{{ vscale(5) }}</height>
-                        <texture diffuse="script.plex/masks/progress-bar-mask-224.png">script.plex/white-square.png</texture>
+                        <texture>script.plex/masks/progress-bar-mask-224.png</texture>
                         <colordiffuse>E60A0F1A</colordiffuse>
                     </control>
                     <control type="image">
@@ -80,7 +79,7 @@
                 <posy>0</posy>
                 <width>246</width>
                 <height>{{ vscale(366) }}</height>
-                <texture diffuse="script.plex/masks/ring-mask-poster.png">script.plex/white-square.png</texture>
+                <texture>script.plex/masks/ring-mask-poster.png</texture>
                 <colordiffuse>FFE9A20D</colordiffuse>
             </control>
         </control>

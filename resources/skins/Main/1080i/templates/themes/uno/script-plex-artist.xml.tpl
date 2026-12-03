@@ -674,8 +674,7 @@
                             <posy>0</posy>
                             <width>240</width>
                             <height>{{ vscale(240) }}</height>
-                            <texture diffuse="script.plex/masks/square-mask.png">script.plex/white-square.png</texture>
-                            <aspectratio scalediffuse="false">scale</aspectratio>
+                            <texture>script.plex/masks/square-mask.png</texture>
                             <colordiffuse>0AFFFFFF</colordiffuse>
                         </control>
                         <control type="image">
@@ -774,8 +773,7 @@
                                 <posy>0</posy>
                                 <width>240</width>
                                 <height>{{ vscale(240) }}</height>
-                                <texture diffuse="script.plex/masks/square-mask.png">script.plex/white-square.png</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
+                                <texture>script.plex/masks/square-mask.png</texture>
                                 <colordiffuse>0AFFFFFF</colordiffuse>
                             </control>
                             <control type="image">
@@ -841,7 +839,7 @@
                             <posy>0</posy>
                             <width>246</width>
                             <height>{{ vscale(246) }}</height>
-                            <texture diffuse="script.plex/masks/ring-mask-square.png">script.plex/white-square.png</texture>
+                            <texture>script.plex/masks/ring-mask-square.png</texture>
                             <colordiffuse>FFE9A20D</colordiffuse>
                         </control>
                     </control>

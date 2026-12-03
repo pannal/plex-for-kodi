@@ -91,8 +91,7 @@
                             <posy>0</posy>
                             <width>144</width>
                             <height>{{ vscale(213) }}</height>
-                            <texture diffuse="script.plex/masks/poster-mask.png">script.plex/white-square.png</texture>
-                            <aspectratio scalediffuse="false">scale</aspectratio>
+                            <texture>script.plex/masks/poster-mask.png</texture>
                             <colordiffuse>0AFFFFFF</colordiffuse>
                         </control>
                         <control type="image">
@@ -114,7 +113,7 @@
                                 <posy>0</posy>
                                 <width>134</width>
                                 <height>{{ vscale(5) }}</height>
-                                <texture diffuse="script.plex/masks/progress-bar-mask.png">script.plex/white-square.png</texture>
+                                <texture>script.plex/masks/progress-bar-mask.png</texture>
                                 <colordiffuse>E60A0F1A</colordiffuse>
                             </control>
                             <control type="image">
@@ -214,8 +213,7 @@
                                 <posy>0</posy>
                                 <width>144</width>
                                 <height>{{ vscale(213) }}</height>
-                                <texture diffuse="script.plex/masks/poster-mask.png">script.plex/white-square.png</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
+                                <texture>script.plex/masks/poster-mask.png</texture>
                                 <colordiffuse>0AFFFFFF</colordiffuse>
                             </control>
                             <control type="image">
@@ -237,7 +235,7 @@
                                     <posy>0</posy>
                                     <width>134</width>
                                     <height>{{ vscale(5) }}</height>
-                                    <texture diffuse="script.plex/masks/progress-bar-mask.png">script.plex/white-square.png</texture>
+                                    <texture>script.plex/masks/progress-bar-mask.png</texture>
                                     <colordiffuse>E60A0F1A</colordiffuse>
                                 </control>
                                 <control type="image">
