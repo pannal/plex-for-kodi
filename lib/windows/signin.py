@@ -72,10 +72,12 @@ class PreSignInWindow(kodigui.BaseWindow):
 
     SIGNIN_BUTTON_ID = 100
     LOCAL_BUTTON_ID = 101
+    CHANGE_TYPE_BUTTON_ID = 102
 
     def __init__(self, *args, **kwargs):
         self.doSignin = False
         self.goLocal = False
+        self.changeType = False  # Change server type: back to the server picker (providers.start())
         kodigui.BaseWindow.__init__(self, *args, **kwargs)
 
     def onFirstInit(self):
@@ -83,8 +85,11 @@ class PreSignInWindow(kodigui.BaseWindow):
 
     def onAction(self, action):
         if action == xbmcgui.ACTION_SELECT_ITEM:
-            if self.getFocusId() == self.LOCAL_BUTTON_ID:
+            focused = self.getFocusId()
+            if focused == self.LOCAL_BUTTON_ID:
                 self.goLocal = True
+            elif focused == self.CHANGE_TYPE_BUTTON_ID:
+                self.changeType = True
             else:
                 self.doSignin = True
             self.doClose()
@@ -97,6 +102,9 @@ class PreSignInWindow(kodigui.BaseWindow):
             self.doClose()
         elif controlID == self.LOCAL_BUTTON_ID:
             self.goLocal = True
+            self.doClose()
+        elif controlID == self.CHANGE_TYPE_BUTTON_ID:
+            self.changeType = True
             self.doClose()
 
 

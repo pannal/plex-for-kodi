@@ -16,7 +16,7 @@ from silonet.server import SiloServer
 from silonet.server_info import LoginOptions, loginOptions, probe
 from silonet.servermanager import SiloServerManager
 
-from . import util
+from . import providers, util
 from .util import T
 from .windows import optionsdialog
 from .windows import silosignin as signin
@@ -167,8 +167,8 @@ def addServerDialog(device, session=None, address='', dialog_props=None):
 
 def signIn(client, address, reachable=True):
     """The sign-in card until someone signs in: the session (auth.PollResult from an approved code, auth.Tokens from a
-    password), CHANGE when the user asked for another server address, or None when they gave up. reachable=False: the
-    card only says it can't reach the server, with Change."""
+    password), CHANGE when the user asked for another server address, or None when they gave up; Change server type
+    raises providers.ChangeServerType. reachable=False: the card only says it can't reach the server, with Change."""
     window = signin.PinLoginWindow.create()
     options = loginOptions(client) if reachable else LoginOptions(None, '', False)
     window.setOptions(options, address, util.getSetting(USERNAME_SETTING, ''))
@@ -192,9 +192,9 @@ def signIn(client, address, reachable=True):
         for _ in range(max(1, int(seconds / WAIT_STEP))):
             if window.submitted and signInWithPassword():
                 return False  # the code it no longer needs is withdrawn
-            if window.abort or window.change or util.MONITOR.waitForAbort(WAIT_STEP):
+            if window.abort or window.change or window.changeType or util.MONITOR.waitForAbort(WAIT_STEP):
                 return False
-        return not (window.abort or window.change)
+        return not (window.abort or window.change or window.changeType)
 
     try:
         if reachable:
@@ -210,6 +210,8 @@ def signIn(client, address, reachable=True):
 
     if session:
         return session[0]
+    if window.changeType:
+        raise providers.ChangeServerType()
     if window.change:
         return CHANGE
     if result is None or result.status == 'approved':

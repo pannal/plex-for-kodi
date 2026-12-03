@@ -1,8 +1,9 @@
 """
 JellyMod's two sign-in screens in Jellyfin's look (its Modern pages, 12.x), each using the whole screen with no panel:
 Connect to Server (Host, Connect, Cancel) before a server is known, then Sign in to continue: the server's users as
-tiles above Use Quick Connect, Manual Login and Switch server, stacked; User and Password with a Quick Connect code and
-QR below them; the code and QR on their own. Jellyfin's logo is credited in LICENSE.txt.
+tiles above Use Quick Connect, Manual Login, Switch server and (start-up only) Change server type, stacked; User and
+Password with a Quick Connect code and QR below them; the code and QR on their own. Jellyfin's logo is credited in
+LICENSE.txt.
 """
 
 import os
@@ -51,16 +52,16 @@ class SignInLookTest(KodiTestCase):
         self.assertIn(LOGO, [t.text for t in self.textures(screen)])
         self.assertNotIn(PANEL, [t.get('colordiffuse') for t in self.textures(screen)])
 
-    def test_sign_in_to_continue_shows_users_above_three_stacked_buttons(self):
+    def test_sign_in_to_continue_shows_users_above_stacked_buttons(self):
         screen = self.rendered('jellyfin_user_select')
         users = self.group_showing(screen, 'String.IsEmpty(Window.Property(mode))')
         ids = [c.get('id') for c in users.iter('control') if c.get('id')]
-        self.assertEqual(ids, ['101', '401', '402', '403'])
-        buttons = [self.by_id(users)[i] for i in ('401', '402', '403')]
+        self.assertEqual(ids, ['101', '401', '402', '403', '404'])
+        buttons = [self.by_id(users)[i] for i in ('401', '402', '403', '404')]
         self.assertEqual({b.findtext('posx') for b in buttons}, {'160'})
         self.assertEqual({b.findtext('width') for b in buttons}, {'1600'})
         tops = [b.findtext('posy') for b in buttons]
-        self.assertEqual(len(set(tops)), 3)  # stacked, one under the other
+        self.assertEqual(len(set(tops)), 4)  # stacked, one under the other
         self.assertEqual(self.by_id(users)['101'].findtext('width'), '1920')  # the row spans the screen
         textures = [t.text or '' for t in self.textures(screen)]
         self.assertIn(LOGO, textures)

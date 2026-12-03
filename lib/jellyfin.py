@@ -19,7 +19,7 @@ from kodi_six import xbmc
 from plexnet import plexapp
 from plexnet import util as pnUtil
 
-from . import util
+from . import providers, util
 from .util import T
 from .windows import jellyfinsignin as signin
 from .windows import jellyfinuserselect as userselect
@@ -119,9 +119,10 @@ def pickServer(identity=None, session=None, dialog_props=None):
     return current if added is not None and added.serverId != current else None
 
 
-def connectToServer(identity=None, session=None, address='', error=''):
+def connectToServer(identity=None, session=None, address='', error='', changeType=False):
     """Connect to Server until a Jellyfin server answers at the Host typed (its StoredServer, stored as the one start-up
-    opens) or Cancel (None). Without an address, a server found on the network fills in the Host."""
+    opens) or Cancel (None). Without an address, a server found on the network fills in the Host. changeType (start-up
+    only): it offers Change server type too, which raises providers.ChangeServerType."""
 
     def connect(host):
         host = (host or '').strip()
@@ -137,11 +138,14 @@ def connectToServer(identity=None, session=None, address='', error=''):
     window = signin.PinLoginWindow.create(show=False)
     window.connector = connect
     window.setHost(address, error)
+    window.setProperty('change.type', '1' if changeType else '')
     if not address:
         threading.Thread(target=_fillInFoundServer, args=(window,), name='jellyfin.discovery', daemon=True).start()
     window.modal()
-    stored = window.stored
+    stored, leave = window.stored, window.changeType
     del window
+    if leave:
+        raise providers.ChangeServerType()
     return stored
 
 
@@ -190,8 +194,11 @@ def loadSessions(serverId):
 
 def signInScreen():
     """Sign in to continue: the server's users as tiles, Use Quick Connect, Manual Login and Switch server
-    (UserSelectWindow). True once someone signed in, SWITCH_SERVER after Switch server, else None (Back)."""
+    (UserSelectWindow). True once someone signed in, SWITCH_SERVER after Switch server, else None (Back); Change
+    server type raises providers.ChangeServerType."""
     result = userselect.start(None)
+    if result == providers.CHANGE_TYPE:
+        raise providers.ChangeServerType()
     return result if result in (True, SWITCH_SERVER) else None
 
 
@@ -218,7 +225,7 @@ def init(session=None):
     users, and JellyfinAccount and JellyfinServerManager on plexapp."""
     identity = deviceIdentity()
     servers = storedServers()
-    stored = servers[-1] if servers else connectToServer(identity, session=session)
+    stored = servers[-1] if servers else connectToServer(identity, session=session, changeType=True)
     if stored is None:
         return False
 
@@ -249,7 +256,7 @@ def init(session=None):
             if relocate(stored, identity, session=session):
                 return init(session)
             error = T(35317, 'Could not reach a Jellyfin server at {address}.').format(address=stored.baseUrl)
-            if connectToServer(identity, session=session, address=stored.baseUrl, error=error) is None:
+            if connectToServer(identity, session=session, address=stored.baseUrl, error=error, changeType=True) is None:
                 return False
             return init(session)
         except JellyfinError:

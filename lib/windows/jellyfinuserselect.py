@@ -39,6 +39,7 @@ class UserSelectWindow(kodigui.BaseWindow):
     QUICK_CONNECT_ID = 401
     MANUAL_LOGIN_ID = 402
     SWITCH_SERVER_ID = 403
+    CHANGE_TYPE_ID = 404  # Change server type, until someone signs in (window property change.type)
     SHUTDOWN_BUTTON_ID = 500
 
     def __init__(self, *args, **kwargs):
@@ -86,6 +87,10 @@ class UserSelectWindow(kodigui.BaseWindow):
             self.showQuickConnect()
         elif controlID == self.SWITCH_SERVER_ID:
             self.switchServer()
+        elif controlID == self.CHANGE_TYPE_ID:
+            from lib import providers
+            self.selected = providers.CHANGE_TYPE
+            self.doClose()
         elif controlID == self.USERNAME_ID:
             self.username = (xbmcgui.Dialog().input(T(35301, 'Username'), self.username) or self.username).strip()
             self.setProperty('username', self.username)
@@ -115,8 +120,11 @@ class UserSelectWindow(kodigui.BaseWindow):
                 ('signin', T(32460, 'Sign In')),
                 ('cancel', T(32337, 'Cancel')),
                 ('qc.heading', T(35366, 'Quick Connect')),
+                ('changetype', T(35406, 'Change server type')),
             ):
                 self.setProperty('label.' + name, label)
+            # sign-in at start-up, not the user picker of someone signed in (main.py's who's watching)
+            self.setProperty('change.type', '' if getattr(plexapp.ACCOUNT, 'isSignedIn', True) else '1')
 
             items = []
             selectIndex = None

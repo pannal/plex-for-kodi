@@ -19,6 +19,11 @@ ORDER = (SILO, PLEX, JELLYFIN)  # left to right on the server picker
 DEFAULT = PLEX
 SETTING = 'server_type'
 PENDING = 'server_type_pending'  # Change server type's choice, for the next run to start (start())
+CHANGE_TYPE = 'change_server_type'  # a sign-in screen's answer for its Change server type button
+
+
+class ChangeServerType(Exception):
+    """Change server type on a server type's sign-in screen: start() goes back to the server picker on its tile."""
 
 # module: the provider's start-up module under lib; label: (string id, English fallback); hiddenSections and
 # hiddenSettings: the settings screen's sections and settings the server type doesn't read, hidden there (their
@@ -76,7 +81,8 @@ def start(pick, previous=None):
     choice is needed, so a normal start never loads it. A saved type starts as before (on Switch server's new server:
     previous). On first start, or with a type Change server type left pending, the chosen type starts and is saved
     once ready; one given up or failed goes back to the picker on its tile, where Back starts the saved type again,
-    or ends a first start.
+    or ends a first start. Change server type on a sign-in screen (ChangeServerType) goes back to the picker on that
+    type's tile, the saved type's included.
     """
     saved = activeId()
     pending = util.getSetting(PENDING, '')
@@ -84,17 +90,36 @@ def start(pick, previous=None):
         util.setSetting(PENDING, '')
     chosen = pending if pending in _PROVIDERS else None
     if chosen is None:
-        if saved:
-            return init(saved, previous)
-        chosen = pick(DEFAULT)
+        if not saved:
+            chosen = pick(DEFAULT)
+        else:
+            ready = _initOrChange(saved, previous)
+            if ready != CHANGE_TYPE:
+                return ready
+            chosen = pick(saved)
 
-    while chosen:
-        if init(chosen):
-            setActive(chosen)
-            return True
-        chosen = pick(chosen)
+    while True:
+        while chosen:
+            ready = _initOrChange(chosen)
+            if ready and ready != CHANGE_TYPE:
+                setActive(chosen)
+                return True
+            chosen = pick(chosen)
+        if not saved:
+            return False
+        ready = _initOrChange(saved)
+        if ready != CHANGE_TYPE:
+            return ready
+        chosen = pick(saved)
 
-    return init(saved) if saved else False
+
+def _initOrChange(provider_id, previous=None):
+    """init(), or CHANGE_TYPE when the user asked for another server type on its sign-in screen."""
+    try:
+        return init(provider_id, previous)
+    except ChangeServerType:
+        util.DEBUG_LOG('Start-up: {} sign-in left for the server picker', provider_id)
+        return CHANGE_TYPE
 
 
 def load(provider_id):

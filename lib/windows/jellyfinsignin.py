@@ -43,10 +43,12 @@ class PinLoginWindow(kodigui.BaseWindow):
     HOST_ID = 201
     CONNECT_ID = 203
     CANCEL_ID = 204
+    CHANGE_TYPE_ID = 205  # Change server type, shown at start-up only (window property change.type)
 
     host = ''
     stored = None
     connector = None
+    changeType = False
 
     def setHost(self, host, error=''):
         """The Host to show (an address to connect to, or none yet) and why the last one failed, if it did."""
@@ -59,6 +61,7 @@ class PinLoginWindow(kodigui.BaseWindow):
             ('hint', util.T(35359, '192.168.1.100:8096 or https://myserver.com')),
             ('connect', util.T(35360, 'Connect')),
             ('cancel', util.T(32337, 'Cancel')),
+            ('changetype', util.T(35406, 'Change server type')),
         ):
             self.setProperty('label.' + name, label)
 
@@ -90,5 +93,8 @@ class PinLoginWindow(kodigui.BaseWindow):
             else:
                 self.stored = stored
                 self.doClose()
+        elif controlID == self.CHANGE_TYPE_ID:
+            self.changeType = True
+            self.doClose()
         elif controlID == self.CANCEL_ID:
             self.doClose()
