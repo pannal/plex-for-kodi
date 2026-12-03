@@ -54,6 +54,28 @@ class TemplateWriteTest(KodiTestCase):
                 render.render_templates(theme='uno')
             apply.assert_not_called()
 
+    def test_a_window_missing_its_generated_file_forces_a_rebuild(self):
+        # a removed window plus an added one keeps the file count equal: the check is by name
+        # (the case pannal/plex-for-kodi PR #299 by mvanbaak fixed upstream)
+        from lib.templating import render
+
+        with tempfile.TemporaryDirectory() as target:
+            engine = make_engine(target)
+            expected = engine.templates_for('uno')
+            for name in expected[1:] + ['old-theme-only']:
+                engine.write(name, '<window />')
+            with mock.patch.object(render, 'engine', engine), \
+                    mock.patch.object(render, 'getSetting', side_effect=lambda name, default=None: {
+                        'theme_version': render.THEME_VERSION,
+                        'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
+                        'panel_dither': 'test-mode',
+                        'last_template_theme': 'uno',
+                    }.get(name, default)), \
+                    mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'), \
+                    mock.patch.object(engine, 'apply') as apply:
+                render.render_templates(theme='uno')
+            apply.assert_called_once()
+
     def test_upgrade_regenerates_uno_windows_from_the_previous_cache_version(self):
         from lib.templating import render
 
