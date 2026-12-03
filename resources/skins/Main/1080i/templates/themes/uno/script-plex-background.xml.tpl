@@ -4,22 +4,26 @@
 
 {% block controls %}
 <control type="image">
-    <visible>!String.IsEmpty(Window(10000).Property(script.plex.background.splash))</visible>
+    <!-- the server type's logo, once one is starting (lib/providers.py SKIN_PROPERTY) -->
+    <visible>!String.IsEmpty(Window(10000).Property(script.plex.background.splash)) + !String.IsEmpty(Window(10000).Property(script.plex.server_type))</visible>
     <posx>710</posx>
     <posy>{{ vperc(vscale(232.5)) }}</posy>
     <width>500</width>
     <height>{{ vscale(232.5) }}</height>
-    <texture>script.plex/splash.png</texture>
+    <aspectratio>keep</aspectratio>
+    <texture>script.plex/splash/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
 </control>
 
 <control type="group">
     <visible>!String.IsEmpty(Window(10000).Property(script.plex.background.busy))</visible>
     <control type="image">
+        <visible>!String.IsEmpty(Window(10000).Property(script.plex.server_type))</visible>
         <posx>812</posx>
         <posy>{{ vperc(vscale(139)) }}</posy>
         <width>300</width>
         <height>{{ vscale(139) }}</height>
-        <texture>script.plex/user_select/plex.png</texture>
+        <aspectratio>keep</aspectratio>
+        <texture>script.plex/user_select/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
     </control>
     <control type="image">
         <posx>840</posx>

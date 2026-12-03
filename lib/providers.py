@@ -19,6 +19,9 @@ ORDER = (SILO, PLEX, JELLYFIN)  # left to right on the server picker
 DEFAULT = PLEX
 SETTING = 'server_type'
 PENDING = 'server_type_pending'  # Change server type's choice, for the next run to start (start())
+# Window(10000) script.plex.server_type: the type starting or in use, which the skin draws its logos by
+# (script.plex/<home|user_select|splash>/<type>.png)
+SKIN_PROPERTY = 'server_type'
 
 # module: the provider's start-up module under lib; label: (string id, English fallback); hiddenSections and
 # hiddenSettings: the settings screen's sections and settings the server type doesn't read, hidden there (their
@@ -107,6 +110,7 @@ def init(provider_id, previous=None):
 
     previous: the server in use before the user switched to another one, for providers that support switching.
     """
+    util.setGlobalProperty(SKIN_PROPERTY, provider_id)
     if provider_id == PLEX:
         from . import plex
 

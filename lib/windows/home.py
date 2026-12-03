@@ -4220,6 +4220,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         backgroundthread.BGThreader.addTask(task)
 
     def displayServerAndUser(self, **kwargs):
+        # the server type's own icon: script.plex/home/device/<plex|silo|jellyfin>.png
+        server_type = providers.active().id
         title = plexapp.ACCOUNT.title or plexapp.ACCOUNT.username or ' '
         self.setProperty('user.name', title)
         self.setProperty('user.avatar', plexapp.ACCOUNT.safeUserThumb(plexapp.ACCOUNT.ID,
@@ -4228,8 +4230,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if plexapp.SERVERMANAGER.selectedServer:
             self.setProperty('server.name', plexapp.SERVERMANAGER.selectedServer.name)
-            self.setProperty('server.icon',
-                             'script.plex/home/device/plex.png')  # TODO: Set dynamically to whatever it should be if that's how it even works :)
+            self.setProperty('server.icon', f'script.plex/home/device/{server_type}.png')
             self.setProperty('server.iconmod',
                              plexapp.SERVERMANAGER.selectedServer.isSecure and 'script.plex/home/device/lock.png' or '')
             self.setProperty('server.iconmod2',
