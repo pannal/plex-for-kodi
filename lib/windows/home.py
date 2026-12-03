@@ -2853,6 +2853,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     # the colour panel and its copy over the rows in the uno theme's cover (includes/default_background.xml.tpl)
     PANEL_TEXTURE_CONTROLS = (2109, 2119)
+    # Both copies read this one property (script-plex-home.xml.tpl's panel_info): set with a setImage() each, they
+    # could start their crossfade a frame apart, drawing the cover's lower edge as a line for the length of the fade.
+    PANEL_TEXTURE_PROPERTY = 'home_panel'
 
     # the uno theme's section tabs over a library section's rows (showSectionTabs())
     TAB_LIST_ID = 320
