@@ -585,11 +585,12 @@ def start_with_item(video, play):
     """Create a SyncPlay group if needed, set video as the new queue, and run the group loop."""
     server = video.getServer() if hasattr(video, 'getServer') else video.server
     session = current(server)
+    created = None  # the session begun here, left again if the start fails
     item_id = str(video.ratingKey)
     try:
         if session is None:
             group = jf_syncplay.create_group(server.client, _default_group_name(server))
-            session = _begin(server, group)
+            session = created = _begin(server, group)
             wait_fn = getattr(session, 'wait_connected', None)
             if callable(wait_fn):
                 wait_fn()
@@ -597,6 +598,8 @@ def start_with_item(video, play):
         session.controller.adopt_queue([item_id], playing_position=0, start_seconds=0.0)
     except JellyfinError as e:
         util.LOG('SyncPlay: starting item failed: {0}', e)
+        if created is not None:
+            created.leave()
         util.showNotification(T(35349, "Couldn't start Watch together"), header=T(35330, 'Watch together'))
         return
     run_group(session, play)

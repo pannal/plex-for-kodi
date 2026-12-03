@@ -706,3 +706,33 @@ class SyncPlaySessionAndMenusTest(KodiTestCase):
         self.assertTrue(link.stopped)
         self.assertIsNone(player.controller)
         self.assertIsNone(syncplay.CURRENT)
+
+
+class StartFailureTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+        syncplay.CURRENT = None
+
+    def test_a_failed_start_leaves_the_group_it_created(self):
+        from .jellynet_fakes import problem
+
+        session = FakeSession(ok(GROUP), problem(500, 'Server Error'))
+        srv = make_server(session)
+        movie = make_video_item(srv, {'Id': 'mov-42', 'Type': 'Movie', 'Name': 'Arrival'})
+        left = []
+
+        def fake_begin(server, group):
+            fake_sess = mock.Mock(server=server, active=True)
+            fake_sess.wait_connected = lambda timeout=2.0: True
+            fake_sess.leave = lambda: left.append(True)
+            fake_sess.controller = syncplay.SyncPlayController(group, FakePlayer(), client=server.client)
+            return fake_sess
+
+        with mock.patch.object(syncplay, '_begin', side_effect=fake_begin), \
+                mock.patch.object(syncplay, 'run_group') as run_group, \
+                mock.patch.object(syncplay.util, 'showNotification'):
+            syncplay.start_with_item(movie, lambda video, seconds: None)
+
+        self.assertEqual(left, [True])
+        run_group.assert_not_called()
