@@ -553,6 +553,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     CLEAR_LOGO_DIM = util.scaleResolution(722, 162)
     # an episode's (and a season's) show logo, smaller, with the episode's title under it
     CLEAR_LOGO_DIM_EPISODE = util.scaleResolution(660, 98)
+    # The summary box's three lines (813 wide, the skin's font10): about 200 characters of ordinary text, measured with
+    # Plextuary's Inter at 23px. A longer cut would wrap to a fourth line the box doesn't show.
+    HERO_SUMMARY_CHARS = 200
 
     # Hub base ID - hubs are dynamically generated starting from this ID
     HUB_BASE_ID = 400
@@ -2957,7 +2960,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             ('hero.no_art', ds_type in self.HERO_NO_ART_TYPES and '1' or ''),
             ('episode.code', episode_code),
             ('duration', duration and util.durationToShortText(duration.asInt(), noSpaces=True) or ''),
-            ('summary', util.summaryForBox(summary)),
+            ('summary', util.summaryForBox(summary, self.HERO_SUMMARY_CHARS, joiner=u' ')),
             ('date', self._heroDate(ds, ds_type)),
             ('content.rating', rating and str(rating).split('/', 1)[-1] or ''),
             # the meta row's fields a hub item has no value for
