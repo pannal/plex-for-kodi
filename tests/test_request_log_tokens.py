@@ -53,3 +53,17 @@ class RequestLogTest(KodiTestCase):
         self.assertEqual(len(lines), 2)
         for line in lines:
             self.assertNotIn('not-a-real-token', line)
+
+    def test_urllib3_removes_quick_connect_secrets(self):
+        with mock.patch.object(kodilog, 'log') as log:
+            logger = logging.getLogger('urllib3')
+            level = logger.level
+            handler = kodilog.logUrllib3(pnUtil.cleanToken)
+            try:
+                logger.debug('"GET /QuickConnect/Connect?Secret=sample%2Bvalue HTTP/1.1" 200 25')
+            finally:
+                logger.removeHandler(handler)
+                logger.setLevel(level)
+        line = log.call_args[0][0]
+        self.assertNotIn('sample', line)
+        self.assertIn('Secret=**** HTTP/1.1', line)
