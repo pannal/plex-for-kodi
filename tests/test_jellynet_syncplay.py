@@ -6,8 +6,10 @@ and SyncPlaySocket WebSocket client (Task 9.1).
 import json
 from typing import ClassVar
 
-from jellynet import items, syncplay, ws
+from jellynet import items, syncplay
 from jellynet.client import ClientIdentity, JellyfinClient
+
+from lib import ws
 
 from .base import KodiTestCase
 from .jellynet_fakes import FakeResponse, FakeSession

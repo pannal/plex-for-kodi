@@ -17,10 +17,9 @@ import math
 import threading
 import time
 
-from kodi_six import xbmc
-
 from lib import util
 from lib.i18n import T
+from lib.room_player import RoomPlayer
 
 ECHO = 1.5  # seconds after a command runs in which the player's own events are its, not the user's
 IN_STEP = 1.0  # seconds from the room within which a command doesn't seek
@@ -380,45 +379,16 @@ class Party:
         self.changed.set()
 
 
-class KodiPlayer(xbmc.Player):
-    """Kodi's player as a party sees it: what plays (Plex Uno's player's item, on the party's server), and its own
-    events handed to the party."""
+class KodiPlayer(RoomPlayer):
+    """Kodi's player as a party sees it (lib/room_player.py), and its own events handed to the party."""
 
     def __init__(self, server):
-        super().__init__()
-        self.server = server
+        super().__init__(server, T(35271, 'Watch party'))
         self.party = None
-
-    def playingKey(self):
-        from lib import player
-
-        video = player.PLAYER.video if self.isPlayingVideo() else None
-        if video is None or getattr(video, 'server', None) is not self.server:
-            return None
-        return str(video.ratingKey)
-
-    def position(self):
-        try:
-            return self.getTime()
-        except RuntimeError:
-            return 0.0
-
-    def isPaused(self):
-        return bool(xbmc.getCondVisibility('Player.Paused'))
-
-    def seek(self, seconds):
-        self.seekTime(max(0.0, seconds))
-
-    def setPaused(self, paused):
-        if self.isPaused() != paused:
-            self.pause()
 
     def sessionId(self, key):
         attempt = self.server.playback.attempts.get(key)
         return attempt.sessionId if attempt is not None else None
-
-    def notify(self, text):
-        util.showNotification(text, header=T(35271, 'Watch party'))
 
     def onAVStarted(self):
         if self.party:
