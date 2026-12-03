@@ -112,6 +112,12 @@ class SiloAccount:
             credentials.onChange(credentials)
         self.switchUser = True
         self.isAuthenticated = True
+        if pnUtil.ACCOUNT is self:
+            playback = getattr(pnUtil.INTERFACE, 'playbackManager', None)
+            if playback is not None:
+                playback.setUserID(self, reallyChanged=True)
+            if pnUtil.APP:
+                pnUtil.APP.trigger('account:response')
         return True
 
     def sessionEnded(self):

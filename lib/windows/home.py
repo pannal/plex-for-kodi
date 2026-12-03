@@ -2387,6 +2387,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('account:response', self.displayServerAndUser)
         plexapp.util.APP.on('account:online', self.onAccountOnline)
         plexapp.util.APP.on('account:session_ended', self.onSessionEnded)
+        plexapp.util.APP.on('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.on('change:no_episode_spoilers4', self.setDirty)
@@ -2422,6 +2423,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('account:response', self.displayServerAndUser)
         plexapp.util.APP.off('account:online', self.onAccountOnline)
         plexapp.util.APP.off('account:session_ended', self.onSessionEnded)
+        plexapp.util.APP.off('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.off('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.off('change:no_episode_spoilers4', self.setDirty)
@@ -2648,7 +2650,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
                 elif action == xbmcgui.ACTION_MOUSE_LEFT_CLICK:
                     self.showServers(mouse=True)
-                    self.setBoolProperty('show.servers', True)
+                    if providers.active().id == providers.PLEX:
+                        self.setBoolProperty('show.servers', True)
                     return
             elif controlID == self.USER_BUTTON_ID:
                 if action == xbmcgui.ACTION_SELECT_ITEM:
@@ -5312,6 +5315,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.changingServer = False
 
     def showServers(self, from_refresh=False, mouse=False):
+        if providers.active().id != providers.PLEX:
+            if not from_refresh:
+                self.doUserOption('switch_server')
+            return
+
         with self.lock:
             selection = None
             if from_refresh:
@@ -5486,6 +5494,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self._shuttingDown or self.closeOption:
             return
         self.closeOption = 'session_ended'
+        self.doClose()
+
+    def onVerificationRequired(self, *args, **kwargs):
+        if self._shuttingDown or self.closeOption:
+            return
+        self.closeOption = 'verification_required'
         self.doClose()
 
     def doUserOption(self, force_option=None):
