@@ -1542,21 +1542,29 @@ class MultiWindow(object):
     def open(cls, **kwargs):
         mw = cls(**kwargs)
         b = _MWBackground(mw.bgXML, mw.path, mw.theme, mw.res, multi_window=mw)
-        b.modal()
-        del b
-        import gc
-        gc.collect(2)
+        try:
+            b.modal()
+        finally:
+            b._multiWindow = None
+            ref = util.windowRef(b)
+            del b
+            util.collectIfAlive(ref)
         return mw
 
     def _open(self):
         while not MONITOR.abortRequested() and not self._allClosed:
             self._setupCurrent(self._next)
-            self._current.modal()
+            try:
+                self._current.modal()
+            finally:
+                for name in ('onFirstInit', 'onReInit', 'onClick', 'onFocus', 'onAction'):
+                    delattr(self._current, name)
 
-        self._current.doClose()
-        del self._current
-        del self._next
-        del self._currentOnAction
+        if self._current is not None:
+            self._current.doClose()
+            self._current = None
+            del self._currentOnAction
+        self._next = None
 
     def setProperty(self, key, value):
         self._properties[key] = value

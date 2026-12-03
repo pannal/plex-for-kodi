@@ -4,6 +4,7 @@ import json
 import os
 import random
 import threading
+from functools import partial
 
 import plexnet
 import six
@@ -612,10 +613,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
     @busy.dialog()
     def doClose(self, **kw):
-        self.closing = True
+        with self.lock:
+            self.closing = True
+            self.tasks.cancel()
         pnUtil.APP.off("watchlist:modified", self.setWatchlistDirty)
         util.MONITOR.off("library.back_home", self.goHomeRoot)
-        self.tasks.kill()
         kodigui.MultiWindow.doClose(self)
 
     def onFirstInit(self):
@@ -1220,18 +1222,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             return
 
         with self.lock:
-            if self.tasks and any(list(filter(lambda x: not x.finished, self.tasks))):
-                util.DEBUG_LOG("Waiting for tasks to finish")
-                with busy.BusyContext(delay=True, delay_time=0.2):
-                    while self.tasks and not util.MONITOR.abortRequested():
-                        task = self.tasks.pop()
-                        if task.isValid():
-                            task.cancel()
-                            ct = 0
-                            while not task.finished and not util.MONITOR.abortRequested() and ct < 40:
-                                xbmc.sleep(100)
-                                ct += 1
-                        del task
+            self.tasks.cancel()
+            self._listGeneration += 1
 
             try:
                 self.showPanelControl.reset()
@@ -1381,6 +1373,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 self.refill = True
 
         with self.lock:
+            self._listGeneration += 1
             self.showPanelControl.invalidate()
             win = self.nextWindow()
 
@@ -1879,6 +1872,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             totalSize = sectionAll.totalSize.asInt()
 
             if not totalSize:
+                self._cancelGridTasks()
                 self.showPanelControl.reset()
                 self.setKeyListItems([])
 
@@ -1912,6 +1906,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                                              type_=jl_type, bool_filters=bool_filters)
 
             if not jumpList:
+                self._cancelGridTasks()
                 self.showPanelControl.reset()
                 self.setKeyListItems([])
 
@@ -1950,48 +1945,68 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
         self.setProperty("items.count", str(totalSize))
 
+        generation = self._cancelGridTasks()
         self.showPanelControl.reset()
         self.keyListControl.reset()
 
-        # Start the background tasks to create the default items
-        self.tasks.add(tasks)
-        backgroundthread.BGThreader.addTasksToFront(tasks)
+        placeholders_ready = threading.Event()
+        filled = False
 
-        # Wait for the default items to be created
-        while backgroundthread.BGThreader.working() and not util.MONITOR.abortRequested():
-            util.MONITOR.waitFor()
+        def apply_first_page(items, start):
+            placeholders_ready.wait()
+            if filled:
+                self._chunkCallback(items, start, generation=generation)
 
-        self.setKeyListItems(jitems)
+        first_page = self._chunkRequest(0, callback=apply_first_page)
+        self.tasks.add(first_page)
+        retrieve_all = util.addonSettings.retrieveAllMediaUpFront
+        if not retrieve_all:
+            self.finalChunkPosition = ((totalSize - 1) // self.CHUNK_SIZE) * self.CHUNK_SIZE
+            self.alreadyFetchedChunkList.add(0)
+        backgroundthread.BGThreader.addTasksToFront([first_page])
+        # Fetch the first page while these offscreen placeholders are made. Bind in order on the window thread.
+        try:
+            for task in tasks:
+                if self.closing or generation != self._listGeneration or util.MONITOR.abortRequested():
+                    return
+                task.callback = partial(task.callback, generation=generation)
+                task.run()
+            with self.lock:
+                if self.closing or generation != self._listGeneration:
+                    return
+                self.setKeyListItems(jitems)
+                self.showPanelControl.selectItem(0)
+                self.setFocusId(self.POSTERS_PANEL_ID)
+                filled = True
+        finally:
+            if not filled:
+                first_page.cancel()
+            placeholders_ready.set()
 
-        self.showPanelControl.selectItem(0)
-        self.setFocusId(self.POSTERS_PANEL_ID)
+        if retrieve_all:
+            rest = [self._chunkRequest(start) for start in range(self.CHUNK_SIZE, totalSize, self.CHUNK_SIZE)]
+            if rest:
+                self.tasks.add(rest)
+                backgroundthread.BGThreader.addTasksToFront(rest)
 
-        tasks = []
-        for startChunkPosition in range(0, totalSize, self.CHUNK_SIZE):
-            tasks.append(
-                ChunkRequestTask().setup(
-                    self.section, startChunkPosition, self.CHUNK_SIZE, self._chunkCallback, filter_=self.getFilterOpts(),
-                    sort=self.getSortOpts(), subDir=self.subDir, bool_filters=bool_filters
-                )
-            )
-
-            # If we're retrieving media as we navigate then we just want to request the first
-            # chunk of media and stop.  We'll fetch the rest as the user navigates to those items
-            if not util.addonSettings.retrieveAllMediaUpFront:
-                # Calculate the end chunk's starting position based on the totalSize of items
-                self.finalChunkPosition = (totalSize // self.CHUNK_SIZE) * self.CHUNK_SIZE
-                # Keep track of the chunks we've already fetched by storing the chunk's starting position
-                self.alreadyFetchedChunkList.add(startChunkPosition)
-                break
-
-        self.tasks.add(tasks)
-        backgroundthread.BGThreader.addTasksToFront(tasks)
+    def _cancelGridTasks(self):
+        with self.lock:
+            self.tasks.cancel()
+            self._listGeneration += 1
+            return self._listGeneration
 
     def showPhotoItemProperties(self, photo):
         if photo.isFullObject():
             return
 
-        task = PhotoPropertiesTask().setup(photo, self._showPhotoItemProperties)
+        generation = self._listGeneration
+
+        def apply_photo(loaded):
+            with self.lock:
+                if not self.closing and generation == self._listGeneration:
+                    self._showPhotoItemProperties(loaded)
+
+        task = PhotoPropertiesTask().setup(photo, apply_photo)
         self.tasks.add(task)
         backgroundthread.BGThreader.addTasksToFront([task])
 
@@ -2104,33 +2119,24 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if keys:
             self._writeScrubberKey(keys[0])
 
-    def _defaultItemsCallback(self, items, key, firstMli):
+    def _defaultItemsCallback(self, items, key, firstMli, generation):
         if not items:
             return
 
-        while True:
-            self.lock.acquire()
-            # When creating the default items for the title sort we need to add them to the list
-            # in order.  So we look at the first index of the incoming items to see if it's the
-            # next batch of items to add.  If not then it releases the lock and adds a small delay
-            # so that other threads can grab the lock.
+        with self.lock:
+            if self.closing or generation != self._listGeneration:
+                return
             if key and firstMli:
-                if int(firstMli.getProperty('index')) != self.showPanelControl.size():
-                    self.lock.release()
-                    xbmc.sleep(1)
-                    continue
-
                 self.firstOfKeyItems[key] = firstMli
-
             self.showPanelControl.addItems(items)
-            self.lock.release()
-            break
 
-    def _chunkCallback(self, items, start):
+    def _chunkCallback(self, items, start, generation=None):
         if not self.showPanelControl or not items or self.closing:
             return
 
         with self.lock:
+            if self.closing or (generation is not None and generation != self._listGeneration):
+                return
             pos = start
             self.setBackground(items, pos, randomize=not util.addonSettings.dynamicBackgrounds)
 
@@ -2279,7 +2285,14 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
                     pos += 1
 
-        self.setBoolProperty('content.filling', False)
+            self.setBoolProperty('content.filling', False)
+
+    def _chunkRequest(self, start, callback=None):
+        callback = callback or partial(self._chunkCallback, generation=self._listGeneration)
+        return ChunkRequestTask().setup(
+            self.section, start, self.CHUNK_SIZE, callback, filter_=self.getFilterOpts(),
+            sort=self.getSortOpts(), subDir=self.subDir, bool_filters=self.boolFilters,
+        )
 
     def requestChunk(self, start):
         if util.addonSettings.retrieveAllMediaUpFront:
@@ -2296,9 +2309,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             util.DEBUG_LOG('Position {0} so requesting chunk {1}', start, startChunkPosition)
             # Keep track of the chunks we've already fetched by storing the chunk's starting position
             self.alreadyFetchedChunkList.add(startChunkPosition)
-            task = ChunkRequestTask().setup(self.section, startChunkPosition, self.CHUNK_SIZE,
-                                            self._chunkCallback, filter_=self.getFilterOpts(), sort=self.getSortOpts(),
-                                            subDir=self.subDir, bool_filters=self.boolFilters)
+            task = self._chunkRequest(startChunkPosition)
 
             self.tasks.add(task)
             backgroundthread.BGThreader.addTasksToFront([task])

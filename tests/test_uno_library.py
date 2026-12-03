@@ -92,6 +92,46 @@ class GridScrollTest(KodiTestCase):
         self.assertEqual([mock.call(50), mock.call(51), mock.call(52)], win.requestChunk.call_args_list)
 
 
+class LibraryOpenTest(KodiTestCase):
+    def test_the_grid_requests_page_one_before_binding_placeholders(self):
+        win = window()
+        win.section.type = 'movie'
+        win.section.all = mock.Mock(return_value=SimpleNamespace(totalSize=library.plexobjects.PlexValue(2)))
+        win.sort = 'addedAt'
+        win.subDir = win.closing = False
+        win._listGeneration = 0
+        win.lock = library.threading.Lock()
+        win.boolFilters = {}
+        win.tasks = library.backgroundthread.Tasks()
+        win.showPanelControl = mock.Mock()
+        win.keyListControl = mock.Mock()
+        win.setFocusId = mock.Mock()
+        win.POSTERS_PANEL_ID = 101
+        win.getFilterOpts = win.getSortOpts = lambda: None
+        win.sectionFoundEmpty = mock.Mock()
+        win.setKeyListItems = mock.Mock()
+        events = []
+        win.showPanelControl.addItems.side_effect = lambda items: events.append(('bind', len(items)))
+
+        worker = library.backgroundthread.BGThreader
+
+        def schedule(tasks):
+            for task in tasks:
+                if isinstance(task, library.ChunkRequestTask):
+                    events.append(('request', task.start))
+                else:
+                    task._run()
+
+        with mock.patch.object(library.busy.BusyWindow, 'create'), \
+                mock.patch.object(library, 'ITEM_TYPE', None), \
+                mock.patch.object(worker, 'addTasksToFront', side_effect=schedule), \
+                mock.patch.object(worker, 'working', create=True, return_value=False) as shared_queue:
+            win._fillShows()
+
+        self.assertEqual(events[:2], [('request', 0), ('bind', 2)])
+        shared_queue.assert_not_called()
+
+
 class TabsTest(UnoTestCase, KodiTestCase):
     def tabs(self, win):
         return [(m.getProperty('content.mode'), m.getProperty('current')) for m in win.tabList.items]
