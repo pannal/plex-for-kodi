@@ -1376,9 +1376,15 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                 came_from=mli.dataSource.show().ratingKey)
             )
         elif choice['key'] == 'delete':
-            self.delete(mli.dataSource)
-            self.episodesPaginator.leafCount = int(self.season.leafCount) if self.season else 0
-            self.fillEpisodes()
+            if self.delete(mli.dataSource):
+                if not self.closing:
+                    if self.episode == mli.dataSource:
+                        self.episode = None
+                    if self.episodesPaginator:
+                        if self.episodesPaginator._currentEpisode == mli.dataSource:
+                            self.episodesPaginator.setEpisode(None)
+                        self.episodesPaginator.leafCount = int(self.season.leafCount) if self.season else 0
+                    self.fillEpisodes()
         elif choice['key'] == 'playback_settings':
             self.playbackSettings(self.show_, pos, bottom)
         elif choice['key'] == 'refresh':
@@ -1445,9 +1451,15 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         if success:
             self.episodeListControl.removeItem(mli.pos())
             if not self.episodeListControl.size():
-                self.doClose()
+                self.dismiss()
             else:
-                (self.season or self.show_).reload()
+                try:
+                    (self.season or self.show_).reload()
+                except Exception:
+                    self.dismiss()
+                else:
+                    if self.season and not self.season.leafCount.asInt():
+                        self.dismiss()
         return success
 
     def checkForHeaderFocus(self, action, initial=False):
