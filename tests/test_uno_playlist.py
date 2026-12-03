@@ -109,7 +109,8 @@ class PlaylistTest(KodiTestCase):
         win = self.window(playlistType='audio')
         win.playlist.items.return_value = [1, 2]
         win.playlist.__len__.return_value = 2
-        win.playlist.extend.return_value = ['a', 'b']
+        # a page as listItems() gives it: each item knows its container, which has the playlist's total
+        win.playlist.extend.return_value = [mock.Mock(**{'container.totalSize.asInt.return_value': 2}) for _ in 'ab']
         win.playlistListControl = mock.Mock()
         win.updateListItem = lambda idx, pi, mli=None: mli
         win.trigger = mock.Mock()
