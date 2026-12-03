@@ -104,3 +104,25 @@ class HomeRowsTest(KodiTestCase):
                     home.SectionHubsTask().setup(films, display).run()
                 self.assertEqual(win.props.get('library.empty'), '1' if count == 0 else '')
                 self.assertEqual(library.sectionTabModes(films) == (), count == 0)
+
+
+class CountFailureTest(KodiTestCase):
+    def test_a_failed_count_keeps_the_rows_it_came_with(self):
+        import requests
+        from plexnet import plexlibrary
+
+        films = mock.Mock(spec=plexlibrary.MovieSection, key='1', title='Films', TYPE='movie', type='movie')
+        films.server = mock.Mock(uuid='server-a', DEFER_HUBS=True)
+        films.server.hubs.return_value = []
+        films.all.side_effect = requests.exceptions.ConnectionError('timed out')
+        shown = []
+        manager = SimpleNamespace(selectedServer=films.server)
+        with mock.patch.object(home.plexapp, 'SERVERMANAGER', manager), \
+                mock.patch.object(home.kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(home.util, 'ERROR') as error:
+            home.SectionHubsTask().setup(films, lambda section, hubs, **kwargs: shown.append(hubs)).run()
+
+        self.assertEqual(len(shown), 1)
+        self.assertFalse(shown[0].invalid)
+        self.assertIsNone(shown[0].libraryEmpty)
+        error.assert_not_called()
