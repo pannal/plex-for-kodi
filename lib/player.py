@@ -2,6 +2,7 @@ from __future__ import absolute_import
 import base64
 import json
 import threading
+import time
 import six
 import re
 import os
@@ -19,6 +20,7 @@ from . import colors
 from .windows import seekdialog, windowutils, blackoutdialog
 from . import util
 from . import seamless_branching
+from plexnet import dvr
 from .language_util import getNativeLanguages, resolveLanguage
 from plexnet import plexplayer
 from plexnet import plexapp
@@ -456,6 +458,8 @@ class SeekPlayerHandler(BasePlayerHandler):
         self._hookExit()
         self.ended = False
         self.baseOffset = offset / 1000.0
+        self.dvrEnd = None  # a recording in progress: its length (s) once it has finished
+        self.dvrEndChecked = 0  # look at once: a seek or Jump to live may land past the end
         self.seeking = seeking
         self.duration = duration
         self._lastDuration = duration
@@ -2061,12 +2065,47 @@ class SeekPlayerHandler(BasePlayerHandler):
                            self.queuingNext, self.stoppedManually, self.player.isPlayingVideo(), self.player.playState,
                            self.seekBackTo, self.pausedForSeek)
 
+        self.checkRecordingEnd()
+
         if self.dialog and getattr(self.dialog, "_ignoreTick", None) is not True:
             # if we missed removing the playback started event flag, make sure to remove it on the first tick
             if self.pbStartedSet and not self.pbStartedRemoved:
                 util.setGlobalBoolProperty('playback_started_event', False)
                 self.pbStartedRemoved = True
             self.dialog.tick()
+
+    dvrEnd = None
+    dvrEndChecked = 0
+    DVR_END_CHECK = 15  # seconds between looks for the finished recording, past its scheduled end
+    DVR_END_CHECK_EARLY = 120  # before it: only a recording stopped early can have finished
+
+    def checkRecordingEnd(self, now=None):
+        """
+        A recording in progress plays its live session, which goes on with the channel's next program once the
+        recording has finished. Stop at the end of what was recorded, like the end of a file.
+        """
+        playerObject = self.player.playerObject
+        if (not playerObject or not getattr(playerObject, 'dvrTuned', None) or self.ended
+                or self.seeking == self.SEEK_IN_PROGRESS or not self.player.isPlayingVideo()):
+            return False
+        if self.dvrEnd is None:
+            now = now if now is not None else time.time()
+            tuned = playerObject.dvrTuned
+            begins, length = getattr(tuned, 'beginsAt', None), getattr(tuned, 'duration', None)
+            scheduledEnd = begins + length // 1000 if begins and length else 0
+            interval = self.DVR_END_CHECK if now >= scheduledEnd else self.DVR_END_CHECK_EARLY
+            if now - self.dvrEndChecked < interval:
+                return False
+            self.dvrEndChecked = now
+            self.dvrEnd = dvr.finishedLength(self.player.video.getServer(), self.player.video)
+            if self.dvrEnd is None:
+                return False
+            util.LOG('DVR: the recording has finished, {0}s long', self.dvrEnd)
+        if self.trueTime < self.dvrEnd - 1:
+            return False
+        util.LOG('DVR: reached the end of the recording')
+        self.player.stop()
+        return True
 
     def close(self):
         BasePlayerHandler.close(self)
@@ -2851,6 +2890,10 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 self.playerObject = plexplayer.PlexPlayer(self.video, offset, forceUpdate=force_update, session_id=self.sessionID)
                 self.playerObject.build()
             self.playerObject = self.playerObject.getServerDecision()
+            if getattr(self.playerObject, 'dvrTuned', None):
+                # a recording in progress streams from where PlexPlayer put it (Jump to live, or capped at what is
+                # recorded so far): position the seek bar and the timeline from there, not from what was asked
+                offset = self.playerObject.seekValue
         except plexplayer.DecisionFailure as e:
             util.showNotification(e.reason, header=util.T(32448, 'Playback Failed!'))
             raise
