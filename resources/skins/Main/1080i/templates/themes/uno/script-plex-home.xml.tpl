@@ -36,6 +36,10 @@
     {% with group_id = i + 500 & hub_id = i + 400 %}
     <control type="group" id="{{ group_id }}">
         <visible>Integer.IsGreater(Container({{ hub_id }}).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
+        <!-- A row above the focused one is hidden once its slide up is over (the slides' 200 ms): alpha 0, which Kodi
+             doesn't draw, so the cover over the rows needn't be drawn at rest either. Back at once when the focus
+             comes back above it, while the cover (rows.moving, HomeWindow.setHubFocus()) hides it as it slides down. -->
+        <animation effect="fade" start="100" end="0" time="0" delay="200" reversible="false" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }})">Conditional</animation>
         <defaultcontrol>{{ hub_id }}</defaultcontrol>
         <width>1920</width>
         <height>{{ vscale(446) }}</height>
@@ -109,8 +113,12 @@
 
 {% block header %}
 <!-- The cover: the band above the anchor line, the background again over the rows that slid up into it. A grouplist,
-     as it clips to its own height. -->
+     as it clips to its own height. Drawn only while the rows slide (rows.moving, HomeWindow.setHubFocus()): at rest
+     the rows above the focused one are hidden (group 50's rows), and the band would cost a screen's worth of fill
+     each time the hero redraws. Alpha 0 rather than hidden: Kodi skips drawing it but keeps its images loaded and
+     their textures current, so it shows the same picture as the background the moment it draws again. -->
 <control type="grouplist">
+    <animation effect="fade" start="100" end="0" time="0" condition="String.IsEmpty(Window.Property(rows.moving))">Conditional</animation>
     <posx>0</posx>
     <posy>0</posy>
     <width>1920</width>
