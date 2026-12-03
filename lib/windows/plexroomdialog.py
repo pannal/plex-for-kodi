@@ -1,8 +1,9 @@
 # coding=utf-8
 """
 A Plex Watch Together room's screen: what the room plays and how, Play (its item, from where the room is) and Leave
-room, and who's in it. The option picker (dialog.SelectDialog), redrawn as the room changes and closed by itself when
-the room ends (plex_watch_together.runParty() takes it from there). Its rows and choices are plex_watch_together's.
+room (or, for its host, Start for everyone), and who's in it. The option picker (dialog.SelectDialog), redrawn as the
+room changes and closed by itself when the room ends, or - for its host - when everyone is ready to start
+(plex_watch_together.runParty() takes it from there). Its rows and choices are plex_watch_together's.
 """
 
 from lib import plex_watch_together
@@ -23,6 +24,11 @@ class PlexRoomDialog(dialog.SelectDialog):
             self.choice = None
             self.doClose()
             return
+        party = session.party
+        if party.hosting and not party.startedHere and party.everyoneReady():
+            self.choice = 'start'
+            self.doClose()
+            return
         if session.party.version != self.shownVersion:
             self.shownVersion = session.party.version
             position = self.optionsList.getSelectedPosition()
@@ -32,7 +38,7 @@ class PlexRoomDialog(dialog.SelectDialog):
 
 
 def show(session):
-    """The room's screen, until it closes: 'play', 'leave', or None (Back, or the room ended)."""
+    """The room's screen, until it closes: 'play', 'start', 'leave', or None (Back, or the room ended)."""
 
     def onChoice(key):
         if plex_watch_together.choose(session, key):

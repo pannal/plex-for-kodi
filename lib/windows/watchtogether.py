@@ -2,7 +2,7 @@
 """
 Watch together: Plex's Watch Together rooms (lib/plex_watch_together.py), Silo's watch party (lib/watch_together.py),
 Jellyfin's SyncPlay groups (lib/syncplay.py). Home's user menu opens the room; an item's screen (pre-play, an episode)
-puts the item on in it (Silo and Jellyfin). Each is imported only when used.
+puts the item on in it (on Plex, hosts a room on it). Each is imported only when used.
 """
 from __future__ import absolute_import
 
@@ -21,9 +21,8 @@ def offered():
 
 
 def offers(video):
-    """Whether an item's screen offers Watch together for video: a film or episode, on Silo or Jellyfin (Plex's rooms
-    are joined from Home)."""
-    return providers.activeId() in (providers.SILO, providers.JELLYFIN) and video.type in ('movie', 'episode')
+    """Whether an item's screen offers Watch together for video: a film or episode, where Home offers it."""
+    return offered() and video.type in ('movie', 'episode')
 
 
 def openRoom(server, window):
@@ -49,8 +48,14 @@ def openRoom(server, window):
 
 
 def start(video, window):
-    """An item's Watch together: a SyncPlay group plays video (Jellyfin), or the party this profile hosts has it up
-    next, with the file the server chose for it, or None for Silo to pick (Silo)."""
+    """An item's Watch together: a Watch Together room on it, with the people the host invites (Plex), a SyncPlay group
+    plays video (Jellyfin), or the party this profile hosts has it up next, with the file the server chose for it, or
+    None for Silo to pick (Silo)."""
+    if providers.activeId() == providers.PLEX:
+        from lib import plex_watch_together, watch_together
+        plex_watch_together.hostItem(video, watch_together.playerFor(window))
+        return
+
     if providers.activeId() == providers.JELLYFIN:
         from lib import syncplay
         syncplay.start_with_item(video, syncplay.player_for(window))

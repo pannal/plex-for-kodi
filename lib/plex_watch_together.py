@@ -2,8 +2,9 @@
 Watch together on Plex: Plex Watch Together, a room on together.plex.tv kept in step over Plex's sync relay
 (plexnet.watchtogether and plexnet.syncplay, from pannal/plex-for-kodi PR #300 by Michiel van Baak Jansen).
 
-A guest picks one of the rooms this account is in from Home's user menu (openRoom()) and watches the room's item from
-where the room is. Party keeps Kodi's player with the room: every member sends where it is once a second, and the last
+A host starts a room from an item's screen (hostItem()): picks who to invite, waits on the room's screen while they
+get ready, and starts it for everyone (or it starts once everyone is ready). A guest picks one of the rooms this
+account is in from Home's user menu (openRoom()) and watches the room's item from where the room is. Party keeps Kodi's player with the room: every member sends where it is once a second, and the last
 one to change something wins. The room's pause and play and a member's seek run here; a drift the relay's position
 shows is caught up by a seek forward when behind, or a slower tempo when a little ahead (Kodi 21+), never by a seek
 back (the member behind catches up on its side). A pause, play or seek here goes out to the room at once, and this
@@ -18,7 +19,7 @@ import threading
 import time
 
 from kodi_six import xbmc
-from plexnet import plexapp, syncplay, watchtogether
+from plexnet import plexapp, plexpeople, syncplay, watchtogether
 
 from lib import plex, util
 from lib.i18n import T
@@ -83,9 +84,12 @@ class Party:
     supervisor's thread), the player's own changes sent to it (onLocal*()), and a report once a second (tick()).
     """
 
-    def __init__(self, room, ratingKey, player, supervisor, clock=time.monotonic):
+    def __init__(self, room, ratingKey, player, supervisor, clock=time.monotonic, hosting=False, selfId=None):
         self.room, self.ratingKey, self.player, self.supervisor = room, ratingKey, player, supervisor
         self.clock = clock
+        self.hosting, self.selfId = hosting, None if selfId is None else str(selfId)
+        self.startedHere = False  # the host started the room
+        self._starting = False  # ... and its play hasn't gone out yet: it does once the item plays here
         self.ended = None
         self.version = 0  # counts the room's changes: its screen redraws on a new one
         self.remote, self.heardAt = None, None  # the last member's State, and when it came
@@ -116,6 +120,34 @@ class Party:
         """The room ended, or this Kodi left it: the player is the user's own again."""
         return self.ended is not None or self._stop.is_set()
 
+    def others(self):
+        """The account ids of everyone in the room but this one."""
+        return [str(userId) for userId in self.room.user_ids if str(userId) != self.selfId]
+
+    def everyoneReady(self):
+        """Whether everyone else in the room is on the relay and ready (the host may start it then)."""
+        session = self.supervisor.session
+        others = self.others()
+        return bool(others) and syncplay.members_ready(others, session.roster if session is not None else {})
+
+    # the host's start
+    def startRoom(self):
+        """The host starts the room: its play goes out as soon as the room's item plays here."""
+        self.startedHere = self._starting = True
+        self.version += 1
+
+    def _announceStart(self):
+        if not self._starting or self.over() or not self.roomItemPlaying():
+            return
+        self._starting = False
+        self.supervisor.mark_synced()  # the room's position is the host's from now
+        self._sendNow(False, self.player.position())
+        self.supervisor.set_ready(True, manually=True)
+
+    def onLocalStart(self):
+        """The player started something: the host's start goes out once it's the room's item."""
+        self._announceStart()
+
     # the room's States
     def onState(self, remote):
         """A member's State. Never raises: an exception on the supervisor's thread drops the relay connection."""
@@ -133,8 +165,8 @@ class Party:
         self.heard.set()
         if (self.started(), bool(remote.get('paused'))) != before:
             self.version += 1
-        if now - self._localAt < LOCAL_GRACE or not self.roomItemPlaying():
-            return
+        if self._starting or now - self._localAt < LOCAL_GRACE or not self.roomItemPlaying():
+            return  # the host's start, or a change here, hasn't landed yet: the room's older state would undo it
         sup = self.supervisor
         session = sup.session
         local = self.player.position()
@@ -218,9 +250,10 @@ class Party:
         """
         One report: where the room's item is here (not right after a change from the room: Kodi's state lags what was
         applied), or the room's own place, paused, away from it; and this member ready once the room's item has
-        loaded here and doesn't buffer.
+        loaded here and doesn't buffer (a host waiting to start the room is ready).
         """
         sup = self.supervisor
+        self._announceStart()  # in case Kodi's start event was missed
         ready = self.roomItemPlaying()
         if ready:
             if self.clock() >= max(self._echo.values(), default=float('-inf')):
@@ -232,6 +265,7 @@ class Party:
             session = sup.session
             position = session.remote.get('position', 0) if session is not None else 0
             sup.outbound_state({'position': position, 'paused': True, 'doSeek': False})
+            ready = self.hosting and not self.startedHere
         sup.set_ready(ready)
 
     def run(self):
@@ -327,6 +361,10 @@ class KodiPlayer(RoomPlayer):
             return False
         return True
 
+    def onAVStarted(self):
+        if self.party:
+            self.party.onLocalStart()
+
     def onPlayBackPaused(self):
         if self.party:
             self.party.onLocalPause(True)
@@ -343,11 +381,12 @@ class KodiPlayer(RoomPlayer):
 class Session:
     """The room this Kodi is in: its relay connection (the supervisor), its party, and the player's events."""
 
-    def __init__(self, room, api, server, ratingKey, supervisor):
+    def __init__(self, room, api, server, ratingKey, supervisor, hosting=False, selfId=None, video=None):
         self.room, self.api, self.server, self.ratingKey = room, api, server, ratingKey
         self.supervisor = supervisor
+        self._video = video  # the host's item, already loaded
         self.player = KodiPlayer(server)
-        self.party = Party(room, ratingKey, self.player, supervisor)
+        self.party = Party(room, ratingKey, self.player, supervisor, hosting=hosting, selfId=selfId)
         self.player.party = self.party
         supervisor.on_state = self.party.onState
         supervisor.on_roster = self.party.onRoster
@@ -361,6 +400,8 @@ class Session:
 
     def video(self):
         """The room's item, or None when its server doesn't have it (or didn't answer)."""
+        if self._video is not None:
+            return self._video
         try:
             return self.server.getObject('/library/metadata/' + self.ratingKey)
         except Exception as e:  # noqa: BLE001 - whatever failed, it can't play here
@@ -417,7 +458,7 @@ def sourceOf(room):
     return None if server is None else (server, ratingKey)
 
 
-def _begin(room, api, server, ratingKey):
+def _begin(room, api, server, ratingKey, hosting=False, video=None):
     global CURRENT
     if CURRENT is not None:
         CURRENT.disconnect()
@@ -429,7 +470,9 @@ def _begin(room, api, server, ratingKey):
         abort=util.MONITOR.abortRequested,
         log=util.DEBUG_LOG,
     )
-    CURRENT = Session(room, api, server, ratingKey, supervisor)
+    CURRENT = Session(
+        room, api, server, ratingKey, supervisor, hosting=hosting, selfId=plexapp.ACCOUNT.ID, video=video
+    )
     CURRENT.begin()
     return CURRENT
 
@@ -481,7 +524,8 @@ def runParty(session, play, screen=None, ask=None, watch=True):
     """
     The room on the main thread: its item from where the room is (watch), then - stopped, and staying - the room's
     screen, until this Kodi leaves the room, the room ends, or Back from the screen (the room goes on; Home's Watch
-    together comes back to it). screen(session) -> 'play', 'leave' or None; ask(text) -> bool.
+    together comes back to it). screen(session) -> 'play', 'start' (the host starts the room), 'leave' or None;
+    ask(text) -> bool.
     """
     screen = screen or _screen
     ask = ask or _ask
@@ -501,7 +545,9 @@ def runParty(session, play, screen=None, ask=None, watch=True):
         if how == 'leave':
             session.leave()
             return
-        if how != 'play':
+        if how == 'start':
+            session.party.startRoom()
+        elif how != 'play':
             return
         watch = True
 
@@ -526,31 +572,38 @@ def _ask(text):
 
 def partyRows(party):
     """
-    The room's screen as SelectDialog options, (key, label, ticked): what it plays and how, Play and Leave room, and
-    who's in it - ready (its item loaded), joined (on the relay) or only invited.
+    The room's screen as SelectDialog options, (key, label, ticked): what it plays and how, Play (or, for a host who
+    hasn't started it, how many are ready and Start for everyone) and Leave room, and who's in it - the host, ready
+    (its item loaded), joined (on the relay) or only invited.
     """
     from lib.windows.dialog import optionGroup
 
-    title = party.room.title or ''
-    if not party.started():
-        status = (title, T(35412, 'Waiting for the host to start'))
-    elif party.remote.get('paused'):
-        status = (T(35344, 'Paused: {0}').format(title), '')
-    else:
-        status = (T(35343, 'Playing: {0}').format(title), '')
-    rows = [
-        ('status', status, False),
-        ('play', T(35337, 'Play'), False),
-        ('leave', T(35413, 'Leave room'), False),
-        optionGroup(T(35340, 'Participants')),
-    ]
     session = party.supervisor.session
     roster = dict(session.roster) if session is not None else {}
     ready = syncplay.ready_member_ids(roster)
     joined = {userId for userId in map(_userId, roster) if userId is not None}
+    title = party.room.title or ''
+    if party.hosting and not party.startedHere:
+        others = party.others()
+        count = T(35281, '{0} of {1} ready').format(len(set(others) & ready), len(others))
+        status, action = (T(35279, 'Up next: {0}').format(title), count), ('start', T(35282, 'Start for everyone'))
+    elif not party.started():
+        status, action = (title, T(35412, 'Waiting for the host to start')), ('play', T(35337, 'Play'))
+    elif party.remote.get('paused'):
+        status, action = (T(35344, 'Paused: {0}').format(title), ''), ('play', T(35337, 'Play'))
+    else:
+        status, action = (T(35343, 'Playing: {0}').format(title), ''), ('play', T(35337, 'Play'))
+    rows = [
+        ('status', status, False),
+        action + (False,),
+        ('leave', T(35413, 'Leave room'), False),
+        optionGroup(T(35340, 'Participants')),
+    ]
     for user in party.room.participants:
         userId = str(user.get('id'))
-        if userId in ready:
+        if party.hosting and userId == party.selfId:
+            state = T(35287, 'Host')
+        elif userId in ready:
             state = T(35288, 'Ready')
         elif userId in joined:
             state = T(35415, 'Joined')
@@ -561,5 +614,93 @@ def partyRows(party):
 
 
 def choose(session, key):
-    """A room screen choice: True when the screen stays open, False when it closes on it (Play, Leave room)."""
-    return key not in ('play', 'leave')
+    """A room screen choice: True when the screen stays open, False when it closes on it (Play, Start, Leave room)."""
+    return key not in ('play', 'start', 'leave')
+
+
+def hostItem(video, play, invitees=None, pickPeople=None, screen=None, ask=None, api=None):
+    """
+    An item's Watch together on Plex: a new room on it with the people picked to invite, then its screen, where the
+    host starts it (runParty()). In this item's room already, its screen; in another, it's left first if the user
+    says so. invitees(video) -> plexpeople.Invitee list; pickPeople(heading, people) -> the chosen ones.
+    """
+    ask = ask or _ask
+    server = getattr(video, 'server', None)
+    machine = getattr(server, 'uuid', None)
+    ratingKey = str(video.ratingKey)
+    if not machine:
+        _notify(T(35421, "This item can't be watched together"))
+        return
+    session = current()
+    if session is not None:
+        if parse_source_uri(session.room.source_uri) == (machine, ratingKey):
+            runParty(session, play, screen=screen, ask=ask, watch=False)
+            return
+        if not ask(T(35417, 'Leave the room?')):
+            return
+        session.leave()
+    people = (invitees or _invitees)(video)
+    if not people:
+        _notify(T(35420, 'No one to invite'))
+        return
+    chosen = (pickPeople or _pickPeople)(T(35418, 'Invite people'), people)
+    if not chosen:
+        return
+    api = api or watchtogether.RoomsApi(plexapp.ACCOUNT.authToken)
+    sourceUri = f'server://{machine}/com.plexapp.plugins.library/library/metadata/{ratingKey}'
+    try:
+        room = api.create(sourceUri, video.title, users=[person.id for person in chosen])
+    except watchtogether.WatchTogetherError as e:
+        util.LOG('Watch together: making the room failed: {0}', e.__class__.__name__)
+        _notify(T(35349, "Couldn't start Watch together"))
+        return
+    session = _begin(room, api, server, ratingKey, hosting=True, video=video)
+    runParty(session, play, screen=screen, ask=ask, watch=False)
+
+
+def _accountId(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def invitees(video):
+    """
+    Who can be invited to watch video together: this account's Home users, and its Plex friends who can reach the
+    item's server (plexnet.plexpeople) - the Home users alone when plex.tv doesn't answer.
+    """
+    account = plexapp.ACCOUNT
+    plexpeople.CLIENT_ID = plex.CLIENT_ID
+    plexpeople.VERSION = util.ADDON.getAddonInfo('version')
+    home = []
+    for user in account.homeUsers or []:
+        userId = _accountId(user.get('id'))
+        if userId is not None:
+            home.append(
+                {'id': userId, 'title': user.get('title') or user.get('username') or '', 'thumb': user.get('thumb') or ''}
+            )
+    selfId = _accountId(account.ID)
+    owned = bool(getattr(video.server, 'owned', False))
+    try:
+        return plexpeople.eligible_invitees(account.authToken, video.server.uuid, owned, home, self_id=selfId)
+    except Exception:  # noqa: BLE001 - whatever failed, the Home users can still be invited
+        util.ERROR()
+        return [plexpeople.Invitee(h['id'], h['title'], h['thumb'], not owned) for h in home if h['id'] != selfId]
+
+
+def _invitees(video):
+    from lib.windows import busy
+
+    return busy.dialog()(invitees)(video)
+
+
+def _pickPeople(heading, people):
+    from kodi_six import xbmcgui
+
+    labels = [
+        T(35419, '{0} (may not have this server)').format(person.title) if person.access_unknown else person.title
+        for person in people
+    ]
+    chosen = xbmcgui.Dialog().multiselect(heading, labels)
+    return [people[i] for i in chosen or ()]

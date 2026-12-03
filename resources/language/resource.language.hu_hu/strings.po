@@ -4616,3 +4616,19 @@ msgstr ""
 msgctxt "#35417"
 msgid "Leave the room?"
 msgstr ""
+
+msgctxt "#35418"
+msgid "Invite people"
+msgstr ""
+
+msgctxt "#35419"
+msgid "{0} (may not have this server)"
+msgstr ""
+
+msgctxt "#35420"
+msgid "No one to invite"
+msgstr ""
+
+msgctxt "#35421"
+msgid "This item can't be watched together"
+msgstr ""

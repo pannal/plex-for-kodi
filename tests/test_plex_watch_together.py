@@ -16,7 +16,7 @@ import xbmc
 from kodienv import ENV
 
 ENV.abort_requested = True  # importing lib.player starts its monitor thread otherwise, and the run never ends
-from plexnet import watchtogether
+from plexnet import plexpeople, watchtogether
 
 import lib.player  # noqa: F401 - see above
 from lib import plex_watch_together as pwt
@@ -122,9 +122,11 @@ def room(**changes):
     return watchtogether.Room(data)
 
 
-def party(player=None, forward_delay=0.0, now=1000.0):
+def party(player=None, forward_delay=0.0, now=1000.0, hosting=False):
     clock = Clock(now)
-    return pwt.Party(room(), KEY, player or FakePlayer(), FakeSupervisor(forward_delay), clock=clock), clock
+    p = pwt.Party(room(), KEY, player or FakePlayer(), FakeSupervisor(forward_delay), clock=clock, hosting=hosting,
+                  selfId='1')
+    return p, clock
 
 
 def state(position, paused=False, doSeek=False):
@@ -402,7 +404,13 @@ class SourceAndIdentityTest(KodiTestCase):
 
 class FakeApi:
     def __init__(self, rooms=(), fail=None):
-        self.listed, self.fail, self.left = list(rooms), fail, []
+        self.listed, self.fail, self.left, self.created = list(rooms), fail, [], []
+
+    def create(self, source_uri, title, users=None):
+        if self.fail:
+            raise self.fail
+        self.created.append((source_uri, title, users))
+        return room(title=title, users=[{'id': 4242, 'title': 'Me'}] + [{'id': i, 'title': f'P{i}'} for i in users])
 
     def rooms(self):
         if self.fail:
@@ -591,6 +599,234 @@ class PartyRowsTest(KodiTestCase):
         self.assertIsNone(w.choice)
 
 
+class HostPartyTest(KodiTestCase):
+    def test_a_started_room_goes_out_as_the_hosts_play_once_its_item_plays(self):
+        p, _ = party(FakePlayer(key=None), hosting=True)
+        p.startRoom()
+        p.onState(state(0.0, paused=True))  # a guest waiting at the start
+        p.player.key, p.player.at = KEY, 0.4
+        p.onState(state(0.0, paused=True))  # before the host's play went out: not applied
+        self.assertEqual(p.player.calls, [])
+
+        p.onLocalStart()
+
+        self.assertEqual(p.supervisor.calls, ['synced', 'state', 'send'])
+        self.assertEqual(p.supervisor.snapshots[-1], {'position': 0.4, 'paused': False, 'doSeek': False})
+        self.assertEqual(p.supervisor.readiness, [(True, True)])
+
+    def test_a_missed_start_event_is_caught_by_the_next_report(self):
+        p, _ = party(FakePlayer(key=None), hosting=True)
+        p.startRoom()
+        p.player.key = KEY
+
+        p.tick()
+
+        self.assertIn({'position': 100.0, 'paused': False, 'doSeek': False}, p.supervisor.snapshots)
+        self.assertIn('send', p.supervisor.calls)
+
+    def test_a_host_waiting_to_start_is_ready_a_guest_away_from_the_item_is_not(self):
+        host, _ = party(FakePlayer(key=None), hosting=True)
+        guest, _ = party(FakePlayer(key=None))
+
+        host.tick()
+        guest.tick()
+
+        self.assertEqual(host.supervisor.readiness, [(True, False)])
+        self.assertEqual(guest.supervisor.readiness, [(False, False)])
+
+    def test_everyone_invited_and_ready_starts_the_room(self):
+        p, _ = party(hosting=True)  # the host is user 1; Ann, bob (2) and Cy (3) are in the room
+        self.assertFalse(p.everyoneReady())
+
+        p.supervisor.session.roster = {BOB: {'isReady': True}}
+        self.assertFalse(p.everyoneReady())
+
+        cy = '{"deviceIdentifier":"c","deviceName":"Cy","userID":"3"}'
+        p.supervisor.session.roster = {BOB: {'isReady': True}, cy: {'isReady': True}}
+        self.assertTrue(p.everyoneReady())
+
+        p.room = room(users=[{'id': 1, 'title': 'Ann'}])  # no one else
+        self.assertFalse(p.everyoneReady())
+
+    def test_the_hosts_screen_before_and_after_the_start(self):
+        p, _ = party(FakePlayer(key=None), hosting=True)
+        p.supervisor.session.roster = {BOB: {'isReady': True}}
+
+        self.assertEqual(
+            pwt.partyRows(p),
+            [
+                ('status', ('Up next: Movie night', '1 of 2 ready'), False),
+                ('start', 'Start for everyone', False),
+                ('leave', 'Leave room', False),
+                dialog.optionGroup('Participants'),
+                ('member', ('Ann', 'Host'), False),
+                ('member', ('bob', 'Ready'), False),
+                ('member', ('Cy', 'Invited'), False),
+            ],
+        )
+        self.assertFalse(pwt.choose(SimpleNamespace(party=p), 'start'))
+
+        p.startRoom()
+        p.onState(state(30.0))
+        self.assertEqual(pwt.partyRows(p)[:2], [('status', ('Playing: Movie night', ''), False), ('play', 'Play', False)])
+
+    def test_the_hosts_screen_closes_to_start_once_everyone_is_ready(self):
+        p, _ = party(hosting=True)
+        cy = '{"deviceIdentifier":"c","deviceName":"Cy","userID":"3"}'
+        w = plexroomdialog.PlexRoomDialog.__new__(plexroomdialog.PlexRoomDialog)
+        w.session, w.shownVersion, w.choice = SimpleNamespace(party=p, active=True), p.version, None
+        w.optionsList, w.showOptions, w.doClose = mock.Mock(), mock.Mock(), mock.Mock()
+
+        w.tick()
+        w.doClose.assert_not_called()
+
+        p.supervisor.session.roster = {BOB: {'isReady': True}, cy: {'isReady': True}}
+        w.tick()
+        w.doClose.assert_called_once_with()
+        self.assertEqual(w.choice, 'start')
+
+
+class HostItemTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.server = mock.Mock(uuid='abc123')
+        self.video = mock.Mock(ratingKey=718821, title='Heat', server=self.server)
+        self.supervisors = []
+
+        def supervisor(room, identity, token, ws_factory, **kwargs):
+            sup = FakeSupervisor()
+            sup.made = room.id
+            self.supervisors.append(sup)
+            return sup
+
+        account = mock.Mock(ID='4242', authToken='account-token')
+        for patch in (
+            mock.patch.object(pwt.watchtogether, 'SessionSupervisor', side_effect=supervisor),
+            mock.patch.object(pwt, 'KodiPlayer', side_effect=lambda server: FakePlayer(key=None)),
+            mock.patch.object(pwt.plexapp, 'ACCOUNT', account),
+            mock.patch.object(pwt.plex, 'CLIENT_ID', 'kodi-client'),
+            mock.patch.object(pwt.plex, 'getFriendlyName', return_value='Living room'),
+            mock.patch.object(pwt.Party, 'start'),
+            mock.patch.object(util, 'showNotification'),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.addCleanup(setattr, pwt, 'CURRENT', None)
+        self.people = [plexpeople.Invitee(7, 'Ann', '', False), plexpeople.Invitee(8, 'bob', '', True)]
+        self.played = []
+
+    def play(self, video, seconds):
+        self.played.append((video, seconds))
+
+    def notices(self):
+        return [c.args[0] for c in util.showNotification.call_args_list]
+
+    def host(self, api, screen, pick=lambda heading, people: people[:1], ask=lambda text: False):
+        pwt.hostItem(self.video, self.play, invitees=lambda video: self.people, pickPeople=pick, screen=screen,
+                     ask=ask, api=api)
+
+    def test_the_host_invites_people_into_a_new_room_and_waits_on_its_screen(self):
+        api, screens = FakeApi(), []
+
+        self.host(api, screen=lambda s: screens.append(s) or 'leave')
+
+        self.assertEqual(api.created, [(URI, 'Heat', [7])])
+        self.assertTrue(screens[0].party.hosting)
+        self.assertEqual(screens[0].party.selfId, '4242')
+        self.assertEqual(self.played, [])
+        self.assertEqual(api.left, ['room-1'])  # left from its screen
+
+    def test_start_for_everyone_plays_the_item_from_the_start_and_starts_the_room(self):
+        api, screens = FakeApi(), iter(['start', 'leave'])
+        sessions = []
+
+        self.host(api, screen=lambda s: sessions.append(s) or next(screens))
+
+        self.assertEqual(self.played, [(self.video, 0.0)])
+        self.assertTrue(sessions[0].party.startedHere)
+
+    def test_no_one_to_invite_says_so(self):
+        self.people = []
+        api = FakeApi()
+
+        self.host(api, screen=mock.Mock())
+
+        self.assertEqual(self.notices(), ['No one to invite'])
+        self.assertEqual(api.created, [])
+
+    def test_backing_out_of_the_people_picker_makes_no_room(self):
+        api = FakeApi()
+        for pick in (lambda h, p: None, lambda h, p: []):
+            self.host(api, screen=mock.Mock(), pick=pick)
+
+        self.assertEqual((api.created, self.supervisors), ([], []))
+
+    def test_a_room_plex_tv_wont_make_says_so(self):
+        api = FakeApi(fail=watchtogether.WatchTogetherError('POST /rooms -> 500'))
+
+        self.host(api, screen=mock.Mock())
+
+        self.assertEqual(self.notices(), ["Couldn't start Watch together"])
+        self.assertEqual(self.supervisors, [])
+
+    def test_an_item_without_its_servers_id_cant_be_watched_together(self):
+        self.server.uuid = None
+        api = FakeApi()
+
+        self.host(api, screen=mock.Mock())
+
+        self.assertEqual(self.notices(), ["This item can't be watched together"])
+        self.assertEqual(api.created, [])
+
+    def test_in_this_items_room_its_screen_opens(self):
+        api = FakeApi()
+        self.host(api, screen=lambda s: None)  # back from the screen: still in the room
+        screens = []
+
+        self.host(api, screen=lambda s: screens.append(s) or None)
+
+        self.assertEqual(len(api.created), 1)
+        self.assertEqual(screens, [pwt.current()])
+
+    def test_in_another_room_it_asks_to_leave_it_first(self):
+        api = FakeApi()
+        self.host(api, screen=lambda s: None)
+        self.video.ratingKey = 1
+
+        self.host(api, screen=lambda s: None, ask=lambda text: False)  # stays
+        self.assertEqual((len(api.created), api.left), (1, []))
+
+        asked = []
+        self.host(api, screen=lambda s: None, ask=lambda text: asked.append(text) or True)
+        self.assertEqual(asked, ['Leave the room?'])
+        self.assertEqual(api.left, ['room-1'])
+        self.assertEqual(len(api.created), 2)
+
+
+class InviteesTest(KodiTestCase):
+    def test_home_users_and_friends_who_can_reach_the_server(self):
+        account = mock.Mock(ID='4242', authToken='account-token', homeUsers=[
+            {'id': '4242', 'title': 'Me'}, {'id': '7', 'title': 'Ann', 'thumb': 't'}, {'id': 'x'}])
+        video = mock.Mock(server=mock.Mock(uuid='abc123', owned=True))
+        with mock.patch.object(pwt.plexapp, 'ACCOUNT', account), \
+                mock.patch.object(pwt.plex, 'CLIENT_ID', 'kodi-client'), \
+                mock.patch.object(plexpeople, 'eligible_invitees', return_value=['someone']) as eligible:
+            self.assertEqual(pwt.invitees(video), ['someone'])
+
+        eligible.assert_called_once_with(
+            'account-token', 'abc123', True,
+            [{'id': 4242, 'title': 'Me', 'thumb': ''}, {'id': 7, 'title': 'Ann', 'thumb': 't'}], self_id=4242)
+        self.assertEqual(plexpeople.CLIENT_ID, 'kodi-client')
+
+    def test_home_users_alone_when_plex_tv_fails(self):
+        account = mock.Mock(ID='4242', authToken='account-token', homeUsers=[{'id': '4242'}, {'id': '7', 'title': 'Ann'}])
+        video = mock.Mock(server=mock.Mock(uuid='abc123', owned=False))
+        with mock.patch.object(pwt.plexapp, 'ACCOUNT', account), \
+                mock.patch.object(plexpeople, 'eligible_invitees', side_effect=RuntimeError('boom')), \
+                mock.patch.object(util, 'ERROR'):
+            self.assertEqual(pwt.invitees(video), [plexpeople.Invitee(7, 'Ann', '', True)])
+
+
 class PlexKodiPlayerTest(KodiTestCase):
     def setUp(self):
         super().setUp()
@@ -668,13 +904,19 @@ class PlexKodiPlayerTest(KodiTestCase):
     def test_kodis_events_go_to_the_party(self):
         self.player.party = mock.Mock()
 
+        self.player.onAVStarted()
         self.player.onPlayBackPaused()
         self.player.onPlayBackResumed()
         self.player.onPlayBackSeek(61500, 1000)
 
         self.assertEqual(
             self.player.party.mock_calls,
-            [mock.call.onLocalPause(True), mock.call.onLocalPause(False), mock.call.onLocalSeek(61.5)],
+            [
+                mock.call.onLocalStart(),
+                mock.call.onLocalPause(True),
+                mock.call.onLocalPause(False),
+                mock.call.onLocalSeek(61.5),
+            ],
         )
 
 
@@ -686,16 +928,20 @@ class DispatcherTest(KodiTestCase):
             with self.subTest(signedIn=signedIn, offline=offline), \
                     mock.patch.object(pwt.plexapp, 'ACCOUNT', account):
                 self.assertEqual(dispatcher.offered(), offered)
-                self.assertFalse(dispatcher.offers(mock.Mock(type='movie')))  # rooms are joined from Home for now
+                self.assertEqual(dispatcher.offers(mock.Mock(type='movie')), offered)
+                self.assertEqual(dispatcher.offers(mock.Mock(type='episode')), offered)
+                self.assertFalse(dispatcher.offers(mock.Mock(type='show')))
 
-    def test_plex_opens_its_rooms_and_home_closing_leaves_the_relay(self):
+    def test_plex_opens_its_rooms_hosts_an_item_and_home_closing_leaves_the_relay(self):
         util.setSetting('server_type', 'plex')
-        with mock.patch.object(pwt, 'openRoom') as openRoom, \
+        with mock.patch.object(pwt, 'openRoom') as openRoom, mock.patch.object(pwt, 'hostItem') as hostItem, \
                 mock.patch.object(watch_together, 'playerFor', return_value='play') as playerFor, \
                 mock.patch.object(pwt, 'leaveCurrent') as leaveCurrent:
             dispatcher.openRoom('server', 'window')
+            dispatcher.start('video', 'window')
             dispatcher.leave()
 
-        playerFor.assert_called_once_with('window')
+        self.assertEqual(playerFor.call_args_list, [mock.call('window')] * 2)
         openRoom.assert_called_once_with('play')
+        hostItem.assert_called_once_with('video', 'play')
         leaveCurrent.assert_called_once_with()
