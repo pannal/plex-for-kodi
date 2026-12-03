@@ -451,7 +451,7 @@
                             <posy>0</posy>
                             <width>264</width>
                             <height>{{ vscale(384) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="group">
                             <posx>3</posx>
@@ -531,7 +531,7 @@
                                 <posy>0</posy>
                                 <width>264</width>
                                 <height>{{ vscale(384) }}</height>
-                                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                             </control>
                             <control type="group">
                                 <posx>3</posx>
@@ -764,7 +764,7 @@
                             <posy>0</posy>
                             <width>536</width>
                             <height>{{ vscale(312) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="group">
                             <posx>3</posx>
@@ -863,7 +863,7 @@
                                 <posy>0</posy>
                                 <width>536</width>
                                 <height>{{ vscale(312) }}</height>
-                                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                             </control>
                             <control type="group">
                                 <posx>3</posx>
@@ -1012,7 +1012,7 @@
                             <posy>0</posy>
                             <width>264</width>
                             <height>{{ vscale(384) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="group">
                             <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
@@ -1133,7 +1133,7 @@
                                 <posy>0</posy>
                                 <width>264</width>
                                 <height>{{ vscale(384) }}</height>
-                                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                             </control>
                             <control type="group">
                                 <posx>3</posx>
