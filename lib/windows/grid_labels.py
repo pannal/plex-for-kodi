@@ -93,19 +93,6 @@ def seasonEpisode(item):
                                     T(32311, 'E').format(item.get('index')))
 
 
-def menuHeading(item):
-    """An item's menu heading (the hub and grid items' pickers): "Title (Year)" for a film or show, "Show (Season 2)"
-    for a season, "Show (S1 • E2)" for an episode."""
-    if item.TYPE == 'episode':
-        title, extra = item.get('grandparentTitle') or item.defaultTitle, seasonEpisode(item)
-    elif item.TYPE == 'season':
-        title, extra = item.get('parentTitle'), item.defaultTitle
-    else:
-        title, extra = item.defaultTitle, item.get('year')
-    title, extra = u'{0}'.format(title or ''), u'{0}'.format(extra or '')
-    return u'{0} ({1})'.format(title, extra) if title and extra else title or extra
-
-
 def seasonsOrEpisodes(show):
     """"5 seasons", or "12 episodes" for a show of one season."""
     seasons = show.get('childCount').asInt()

@@ -13,7 +13,7 @@ from jellynet.client import ClientIdentity
 from jellynet.discovery import Found
 from kodienv import ENV
 
-from lib import jellyfin
+from lib import jellyfin, stored_servers
 from lib.windows import jellyfinsignin as signin
 
 from .base import KodiTestCase, fixture
@@ -41,25 +41,25 @@ class StoredServersTest(KodiTestCase):
             ('http://jellyfin.lan:8096', '00000000000000000000000000000001', 'Home Jellyfin'),
         )
         self.assertEqual(session.calls[0]['url'], 'http://jellyfin.lan:8096/System/Info/Public')
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://jellyfin.lan:8096'])
+        self.assertEqual([s.baseUrl for s in jellyfin.SERVERS.all()], ['http://jellyfin.lan:8096'])
 
     def test_same_server_new_address_updates(self):
         jellyfin.addServer('http://jellyfin.lan:8096', IDENTITY, session=FakeSession(public_info()))
         jellyfin.addServer('https://media.example.com/jf/', IDENTITY, session=FakeSession(public_info()))
 
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['https://media.example.com/jf'])
+        self.assertEqual([s.baseUrl for s in jellyfin.SERVERS.all()], ['https://media.example.com/jf'])
 
     def test_rejects_unsupported_server(self):
         older = dict(json.loads(fixture('jellynet', 'system_info_public_10_11.json')), Version='10.10.7')
         with self.assertRaises(errors.JellyfinIncompatible):
             jellyfin.addServer('http://old.lan:8096', IDENTITY, session=FakeSession(FakeResponse(200, older)))
 
-        self.assertEqual(jellyfin.storedServers(), [])
+        self.assertEqual(jellyfin.SERVERS.all(), [])
 
     def test_unreadable_setting_means_no_servers(self):
         ENV.settings[jellyfin.SERVERS_SETTING] = 'not json'
 
-        self.assertEqual(jellyfin.storedServers(), [])
+        self.assertEqual(jellyfin.SERVERS.all(), [])
 
     def test_moved_server_relocated_by_id(self):
         old = jellyfin.addServer('http://192.168.1.10:8096', IDENTITY, session=FakeSession(public_info('srv-1')))
@@ -70,13 +70,13 @@ class StoredServersTest(KodiTestCase):
 
         self.assertIsNotNone(moved)
         self.assertEqual(moved.baseUrl, 'http://192.168.1.40:8096')
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.40:8096'])
+        self.assertEqual([s.baseUrl for s in jellyfin.SERVERS.all()], ['http://192.168.1.40:8096'])
 
         # Another server claiming the same discovery ID fails identity verification and leaves stored address untouched.
         impostor = [Found('http://192.168.1.99:8096', 'srv-1', 'Impostor')]
         with mock.patch.object(jellyfin.discovery, 'discover', return_value=impostor):
             self.assertIsNone(jellyfin.relocate(moved, IDENTITY, session=FakeSession(public_info('srv-other'))))
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.40:8096'])
+        self.assertEqual([s.baseUrl for s in jellyfin.SERVERS.all()], ['http://192.168.1.40:8096'])
 
 
 TWO_SERVERS = [
@@ -131,7 +131,7 @@ class ConnectScreenTest(KodiTestCase):
         stored = self.connect(window, session=FakeSession(public_info('srv-1')))
 
         self.assertEqual((stored.baseUrl, stored.serverId), ('http://jellyfin.lan:8096', 'srv-1'))
-        self.assertEqual([s.serverId for s in jellyfin.storedServers()], ['srv-1'])
+        self.assertEqual([s.serverId for s in jellyfin.SERVERS.all()], ['srv-1'])
         self.assertTrue(window.closed)
         props = ENV.window_props[13001]
         self.assertEqual(props.get('label.title'), 'Connect to Server')
@@ -177,14 +177,14 @@ class ConnectScreenTest(KodiTestCase):
         window = connect_window(click(signin.PinLoginWindow.CANCEL_ID))
 
         self.assertIsNone(self.connect(window))
-        self.assertEqual(jellyfin.storedServers(), [])
+        self.assertEqual(jellyfin.SERVERS.all(), [])
         self.assertTrue(window.closed)
 
 
 class PickerTest(KodiTestCase):
     def setUp(self):
         super().setUp()
-        self.picker = mock.patch.object(jellyfin, 'showOptionsDialog').start()
+        self.picker = mock.patch.object(stored_servers, 'showOptionsDialog').start()
         self.addCleanup(mock.patch.stopall)
 
     def test_picker_lists_servers_and_add(self):
@@ -201,7 +201,7 @@ class PickerTest(KodiTestCase):
             [
                 ('srv-1', 'Jellyfin A (http://a.lan:8096)'),
                 ('srv-2', 'Jellyfin B (http://b.lan:8096)'),
-                (jellyfin.ADD_SERVER, 'Add server'),
+                (stored_servers.ADD_SERVER, 'Add server'),
             ],
         )
         self.assertEqual(self.picker.call_args.kwargs['selected_idx'], 1)
@@ -213,13 +213,13 @@ class PickerTest(KodiTestCase):
         previous = jellyfin.pickServer(IDENTITY)
 
         self.assertEqual(previous, 'srv-2')
-        self.assertEqual([s.serverId for s in jellyfin.storedServers()], ['srv-2', 'srv-1'])
+        self.assertEqual([s.serverId for s in jellyfin.SERVERS.all()], ['srv-2', 'srv-1'])
 
         self.picker.return_value = 'srv-1'
         self.assertIsNone(jellyfin.pickServer(IDENTITY))
 
         # Add server opens Connect to Server
-        self.picker.return_value = jellyfin.ADD_SERVER
+        self.picker.return_value = stored_servers.ADD_SERVER
         added = jellyfin.StoredServer('http://d.lan:8096', 'srv-4', 'Jellyfin D')
         with mock.patch.object(jellyfin, 'connectToServer', return_value=added) as connect:
             previous = jellyfin.pickServer(IDENTITY)

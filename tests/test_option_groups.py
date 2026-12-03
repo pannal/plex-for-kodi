@@ -55,14 +55,14 @@ class FakeList(object):
 class FakePicker(object):
     D = dialog.SelectDialog
     OPTIONS_LIST_ID = D.OPTIONS_LIST_ID
-    onAction, isGroup, firstOption = D.onAction, D.isGroup, D.firstOption
+    onAction, isGroup = D.onAction, D.isGroup
 
     def __init__(self, options):
         self.options = options
         self.optionsList = FakeList(len(options))
         self.nonPlayback = True
         self.roundRobin = True
-        self.lastSelectedItem = self.firstOption()
+        self.lastSelectedItem = 0  # SelectDialog's own start without selected_idx
         self.optionsList.pos = self.lastSelectedItem
 
     def getFocusId(self):

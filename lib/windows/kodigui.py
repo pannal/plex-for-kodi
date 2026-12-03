@@ -344,17 +344,6 @@ def releaseDialogDim():
         util.setGlobalProperty('dialog_dim', '')
 
 
-def releasesDialogDim(method):
-    """For an action run from a menu that held the dim: the dim comes off once it's done, whatever it did."""
-    @functools.wraps(method)
-    def wrapper(*args, **kwargs):
-        try:
-            return method(*args, **kwargs)
-        finally:
-            releaseDialogDim()
-    return wrapper
-
-
 def applyCarriedProps(window, props):
     """Properties carried into a new window or dialog (window_props/dialog_props) go to it and to the window on screen
     underneath: Home's hub-row labels (carriedProps) must survive on the window beneath a dialog."""
