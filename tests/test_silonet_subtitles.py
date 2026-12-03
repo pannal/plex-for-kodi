@@ -13,7 +13,7 @@ from plexnet import plexplayer
 from .base import KodiTestCase, ensure_plex_interface
 from .silonet_fakes import FakeResponse, FakeSession
 from .test_silonet_detail import MOVIE, server, tile
-from .test_silonet_playback import CAPABILITIES, NO_WATCH, decision
+from .test_silonet_playback import CAPABILITIES, NO_WATCH, WATCH_ROUTE, decision
 
 BASE = 'http://silo.lan:8090/api/v2'
 HOST = 'http://silo.lan:8090'
@@ -83,7 +83,8 @@ class SiloSubtitleFilesTest(KodiTestCase):
         ensure_plex_interface()
 
     def test_a_subtitle_file_beside_the_video_plays_from_the_plan(self):
-        session = FakeSession(ok(withExternal()), ok(CAPABILITIES), ok(planWith(EXTERNAL, EMBEDDED), 201), NO_WATCH)
+        session = FakeSession(ok(withExternal()), ok(CAPABILITIES), ok(planWith(EXTERNAL, EMBEDDED), 201),
+                              routes={WATCH_ROUTE: NO_WATCH})
         movie = tile(server(session), withExternal()).reload()
         plexplayer.PlexPlayer(movie, 0).build()
 
@@ -100,7 +101,7 @@ class SiloSubtitleSearchTest(KodiTestCase):
         ensure_plex_interface()
 
     def movie(self, *responses):
-        session = FakeSession(ok(MOVIE), *responses)
+        session = FakeSession(ok(MOVIE), *responses, routes={WATCH_ROUTE: NO_WATCH})
         movie = tile(server(session), MOVIE).reload()
         self.session = session
         return movie
@@ -139,7 +140,6 @@ class SiloSubtitleSearchTest(KodiTestCase):
             ok({'results': [RESULT], 'warnings': []}),
             ok(CAPABILITIES),
             ok(planWith(), 201),
-            NO_WATCH,
             ok(stored),
             ok(planWith(DOWNLOADED)),
         )
