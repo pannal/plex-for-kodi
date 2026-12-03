@@ -52,7 +52,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 
 DEF_THEME = "modern-colored"
-THEME_VERSION = 105
+THEME_VERSION = 106
 
 UI_INTERVAL = 1 / float(addonSettings.uiWaitRate)
 

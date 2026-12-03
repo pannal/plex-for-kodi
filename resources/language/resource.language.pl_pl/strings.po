@@ -4396,3 +4396,7 @@ msgstr ""
 msgctxt "#35422"
 msgid "Back to media center selection"
 msgstr ""
+
+msgctxt "#35423"
+msgid "Or scan the QR code with your phone's camera: the code is filled in for you."
+msgstr ""
