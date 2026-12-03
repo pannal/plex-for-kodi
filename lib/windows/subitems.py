@@ -180,7 +180,17 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         self.setSummary(self.mediaItem.summary)
         self.setProperty('thumb', self.mediaItem.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[self.mediaItem.type]['main.thumb']))
         self.updateBackgroundFrom(self.mediaItem)
-        self.setProperty('duration', util.durationToText(self.mediaItem.fixedDuration()))
+        duration = self.mediaItem.fixedDuration()
+        if not duration:
+            for v in (self.mediaItem.onDeck or ()):
+                duration = v.duration.asInt()
+                if duration:
+                    break
+        if not duration and not self.fromWatchlist and self.mediaItem.leafCount.asInt() > 0:
+            eps = self.mediaItem.episodes(limit=1)
+            if eps:
+                duration = eps[0].duration.asInt()
+        self.setProperty('duration', duration and util.durationToText(duration) or '')
         self.setProperty('info', '')
         self.setProperty('date', self.mediaItem.year)
         self.setSeasonCount()
