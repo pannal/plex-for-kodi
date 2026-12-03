@@ -1213,6 +1213,11 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
 
     def _setData(self, data):
         PlayableVideo._setData(self, data)
+        # A PVR recording without EPG data has a blank title: it goes by its show's, its season's, or "Episode <n>"
+        # (pannal/plex-for-kodi PR #314). A plain attribute, not a property, so item.get('title') reads it too.
+        if not self.title.strip():
+            fallback = self.grandparentTitle or self.parentTitle or (self.index and T(32304, "Episode {}").format(self.index))
+            self.title = plexobjects.PlexValue(fallback or '', self)
         if self.isFullObject():
             self.directors = plexobjects.PlexItemList(data, media.Director, media.Director.TYPE, server=self.server)
             self.ratings = plexobjects.PlexItemList(data, media.Rating, media.Rating.TYPE, server=self.server)

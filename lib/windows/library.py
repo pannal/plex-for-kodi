@@ -2155,6 +2155,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             if ITEM_TYPE == 'episode':
                 for offset, obj in enumerate(items):
+                    while pos >= len(self.showPanelControl):
+                        dummy = kodigui.ManagedListItem('')
+                        dummy.setProperty('index', str(len(self.showPanelControl)))
+                        self.showPanelControl.addItem(dummy)
                     mli = self.showPanelControl[pos]
                     if obj:
                         mli.dataSource = obj
@@ -2190,6 +2194,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             elif ITEM_TYPE == 'album':
                 for offset, obj in enumerate(items):
+                    while pos >= len(self.showPanelControl):
+                        dummy = kodigui.ManagedListItem('')
+                        dummy.setProperty('index', str(len(self.showPanelControl)))
+                        self.showPanelControl.addItem(dummy)
                     mli = self.showPanelControl[pos]
                     if obj:
                         mli.dataSource = obj
@@ -2216,6 +2224,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                     pos += 1
             else:
                 for offset, obj in enumerate(items):
+                    while pos >= len(self.showPanelControl):
+                        dummy = kodigui.ManagedListItem('')
+                        dummy.setProperty('index', str(len(self.showPanelControl)))
+                        self.showPanelControl.addItem(dummy)
 
                     try:
                         mli = self.showPanelControl[pos]
