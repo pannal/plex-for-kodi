@@ -1,9 +1,7 @@
 """
-An empty library says so, and offers no tabs. Under the uno theme a library's rows on Home with nothing in any of them
-show the library grid's "This library is empty" message (Window.Property(library.empty)) - a library with anything in
-it always has a Recently Added row with items. A library found empty there, or by its grid, is remembered: its tabs
-row, with nothing to switch between, is hidden from the moment it opens next time, and comes back as soon as it shows
-content (library.markSectionEmpty()). A failed fetch says nothing about the library and changes nothing.
+An empty library says so and offers no tabs. Uno's Home checks the library's item count even when the server
+returns zero recommended rows. A library found empty on Home or in its grid is remembered: its tabs stay hidden
+until it has content again (library.markSectionEmpty()). A failed count leaves the remembered state alone.
 """
 
 from types import SimpleNamespace
@@ -79,3 +77,30 @@ class HomeRowsTest(KodiTestCase):
         win.showLibraryEmpty(films, False)
         self.assertEqual(win.props['library.empty'], '')
         self.assertEqual(win.props['hide.section_tabs'], '')
+
+    def test_home_uses_the_item_count_when_there_are_no_recommended_rows(self):
+        from plexnet import plexlibrary
+
+        for count in (0, 9):
+            with self.subTest(count=count):
+                win = self.window()
+                win.hasRail = True
+                win.clearHubs = mock.Mock()
+                win.getCombinedHubsForSection = mock.Mock(return_value=[])
+                win.storeLastBG = mock.Mock()
+                win.hubControls, win.tasks = [], []
+                films = mock.Mock(spec=plexlibrary.MovieSection, key='1', title='Films', TYPE='movie', type='movie')
+                films.server = mock.Mock(uuid='server-a', DEFER_HUBS=True)
+                films.server.hubs.return_value = []
+                films.all.return_value = SimpleNamespace(totalSize=count)
+
+                def display(section, hubs, win=win, **kwargs):
+                    win.sectionHubs = {section.key: hubs}
+                    win._showHubs(section=section)
+
+                manager = SimpleNamespace(selectedServer=films.server)
+                with mock.patch.object(home.plexapp, 'SERVERMANAGER', manager), \
+                        mock.patch.object(home.kodigui, 'themeShipsTemplates', return_value=True):
+                    home.SectionHubsTask().setup(films, display).run()
+                self.assertEqual(win.props.get('library.empty'), '1' if count == 0 else '')
+                self.assertEqual(library.sectionTabModes(films) == (), count == 0)
