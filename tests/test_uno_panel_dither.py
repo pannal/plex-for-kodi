@@ -10,6 +10,7 @@ moves: it changes once, crossfading, after the focus rests.
 """
 
 import copy
+import gc
 import importlib.util
 import os
 import re
@@ -20,6 +21,7 @@ import tempfile
 import threading
 import types
 import unittest
+import weakref
 import zlib
 from unittest import mock
 from xml.etree import ElementTree as ET
@@ -253,8 +255,8 @@ class RestTest(StateTestCase):
         self.addCleanup(patcher.stop)
         win = kodigui.BaseWindow.__new__(kodigui.BaseWindow)
         win.started = True
-        win.image = Image()
-        win.getControl = lambda cid: win.image
+        image = win.image = Image()
+        win.getControl = lambda cid: image
         return win
 
     @staticmethod
@@ -327,6 +329,46 @@ class RestTest(StateTestCase):
         self.assertAlmostEqual(fade[0].delay, kodigui.BaseWindow.PANEL_FADE, places=1)
         fade[0].fire()
         self.assertEqual(win.image.images[-1], 'baked:' + '|'.join(OTHER))
+
+    def withoutCollections(self):
+        """What follows shows a window freed by its last reference alone, as Kodi's are: no full collection."""
+        gc.disable()
+        self.addCleanup(gc.enable)
+
+    def test_a_window_closed_while_its_panel_waits_goes_at_once(self):
+        # Kodi leaves a Python window for the one it came from only once the object is freed. A rest timer holding
+        # the window, kept by it (_panelTimer), freed it only with a full collection, long after it closed: the
+        # library's grid went once its background had, and Kodi fell back to its own Home (2026-12-03).
+        self.withoutCollections()
+        for mode in (panel_texture.KODI, panel_texture.BAKE):
+            FakeTimer.made = []
+            win = self.window(mode)
+            win._setPanelCorners(self.corners(COLOURS))
+            win._setPanelCorners(self.corners(OTHER))
+            rest = self.live()
+            self.assertEqual(len(rest), 1, mode)
+            closed = weakref.ref(win)
+            del win
+            self.assertIsNone(closed(), mode)
+            rest[0].fire()  # paints nothing and starts nothing
+            self.assertEqual(self.live(), [], mode)
+
+    def test_a_window_closed_during_a_bake_goes_at_once(self):
+        self.withoutCollections()
+        win = self.window(panel_texture.BAKE)
+        win._setPanelCorners(self.corners(COLOURS))
+        held, closed, during = [win], weakref.ref(win), []
+        del win
+
+        def bake(values):
+            held.clear()  # the window closes and is dropped while its bake runs (0.1 s)
+            during.append(closed())
+            return 'baked:' + '|'.join(values)
+
+        with mock.patch.object(panel_texture, 'bake', bake):
+            self.live()[0].fire()
+        self.assertEqual(during, [None])
+        self.assertEqual(self.live(), [])  # no fade-in for it
 
     def test_a_bake_for_colours_since_left_paints_nothing(self):
         win = self.window(panel_texture.BAKE)
