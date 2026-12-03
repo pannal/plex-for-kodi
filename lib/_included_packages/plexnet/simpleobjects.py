@@ -14,6 +14,8 @@ class Res(tuple):
 
 class AttributeDict(dict):
     def __getattr__(self, attr):
+        if attr.startswith('__') and attr.endswith('__'):
+            raise AttributeError(attr)
         return self.get(attr)
 
     def __setattr__(self, attr, value):
@@ -21,6 +23,9 @@ class AttributeDict(dict):
 
     def __repr__(self):
         return '<{0}:{1}:{2}>'.format(self.__class__.__name__, self.id, self.get('title', 'None').encode('utf8'))
+
+    def __copy__(self):
+        return AttributeDict(super(AttributeDict, self).copy())
 
     def copy(self):
         return AttributeDict(copy.deepcopy(super(AttributeDict, self).copy()))
