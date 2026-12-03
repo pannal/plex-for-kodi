@@ -95,17 +95,21 @@ def render_templates(theme=None, templates=None, force=False):
     lastSeenRes = [int(lastRes[0]), int(lastRes[1])]
 
     # a Kodi update can bring its own dither, or Pillow: the uno panel's template then draws it another way
-    if curThemeVer != THEME_VERSION or (force or
-                                       lastSeenRes != DISPLAY_RESOLUTION or
-                                       getSetting('panel_dither', '') != panelDither or
-                                       addonSettings.alwaysCompileTemplates or
-                                       len(engine.templates_for(theme)) !=
-                                       len(fast_glob(os.path.join(engine.target_dir, "script-plex-*.xml")))):
-        setSetting('theme_version', THEME_VERSION)
-        setSetting('last_resolution', "x".join(list(map(str, DISPLAY_RESOLUTION))))
-        setSetting('panel_dither', panelDither)
-        # apply seekdialog button theme
+    rebuild = (curThemeVer != THEME_VERSION or force or lastSeenRes != DISPLAY_RESOLUTION
+               or getSetting('panel_dither', '') != panelDither or addonSettings.alwaysCompileTemplates
+               or getSetting('last_template_theme', theme) != theme)
+    if not rebuild:
+        generated = {os.path.basename(path) for path in
+                     fast_glob(os.path.join(engine.target_dir, "script-plex-*.xml"))}
+        rebuild = any(f"script-plex-{name}.xml" not in generated
+                      for name in engine.templates_for(theme))
+    if rebuild:
         apply()
+        if templates is None:
+            setSetting('theme_version', THEME_VERSION)
+            setSetting('last_resolution', "x".join(list(map(str, DISPLAY_RESOLUTION))))
+            setSetting('panel_dither', panelDither)
+            setSetting('last_template_theme', theme)
 
     # lose template cache for performance reasons
     if not addonSettings.cacheTemplates:
