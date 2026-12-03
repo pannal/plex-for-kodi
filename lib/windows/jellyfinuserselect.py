@@ -13,7 +13,7 @@ from lib.util import T
 from . import busy
 from . import dropdown
 from . import kodigui
-from .jellyfinsignin import qrImage
+from .signin_qr import qrImage
 
 USERS, FORM, QUICK_CONNECT = '', 'form', 'quickconnect'  # what the screen shows (Window.Property(mode))
 
