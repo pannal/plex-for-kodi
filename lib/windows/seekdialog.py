@@ -373,7 +373,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             util.ERROR()
 
     def resetTimeout(self, fast=False):
-        self.timeout = time.time() + (fast and min(0.5, self._hideDelay) or self._hideDelay)
+        if not fast and self._hideDelay <= 0:
+            self.timeout = None
+            return
+        delay = (min(0.5, self._hideDelay) if self._hideDelay > 0 else 0.5) if fast else self._hideDelay
+        self.timeout = time.time() + delay
 
     def resetAutoSeekTimer(self, value="not_set"):
         self.autoSeekTimeout = value if value != "not_set" else time.time() + self._autoSeekDelay
@@ -2778,7 +2782,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 t = time.time()
                 # with a customizable OSD hide timeout, OSD hide timeout might happen before autoSeekTimeout;
                 # in case we're still waiting for a seek, postpone OSD hiding
-                if t > self.timeout and (not self.autoSeekTimeout or self.autoSeekTimeout < self.timeout < t):
+                if self.timeout is not None and t > self.timeout and (not self.autoSeekTimeout or self.autoSeekTimeout < self.timeout < t):
                     xbmc.executebuiltin('Dialog.Close(videoosd,true)')
                     xbmc.executebuiltin('Dialog.Close(seekbar,true)')
                     if not xbmc.getCondVisibility('Window.IsActive(videoosd) | Player.Rewinding | Player.Forwarding'):
