@@ -14,12 +14,12 @@ from jellynet.client import ClientIdentity, JellyfinClient
 from jellynet.errors import JellyfinAuthError, JellyfinError, JellyfinIncompatible, JellyfinUnavailable
 from jellynet.server import JellyfinServer
 from jellynet.server_info import probe
-from jellynet.servermanager import JellyfinServerManager
 from kodi_six import xbmc
 from plexnet import plexapp
 from plexnet import util as pnUtil
 
 from . import util
+from .provider_server import ProviderServerManager
 from .util import T
 from .windows import jellyfinsignin as signin
 from .windows import jellyfinuserselect as userselect
@@ -215,7 +215,7 @@ def initAfterSwitch(previousId, session=None):
 
 def init(session=None):
     """Prepare JM4K to open Home: a server (Connect to Server), a signed-in user (Sign in to continue), the server's
-    users, and JellyfinAccount and JellyfinServerManager on plexapp."""
+    users, and JellyfinAccount and a ProviderServerManager on plexapp."""
     identity = deviceIdentity()
     servers = storedServers()
     stored = servers[-1] if servers else connectToServer(identity, session=session)
@@ -260,7 +260,7 @@ def init(session=None):
             return False
 
     plexapp.ACCOUNT = pnUtil.ACCOUNT = account
-    plexapp.SERVERMANAGER = pnUtil.SERVERMANAGER = JellyfinServerManager([JellyfinServer(stored, client)])
+    plexapp.SERVERMANAGER = pnUtil.SERVERMANAGER = ProviderServerManager([JellyfinServer(stored, client)])
     if not account.isSignedIn:
         result = signInScreen()
         if result == SWITCH_SERVER:

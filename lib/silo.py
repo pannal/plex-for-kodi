@@ -14,9 +14,9 @@ from silonet.client import Credentials, DeviceIdentity, SiloClient
 from silonet.errors import SiloAuthError, SiloError, SiloIncompatible, SiloRateLimited, SiloUnavailable
 from silonet.server import SiloServer
 from silonet.server_info import LoginOptions, loginOptions, probe
-from silonet.servermanager import SiloServerManager
 
 from . import util
+from .provider_server import ProviderServerManager
 from .util import T
 from .windows import optionsdialog
 from .windows import silosignin as signin
@@ -355,5 +355,5 @@ def init(session=None):
 
     chooseProfile(account)
     plexapp.ACCOUNT = pnUtil.ACCOUNT = account
-    plexapp.SERVERMANAGER = pnUtil.SERVERMANAGER = SiloServerManager([SiloServer(stored, client)])
+    plexapp.SERVERMANAGER = pnUtil.SERVERMANAGER = ProviderServerManager([SiloServer(stored, client)], watchlist=True)
     return True

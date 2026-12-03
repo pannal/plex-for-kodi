@@ -12,7 +12,7 @@ from jellynet import auth
 from jellynet.client import ClientIdentity, JellyfinClient
 from jellynet.discovery import Found
 from jellynet.server import JellyfinServer
-from jellynet.servermanager import JellyfinServerManager
+from lib.provider_server import ProviderServerManager
 from kodienv import ENV
 
 ENV.abort_requested = True
@@ -190,7 +190,7 @@ class JellyfinServerTest(KodiTestCase):
 
         session = FakeSession()
         with (
-            mock.patch.object(plexapp, 'SERVERMANAGER', JellyfinServerManager([make_server(session)])),
+            mock.patch.object(plexapp, 'SERVERMANAGER', ProviderServerManager([make_server(session)])),
             mock.patch.object(http.HttpRequest, '_cancel', False),
         ):
             plexapp.App().preShutdown()

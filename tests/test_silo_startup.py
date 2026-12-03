@@ -1,6 +1,6 @@
 """
 lib/silo.py init(): SM4K's start-up. With no server it asks for one, with no session it signs in with a code,
-and then it hands Uno's screens a SiloAccount and a SiloServerManager through plexapp, the way plex.init() handed
+and then it hands Uno's screens a SiloAccount and a ProviderServerManager through plexapp, the way plex.init() handed
 them Plex's.
 """
 
