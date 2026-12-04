@@ -40,6 +40,9 @@ REACHABILITY_CHECK_INTERVAL = 600  # 10 Minutes
 PATH_MAPPING_PROBE_INTERVAL = 60  # 1 Minute
 HUB_PAGE_SIZE = 10
 
+# HomeWindow.setHubFocus(): one hub.focus change and its slide timer at a time
+_ROWS_SLIDE_LOCK = threading.Lock()
+
 MOVE_SET = frozenset(
     (
         xbmcgui.ACTION_MOVE_LEFT,
@@ -552,6 +555,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     CLEAR_LOGO_DIM = util.scaleResolution(722, 162)
     # an episode's (and a season's) show logo, smaller, with the episode's title under it
     CLEAR_LOGO_DIM_EPISODE = util.scaleResolution(660, 98)
+    # The summary box's three lines (813 wide, the skin's font10): about 200 characters of ordinary text, measured with
+    # Plextuary's Inter at 23px. A longer cut would wrap to a fourth line the box doesn't show.
+    HERO_SUMMARY_CHARS = 200
 
     # Hub base ID - hubs are dynamically generated starting from this ID
     HUB_BASE_ID = 400
@@ -842,7 +848,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
 
         if self.go_root:
-            self.setProperty('hub.focus', '')
+            self.setHubFocus('')
             # cancel any pending async section change so the focus call below doesn't trigger a redundant reload
             self.cancelSectionChange()
             # decide whether we need to switch the displayed hubs before overwriting state
@@ -2723,7 +2729,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     if util.addonSettings.fastBack and not optionsFocused and offSections \
                             and self.lastFocusID not in (self.USER_BUTTON_ID, self.SERVER_BUTTON_ID,
                                                          self.SEARCH_BUTTON_ID, self.SECTION_LIST_ID):
-                        self.setProperty('hub.focus', '0')
+                        self.setHubFocus('0')
                         self.setFocusId(self.SECTION_LIST_ID)
                         return
 
@@ -2828,7 +2834,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.lastFocusID = controlID
 
         if 399 < controlID < 500:
-            self.setProperty('hub.focus', str(self.hubFocusIndexes[controlID - 400]))
+            self.setHubFocus(str(self.hubFocusIndexes[controlID - 400]))
 
         if self.movingSection:
             return
@@ -2842,6 +2848,37 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         elif controlID != 250 and xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + !ControlGroup(100).HasFocus(0)'):
             util.setGlobalBoolProperty('off.sections', '1')
 
+    # How long rows.moving stays set once hub.focus changes, in seconds: the rows' slide (200 ms) and the rows above the
+    # focused one hiding once it is over (script-plex-home.xml.tpl), with a margin.
+    ROWS_SLIDE_HOLD = 0.4
+    _rowsSlide = None
+
+    def setHubFocus(self, value):
+        """hub.focus: the row the uno Home's rows slide to. A change sets rows.moving for ROWS_SLIDE_HOLD, before the
+        slide starts: the cover over the rows (script-plex-home.xml.tpl) draws only then, as at rest the rows above
+        the focused one are hidden."""
+        with _ROWS_SLIDE_LOCK:
+            if value == self.getProperty('hub.focus'):
+                return
+            if self._rowsSlide is not None:
+                self._rowsSlide.cancel()
+            self.setProperty('rows.moving', '1')
+            self.setProperty('hub.focus', value)
+            token = object()
+            timer = threading.Timer(self.ROWS_SLIDE_HOLD, self._rowsSlid, (token,))
+            timer.daemon = True
+            timer.token = token
+            self._rowsSlide = timer
+            timer.start()
+
+    def _rowsSlid(self, token):
+        """The end of the slide setHubFocus() started, unless a later change has started its own."""
+        with _ROWS_SLIDE_LOCK:
+            if self._rowsSlide is None or self._rowsSlide.token is not token:
+                return
+            self._rowsSlide = None
+            self.setProperty('rows.moving', '')
+
     def markActiveSection(self, section):
         """The rail's mark on the section Home shows (is.active)."""
         for mli in self.sectionList:
@@ -2849,6 +2886,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     # the colour panel and its copy over the rows in the uno theme's cover (includes/default_background.xml.tpl)
     PANEL_TEXTURE_CONTROLS = (2109, 2119)
+    # Both copies read this one property (script-plex-home.xml.tpl's panel_info): set with a setImage() each, they
+    # could start their crossfade a frame apart, drawing the cover's lower edge as a line for the length of the fade.
+    PANEL_TEXTURE_PROPERTY = 'home_panel'
 
     # the uno theme's section tabs over a library section's rows (showSectionTabs())
     TAB_LIST_ID = 320
@@ -2956,7 +2996,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             ('hero.no_art', ds_type in self.HERO_NO_ART_TYPES and '1' or ''),
             ('episode.code', episode_code),
             ('duration', duration and util.durationToShortText(duration.asInt(), noSpaces=True) or ''),
-            ('summary', util.summaryForBox(summary)),
+            ('summary', util.summaryForBox(summary, self.HERO_SUMMARY_CHARS, joiner=u' ')),
             ('date', self._heroDate(ds, ds_type)),
             ('content.rating', rating and str(rating).split('/', 1)[-1] or ''),
             # the meta row's fields a hub item has no value for
@@ -3047,7 +3087,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         return year and str(year) or ''
 
     def goHome(self, **kwargs):
-        self.setProperty('hub.focus', '')
+        self.setHubFocus('')
         self.setFocusId(self.SECTION_LIST_ID)
         self.sectionList.setSelectedItemByPos(0)
         # set lastSection here already, otherwise tick() might interfere
@@ -3275,7 +3315,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 task.cancel()
 
         with self.lock:
-            self.setProperty('hub.focus', '')
+            self.setHubFocus('')
             self.displayServerAndUser()
             if plexapp.SERVERMANAGER.selectedServer:
                 self.loadLibrarySettings()
@@ -3399,7 +3439,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if mli.dataSource and mli.dataSource.key == sectionID:
                     self.sectionList.selectItem(mli.pos())
                     self.lastSection = mli.dataSource
-                    self.setProperty('hub.focus', '')
+                    self.setHubFocus('')
                     self.setFocusId(self.SECTION_LIST_ID)
                     self._sectionReallyChanged(self.lastSection)
 
@@ -4256,7 +4296,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if self._shuttingDown or self._closing:
                 return
 
-            self.setProperty('hub.focus', '')
+            self.setHubFocus('')
             if util.addonSettings.dynamicBackgrounds or self.hasHero:
                 self.backgroundSet = False
             if self.hasHero:

@@ -78,6 +78,9 @@ class BaseFunctions(object):
 
     # the uno theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
     PANEL_TEXTURE_CONTROLS = (2109,)
+    # A global property the panel's images read their texture from (the template's panel_info), set instead of each
+    # image: one call changes every copy in the same frame. Empty: setImage() on each of PANEL_TEXTURE_CONTROLS.
+    PANEL_TEXTURE_PROPERTY = ''
     PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
     # The uno theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
     # right lifted a touch with a faint cool cast (setNeutralPanel())
@@ -188,6 +191,9 @@ class BaseFunctions(object):
             return
         if not self.hasPanel():
             return  # not loaded yet (repaintPanel() at first init), or PM4K's template
+        if self.PANEL_TEXTURE_PROPERTY:
+            util.setGlobalProperty(self.PANEL_TEXTURE_PROPERTY, self._panelTexture)
+            return
         for cid in self.PANEL_TEXTURE_CONTROLS:
             if cid in self._absentPanelCopies:
                 continue

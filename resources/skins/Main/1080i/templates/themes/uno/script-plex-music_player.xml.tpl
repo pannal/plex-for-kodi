@@ -204,7 +204,7 @@
         <posy>0</posy>
         <width>1536</width>
         <height>{{ vscale(8) }}</height>
-        <texture diffuse="script.plex/masks/seekbar-mask-1536.png">script.plex/white-square.png</texture>
+        <texture>script.plex/masks/seekbar-mask-1536.png</texture>
         <colordiffuse>40FFFFFF</colordiffuse>
     </control>
     <control type="button" id="500">

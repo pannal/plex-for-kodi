@@ -515,7 +515,7 @@
                             <posy>0</posy>
                             <width>536</width>
                             <height>{{ vscale(312) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <!-- Season card's own shadow - kept as a separate control (not merged back into the
                              one above) only so the art below can skip the off-focus dimming that one applies
@@ -528,7 +528,7 @@
                             <posy>0</posy>
                             <width>536</width>
                             <height>{{ vscale(312) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="group">
                             <posx>3</posx>
@@ -540,8 +540,7 @@
                                 <posy>0</posy>
                                 <width>512</width>
                                 <height>{{ vscale(288) }}</height>
-                                <texture diffuse="script.plex/masks/ar16x9-mask.png">script.plex/white-square.png</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
+                                <texture>script.plex/masks/ar16x9-mask.png</texture>
                                 <colordiffuse>0A333333</colordiffuse>
                             </control>
                             <!-- Dims every non-focused thumbnail so the fixed-center item pops; itemlayout only
@@ -576,8 +575,7 @@
                                 <posy>0</posy>
                                 <width>512</width>
                                 <height>{{ vscale(288) }}</height>
-                                <texture diffuse="script.plex/masks/ar16x9-mask.png">script.plex/white-square.png</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
+                                <texture>script.plex/masks/ar16x9-mask.png</texture>
                                 <colordiffuse>0AFFFFFF</colordiffuse>
                             </control>
                             <!-- Season card's own art (is.season.card - EpisodesWindow.createSeasonCardItem()):
@@ -629,7 +627,7 @@
                                     <visible>{% if indicators.use_unwatched %}[!String.IsEmpty(ListItem.Property(unwatched)) + String.IsEmpty(ListItem.Property(watched))] | !String.IsEmpty(ListItem.Property(unwatched.count)){% else %}!String.IsEmpty(ListItem.Property(watched)) | !String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
                                     <width>186</width>
                                     <height>{{ vscale(32) }}</height>
-                                    <texture diffuse="script.plex/masks/badge-mask-tr-only-wide.png">script.plex/white-square.png</texture>
+                                    <texture>script.plex/masks/badge-mask-tr-only-wide.png</texture>
                                     <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
                                 </control>
                                 <control type="image">
@@ -641,7 +639,7 @@
                                     <visible>{% if indicators.use_unwatched %}[String.IsEmpty(ListItem.Property(unwatched)) | !String.IsEmpty(ListItem.Property(watched))] + String.IsEmpty(ListItem.Property(unwatched.count)){% else %}String.IsEmpty(ListItem.Property(watched)) + String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
                                     <width>186</width>
                                     <height>{{ vscale(32) }}</height>
-                                    <texture diffuse="script.plex/masks/badge-mask-tr-wide.png">script.plex/white-square.png</texture>
+                                    <texture>script.plex/masks/badge-mask-tr-wide.png</texture>
                                     <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
                                 </control>
                                 <control type="label">
@@ -677,7 +675,7 @@
                                     <posy>0</posy>
                                     <width>496</width>
                                     <height>{{ vscale(5) }}</height>
-                                    <texture diffuse="script.plex/masks/progress-bar-mask-496.png">script.plex/white-square.png</texture>
+                                    <texture>script.plex/masks/progress-bar-mask-496.png</texture>
                                     <colordiffuse>E60A0F1A</colordiffuse>
                                 </control>
                                 <control type="image">
@@ -708,7 +706,7 @@
                                     <posy>0</posy>
                                     <width>40</width>
                                     <height>{{ vscale(32) }}</height>
-                                    <texture diffuse="script.plex/masks/badge-mask-tr-only.png">script.plex/white-square.png</texture>
+                                    <texture>script.plex/masks/badge-mask-tr-only.png</texture>
                                     <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
                                 </control>
                                 <control type="image">
@@ -720,7 +718,7 @@
                                     <posy>0</posy>
                                     <width>40</width>
                                     <height>{{ vscale(32) }}</height>
-                                    <texture diffuse="script.plex/masks/badge-mask-tr.png">script.plex/white-square.png</texture>
+                                    <texture>script.plex/masks/badge-mask-tr.png</texture>
                                     <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
                                 </control>
                                 <control type="label">{# rendered big then zoomed down so it never truncates/ellipsizes at the badge's actual width #}
@@ -819,7 +817,7 @@
                                 <posy>0</posy>
                                 <width>536</width>
                                 <height>{{ vscale(312) }}</height>
-                                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                             </control>
                             <!-- Season card's own shadow - see itemlayout's own copy of this control/comment
                                  above for the full reasoning. -->
@@ -829,7 +827,7 @@
                                 <posy>0</posy>
                                 <width>536</width>
                                 <height>{{ vscale(312) }}</height>
-                                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                             </control>
                             <control type="group">
                                 <posx>3</posx>
@@ -841,8 +839,7 @@
                                     <posy>0</posy>
                                     <width>512</width>
                                     <height>{{ vscale(288) }}</height>
-                                    <texture diffuse="script.plex/masks/ar16x9-mask.png">script.plex/white-square.png</texture>
-                                    <aspectratio scalediffuse="false">scale</aspectratio>
+                                    <texture>script.plex/masks/ar16x9-mask.png</texture>
                                     <colordiffuse>0AFFFFFF</colordiffuse>
                                 </control>
                                 <control type="image">
@@ -861,8 +858,7 @@
                                     <posy>0</posy>
                                     <width>512</width>
                                     <height>{{ vscale(288) }}</height>
-                                    <texture diffuse="script.plex/masks/ar16x9-mask.png">script.plex/white-square.png</texture>
-                                    <aspectratio scalediffuse="false">scale</aspectratio>
+                                    <texture>script.plex/masks/ar16x9-mask.png</texture>
                                     <colordiffuse>0AFFFFFF</colordiffuse>
                                 </control>
                                 <!-- Season card's own art - see itemlayout's own copy of this control/comment
@@ -888,14 +884,14 @@
                                         <visible>{% if indicators.use_unwatched %}[!String.IsEmpty(ListItem.Property(unwatched)) + String.IsEmpty(ListItem.Property(watched))] | !String.IsEmpty(ListItem.Property(unwatched.count)){% else %}!String.IsEmpty(ListItem.Property(watched)) | !String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
                                         <width>186</width>
                                         <height>{{ vscale(32) }}</height>
-                                        <texture diffuse="script.plex/masks/badge-mask-tr-only-wide.png">script.plex/white-square.png</texture>
+                                        <texture>script.plex/masks/badge-mask-tr-only-wide.png</texture>
                                         <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
                                     </control>
                                     <control type="image">
                                         <visible>{% if indicators.use_unwatched %}[String.IsEmpty(ListItem.Property(unwatched)) | !String.IsEmpty(ListItem.Property(watched))] + String.IsEmpty(ListItem.Property(unwatched.count)){% else %}String.IsEmpty(ListItem.Property(watched)) + String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
                                         <width>186</width>
                                         <height>{{ vscale(32) }}</height>
-                                        <texture diffuse="script.plex/masks/badge-mask-tr-wide.png">script.plex/white-square.png</texture>
+                                        <texture>script.plex/masks/badge-mask-tr-wide.png</texture>
                                         <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
                                     </control>
                                     <control type="label">
@@ -923,7 +919,7 @@
                                         <posy>0</posy>
                                         <width>496</width>
                                         <height>{{ vscale(5) }}</height>
-                                        <texture diffuse="script.plex/masks/progress-bar-mask-496.png">script.plex/white-square.png</texture>
+                                        <texture>script.plex/masks/progress-bar-mask-496.png</texture>
                                         <colordiffuse>E60A0F1A</colordiffuse>
                                     </control>
                                     <control type="image">
@@ -946,7 +942,7 @@
                                         <posy>0</posy>
                                         <width>40</width>
                                         <height>{{ vscale(32) }}</height>
-                                        <texture diffuse="script.plex/masks/badge-mask-tr-only.png">script.plex/white-square.png</texture>
+                                        <texture>script.plex/masks/badge-mask-tr-only.png</texture>
                                         <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
                                     </control>
                                     <control type="image">
@@ -955,7 +951,7 @@
                                         <posy>0</posy>
                                         <width>40</width>
                                         <height>{{ vscale(32) }}</height>
-                                        <texture diffuse="script.plex/masks/badge-mask-tr.png">script.plex/white-square.png</texture>
+                                        <texture>script.plex/masks/badge-mask-tr.png</texture>
                                         <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
                                     </control>
                                     <control type="label">{# rendered big then zoomed down so it never truncates/ellipsizes at the badge's actual width #}
@@ -1025,7 +1021,7 @@
                                 <posy>0.5</posy>
                                 <width>518</width>
                                 <height>{{ vscale(294) }}</height>
-                                <texture diffuse="script.plex/masks/ring-mask-ar16x9.png">script.plex/white-square.png</texture>
+                                <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
                             </control>
                             <!-- Season card's own focus ring - see itemlayout's own copy of the shadow/art
@@ -1037,7 +1033,7 @@
                                 <posy>0.5</posy>
                                 <width>518</width>
                                 <height>{{ vscale(294) }}</height>
-                                <texture diffuse="script.plex/masks/ring-mask-ar16x9.png">script.plex/white-square.png</texture>
+                                <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
                             </control>
                         </control>
@@ -1430,7 +1426,7 @@
                             <posy>0</posy>
                             <width>536</width>
                             <height>{{ vscale(312) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="group">
                             <posx>3</posx>
@@ -1441,8 +1437,7 @@
                                 <posy>0</posy>
                                 <width>512</width>
                                 <height>{{ vscale(288) }}</height>
-                                <texture diffuse="script.plex/masks/ar16x9-mask.png">script.plex/white-square.png</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
+                                <texture>script.plex/masks/ar16x9-mask.png</texture>
                                 <colordiffuse>0AFFFFFF</colordiffuse>
                             </control>
                             <control type="image">
@@ -1525,7 +1520,7 @@
                                 <posy>0</posy>
                                 <width>536</width>
                                 <height>{{ vscale(312) }}</height>
-                                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                             </control>
                             <control type="group">
                                 <posx>3</posx>
@@ -1536,8 +1531,7 @@
                                     <posy>0</posy>
                                     <width>512</width>
                                     <height>{{ vscale(288) }}</height>
-                                    <texture diffuse="script.plex/masks/ar16x9-mask.png">script.plex/white-square.png</texture>
-                                    <aspectratio scalediffuse="false">scale</aspectratio>
+                                    <texture>script.plex/masks/ar16x9-mask.png</texture>
                                     <colordiffuse>0AFFFFFF</colordiffuse>
                                 </control>
                                 <control type="image">
@@ -1604,7 +1598,7 @@
                                 <posy>0</posy>
                                 <width>518</width>
                                 <height>{{ vscale(294) }}</height>
-                                <texture diffuse="script.plex/masks/ring-mask-ar16x9.png">script.plex/white-square.png</texture>
+                                <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
                             </control>
                         </control>
@@ -1675,7 +1669,7 @@
                             <posy>0</posy>
                             <width>264</width>
                             <height>{{ vscale(384) }}</height>
-                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <control type="group">
                             <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
@@ -1687,8 +1681,7 @@
                                 <posy>0</posy>
                                 <width>240</width>
                                 <height>{{ vscale(360) }}</height>
-                                <texture diffuse="script.plex/masks/poster-mask.png">script.plex/white-square.png</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
+                                <texture>script.plex/masks/poster-mask.png</texture>
                                 <colordiffuse>0AFFFFFF</colordiffuse>
                             </control>
                             <control type="image">
@@ -1708,7 +1701,7 @@
                                     <posy>0</posy>
                                     <width>224</width>
                                     <height>{{ vscale(5) }}</height>
-                                    <texture diffuse="script.plex/masks/progress-bar-mask-224.png">script.plex/white-square.png</texture>
+                                    <texture>script.plex/masks/progress-bar-mask-224.png</texture>
                                     <colordiffuse>E60A0F1A</colordiffuse>
                                 </control>
                                 <control type="image">
@@ -1796,7 +1789,7 @@
                                 <posy>0</posy>
                                 <width>264</width>
                                 <height>{{ vscale(384) }}</height>
-                                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                             </control>
                             <control type="group">
                                 <posx>3</posx>
@@ -1807,8 +1800,7 @@
                                     <posy>0</posy>
                                     <width>240</width>
                                     <height>{{ vscale(360) }}</height>
-                                    <texture diffuse="script.plex/masks/poster-mask.png">script.plex/white-square.png</texture>
-                                    <aspectratio scalediffuse="false">scale</aspectratio>
+                                    <texture>script.plex/masks/poster-mask.png</texture>
                                     <colordiffuse>0AFFFFFF</colordiffuse>
                                 </control>
                                 <control type="image">
@@ -1828,7 +1820,7 @@
                                         <posy>0</posy>
                                         <width>224</width>
                                         <height>{{ vscale(5) }}</height>
-                                        <texture diffuse="script.plex/masks/progress-bar-mask-224.png">script.plex/white-square.png</texture>
+                                        <texture>script.plex/masks/progress-bar-mask-224.png</texture>
                                         <colordiffuse>E60A0F1A</colordiffuse>
                                     </control>
                                     <control type="image">
@@ -1859,7 +1851,7 @@
                                 <posy>0</posy>
                                 <width>246</width>
                                 <height>{{ vscale(366) }}</height>
-                                <texture diffuse="script.plex/masks/ring-mask-poster.png">script.plex/white-square.png</texture>
+                                <texture>script.plex/masks/ring-mask-poster.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
                             </control>
                             <control type="group">

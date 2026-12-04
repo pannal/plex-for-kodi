@@ -26,7 +26,7 @@
                 <posy>0</posy>
                 <width>264</width>
                 <height>{{ vscale(264) }}</height>
-                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
             </control>
             <posx>3</posx>
             <posy>3</posy>
@@ -38,7 +38,7 @@
                 <posy>0</posy>
                 <width>240</width>
                 <height>{{ vscale(240) }}</height>
-                <texture diffuse="script.plex/masks/square-mask.png">script.plex/white-square.png</texture>
+                <texture>script.plex/masks/square-mask.png</texture>
                 <colordiffuse>FF191B1E</colordiffuse>
             </control>
             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
@@ -48,8 +48,7 @@
                 <posy>0</posy>
                 <width>240</width>
                 <height>{{ vscale(240) }}</height>
-                <texture diffuse="script.plex/masks/square-mask.png">script.plex/white-square.png</texture>
-                <aspectratio scalediffuse="false">scale</aspectratio>
+                <texture>script.plex/masks/square-mask.png</texture>
                 <colordiffuse>0AFFFFFF</colordiffuse>
             </control>
             <control type="image">
@@ -86,7 +85,7 @@
                     <posy>0</posy>
                     <width>224</width>
                     <height>{{ vscale(5) }}</height>
-                    <texture diffuse="script.plex/masks/progress-bar-mask-224.png">script.plex/white-square.png</texture>
+                    <texture>script.plex/masks/progress-bar-mask-224.png</texture>
                     <colordiffuse>E60A0F1A</colordiffuse>
                 </control>
                 <control type="image">

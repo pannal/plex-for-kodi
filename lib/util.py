@@ -288,13 +288,13 @@ def standInThumb(fallback):
 SUMMARY_BOX_CHARS = 330
 
 
-def summaryForBox(text, limit=SUMMARY_BOX_CHARS):
+def summaryForBox(text, limit=SUMMARY_BOX_CHARS, joiner=u'\n'):
     """A summary for a small summary box: tabs flattened, blank lines dropped, and cut at a word before `limit`
     with an ellipsis. Kodi lays a textbox's text out whole each time it changes, and the hero's changes on every move
-    along a row."""
+    along a row. `joiner` goes between the paragraphs: a space runs them together for a box of a few lines."""
     if not text:
         return ''
-    text = u'\n'.join(line.strip() for line in str(text).replace('\t', ' ').splitlines() if line.strip())
+    text = joiner.join(line.strip() for line in str(text).replace('\t', ' ').splitlines() if line.strip())
     if len(text) <= limit:
         return text
     cut = text[:limit]
