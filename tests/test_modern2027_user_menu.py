@@ -9,6 +9,7 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
+import xbmcgui  # noqa: E402
 from lib import util  # noqa: E402
 from lib.windows import dialog, home, kodigui  # noqa: E402
 
@@ -43,6 +44,30 @@ class UserMenuTest(KodiTestCase):
         with mock.patch.object(dialog, 'showOptionsDialog', return_value=None):
             win.showUserMenu()
         win.doUserOption.assert_not_called()
+
+    def test_it_waits_for_a_pick_with_nothing_playing(self):
+        """With nothing playing, neither the CRON tick nor a key closes the menu before a pick. The picker it is
+        (SelectDialog) closes itself then unless it's told it isn't a playback one: on the box it closed a second after
+        opening, and the pick landed nowhere."""
+        win = self.home(rail=True)
+        closed = []
+
+        def opened(**kwargs):
+            dlg = dialog.UserMenuDialog.__new__(dialog.UserMenuDialog)
+            dlg.windowId = 13001  # Kodi gives a window its ID as it makes it
+            dialog.UserMenuDialog.__init__(dlg, dialog.UserMenuDialog.xmlFile, '', 'Main', '1080i', **kwargs)
+            dlg.doClose = lambda: closed.append('closed')
+            dlg.getFocusId = lambda: None
+            dlg.tick()
+            dlg.onAction(xbmcgui.ACTION_MOVE_DOWN)
+            return dlg
+
+        # Kodi's own onAction(), which the stubs leave out: a move only moves
+        with mock.patch.object(dialog.UserMenuDialog, 'open', side_effect=opened), \
+                mock.patch.object(xbmcgui.WindowXMLDialog, 'onAction', create=True), \
+                mock.patch.object(util, 'garbageCollect'):
+            win.showUserMenu()
+        self.assertEqual(closed, [])
 
     def test_pm4ks_dropdown(self):
         win = self.home(rail=False)

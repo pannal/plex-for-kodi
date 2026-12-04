@@ -7,6 +7,20 @@ from . import kodigui
 from . import opener
 
 HOME = None
+_restartingForSkinReload = False
+
+
+def restartAfterSkinReload(reason):
+    """Closes Home with its closeOption at "restart": the add-on runs again from a clean state. For a skin reload with
+    us open, noticed either by the monitor (GUI.OnSkinLoaded: Kodi 22) or by a window finding its controls rebuilt
+    (kodigui.XMLBase.onInit(), stock Kodi 21). Only the first one to notice restarts."""
+    global _restartingForSkinReload
+    if _restartingForSkinReload or HOME is None:
+        return
+    _restartingForSkinReload = True
+    util.LOG("Skin reload: restarting the addon ({0})", reason)
+    HOME.closeOption = "restart"
+    HOME.doClose()
 
 # The Modern (2027) theme's sidebar (includes/sidebar.xml.tpl) on a screen other than Home; Home's own sidebar uses its section
 # list and its server and user buttons (101, 201, 202)

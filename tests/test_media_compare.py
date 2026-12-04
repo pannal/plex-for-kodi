@@ -29,6 +29,10 @@ class Queue(playqueue.PlayQueue):
     def current(self):
         return self._current
 
+    def isWindowed(self):
+        # all of it held: no more on the server at either end
+        return False
+
 
 class MediaCompareTest(KodiTestCase):
     def test_an_item_is_not_none(self):

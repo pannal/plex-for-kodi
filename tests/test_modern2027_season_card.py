@@ -202,6 +202,53 @@ class PlayTest(KodiTestCase):
         self.assertEqual(win.episodeListControl.selected, 0)
 
 
+class CardMenuTest(KodiTestCase):
+    def setUp(self):
+        super(CardMenuTest, self).setUp()
+        ensure_plex_interface()
+
+    def menu(self, choice):
+        win = window([ep(1)])
+        win.season.refresh = mock.Mock()
+        win.show_.getLibrarySectionTitle.return_value = 'TV'
+        win.episodeListControl = Row([win.createSeasonCardItem()])
+        win.updateItems = mock.Mock()
+        offered = []
+
+        def showDropdown(options, *args, **kwargs):
+            offered.extend(o['key'] for o in options if o)
+            return {'key': choice}
+        with mock.patch.object(episodes.dropdown, 'showDropdown', side_effect=showDropdown), \
+                mock.patch.object(episodes.plexapp, 'ACCOUNT', mock.Mock(isAdmin=True)), \
+                mock.patch.object(episodes.util, 'getSetting', return_value=''):
+            win.optionsButtonClicked()
+        return win, offered
+
+    def test_the_cards_menu_is_the_seasons(self):
+        win, offered = self.menu('refresh')
+        self.assertIn('refresh', offered)
+        self.assertNotIn('delete', offered)
+        self.assertNotIn('mark_watched', offered)
+        win.season.refresh.assert_called_once_with()
+        win.updateItems.assert_called_once_with(None)
+
+
+class PlayFocusTest(KodiTestCase):
+    def test_the_list_when_play_never_shows(self):
+        win = window([ep(1)])
+        win.closing = False
+        win.fromWatchlist = False
+        win.currentItemLoaded = True
+        win.hadUserInteraction = False
+        win.episodeListControl = Row([kodigui.ManagedListItem('')])
+        win.getFocusId = lambda: 0
+        win.setCondFocusId = mock.Mock()
+        with mock.patch.object(episodes.kodigui, 'waitForVisibility'), \
+                mock.patch.object(episodes.xbmc, 'getCondVisibility', return_value=False):
+            win.selectPlayButton()
+        win.setCondFocusId.assert_called_once_with(episodes.EpisodesWindow.EPISODE_LIST_ID)
+
+
 class TemplateTest(KodiTestCase):
     def test_the_modern2027_row_has_resume_and_restart(self):
         engine = make_engine(tempfile.mkdtemp(prefix='um4k-card-'))
