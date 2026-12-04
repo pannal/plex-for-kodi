@@ -2,6 +2,7 @@
 import math
 
 from lib import util
+from lib.util import T
 from lib.windows import kodigui
 
 
@@ -29,6 +30,10 @@ class SeasonsMixin(object):
             thumbnailImage=obj.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[mediaItem.type]['item.thumb']),
             data_source=obj
         )
+        # the uno theme's line under a season's poster
+        count = obj.leafCount.asInt()
+        words = T(35057, '{} episode') if count == 1 else T(35056, '{} episodes')
+        mli.setProperty('episode.count', words.format(count))
         return mli
 
     def getSeasonProgress(self, show, season):

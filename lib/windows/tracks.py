@@ -50,6 +50,7 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
 
     def onFirstInit(self):
         self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSummary()
         self.trackListControl = kodigui.ManagedControlList(self, self.TRACKS_LIST_ID, 5)
 
         self.setup()
@@ -70,6 +71,7 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
 
     def setup(self):
         self.updateProperties()
+        self.setSummary(self.album.get('summary'))
         self.setProperty('album.meta', self.albumMetaLine())
         self.updatePlayingHere()
         self.fillTracks()
@@ -180,6 +182,8 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
             self.playButtonClicked()
         elif controlID == self.SHUFFLE_BUTTON_ID:
             self.shuffleButtonClicked()
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.showFullSummary(self.album.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
         elif controlID == self.LIST_OPTIONS_BUTTON_ID:

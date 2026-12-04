@@ -26,6 +26,14 @@ MAY_BE_MISSING = {
     # Home and Search entries doing their job
     "posters": {201, 202},
     "genres": {201, 202},
+    # INFO_BUTTON_ID, only compared in onClick/onFocus (subitems.py): Plex Uno's show screen has no Info button, its
+    # summary opens instead
+    "seasons": {301},
+    # SETTINGS_BUTTON_ID (305), only compared in onClick: Plex Uno's episode screen has no playback settings button;
+    # SEASONS_LIST_ID's 401: the uno theme's season tabs are 205 (EpisodesWindow.useSeasonTabs())
+    "episodes": {305, 401},
+    # ROLES_LIST_ID: Plex Uno's post-play has no cast row (VideoPlayerWindow builds it only where the template has it)
+    "video_player": {403},
 }
 THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "uno")
 

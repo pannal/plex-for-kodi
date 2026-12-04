@@ -164,6 +164,23 @@ def sortTitle(title):
     return title.startswith('The ') and title[4:] or title
 
 
+def widenParagraphBreaks(text):
+    """A summary for a big block of prose: every paragraph break a blank line, as sources differ (some double their
+    breaks, some don't, some put a stray space on the blank line), and a typewriter "--" an en dash."""
+    if not text:
+        return text
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
+    text = re.sub(r'(?m)^[ \t]+$', '', text)
+    text = normalizeDashes(text)
+    return re.sub(r'(?<!\n)\n(?!\n)', '\n\n', text)
+
+
+def normalizeDashes(text):
+    """A typewriter double hyphen ("the Beatles -- and their story") as an en dash: Kodi draws two hyphens with a gap.
+    Only runs of exactly two, so "---" rules and hyphenated words are left alone."""
+    return re.sub(r'(?<!-)--(?!-)', u'\u2013', text)
+
+
 def durationToText(seconds):
     """
     Converts seconds to a short user friendly string

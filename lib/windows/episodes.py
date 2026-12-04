@@ -254,7 +254,8 @@ def clearVideoProgress(item):
             del VIDEO_PROGRESS[show_key]
 
 
-class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, RatingsMixin, SpoilersMixin,
+class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, SeasonsMixin,
+                     RatingsMixin, SpoilersMixin,
                      RolesMixin, PlaybackBtnMixin, ThemeMusicMixin, WatchlistUtilsMixin, CommonMixin, TasksMixin,
                      playbacksettings.PlaybackSettingsMixin, PlaybackReturnMixin):
     xmlFile = 'script-plex-episodes.xml'
@@ -293,6 +294,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         return {self.ROLES_LIST_ID: self.rolesListControl,
                 self.EXTRA_LIST_ID: self.extraListControl,
                 self.RELATED_LIST_ID: self.relatedListControl}
+
+    # the uno theme's season tabs, in place of PM4K's row of the other seasons (useSeasonTabs())
+    SEASON_TABS_LIST_ID = 205
+    hasSeasonTabs = False
 
     OPTIONS_GROUP_ID = 200
 
@@ -415,9 +420,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
     @busy.dialog(delay_time=2.5)
     def _onFirstInit(self):
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
         self.episodeListControl = kodigui.ManagedControlList(self, self.EPISODE_LIST_ID, 5)
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
 
+        self.useSeasonTabs()
         self.seasonsListControl = kodigui.ManagedControlList(self, self.SEASONS_LIST_ID, 5)
         self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
         self.extraListControl = kodigui.ManagedControlList(self, self.EXTRA_LIST_ID, 5)
@@ -946,9 +953,56 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
         return False
 
+    def useSeasonTabs(self):
+        """The uno theme's season tabs (205) stand in for PM4K's row of the other seasons (401): the seasons list is
+        whichever the template has."""
+        if windowutils.hasControl(self, self.SEASON_TABS_LIST_ID):
+            self.hasSeasonTabs = True
+            self.SEASONS_LIST_ID = self.SEASON_TABS_LIST_ID
+
+    def fillSeasonTabs(self, seasons):
+        """The uno theme's season tabs: Show, then every season, this one marked and selected; none for a show of one
+        season."""
+        items = []
+        current = None
+        if len(seasons) > 1:
+            items.append(kodigui.ManagedListItem(T(35058, 'Show')))
+            for season in seasons:
+                mli = kodigui.ManagedListItem(season.title or '', data_source=season)
+                if season == self.season:
+                    mli.setBoolProperty('current', True)
+                    current = len(items)
+                items.append(mli)
+        self.seasonsListControl.reset()
+        self.seasonsListControl.addItems(items)
+        if current is not None:
+            self.seasonsListControl.setSelectedItemByPos(current)
+
+    def goToShow(self):
+        """The show's screen, from the uno theme's Show tab."""
+        self.cameFrom = "show"
+        self.processCommand(opener.open(self.show_.ratingKey, came_from=self.season.ratingKey,
+                                        server=self.show_.server))
+
+    def episodeSummaryClicked(self):
+        """The uno theme's summary popup: the selected episode's summary (as shown, so spoiler settings apply), under
+        the show's title and the episode's."""
+        mli = self.episodeListControl.getSelectedItem()
+        if not mli:
+            return
+        from . import info
+        info.showSummary(self.show_.title, mli.getProperty('summary'), subtitle=mli.getProperty('title'))
+
+    def sidebarSectionKey(self):
+        return windowutils.librarySectionKey(getattr(self, 'show_', None))
+
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.episodeSummaryClicked()
         elif controlID == self.EPISODE_LIST_ID:
             self.episodeListClicked()
         elif controlID == self.PLAYER_STATUS_BUTTON_ID:
@@ -974,7 +1028,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             if not mli:
                 return
             item = mli.dataSource
-            if item != self.season:
+            if item is None:  # the uno theme's Show tab
+                self.goToShow()
+            elif item != self.season:
                 self.openItem(self.seasonsListControl, came_from=self.season.parentRatingKey)
             else:
                 self.setCondFocusId(self.EPISODE_LIST_ID)
@@ -989,7 +1045,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             self.openItem(self.relatedListControl)
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
+        # the uno theme's dim below the episodes (the episode row is this screen's own content)
+        self.setRowFocused(401 < controlID < 500)
 
         # we allow hidden focus on the play button when we're in multiple video files mode. in that case focus the
         # correct play button after the hidden one has been focused
@@ -1838,8 +1897,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
     def onPlaybackReturnSeasons(self, data):
         seasons = plexobjects.listItems(self.show_.server, str(self.show_.key), libtype='season',
                                         data=data, container=self.show_)
-        self.fillSeasons(self.show_, seasonsFilter=lambda x: len(x) > 1, selectSeason=self.season,
-                         update=True, do_focus=not self.manuallySelectedSeason, seasons=seasons)
+        if self.hasSeasonTabs:
+            self.fillSeasonTabs(seasons)
+        else:
+            self.fillSeasons(self.show_, seasonsFilter=lambda x: len(x) > 1, selectSeason=self.season,
+                             update=True, do_focus=not self.manuallySelectedSeason, seasons=seasons)
 
     def getPlayButtonID(self, mli, base=None):
         return (base and base or self.PLAY_BUTTON_ID) + (mli.getProperty('media.multiple') and 1000 or 0)
