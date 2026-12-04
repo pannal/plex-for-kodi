@@ -126,11 +126,14 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
     def fitFrame(self, rows):
         """The uno frame's list as many rows high as there are, up to 13 (then it scrolls); no frame, nothing to do."""
         if self.hasFrame is None:
-            try:
-                self.getControl(self.FRAME_GROUP_ID)
-                self.hasFrame = True
-            except RuntimeError:
-                self.hasFrame = False
+            self.hasFrame = False
+            # only the uno theme has the frame: PM4K's themes don't ask Kodi, which logs every miss
+            if kodigui.themeShipsTemplates():
+                try:
+                    self.getControl(self.FRAME_GROUP_ID)
+                    self.hasFrame = True
+                except RuntimeError:
+                    pass
         if not self.hasFrame:
             return
         header = util.vscalei(66)
