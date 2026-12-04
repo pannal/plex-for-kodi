@@ -90,7 +90,7 @@ class PhotoWindow(kodigui.BaseWindow):
         except AttributeError:
             raise util.NoDataException
         self.start()
-        self.osdTimer = kodigui.PropertyTimer(self._winID, 4, 'OSD', '', init_value=False, callback=self.osdTimerCallback)
+        self.osdTimer = kodigui.PropertyTimer(self, 4, 'OSD', '', init_value=False, callback=self.osdTimerCallback)
         self.imageControl = self.getControl(600)
 
         if self.autoPlay:

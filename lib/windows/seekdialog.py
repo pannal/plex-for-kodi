@@ -526,7 +526,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         util.DEBUG_LOG("SeekDialog: onFirstInit")
         self.resetTimeout()
         self.setProperty('skipMarkerName', T(32495, 'Skip intro'))
-        self.bigSeekHideTimer = kodigui.PropertyTimer(self._winID, 0.5, 'hide.bigseek')
+        self.bigSeekHideTimer = kodigui.PropertyTimer(self, 0.5, 'hide.bigseek')
 
         if self.handler.playlist:
             self.handler.playlist.on('change', self.updateProperties)
