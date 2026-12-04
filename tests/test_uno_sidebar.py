@@ -45,7 +45,7 @@ class Screen(windowutils.SidebarMixin):
 
 
 def homeWindow():
-    props = {'user.name': 'Sam', 'user.avatar': 'http://avatar', 'server.name': 'Ruby', 'server.icon': 'x.png'}
+    props = {'user.name': 'Jordan', 'user.avatar': 'http://avatar', 'server.name': 'NAS', 'server.icon': 'x.png'}
     return SimpleNamespace(sectionList=[SimpleNamespace(dataSource=s) for s in (home.home_section, MOVIES, SHOWS)],
                            getProperty=lambda key: props.get(key, ''))
 
@@ -77,7 +77,7 @@ class UnoSidebarTest(UnoTestCase, KodiTestCase):
     def test_the_user_and_server_come_from_home(self):
         screen = Screen()
         screen.setupSidebar()
-        self.assertEqual((screen.getProperty('user.name'), screen.getProperty('server.name')), ('Sam', 'Ruby'))
+        self.assertEqual((screen.getProperty('user.name'), screen.getProperty('server.name')), ('Jordan', 'NAS'))
 
     def test_clicks(self):
         screen = Screen(section_key='1')

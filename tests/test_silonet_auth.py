@@ -49,7 +49,7 @@ def polled(status, opened=False, pollAfter=5, tokens=None):
     return FakeResponse(200, body)
 
 
-TOKENS = {'access_token': 'A1', 'refresh_token': 'R1', 'expires_in': 900, 'user': {'id': 'u1', 'username': 'sam'}}
+TOKENS = {'access_token': 'A1', 'refresh_token': 'R1', 'expires_in': 900, 'user': {'id': 'u1', 'username': 'jordan'}}
 
 
 def login(session):
@@ -170,10 +170,10 @@ class PasswordLoginTest(KodiTestCase):
         session = FakeSession(FakeResponse(200, TOKENS))
         client = SiloClient('http://silo.lan:8090', DEVICE, Credentials(), session=session)
 
-        tokens = auth.passwordLogin(client, 'sam', 'secret')
+        tokens = auth.passwordLogin(client, 'jordan', 'secret')
 
         self.assertEqual(session.calls[0]['url'], 'http://silo.lan:8090/api/v2/auth/login')
-        self.assertEqual(session.calls[0]['json'], {'username': 'sam', 'password': 'secret'})
+        self.assertEqual(session.calls[0]['json'], {'username': 'jordan', 'password': 'secret'})
         self.assertEqual((tokens.accessToken, tokens.refreshToken), ('A1', 'R1'))
 
     def test_wrong_password_is_auth_error(self):
@@ -181,4 +181,4 @@ class PasswordLoginTest(KodiTestCase):
         client = SiloClient('http://silo.lan:8090', DEVICE, Credentials(), session=session)
 
         with self.assertRaises(errors.SiloAuthError):
-            auth.passwordLogin(client, 'sam', 'wrong')
+            auth.passwordLogin(client, 'jordan', 'wrong')
