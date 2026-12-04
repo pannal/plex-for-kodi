@@ -721,6 +721,16 @@ class Settings(object):
                 ).description(
                     T(33078, "")
                 ),
+                BoolSetting(
+                    'ui_no_crossfade', T(35424, 'Increase responsiveness: no crossfade'), False, theme_relevant=True
+                ).description(
+                    T(35425, '')
+                ),
+                BoolSetting(
+                    'ui_no_dither', T(35426, 'Increase responsiveness: no dithering'), False, theme_relevant=True
+                ).description(
+                    T(35427, '')
+                ),
                 OptionsSetting(
                     'hub_count',
                     T(34087, 'Hub Count'),
