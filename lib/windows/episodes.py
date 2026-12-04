@@ -71,6 +71,9 @@ class EpisodesReloadTask(backgroundthread.Task):
                                              checkFiles=1, includeChapters=1, includeMarkers=1)
                 rl_cnt = 0
                 for d in data:
+                    if self.isCanceled():
+                        # the screen closed: don't spend the next screen's CPU on these
+                        return
                     ep = epMap.get(d.attrib.get("ratingKey"), None)
                     if ep:
                         ep.reload(checkFiles=1, includeChapters=1, fromMediaChoice=ep.mediaChoice is not None, data=d)
