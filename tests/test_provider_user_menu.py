@@ -1,9 +1,9 @@
 """
 Home's user menu (the user button's list) for each server type, and Home closing when the server ends the session:
-- Plex keeps PM4K's menu (Go local, no Switch server);
+- Plex keeps PM4K's menu (Go local, no Switch server) and adds Watch together (its plex.tv rooms);
 - Silo and Jellyfin add Watch together and Switch server, and drop Go local (Plex's local mode);
-- Watch together opens Jellyfin's SyncPlay groups, or Silo's watch party (joined by its code, or the one this profile
-  is in);
+- Watch together opens Plex's Watch Together rooms, Jellyfin's SyncPlay groups, or Silo's watch party (joined by its
+  code, or the one this profile is in);
 - Switch server closes Home with {'switch_server': <the server left>}, which start-up (lib/main.py) opens the new one with;
 - the server ending the session (account:session_ended, heard by however many requests) closes Home once.
 """
@@ -53,11 +53,11 @@ class ProviderUserMenuTest(KodiTestCase):
             win.showUserMenu(mouse=True)
         return [option for option, _ in menuOptions(win)]
 
-    def test_plex_keeps_pm4ks_menu(self):
+    def test_plex_keeps_pm4ks_menu_and_offers_watch_together(self):
         options = self.menu('plex')
         self.assertIn('go_local', options)
         self.assertNotIn('switch_server', options)
-        self.assertNotIn('watch_together', options)
+        self.assertLess(options.index('watch_together'), options.index('settings'))
 
     def test_silo_and_jellyfin_offer_watch_together_and_switch_server_not_go_local(self):
         for server_type in ('silo', 'jellyfin'):

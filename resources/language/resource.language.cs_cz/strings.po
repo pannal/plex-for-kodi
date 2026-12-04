@@ -1725,3 +1725,55 @@ msgstr ""
 msgctxt "#35408"
 msgid "Library"
 msgstr ""
+
+msgctxt "#35409"
+msgid "Couldn't load Watch Together rooms"
+msgstr ""
+
+msgctxt "#35410"
+msgid "You're not in any Watch Together room"
+msgstr ""
+
+msgctxt "#35411"
+msgid "This room plays something from a server you can't reach"
+msgstr ""
+
+msgctxt "#35412"
+msgid "Waiting for the host to start"
+msgstr ""
+
+msgctxt "#35413"
+msgid "Leave room"
+msgstr ""
+
+msgctxt "#35414"
+msgid "Invited"
+msgstr ""
+
+msgctxt "#35415"
+msgid "Joined"
+msgstr ""
+
+msgctxt "#35416"
+msgid "The Watch Together room has ended"
+msgstr ""
+
+msgctxt "#35417"
+msgid "Leave the room?"
+msgstr ""
+
+msgctxt "#35418"
+msgid "Invite people"
+msgstr ""
+
+msgctxt "#35419"
+msgid "{0} (may not have this server)"
+msgstr ""
+
+msgctxt "#35420"
+msgid "No one to invite"
+msgstr ""
+
+msgctxt "#35421"
+msgid "This item can't be watched together"
+msgstr ""
