@@ -9,7 +9,7 @@ import re
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from xml.etree import ElementTree
 
-from plexnet.signalsmixin import SignalsMixin
+from lib.provider_server import ProviderServer, videoPart
 
 from . import (
     detail,
@@ -79,65 +79,13 @@ PLEX_TYPE_TO_KIND = {
 }
 
 
-class JellyfinConnection:
-    """A Jellyfin server's single connection (base URL): what plexnet reads of PlexServer.activeConnection."""
-
-    def __init__(self, address):
-        self.address = address
-
-
-class JellyfinServer(SignalsMixin):
-    offline = False
-    suspect = False
-    gone = False
-    owned = True
-    synced = False
-    isPrimary = True
-    allowsMediaDeletion = False
+class JellyfinServer(ProviderServer):
     platform = 'jellyfin'
-
-    # What PM4K's screens and player ask of a server that a Jellyfin server answers the same way every time
-    DEFER_HUBS = False  # home rows load with the screen
-    anyPDHostNotResolvable = False  # plex.direct host mapping: Plex only
     sourceType = 'jellyfin'  # not a stored or plex.tv server: Home's plex.direct host check skips it
-    currentHubs = None  # Home keeps the rows it showed for a server here
-    prefs = {}  # Plex server preferences (played threshold and such): Jellyfin has none to read
-    supportsPhotoTranscoding = False
-    synced = False
-    icon = iconmod = iconmod2 = ''  # the server list's Plex device icons
-
-    @property
-    def isSecure(self):
-        return self.client.base_url.startswith('https://')
-
-    def hasHubs(self):
-        return True
-
-    def isSecondary(self):
-        return False
-
-    def getToken(self):
-        return ''  # Jellyfin's requests carry their own MediaBrowser authorization (JellyfinClient)
-
-    def isRequestToServer(self, url):
-        """Whether url points at this Jellyfin server (plexnet asks this of a server before treating a URL as its own)."""
-        return bool(url) and url.startswith(self.client.base_url)
-    pendingReachabilityRequests = 0
-    supportsVideoTranscoding = True
-    supportsVideoRemuxOnly = False
-    supportsAudioTranscoding = True
-    sessions = ()
-    isLocal = False
 
     def __init__(self, stored, client):
-        SignalsMixin.__init__(self)
-        self.stored = stored
-        self.client = client
-        self.uuid = stored.serverId
-        self.name = stored.name or stored.baseUrl
+        ProviderServer.__init__(self, stored, client, client.base_url)
         self.url = client.base_url
-        self.activeConnection = JellyfinConnection(client.base_url)
-        self.session = client.session
         self._rawVersion = str(getattr(stored, 'version', '') or '') or None
         self._unmapped = set()
         self._routes = {'/library/sections': self._sections}
@@ -701,9 +649,6 @@ class JellyfinServer(SignalsMixin):
         query = urlencode(params)
         return f'{base}{route}?{query}' if query else f'{base}{route}'
 
-    def isReachable(self, onlySupported=True):
-        return True
-
     def isLocalConnection(self):
         return streaminfo.is_local_url(self.client.base_url)
 
@@ -769,7 +714,7 @@ class JellyfinServer(SignalsMixin):
         )
 
     def fileId(self, video):
-        part = _part(video)
+        part = videoPart(video)
         return part.id if part is not None else None
 
     def getObject(self, key, assume_container=False):
@@ -905,25 +850,6 @@ class JellyfinServer(SignalsMixin):
         self._favorites[item_id] = state
         return state
 
-    def setFavorite(self, item, add):
-        """Add or remove item from Jellyfin favorites via POST/DELETE /UserFavoriteItems/{id}, updating cache."""
-        item_id = str(getattr(item, 'ratingKey', '') or '')
-        if not item_id:
-            return None
-        quoted = quote(item_id, safe='')
-        try:
-            answer = (
-                self.client.post(f'/UserFavoriteItems/{quoted}')
-                if add
-                else self.client.delete(f'/UserFavoriteItems/{quoted}')
-            )
-        except JellyfinError as e:
-            log(f'set favorite of {item_id} failed: {e.status}')
-            return None
-        state = bool(answer['IsFavorite']) if isinstance(answer, dict) and 'IsFavorite' in answer else bool(add)
-        self._favorites[item_id] = state
-        return state
-
     def themeUrl(self, item):
         """Return an authenticated Jellyfin theme song stream URL when theme_music is enabled (D15), else None."""
         from plexnet import util as pnUtil
@@ -1018,7 +944,7 @@ class JellyfinServer(SignalsMixin):
         from plexnet import media
 
         item_id = str(getattr(video, 'ratingKey', '') or '')
-        part = _part(video)
+        part = videoPart(video)
         if not item_id or not key or part is None:
             return None
         try:
@@ -1084,9 +1010,6 @@ class JellyfinServer(SignalsMixin):
             return
         session = params['playbackSession'] if 'playbackSession' in params else self.timelineSession(rating_key)
         self.playback.timeline(rating_key, params.get('state'), params.get('time'), session)
-
-    def updateReachability(self, force=True, allowFallback=False):
-        pass
 
     def close(self):
         self.client.close()
@@ -1159,16 +1082,6 @@ class JellyfinServer(SignalsMixin):
         self._cacheTypesFromXml(root)
         hubs_container = plexobjects.PlexContainer(root, initpath='/hubs', server=self, address='/hubs')
         return [plexlibrary.Hub(elem, server=self, container=hubs_container) for elem in root]
-
-    def playlists(self):
-        return []
-
-    @property
-    def library(self):
-        """The library (its sections), as PlexServer.library: a property PM4K's Home reads."""
-        from plexnet import plexlibrary
-
-        return plexlibrary.Library(self.query('/library/'), server=self)
 
 
 def _item_duration_ms(item):
@@ -1247,18 +1160,3 @@ def _partStreamIds(part, audio_index=None, subtitle_index=None):
             if matches_explicit or matches_selected:
                 subtitle_id = sid
     return video_id or fallback_video, audio_id or fallback_audio, subtitle_id
-
-
-def _part(video):
-    from plexnet.plexobjects import PlexValue
-
-    choice = getattr(video, 'mediaChoice', None)
-    if choice is not None and getattr(choice, 'part', None) is not None:
-        return choice.part
-    media = getattr(video, 'media', None)
-    if isinstance(media, PlexValue):
-        return None
-    media = media() if callable(media) else media
-    if media and media[0].parts:
-        return media[0].parts[0]
-    return None

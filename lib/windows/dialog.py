@@ -149,9 +149,6 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
     def isGroup(self, pos):
         return 0 <= pos < len(self.options) and self.options[pos][0] is GROUP
 
-    def firstOption(self):
-        return next((i for i in range(len(self.options)) if not self.isGroup(i)), 0)
-
     def setChoice(self):
         mli = self.optionsList.getSelectedItem()
         if not mli:
