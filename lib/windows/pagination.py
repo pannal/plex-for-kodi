@@ -3,7 +3,11 @@ from __future__ import absolute_import
 from kodi_six import xbmcgui
 
 from lib import util
+from lib.util import T
 from . import kodigui
+
+# A poster row's items before its "See more" tile under the uno theme (RowMaxMixin): the Home rows' own number
+ROW_MAX = 20
 
 
 class MCLPaginator(object):
@@ -50,6 +54,11 @@ class MCLPaginator(object):
 
     def prepareListItem(self, data, mli):
         pass
+
+    def leadingItem(self):
+        """An item of the list's own ahead of its first page's items (the Episodes screen's season card), or None.
+        Asked only when the page starts the list - no left boundary marker."""
+        return None
 
     def readyForPaging(self):
         return self.parentWindow.initialized
@@ -167,6 +176,12 @@ class MCLPaginator(object):
                 start.setBoolProperty('left.boundary', True)
                 start.setProperty("orig.index", str(int(self.offset)))
                 finalItems.insert(0, start)
+            else:
+                lead = self.leadingItem()
+                if lead is not None:
+                    finalItems.insert(0, lead)
+                    # one item ahead of the page's, as the left marker is, for selectItem()
+                    moreLeft = True
 
             self.control.replaceItems(finalItems)
             self.selectItem(self._currentAmount, more_left=moreLeft, more_right=moreRight, items=items)
@@ -269,12 +284,69 @@ class BaseRelatedPaginator(MCLPaginator):
 
     def prepareListItem(self, data, mli):
         if data.type in ('season', 'show'):
-            if not mli.dataSource.isWatched:
+            # Plex's "played" (every episode played): a re-watch in progress keeps the tick
+            if not mli.dataSource.isPlayed:
                 mli.setProperty('unwatched.count', str(mli.dataSource.unViewedLeafCount) or '')
                 mli.setBoolProperty('unwatched.count.large', mli.dataSource.unViewedLeafCount > 999)
             else:
-                mli.setBoolProperty('watched', mli.dataSource.isWatched)
+                mli.setBoolProperty('watched', mli.dataSource.isPlayed)
         else:
             mli.setProperty('unwatched', not mli.dataSource.isWatched and '1' or '')
-            mli.setBoolProperty('watched', mli.dataSource.isFullyWatched)
+            mli.setBoolProperty('watched', mli.dataSource.isPlayed)
             mli.setProperty('progress', util.getProgressImage(mli.dataSource))
+
+
+def isMoreSelected(control):
+    """Whether a row's selected item is its "See more" tile (RowMaxMixin)."""
+    mli = control.getSelectedItem()
+    return bool(mli and mli.getProperty('is.more'))
+
+
+def rowMax(from_watchlist):
+    """Whether a screen's Related and collection rows are RowMaxMixin rows: under the uno theme, whose tiles draw the
+    See more pill, and not for a Watchlist item, whose rows are Discover's and keep paging."""
+    return kodigui.themeShipsTemplates() and not from_watchlist
+
+
+class RowMaxMixin(object):
+    """A BaseRelatedPaginator row as the Home rows are: its first ROW_MAX items in one request, then a "See more" tile
+    (is.more) when its list holds more - no paging. Goes first in the bases, ahead of the paginator whose getData()
+    and createListItem() it uses. total: how many the list holds - the caller's count, or what getData() set it to
+    (a listing's totalSize), at least what came back."""
+    ROW_MAX = ROW_MAX
+    total = 0
+
+    @property
+    def initialPage(self):
+        data = self.getData(0, self.ROW_MAX) or []
+        self.total = max(int(self.leafCount or 0), len(data))
+        self._lastAmount = self._currentAmount
+        self._currentAmount = len(data)
+        return data
+
+    def populate(self, items):
+        finalItems = []
+        thumbFallback = self.thumbFallback
+        for item in (items or [])[:self.ROW_MAX]:
+            mli = self.createListItem(item)
+            if not mli:
+                continue
+            mli.setProperty('index', str(len(finalItems)))
+            self.prepareListItem(item, mli)
+            if thumbFallback:
+                mli.setProperty('thumb.fallback', thumbFallback(item) if callable(thumbFallback) else thumbFallback)
+            finalItems.append(mli)
+
+        if not finalItems:
+            self.control.reset()
+            return finalItems
+
+        rowItems = list(finalItems)
+        if self.total > len(finalItems):
+            more = kodigui.ManagedListItem(T(35093, 'See more'))
+            more.setBoolProperty('is.more', True)
+            rowItems.append(more)
+        else:
+            finalItems[-1].setBoolProperty('last.item', True)
+        self.control.replaceItems(rowItems)
+        return finalItems

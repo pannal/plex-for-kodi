@@ -12,7 +12,8 @@ class AddonSettings(object):
         ("debug_requests", False),
         ("kodi_skip_stepping", False),
         ("auto_seek", True),
-        ("auto_seek_delay", 1),
+        # a float: the default's type is what the value is read as, and an int truncated the slider's 0.1 steps
+        ("auto_seek_delay", 1.0),
         ("dynamic_timeline_seek", False),
         ("fast_back", True),
         ("dynamic_backgrounds", True),
@@ -27,7 +28,8 @@ class AddonSettings(object):
         ("intro_skip_early", False),
         ("show_media_ends_info", True),
         ("show_media_ends_label", True),
-        ("background_colour", None),
+        # Settings > User Interface's, not declared in settings.xml: true black until one is picked
+        ("background_colour", "ff000000"),
         ("custom_background_colour", None),
         ("skip_intro_button_show_early_threshold2", 120),
         ("requests_timeout_connect", 5.0),

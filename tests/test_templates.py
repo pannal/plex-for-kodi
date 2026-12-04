@@ -15,6 +15,7 @@ written to.
 from __future__ import absolute_import
 
 import copy
+import glob
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -68,7 +69,9 @@ class TemplateInventoryTest(KodiTestCase):
     def test_every_window_xml_referenced_in_code_has_a_template(self):
         """
         lib/windows/*.py names its skin file as a plain string. If a rename
-        touches only one side, Kodi silently fails to load the window.
+        touches only one side, Kodi silently fails to load the window. A
+        window only a theme's screens open can have its template in that
+        theme's own folder (templates/themes/<theme>/) alone.
         """
         referenced = set()
         windows_dir = os.path.join(REPO_ROOT, "lib", "windows")
@@ -80,8 +83,9 @@ class TemplateInventoryTest(KodiTestCase):
                     referenced.update(WINDOW_XML_REF_RE.findall(fp.read()))
 
         self.assertTrue(referenced, "found no script-plex-*.xml references in lib/windows")
+        folders = [TEMPLATE_DIR] + glob.glob(os.path.join(TEMPLATE_DIR, "themes", "*"))
         missing = sorted(name for name in referenced
-                         if not os.path.exists(os.path.join(TEMPLATE_DIR, name + ".xml.tpl")))
+                         if not any(os.path.exists(os.path.join(folder, name + ".xml.tpl")) for folder in folders))
         self.assertEqual([], missing, "windows reference templates that do not exist")
 
     def test_every_template_is_referenced_by_a_window(self):
@@ -361,3 +365,27 @@ class ClearLogoTest(KodiTestCase):
             with self.subTest(window=window):
                 _, logo = self.controlsFor(window)
                 self.assertEqual("keep", logo.findtext("aspectratio"))
+
+
+class HomeDrawOrderTest(KodiTestCase):
+    """
+    Kodi draws a window's controls in the order its XML lists them. Home's
+    empty-library and loading messages go before the header (group 200), so
+    the user menu and server list it opens draw over them, not under them.
+    """
+
+    MESSAGES = ("Window.Property(no.content))", "Window.Property(loading.content))")
+
+    def test_the_messages_draw_under_the_header_menus(self):
+        found = 0
+        for theme in THEMES:
+            with self.subTest(theme=theme):
+                root = ET.fromstring(render_theme(make_engine(self.mktemp()), theme)["home"])
+                controls = list(root.iter("control"))
+                header = next(c for c in controls if c.get("id") == "200")
+                for control in controls:
+                    visible = control.findtext("visible") or ""
+                    if control.get("type") == "group" and any(m in visible for m in self.MESSAGES):
+                        found += 1
+                        self.assertLess(controls.index(control), controls.index(header), visible)
+        self.assertTrue(found, "no theme's Home has the messages - wrong property names?")
