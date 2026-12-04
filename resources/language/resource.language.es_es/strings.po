@@ -3779,3 +3779,63 @@ msgctxt "#34045"
 msgid "When waiting for certain events to occur, poll this often. Default: 10 Hz. With a decent device try 100 Hz, it should feel snappier in certain situations."
 msgstr ""
 
+msgctxt "#35052"
+msgid "by"
+msgstr "Por"
+
+
+msgctxt "#35063"
+msgid "Change view"
+msgstr ""
+
+msgctxt "#35082"
+msgid "Repeat all"
+msgstr ""
+
+msgctxt "#35083"
+msgid "Repeat one"
+msgstr ""
+
+msgctxt "#35084"
+msgid "Repeat off"
+msgstr ""
+
+msgctxt "#35080"
+msgid "Shuffle on"
+msgstr ""
+
+msgctxt "#35081"
+msgid "Shuffle off"
+msgstr ""
+
+msgctxt "#35076"
+msgid "Pause"
+msgstr ""
+
+msgctxt "#35077"
+msgid "Stop"
+msgstr ""
+
+msgctxt "#35078"
+msgid "Next"
+msgstr ""
+
+msgctxt "#35079"
+msgid "Play queue"
+msgstr ""
+
+msgctxt "#35400"
+msgid "Gem"
+msgstr "Gem"
+
+msgctxt "#35401"
+msgid "Plex"
+msgstr ""
+
+msgctxt "#35402"
+msgid "Silo"
+msgstr ""
+
+msgctxt "#35403"
+msgid "Jellyfin"
+msgstr ""

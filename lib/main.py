@@ -22,15 +22,18 @@ from kodi_six import xbmc
 sys.modules['_asyncio'] = None
 
 from . import plex
+from . import providers
 from . import localmode
 
 from plexnet import plexapp
 from .templating import render_templates
 from .windows import background, userselect, home, windowutils, kodigui, busy
 from . import player
+from . import playback_sync
 from . import backgroundthread
 from . import util
 from .logging import KodiLogProxyHandler
+from .kodi_util import ADDON_ID
 from .data_cache import dcm
 
 BACKGROUND = None
@@ -95,7 +98,7 @@ def realExit():
         xbmc.executebuiltin('Quit')
 
     elif restart:
-        xbmc.executebuiltin('RunScript(script.plexmod)')
+        xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
     else:
         if not skipEnsureLastUsed and util.getSetting('ensure_lastused'):
             updateLastUsedAddon()
@@ -115,7 +118,7 @@ exit_timer_started = False
 
 def hardExit():
     util.LOG('Main: script.plexmod: timer hit, triggering hard exit...')
-    xbmc.executebuiltin('StopScript(script.plexmod)')
+    xbmc.executebuiltin('StopScript({})'.format(ADDON_ID))
     interrupt_main()
 
 
@@ -163,7 +166,7 @@ def updateLastUsedAddon():
     """
     try:
         util.setGlobalProperty('ignore_spinner', '1', wait=True)
-        xbmc.executebuiltin("RunAddon(script.plexmod,stub)")
+        xbmc.executebuiltin("RunAddon({},stub)".format(ADDON_ID))
         xbmc.executebuiltin('Action(back)')
     finally:
         util.setGlobalProperty('ignore_spinner', '')
@@ -193,7 +196,7 @@ def _main():
 
     try:
         while not util.MONITOR.abortRequested():
-            if plex.init(local=util.getSetting('local_mode', False)):
+            if providers.init(providers.activeId() or providers.DEFAULT):
                 background.setSplash(False)
                 fromSwitch = False
                 while not util.MONITOR.abortRequested():
@@ -372,6 +375,7 @@ def _main():
             plexapp.util.INTERFACE.shutdownCache()
             plexapp.util.INTERFACE.playbackManager.deinit()
             player.shutdown()
+            playback_sync.shutdown()
             plexapp.util.APP.preShutdown()
             util.CRON.stop()
             backgroundthread.BGThreader.shutdown()
