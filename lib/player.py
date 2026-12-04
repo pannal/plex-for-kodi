@@ -21,6 +21,7 @@ from . import util
 from . import seamless_branching
 from .language_util import getNativeLanguages, resolveLanguage
 from plexnet import plexplayer
+from plexnet import playqueue
 from plexnet import plexapp
 from plexnet import plexstream as plexstreamModule
 from plexnet import signalsmixin
@@ -347,6 +348,15 @@ class BasePlayerHandler(object):
         return
 
 
+def seekDialogClass():
+    """The video player's OSD: Plex Uno's under the uno theme (seekdialog_uno.UnoSeekDialog), PM4K's otherwise."""
+    from .windows import kodigui
+    if kodigui.themeShipsTemplates():
+        from .windows import seekdialog_uno
+        return seekdialog_uno.UnoSeekDialog
+    return seekdialog.SeekDialog
+
+
 class SeekPlayerHandler(BasePlayerHandler):
     NO_SEEK = 0
     SEEK_IN_PROGRESS = 2
@@ -481,7 +491,7 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def getDialog(self, setup=False):
         if not self.dialog:
-            self.dialog = seekdialog.SeekDialog.create(show=False, handler=self)
+            self.dialog = seekDialogClass().create(show=False, handler=self)
 
         return self.dialog
 
@@ -651,7 +661,12 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.seeking = self.SEEK_IN_PROGRESS
 
         if self.player.playState == self.player.STATE_PAUSED:
-            self.player.pauseAfterPlaybackStarted = True
+            if self.unPauseAfterSeek:
+                # paused only for this seek (the uno theme's OSD, seekdialog_uno.UnoSeekDialog.doSeek()): the
+                # restarted playback plays
+                self.unPauseAfterSeek = False
+            else:
+                self.player.pauseAfterPlaybackStarted = True
 
         util.DEBUG_LOG('New player offset: {0}, state: {1}', self.offset, self.player.playState)
         self.player._playVideo(offset, seeking=self.seeking, force_update=settings_changed)
@@ -1792,6 +1807,13 @@ class SeekPlayerHandler(BasePlayerHandler):
             # reinit the auto sync state with our current video
             subs.init_auto_sync(video=self.player.video)
             path = subs.getSubtitleServerPath(auto_sync=subs.should_auto_sync)
+            if not path and getattr(getattr(self.player.playerObject, 'metadata', None), 'isTranscoded', False):
+                # a Jellyfin transcode carries the chosen subtitle as its own file (PlaybackInfo's DeliveryUrl)
+                server = getattr(self.player.video, 'server', None)
+                if getattr(server, 'platform', None) == 'jellyfin' and subs.index:
+                    session = server.playback.find_session(rating_key=self.player.video.ratingKey)
+                    if session is not None:
+                        path = session.external_subtitle_url(subs.index.asInt())
             if self.isDirectPlay:
                 if path:
                     self.player.showSubtitles(False)
@@ -2119,6 +2141,7 @@ class AudioPlayerHandler(BasePlayerHandler):
     def __init__(self, player, session_id=None):
         BasePlayerHandler.__init__(self, player, session_id=session_id)
         self.timelineType = 'music'
+        self.source = ''  # the path a local queue was built from; a server queue says its own
         util.setGlobalProperty('track.ID', '')
         self.extractTrackInfo()
 
@@ -2574,8 +2597,26 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
 
     OFFSET_RE = re.compile(r'(offset=)\d+')
 
+    def playingAudioSource(self):
+        """The path the music playing now was queued from, as a queue's uri carries it, or '': a server queue's own
+        record of it (its playQueueSourceURI), else what the local queue was built from (an album, a list given a
+        sourcePath)."""
+        if not isinstance(self.handler, AudioPlayerHandler) or not self.isPlayingAudio():
+            return ''
+        pq = self.handler.playQueue
+        if pq is not None:
+            return pq.sourcePath
+        return self.handler.source and playqueue.queueSourcePath(self.handler.source)
+
+    def isPlayingAudioFrom(self, path):
+        """Whether the music playing now was queued from the directory at path (an album's /library/metadata/
+        <ratingKey>): a track of it playing from another list doesn't count."""
+        if not path:
+            return False
+        return playqueue.sameQueueSource(self.playingAudioSource(), playqueue.queueSourcePath(path))
+
     def __init__(self, *args, **kwargs):
-        xbmc.Player.__init__(self, *args, **kwargs)
+        super(PlexPlayer, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly
         signalsmixin.SignalsMixin.__init__(self)
         self.sessionID = None
         self._videoStartup = None
@@ -2932,6 +2973,8 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 else:
                     util.DEBUG_LOG('LAV mode switch not necessary')
 
+        is_jellyfin = getattr(getattr(self.video, 'server', None), 'platform', None) == 'jellyfin'
+
         # fixme: this handler might be accessing a new playerObject, not the one it's expecting to access,
         #        especially when .next() is used
         with VideoStartup._lock:
@@ -2939,7 +2982,10 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 return
             handler.reset()
             handler._videoStartup = startup
-        handler.setup(self.video.duration.asInt(), meta, offset, bifURL, title=self.video.grandparentTitle,
+        # Jellyfin's HLS VOD playlist always starts at segment 0 (the whole timeline), so baseOffset stays 0 and resume
+        # or intro seeking uses Kodi's absolute seekOnStart instead of Plex's relative offset= transcode model
+        setup_offset = 0 if (meta.isTranscoded and is_jellyfin) else offset
+        handler.setup(self.video.duration.asInt(), meta, setup_offset, bifURL, title=self.video.grandparentTitle,
                       title2=self.video.title, seeking=seeking, chapters=self.video.chapters,
                       is_mapped=meta.isMapped)
 
@@ -2950,7 +2996,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
             if probOff:
                 introOffset = probOff
 
-        if meta.isTranscoded:
+        if meta.isTranscoded and not is_jellyfin:
             handler.mode = handler.MODE_RELATIVE
 
             if introOffset:
@@ -2997,7 +3043,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
 
             handler.mode = handler.MODE_ABSOLUTE
 
-        if not meta.isMapped:
+        if not meta.isMapped and not is_jellyfin:
             # Kodi 19 will try to look for subtitles in the directory containing the file. '/' and `/file.mkv` both
             # point to the file, and Kodi will happily try to read the whole file without recognizing it isn't a
             # directory. To get around that, we omit the filename here since it is unnecessary.
@@ -3214,6 +3260,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = True
         self.sessionID = "ALB%s" % album.ratingKey
         self.handler = AudioPlayerHandler(self, session_id=self.sessionID)
+        self.handler.source = '/library/metadata/%s' % album.ratingKey
         self.handler.setup()
         self.playerObject = plexplayer.PlexAudioPlayer(session_id=self.sessionID)
         plist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
@@ -3236,6 +3283,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = True
         self.sessionID = "PLS%s" % getattr(playlist, "ratingKey", getattr(playlist, "id", random.randint(0, 1000)))
         self.handler = AudioPlayerHandler(self, session_id=self.sessionID)
+        self.handler.source = playlist.sourcePath
         self.handler.setup()
         self.playerObject = plexplayer.PlexAudioPlayer(session_id=self.sessionID)
         plist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)

@@ -1,6 +1,7 @@
 # coding=utf-8
 from plexnet.util import INTERFACE
 
+from lib import providers
 from lib import util
 from lib.util import T
 from . import dropdown
@@ -14,7 +15,10 @@ class PlaybackSettingsMixin(object):
         transDisabled = T(33508)
 
         currentSettings = {}
+        hidden = providers.active().hiddenSettings
         for key, transID in INTERFACE.playbackManager.transMap.items():
+            if key in hidden:
+                continue  # auto_sync, say: Plex's subtitle auto-sync, off another server type
             state = getattr(pbs, key)
             stateTrans = state and transEnabled or transDisabled
             pbOpts.append({'key': key, 'display': "{}: {}".format(stateTrans, T(transID))})
