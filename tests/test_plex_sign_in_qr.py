@@ -108,6 +108,22 @@ class TemplateTest(KodiTestCase):
                 self.assertEqual(ids[str(signin.PinLoginWindow.LOCAL_BUTTON_ID)].get('type'), 'button')
                 self.assertIn('35022', ids[str(signin.PinLoginWindow.LOCAL_BUTTON_ID)].findtext('label'))
 
+    def test_the_code_sits_in_line_with_the_qr_code_under_a_scan_hint(self):
+        for theme in ('modern-colored', 'uno'):
+            with self.subTest(theme=theme):
+                root = self.rendered(theme)
+                code = next(c for c in root.iter('control') if c.get('id') == '400')
+                qr = next(c for c in root.iter('control')
+                          if c.findtext('texture') == '$INFO[Window.Property(qr)]')
+
+                def middle(control):
+                    return float(control.findtext('posy')) + float(control.findtext('height')) / 2
+
+                self.assertAlmostEqual(middle(code), middle(qr), delta=1)
+                self.assertGreater(int(qr.findtext('posx')), int(code.findtext('posx')))
+                labels = [c.findtext('label') or '' for c in root.iter('control') if c.get('type') == 'label']
+                self.assertTrue(any('35423' in label for label in labels), labels)
+
     def test_no_pre_sign_in_screen_left(self):
         self.assertFalse(hasattr(signin, 'PreSignInWindow'))
         engine = make_engine(self.mktemp())

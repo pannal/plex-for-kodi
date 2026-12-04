@@ -224,6 +224,20 @@ class TemplatesTest(KodiTestCase):
                 self.assertReachableButton(self.rendered(theme, 'pin_login'),
                                            plexsignin.PinLoginWindow.CHANGE_TYPE_BUTTON_ID, BACK_LABEL)
 
+    def test_the_label_fits_and_the_bottom_row_does_not_overlap(self):
+        for theme, name, controlID in (('uno', 'pin_login', plexsignin.PinLoginWindow.CHANGE_TYPE_BUTTON_ID),
+                                       ('modern-colored', 'silo_signin', silosignin.PinLoginWindow.CHANGE_TYPE_ID)):
+            with self.subTest(name=name):
+                root = self.rendered(theme, name)
+                button = next(c for c in root.iter('control') if c.get('id') == str(controlID))
+                self.assertGreaterEqual(int(button.findtext('width')), 440)  # "Back to media center selection"
+                row = [c for c in root.findall('./controls/control')
+                       if c.findtext('posy') == button.findtext('posy') and c.findtext('posx')]
+                spans = sorted((int(c.findtext('posx')), int(c.findtext('posx')) + int(c.findtext('width')))
+                               for c in row)
+                for (_, end), (start, _) in zip(spans, spans[1:]):
+                    self.assertLessEqual(end, start, spans)
+
     def test_silo_and_jellyfin(self):
         for name, controlID in (('silo_signin', silosignin.PinLoginWindow.CHANGE_TYPE_ID),
                                 ('jellyfin_signin', jellyfinsignin.PinLoginWindow.CHANGE_TYPE_ID),

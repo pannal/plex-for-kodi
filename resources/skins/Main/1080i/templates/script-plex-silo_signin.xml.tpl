@@ -190,7 +190,7 @@
 <control type="label">
     <posx>140</posx>
     <posy>{{ vscale(972) }}</posy>
-    <width>1160</width>
+    <width>940</width>
     <height>{{ vscale(60) }}</height>
     <font>font10</font>
     <aligny>center</aligny>
@@ -214,9 +214,9 @@
     <label>$INFO[Window.Property(label.change)]</label>
 </control>
 <control type="button" id="205">
-    <posx>1320</posx>
+    <posx>1100</posx>
     <posy>{{ vscale(972) }}</posy>
-    <width>260</width>
+    <width>480</width>
     <height>{{ vscale(60) }}</height>
     <font>font10</font>
     <align>center</align>
