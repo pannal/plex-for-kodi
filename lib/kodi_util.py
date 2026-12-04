@@ -56,7 +56,7 @@ except:
 # no GIL anymore?
 ENABLE_HIGH_CONCURRENCY = False
 try:
-    ENABLE_HIGH_CONCURRENCY = not sys._is_gil_enabled()
+    ENABLE_HIGH_CONCURRENCY = not sys._is_gil_enabled()  # novm: Python 3.13+, guarded
 except:
     pass
 

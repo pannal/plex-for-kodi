@@ -126,6 +126,24 @@ class SwigType(type):
         raise AttributeError("type '{0}' has no attribute '{1}'".format(fullName, name))
 
 
+def kodi_string(value, method, argnum):
+    """A string argument as Kodi 22 takes it (xbmc/interfaces/swig/kodi_string.i): str as it is; None (as '') and bytes
+    (decoded) still, though deprecated; anything else raises TypeError. Kodi 21 converted anything else with str(), so
+    a number passed for a string worked there and fails on Kodi 22."""
+    if value is None:
+        return ''
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bytes):
+        return value.decode('utf-8')
+    raise TypeError("in method '{0}', argument {1} of type 'String const &'".format(method, argnum))
+
+
+def kodi_string_map(values, method, argnum):
+    """A dict of strings (setArt(), setProperties()): its keys and values as kodi_string() takes them."""
+    return {kodi_string(k, method, argnum): kodi_string(v, method, argnum) for k, v in values.items()}
+
+
 class JSONRPCError(Exception):
     pass
 

@@ -9,7 +9,7 @@ from .kodi_util import ADDON_ID
 
 class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
     def __init__(self, *args, **kwargs):
-        xbmc.Monitor.__init__(self, *args, **kwargs)
+        super(UtilityMonitor, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly
         signalsmixin.SignalsMixin.__init__(self)
         self.device_sleeping = False
         self.tv_standby = False
