@@ -1,0 +1,157 @@
+"""
+The add-on's Settings in the uno theme: Plex Uno's pickers beside the sidebar (settings.SettingsPickers,
+themes/uno/script-plex-settings_picker.xml.tpl) - the sections, a section's settings over them and a setting's values
+over those, each Back to the one under it - with the focused row's description in a panel beside it. A setting's row
+is its name over its value, ticked when it's a switch that's on, a chevron when it opens values. PM4K's own themes
+keep the Settings window. The server type's hidden sections and settings stay hidden.
+"""
+
+from types import SimpleNamespace
+from unittest import mock
+
+from kodienv import ENV
+
+ENV.abort_requested = True
+from kodi_six import xbmcgui  # noqa: E402
+from lib import providers  # noqa: E402
+from lib.windows import dialog, kodigui, settings  # noqa: E402
+
+from .base import KodiTestCase  # noqa: E402
+
+
+class Setting(object):
+    userAware = False
+
+    def __init__(self, ID, kind, value=None, desc='', label='L', options=None, show=True):
+        self.ID, self.type, self.value, self.desc, self.label = ID, kind, value, desc, label
+        self.options = options or []
+        self.show = show
+
+    def should_show(self):
+        return self.show
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+
+    def valueLabel(self):
+        return dict(self.options).get(self.value, self.value)
+
+    def optionIndex(self):
+        return [o[0] for o in self.options].index(self.value)
+
+
+def pickers(sections):
+    p = settings.SettingsPickers.__new__(settings.SettingsPickers)
+    p.settings = type('S', (), {'SECTION_IDS': tuple(sections), '__getitem__': lambda self, k: sections[k]})()
+    p.userNote = ''
+    return p
+
+
+class RowsTest(KodiTestCase):
+    def test_a_rows_properties(self):
+        dlg = dialog.SelectDialog.__new__(dialog.SelectDialog)
+        dlg.options = [('a', 'A', True, {'more': '1', 'description': 'D'}), ('b', 'B')]
+        dlg.trim, dlg.menu, dlg.selectedIdx = False, False, None
+        items = dlg.optionItems()
+        self.assertEqual((items[0].getProperty('more'), items[0].getProperty('description')), ('1', 'D'))
+        self.assertEqual(items[0].getProperty('current'), '1')
+        self.assertEqual(items[1].getProperty('more'), '')
+
+    def test_a_settings_row(self):
+        p = pickers({})
+        switch = Setting('s', 'BOOL', True, desc='Help.')
+        self.assertEqual(p.settingRow(switch), (switch, 'L', True, {'description': 'Help.'}))
+        choice = Setting('c', 'OPTIONS', 'x', options=[('x', 'Ex'), ('y', 'Why')])
+        self.assertEqual(p.settingRow(choice), (choice, ('L', 'Ex'), False, {'more': '1'}))
+
+
+class PickersTest(KodiTestCase):
+    def test_the_servers_hidden_sections_and_settings_stay_hidden(self):
+        shown = Setting('shown', 'BOOL', False)
+        hidden = Setting('gone', 'BOOL', False)
+        invisible = Setting('off', 'BOOL', False, show=False)
+        p = pickers({'main': ('Main', [shown, hidden, invisible, None]), 'network': ('Network', [])})
+        provider = SimpleNamespace(hiddenSections=('network',), hiddenSettings=('gone',))
+        with mock.patch.object(providers, 'active', return_value=provider), \
+                mock.patch.object(p, 'picker') as picker:
+            p.show()
+            self.assertEqual([o[0] for o in picker.call_args[0][1]], ['main'])
+            p.showSection('main')
+            self.assertEqual([o[0] for o in picker.call_args[0][1]], [shown])
+
+    def test_editing(self):
+        p = pickers({})
+        switch = Setting('s', 'BOOL', False)
+        p.editSetting(switch)
+        self.assertTrue(switch.value)
+        choice = Setting('c', 'OPTIONS', 'x', options=[('x', 'Ex'), ('y', 'Why')])
+        with mock.patch.object(p, 'picker', return_value='y') as picker:
+            p.editSetting(choice)
+        self.assertEqual(choice.value, 'y')
+        self.assertEqual(picker.call_args[1]['selected_idx'], 0)
+
+
+class OpenTest(KodiTestCase):
+    def test_the_uno_themes_pickers(self):
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(settings.SettingsPickers, 'show') as shown, \
+                mock.patch.object(settings.SettingsPickers, '__init__', return_value=None), \
+                mock.patch.object(settings.SettingsWindow, 'open') as window:
+            settings.openWindow()
+        shown.assert_called_once_with()
+        window.assert_not_called()
+
+    def test_pm4ks_settings_window(self):
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=False), \
+                mock.patch.object(settings.SettingsPickers, 'show') as shown, \
+                mock.patch.object(settings.SettingsWindow, 'open') as window:
+            settings.openWindow()
+        shown.assert_not_called()
+        window.assert_called_once_with()
+
+
+class DescriptionTest(KodiTestCase):
+    def test_its_panel_fits_the_text(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg._closing = False
+        dlg._desc, dlg._descHeight, dlg._descLines = '', None, {}
+        dlg.options = [('a', 'A', False, {'description': 'word ' * 30})]
+        dlg.lastSelectedItem = 0
+        dlg.props = {}
+        dlg.setProperty = lambda key, value: dlg.props.__setitem__(key, value)
+        controls = {}
+        dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
+        dlg.fitDescription()
+        lines = settings.util.wrappedLines('word ' * 30)
+        self.assertGreater(lines, 1)
+        self.assertEqual(dlg.props['description'], 'word ' * 30)
+        height = lines * settings.SettingsPickerDialog.LINE_HEIGHT + 2 * settings.SettingsPickerDialog.PAD
+        controls[settings.SettingsPickerDialog.DESC_BACKDROP_ID].setHeight.assert_called_once_with(
+            settings.util.vscalei(height))
+
+    def test_it_follows_focus_down_and_up_the_list(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg._closing = False
+        dlg._desc, dlg._descHeight, dlg._descLines = '', None, {}
+        dlg.options = [('a', 'A', False, {'description': 'First.'}), ('b', 'B', False, {'description': 'Second.'})]
+        dlg.nonPlayback, dlg.onContext = True, None
+        dlg.roundRobin = False  # as SettingsPickers opens it
+        dlg.lastSelectedItem = 0
+        focused = [0]
+        dlg.optionsList = mock.Mock()
+        dlg.optionsList.size.return_value = len(dlg.options)
+        dlg.optionsList.control.getSelectedPosition.side_effect = lambda: focused[0]
+        dlg.getFocusId = lambda: dlg.OPTIONS_LIST_ID
+        dlg.props = {}
+        dlg.setProperty = lambda key, value: dlg.props.__setitem__(key, value)
+        dlg.getControl = lambda cid: mock.Mock()
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            focused[0] = 1  # Kodi has moved focus down by the time onAction() runs
+            dlg.onAction(xbmcgui.ACTION_MOVE_DOWN)
+            self.assertEqual(dlg.props['description'], 'Second.')
+            focused[0] = 0
+            dlg.onAction(xbmcgui.ACTION_MOVE_UP)
+            self.assertEqual(dlg.props['description'], 'First.')

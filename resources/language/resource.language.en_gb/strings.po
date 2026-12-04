@@ -3360,3 +3360,1472 @@ msgstr ""
 msgctxt "#35050"
 msgid "Plex is temporarily limiting Watchlist requests. Try again in {} seconds."
 msgstr ""
+
+msgctxt "#35052"
+msgid "by"
+msgstr ""
+
+
+msgctxt "#35063"
+msgid "Change view"
+msgstr ""
+
+
+msgctxt "#35082"
+msgid "Repeat all"
+msgstr ""
+
+
+msgctxt "#35083"
+msgid "Repeat one"
+msgstr ""
+
+
+msgctxt "#35084"
+msgid "Repeat off"
+msgstr ""
+
+
+msgctxt "#35080"
+msgid "Shuffle on"
+msgstr ""
+
+
+msgctxt "#35081"
+msgid "Shuffle off"
+msgstr ""
+
+
+msgctxt "#35076"
+msgid "Pause"
+msgstr ""
+
+
+msgctxt "#35077"
+msgid "Stop"
+msgstr ""
+
+
+msgctxt "#35078"
+msgid "Next"
+msgstr ""
+
+
+msgctxt "#35079"
+msgid "Play queue"
+msgstr ""
+
+
+msgctxt "#35400"
+msgid "Gem"
+msgstr ""
+
+msgctxt "#35401"
+msgid "Plex"
+msgstr ""
+
+msgctxt "#35402"
+msgid "Silo"
+msgstr ""
+
+msgctxt "#35403"
+msgid "Jellyfin"
+msgstr ""
+
+msgctxt "#35253"
+msgid "Skip recap"
+msgstr ""
+
+
+msgctxt "#35254"
+msgid "Skipping recap"
+msgstr ""
+
+
+msgctxt "#35255"
+msgid "Skip preview"
+msgstr ""
+
+
+msgctxt "#35256"
+msgid "Skipping preview"
+msgstr ""
+
+msgctxt "#35243"
+msgid "On a phone or computer, open {link} and enter this code:"
+msgstr ""
+
+
+msgctxt "#35244"
+msgid "Sign-in was refused."
+msgstr ""
+
+
+msgctxt "#35245"
+msgid "The code expired before it was approved. Please try again."
+msgstr ""
+
+
+msgctxt "#35246"
+msgid "Couldn't sign in. Please try again."
+msgstr ""
+
+
+msgctxt "#35247"
+msgid "Silo server address, for example http://192.168.1.10:8090"
+msgstr ""
+
+
+msgctxt "#35248"
+msgid "Could not reach a Silo server at {address}."
+msgstr ""
+
+
+msgctxt "#35249"
+msgid "{address} is not a Silo server SiloMod can use."
+msgstr ""
+
+
+msgctxt "#35250"
+msgid "PIN for {name}"
+msgstr ""
+
+
+msgctxt "#35251"
+msgid "Too many wrong PINs. Try again in {minutes} minutes."
+msgstr ""
+
+
+msgctxt "#35252"
+msgid "Can't reach the Silo server. Check your connection and try again."
+msgstr ""
+
+
+msgctxt "#35257"
+msgid "Add to Favorites"
+msgstr ""
+
+
+msgctxt "#35258"
+msgid "Remove from Favorites"
+msgstr ""
+
+
+msgctxt "#35259"
+msgid "Favorites"
+msgstr ""
+
+
+msgctxt "#35260"
+msgid "Watch together"
+msgstr ""
+
+
+msgctxt "#35262"
+msgid "Party code"
+msgstr ""
+
+
+
+msgctxt "#35264"
+msgid "Waiting for the host to start something..."
+msgstr ""
+
+
+msgctxt "#35265"
+msgid "The watch party has ended"
+msgstr ""
+
+
+msgctxt "#35266"
+msgid "This profile joined the watch party on another device"
+msgstr ""
+
+
+msgctxt "#35267"
+msgid "Only the host controls playback"
+msgstr ""
+
+
+msgctxt "#35268"
+msgid "In a watch party, the host picks what plays"
+msgstr ""
+
+
+msgctxt "#35269"
+msgid "End watch party"
+msgstr ""
+
+
+msgctxt "#35270"
+msgid "Couldn't start the watch party"
+msgstr ""
+
+
+msgctxt "#35271"
+msgid "Watch party"
+msgstr ""
+
+
+msgctxt "#35272"
+msgid "No watch party has that code"
+msgstr ""
+
+
+msgctxt "#35273"
+msgid "Leave the watch party?"
+msgstr ""
+
+
+msgctxt "#35274"
+msgid "End the watch party for everyone?"
+msgstr ""
+
+
+msgctxt "#35275"
+msgid "You stopped watching."
+msgstr ""
+
+
+msgctxt "#35276"
+msgid "Stop for everyone"
+msgstr ""
+
+
+msgctxt "#35277"
+msgid "Keep watching"
+msgstr ""
+
+
+msgctxt "#35278"
+msgid "Nothing picked yet"
+msgstr ""
+
+
+msgctxt "#35279"
+msgid "Up next: {0}"
+msgstr ""
+
+
+msgctxt "#35280"
+msgid "Playing: {0}"
+msgstr ""
+
+
+msgctxt "#35281"
+msgid "{0} of {1} ready"
+msgstr ""
+
+
+msgctxt "#35282"
+msgid "Start for everyone"
+msgstr ""
+
+
+msgctxt "#35283"
+msgid "Guests can play and pause"
+msgstr ""
+
+
+msgctxt "#35284"
+msgid "I'm ready"
+msgstr ""
+
+
+msgctxt "#35285"
+msgid "Leave watch party"
+msgstr ""
+
+
+msgctxt "#35286"
+msgid "In the party"
+msgstr ""
+
+
+msgctxt "#35287"
+msgid "Host"
+msgstr ""
+
+
+msgctxt "#35288"
+msgid "Ready"
+msgstr ""
+
+
+msgctxt "#35289"
+msgid "Not ready"
+msgstr ""
+
+
+msgctxt "#35290"
+msgid "Watch party · {0}"
+msgstr ""
+
+
+msgctxt "#35291"
+msgid "Couldn't suggest it"
+msgstr ""
+
+
+msgctxt "#35292"
+msgid "Vote on what to watch"
+msgstr ""
+
+
+msgctxt "#35293"
+msgid "Choose a suggestion to play it for everyone"
+msgstr ""
+
+
+msgctxt "#35294"
+msgid "The host plays one"
+msgstr ""
+
+
+msgctxt "#35295"
+msgid "Members vote on what to watch"
+msgstr ""
+
+
+msgctxt "#35296"
+msgid "Suggestions"
+msgstr ""
+
+
+msgctxt "#35297"
+msgid "No suggestions yet"
+msgstr ""
+
+
+msgctxt "#35298"
+msgid "Suggest something with Watch together on its screen"
+msgstr ""
+
+
+msgctxt "#35299"
+msgid "1 vote"
+msgstr ""
+
+
+msgctxt "#35300"
+msgid "{0} votes"
+msgstr ""
+
+
+msgctxt "#35301"
+msgid "Username"
+msgstr ""
+
+
+msgctxt "#35302"
+msgid "Password"
+msgstr ""
+
+
+msgctxt "#35303"
+msgid "Wrong username or password."
+msgstr ""
+
+
+msgctxt "#35304"
+msgid "Use your phone instead"
+msgstr ""
+
+
+msgctxt "#35305"
+msgid "Server"
+msgstr ""
+
+
+msgctxt "#35306"
+msgid "Change"
+msgstr ""
+
+
+msgctxt "#35307"
+msgid "Enter address"
+msgstr ""
+
+
+msgctxt "#35308"
+msgid "Silo servers on your network"
+msgstr ""
+
+
+msgctxt "#35309"
+msgid "Sign in with your password"
+msgstr ""
+
+
+msgctxt "#35310"
+msgid "Nothing to play."
+msgstr ""
+
+
+msgctxt "#35311"
+msgid "Switch server"
+msgstr ""
+
+
+msgctxt "#35312"
+msgid "Add server"
+msgstr ""
+
+
+msgctxt "#35313"
+msgid "Remove path mapping"
+msgstr ""
+
+
+msgctxt "#35314"
+msgid "Too many sign-in attempts. Wait a moment and try again."
+msgstr ""
+
+msgctxt "#35317"
+msgid "Could not reach a Jellyfin server at {address}."
+msgstr ""
+
+
+msgctxt "#35318"
+msgid "{address} is not a Jellyfin server JellyMod can use."
+msgstr ""
+
+
+msgctxt "#35319"
+msgid "Can't reach the Jellyfin server. Check your connection and try again."
+msgstr ""
+
+
+msgctxt "#35321"
+msgid "Manual Login"
+msgstr ""
+
+
+msgctxt "#35322"
+msgid "Skip commercial"
+msgstr ""
+
+
+msgctxt "#35323"
+msgid "Skipping commercial"
+msgstr ""
+
+
+msgctxt "#35330"
+msgid "Watch together"
+msgstr ""
+
+
+msgctxt "#35331"
+msgid "Create group"
+msgstr ""
+
+
+msgctxt "#35332"
+msgid "Group name"
+msgstr ""
+
+
+msgctxt "#35333"
+msgid "Leave group"
+msgstr ""
+
+
+msgctxt "#35334"
+msgid "Stop for everyone"
+msgstr ""
+
+
+msgctxt "#35335"
+msgid "Keep watching"
+msgstr ""
+
+
+msgctxt "#35336"
+msgid "Pause"
+msgstr ""
+
+
+msgctxt "#35337"
+msgid "Play"
+msgstr ""
+
+
+msgctxt "#35338"
+msgid "Next"
+msgstr ""
+
+
+msgctxt "#35339"
+msgid "Previous"
+msgstr ""
+
+
+msgctxt "#35340"
+msgid "Participants"
+msgstr ""
+
+
+msgctxt "#35341"
+msgid "Nothing playing yet"
+msgstr ""
+
+
+msgctxt "#35342"
+msgid "Pick something with Watch together on its screen"
+msgstr ""
+
+
+msgctxt "#35343"
+msgid "Playing: {0}"
+msgstr ""
+
+
+msgctxt "#35344"
+msgid "Paused: {0}"
+msgstr ""
+
+
+msgctxt "#35345"
+msgid "Waiting: {0}"
+msgstr ""
+
+
+msgctxt "#35346"
+msgid "1 participant"
+msgstr ""
+
+
+msgctxt "#35347"
+msgid "{0} participants"
+msgstr ""
+
+
+msgctxt "#35348"
+msgid "You stopped watching."
+msgstr ""
+
+
+msgctxt "#35349"
+msgid "Couldn't start Watch together"
+msgstr ""
+
+
+msgctxt "#35350"
+msgid "Couldn't join the group"
+msgstr ""
+
+
+msgctxt "#35351"
+msgid "Couldn't load SyncPlay groups"
+msgstr ""
+
+
+msgctxt "#35352"
+msgid "Left the Watch together group"
+msgstr ""
+
+
+msgctxt "#35353"
+msgid "The Watch together group ended"
+msgstr ""
+
+
+msgctxt "#35354"
+msgid "You don't have access to this library"
+msgstr ""
+
+
+msgctxt "#35355"
+msgid "Watch together · {0}"
+msgstr ""
+
+
+msgctxt "#35356"
+msgid "{0}'s group"
+msgstr ""
+
+
+msgctxt "#35357"
+msgid "Connect to Server"
+msgstr ""
+
+
+msgctxt "#35358"
+msgid "Host"
+msgstr ""
+
+
+msgctxt "#35359"
+msgid "192.168.1.100:8096 or https://myserver.com"
+msgstr ""
+
+
+msgctxt "#35360"
+msgid "Connect"
+msgstr ""
+
+
+msgctxt "#35361"
+msgid "Found {name} on your network"
+msgstr ""
+
+
+msgctxt "#35362"
+msgid "Enter the address of your Jellyfin server."
+msgstr ""
+
+
+msgctxt "#35363"
+msgid "Use Quick Connect"
+msgstr ""
+
+
+msgctxt "#35364"
+msgid "Quick Connect is off on this server."
+msgstr ""
+
+
+msgctxt "#35365"
+msgid "Enter your username."
+msgstr ""
+
+msgctxt "#35366"
+msgid "Quick Connect"
+msgstr ""
+
+
+msgctxt "#35367"
+msgid "Sign in to continue"
+msgstr ""
+
+msgctxt "#35404"
+msgid "Connect to a server"
+msgstr ""
+
+msgctxt "#35405"
+msgid "Press OK to continue"
+msgstr ""
+
+msgctxt "#35406"
+msgid "Change server type"
+msgstr ""
+
+msgctxt "#35059"
+msgid "File info"
+msgstr ""
+
+
+msgctxt "#35061"
+msgid "Restart"
+msgstr ""
+
+
+msgctxt "#35062"
+msgid "Add to watchlist"
+msgstr ""
+
+
+msgctxt "#35064"
+msgid "Watch trailer"
+msgstr ""
+
+msgctxt "#35051"
+msgid "On detail screens, hide the poster for items that have a title logo, giving the logo and other details more room."
+msgstr ""
+
+msgctxt "#35053"
+msgid "Ignore mouse and touch input"
+msgstr ""
+
+msgctxt "#35054"
+msgid "Turns off Kodi's \"Enable mouse and touch screen support\" setting while PlexMod is running, so controls no longer highlight, focus, or activate on mouseover/click/touch. The original setting is restored when PlexMod exits, so other addons/skins are unaffected. Remote/keyboard navigation is unaffected.\n\nWarning: Mouse/touch navigation isn't fully supported and may cause PlexMod to behave unexpectedly. Leave this enabled unless you have a specific reason to use mouse/touch."
+msgstr ""
+
+msgctxt "#35055"
+msgid "{0} items"
+msgstr ""
+
+msgctxt "#35056"
+msgid "{} episodes"
+msgstr ""
+
+msgctxt "#35057"
+msgid "{} episode"
+msgstr ""
+
+msgctxt "#35058"
+msgid "Show"
+msgstr ""
+
+msgctxt "#35060"
+msgid "Media settings"
+msgstr ""
+
+msgctxt "#35065"
+msgid "Popular Tracks"
+msgstr ""
+
+msgctxt "#35066"
+msgid "Live Albums"
+msgstr ""
+
+msgctxt "#35067"
+msgid "Compilations"
+msgstr ""
+
+msgctxt "#35068"
+msgid "Singles & EPs"
+msgstr ""
+
+msgctxt "#35069"
+msgid "Soundtracks"
+msgstr ""
+
+msgctxt "#35070"
+msgid "Demos"
+msgstr ""
+
+msgctxt "#35071"
+msgid "Remixes"
+msgstr ""
+
+msgctxt "#35072"
+msgid "Albums"
+msgstr ""
+
+msgctxt "#35073"
+msgid "{} tracks"
+msgstr ""
+
+msgctxt "#35074"
+msgid "{} track"
+msgstr ""
+
+msgctxt "#35075"
+msgid "Disc {0}, {1}"
+msgstr ""
+
+msgctxt "#35085"
+msgid "Stop playback when exiting Plex"
+msgstr ""
+
+msgctxt "#35086"
+msgid "Stop whatever is playing, and clear Kodi's playlists, whenever the addon exits - including signing out or switching users. Off: playback carries on under Kodi's own player after Plex has closed."
+msgstr ""
+
+msgctxt "#35087"
+msgid "By Date Rated"
+msgstr ""
+
+msgctxt "#35088"
+msgid "Date Rated"
+msgstr ""
+
+msgctxt "#35089"
+msgid "By Popularity"
+msgstr ""
+
+msgctxt "#35090"
+msgid "Popularity"
+msgstr ""
+
+msgctxt "#35091"
+msgid "By Album Artist"
+msgstr ""
+
+msgctxt "#35092"
+msgid "Album Artist"
+msgstr ""
+
+msgctxt "#35093"
+msgid "See more"
+msgstr ""
+
+msgctxt "#35094"
+msgid "Just watched"
+msgstr ""
+
+msgctxt "#35095"
+msgid "in {0}s"
+msgstr ""
+
+msgctxt "#35096"
+msgid "Show post-play for short videos"
+msgstr ""
+
+msgctxt "#35097"
+msgid "Post-play is normally skipped when a video of 5 minutes or less ends. Turn this on to show it for those too."
+msgstr ""
+
+msgctxt "#35098"
+msgid "When playback ends and a 'Next Up' item is available, play it automatically once the post-play countdown finishes."
+msgstr ""
+
+msgctxt "#35099"
+msgid "Plextuary variant"
+msgstr ""
+
+msgctxt "#35100"
+msgid "Automatic ({0})"
+msgstr ""
+
+msgctxt "#35101"
+msgid "Which Plextuary skin to offer when Plex starts. Automatic picks the one built for this device; choose another to override it. Takes effect the next time Plex starts."
+msgstr ""
+
+msgctxt "#35102"
+msgid "Offer Plextuary on startup"
+msgstr ""
+
+msgctxt "#35103"
+msgid "When Plex starts under a different skin, or with a Plextuary font set other than Inter UI, offer to switch, installing Plextuary if needed; and remind you when Plextuary is too old. Plex's screens are designed around Plextuary's Inter UI fonts."
+msgstr ""
+
+msgctxt "#35104"
+msgid "Plex is designed to be used with the Plextuary skins. If you use a different skin, text and layouts can appear wrong."
+msgstr ""
+
+msgctxt "#35105"
+msgid "Switch to it now?"
+msgstr ""
+
+msgctxt "#35106"
+msgid "Install it and switch to it now?"
+msgstr ""
+
+msgctxt "#35107"
+msgid "Don't ask again"
+msgstr ""
+
+msgctxt "#35108"
+msgid "{0} couldn't be installed. It's available from the {1} repository."
+msgstr ""
+
+msgctxt "#35109"
+msgid "Detected platform: {0}"
+msgstr ""
+
+msgctxt "#35110"
+msgid "Skin to use: {0}"
+msgstr ""
+
+msgctxt "#35111"
+msgid "Switching skins will apply to all of Kodi, not just this addon."
+msgstr ""
+
+msgctxt "#35112"
+msgid "CoreELEC {0} build"
+msgstr ""
+
+msgctxt "#35113"
+msgid "Plex is designed to use Plextuary's default font (Inter UI). If you use a different font, text and layouts can appear wrong."
+msgstr ""
+
+msgctxt "#35114"
+msgid "Current font: {0}."
+msgstr ""
+
+msgctxt "#35115"
+msgid "Switching fonts will change the font for all of Kodi. Switch to Inter UI now?"
+msgstr ""
+
+msgctxt "#35116"
+msgid "{0} {1} is older than Plex needs, so some small text will come out too large. Updates come from the {2} repository."
+msgstr ""
+
+msgctxt "#35117"
+msgid "Don't remind me again"
+msgstr ""
+
+msgctxt "#35118"
+msgid "Switch"
+msgstr ""
+
+msgctxt "#35119"
+msgid "Install and switch"
+msgstr ""
+
+msgctxt "#35120"
+msgid "Not now"
+msgstr ""
+
+msgctxt "#35121"
+msgid "Skin to install: {0}"
+msgstr ""
+
+msgctxt "#35122"
+msgid "{0} (chosen in settings)"
+msgstr ""
+
+msgctxt "#35123"
+msgid "Update now closes Plex and opens Kodi's list of installed skins: select {0} there, then Update. Start Plex again once it's updated."
+msgstr ""
+
+msgctxt "#35124"
+msgid "Update now"
+msgstr ""
+
+msgctxt "#35125"
+msgid "{0} isn't responding. Retrying..."
+msgstr ""
+
+msgctxt "#35126"
+msgid "{0} is back"
+msgstr ""
+
+msgctxt "#35127"
+msgid "{0} is no longer available to this account. Switched to {1}."
+msgstr ""
+
+msgctxt "#35128"
+msgid "{0} is no longer available to this account. Choose another server."
+msgstr ""
+
+msgctxt "#35129"
+msgid "{0} isn't responding"
+msgstr ""
+
+msgctxt "#35130"
+msgid "Retrying automatically."
+msgstr ""
+
+msgctxt "#35131"
+msgid "Trying again..."
+msgstr ""
+
+msgctxt "#35132"
+msgid "This library is empty"
+msgstr ""
+
+msgctxt "#35133"
+msgid "Add some media to it on your Plex server."
+msgstr ""
+
+msgctxt "#35134"
+msgid "No playlists yet"
+msgstr ""
+
+msgctxt "#35135"
+msgid "Playlists you make in Plex will show up here."
+msgstr ""
+
+msgctxt "#35136"
+msgid "Remove from sidebar"
+msgstr ""
+
+msgctxt "#35137"
+msgid "{0} is no longer on {1}"
+msgstr ""
+
+msgctxt "#35138"
+msgid "{0} has no libraries"
+msgstr ""
+
+msgctxt "#35139"
+msgid "{0} is no longer available to this account. Its libraries were removed from the sidebar."
+msgstr ""
+
+msgctxt "#35140"
+msgid "Servers to search"
+msgstr ""
+
+msgctxt "#35141"
+msgid "Your Watchlist isn't available right now"
+msgstr ""
+
+msgctxt "#35142"
+msgid "None of your servers are responding"
+msgstr ""
+
+msgctxt "#35143"
+msgid "Plex is temporarily limiting Watchlist requests. Try again in {0} seconds."
+msgstr ""
+
+msgctxt "#35144"
+msgid "Movie"
+msgstr ""
+
+msgctxt "#35145"
+msgid "Episode"
+msgstr ""
+
+msgctxt "#35146"
+msgid "Season"
+msgstr ""
+
+msgctxt "#35147"
+msgid "Track"
+msgstr ""
+
+msgctxt "#35148"
+msgid "Photo"
+msgstr ""
+
+msgctxt "#35149"
+msgid "Photo album"
+msgstr ""
+
+msgctxt "#35150"
+msgid "Playlist"
+msgstr ""
+
+msgctxt "#35151"
+msgid "Open from"
+msgstr ""
+
+msgctxt "#35152"
+msgid "Search results per type"
+msgstr ""
+
+msgctxt "#35153"
+msgid "How many results of each type a search asks each server for. A title in more than one library takes a place for each copy. More finds more, but is slower on low-powered devices."
+msgstr ""
+
+msgctxt "#35154"
+msgid "Search typing delay"
+msgstr ""
+
+msgctxt "#35155"
+msgid "How long Search waits after you stop typing, or stop moving around its keyboard, before it searches. Shorter shows results sooner; longer searches less often while you type."
+msgstr ""
+
+msgctxt "#35156"
+msgid "{} videos"
+msgstr ""
+
+msgctxt "#35157"
+msgid "{} video"
+msgstr ""
+
+msgctxt "#35158"
+msgid "{} item"
+msgstr ""
+
+msgctxt "#35159"
+msgid "Smart playlist"
+msgstr ""
+
+msgctxt "#35160"
+msgid "Filmography"
+msgstr ""
+
+msgctxt "#35161"
+msgid "as {0}"
+msgstr ""
+
+msgctxt "#35162"
+msgid "On {0}"
+msgstr ""
+
+msgctxt "#35163"
+msgid "No credits found"
+msgstr ""
+
+msgctxt "#35164"
+msgid "Born"
+msgstr ""
+
+msgctxt "#35165"
+msgid "Died"
+msgstr ""
+
+msgctxt "#35166"
+msgid "Crew"
+msgstr ""
+
+msgctxt "#35167"
+msgid "Recently released and watched rows go back"
+msgstr ""
+
+msgctxt "#35168"
+msgid "How far back the Recently Released and Recently Watched rows reach, and the See more grids behind them."
+msgstr ""
+
+msgctxt "#35169"
+msgid "{0} months"
+msgstr ""
+
+msgctxt "#35170"
+msgid "Recently added: See more shows up to"
+msgstr ""
+
+msgctxt "#35171"
+msgid "How many items a Recently Added row's See more shows. Recently Added TV and Photos are limited to 50 by the Plex server."
+msgstr ""
+
+msgctxt "#35172"
+msgid "Today"
+msgstr ""
+
+msgctxt "#35173"
+msgid "Yesterday"
+msgstr ""
+
+msgctxt "#35174"
+msgid "{0} days ago"
+msgstr ""
+
+msgctxt "#35175"
+msgid "Couldn't refresh the rows from {0}"
+msgstr ""
+
+msgctxt "#35176"
+msgid "While a video that starts part-way in (a resume, a skipped intro or Seek back on start) makes its first seek, keep the screen black so its opening frames don't flash up first."
+msgstr ""
+
+msgctxt "#35177"
+msgid "The focused item's art at the top right and the colour panel behind it. Off, every screen has a plain background in the colour set below. Needs an addon restart."
+msgstr ""
+
+msgctxt "#35178"
+msgid "Playback (advanced)"
+msgstr ""
+
+msgctxt "#35179"
+msgid "Saved for this user ({0}) only."
+msgstr ""
+
+msgctxt "#35180"
+msgid "One"
+msgstr ""
+
+msgctxt "#35181"
+msgid "On"
+msgstr ""
+
+msgctxt "#35182"
+msgid "Kodi settings"
+msgstr ""
+
+msgctxt "#35183"
+msgid "Video settings"
+msgstr ""
+
+msgctxt "#35184"
+msgid "Audio settings"
+msgstr ""
+
+msgctxt "#35185"
+msgid "Subtitle settings"
+msgstr ""
+
+msgctxt "#35186"
+msgid "Resolution settings"
+msgstr ""
+
+msgctxt "#35187"
+msgid "Colour settings"
+msgstr ""
+
+msgctxt "#35188"
+msgid "Hold left/right to scan"
+msgstr ""
+
+msgctxt "#35189"
+msgid "Hold Left or Right during playback to pause and scan the timeline. Press again to change speed, OK or Play to play from there, Back to cancel. Needs a remote that repeats a held key."
+msgstr ""
+
+msgctxt "#35190"
+msgid "Hide preview thumbnails and chapter images"
+msgstr ""
+
+msgctxt "#35191"
+msgid "For episodes these settings cover: the preview thumbnail above the seek bar isn't shown at all, and the chapter row's pictures are covered with a placeholder. The chapters' names and times still show."
+msgstr ""
+
+msgctxt "#35192"
+msgid "Also replaces chapter names with \"Chapter 1\", \"Chapter 2\" and so on."
+msgstr ""
+
+msgctxt "#35193"
+msgid "Select in which cases to blur TV episode thumbnails, redact summaries, hide episode titles etc."
+msgstr ""
+
+msgctxt "#35194"
+msgid "All recommended rows are either disabled on the server or have nothing in them right now."
+msgstr ""
+
+msgctxt "#35195"
+msgid "The 'Library' tab will show all available content"
+msgstr ""
+
+msgctxt "#35196"
+msgid "{} movie"
+msgstr ""
+
+msgctxt "#35197"
+msgid "{} movies"
+msgstr ""
+
+msgctxt "#35198"
+msgid "{} show"
+msgstr ""
+
+msgctxt "#35199"
+msgid "{} shows"
+msgstr ""
+
+msgctxt "#35200"
+msgid "More settings"
+msgstr ""
+
+msgctxt "#35201"
+msgid "All rows"
+msgstr ""
+
+msgctxt "#35202"
+msgid "Manage recommended rows"
+msgstr ""
+
+msgctxt "#35203"
+msgid "Map path"
+msgstr ""
+
+msgctxt "#35204"
+msgid "Map paths"
+msgstr ""
+
+msgctxt "#35205"
+msgid "Add: {}"
+msgstr ""
+
+msgctxt "#35206"
+msgid "Remove: {}"
+msgstr ""
+
+msgctxt "#35207"
+msgid "Scanning {}"
+msgstr ""
+
+msgctxt "#35208"
+msgid "Emptying trash: {}"
+msgstr ""
+
+msgctxt "#35210"
+msgid "Type"
+msgstr ""
+
+msgctxt "#35211"
+msgid "Sort by"
+msgstr ""
+
+msgctxt "#35212"
+msgid "Filter"
+msgstr ""
+
+msgctxt "#35213"
+msgid "Ascending"
+msgstr ""
+
+msgctxt "#35214"
+msgid "Descending"
+msgstr ""
+
+msgctxt "#35215"
+msgid "{name} updated"
+msgstr ""
+
+msgctxt "#35216"
+msgid "{name} was updated to {version} while you were away. The addon was restarted during the update."
+msgstr ""
+
+msgctxt "#35217"
+msgid "{name} was updated to {version} in the background."
+msgstr ""
+
+msgctxt "#35218"
+msgid "The addon was updated in the background. Restarting in {seconds} seconds"
+msgstr ""
+
+msgctxt "#35219"
+msgid "The addon was updated in the background. Restarting now"
+msgstr ""
+
+msgctxt "#35220"
+msgid "{name} was updated to {version} while it was minimised. A restart was required to complete the update."
+msgstr ""
+
+msgctxt "#35221"
+msgid "{name} was updated to {version} in the background. A restart is required to complete the update. Please select when to restart:"
+msgstr ""
+
+msgctxt "#35222"
+msgid "Now"
+msgstr ""
+
+msgctxt "#35223"
+msgid "Next time I'm away"
+msgstr ""
+
+msgctxt "#35224"
+msgid "Remind me later"
+msgstr ""
+
+msgctxt "#35225"
+msgid "After a background update"
+msgstr ""
+
+msgctxt "#35226"
+msgid "Ask me"
+msgstr ""
+
+msgctxt "#35227"
+msgid "Restart automatically"
+msgstr ""
+
+msgctxt "#35228"
+msgid "What happens when Kodi updates the addon while it's running.\nAsk me: choose to restart now, the next time you're away, or later.\nRestart automatically: a short notice, then the addon restarts by itself - at once if you're away.\nAutomatic restarts will never occur during playback."
+msgstr ""
+
+msgctxt "#35229"
+msgid "Update while I'm away"
+msgstr ""
+
+msgctxt "#35230"
+msgid "Restart without asking"
+msgstr ""
+
+msgctxt "#35231"
+msgid "Ask when I'm back"
+msgstr ""
+
+msgctxt "#35232"
+msgid "What happens if an update arrives while you're away, or you leave the restart question unanswered. {away}\nRestart without asking: the addon restarts, and tells you why when you're back.\nAsk when I'm back: the question waits for you."
+msgstr ""
+
+msgctxt "#35233"
+msgid "After \"Remind me later\", ask again"
+msgstr ""
+
+msgctxt "#35234"
+msgid "After 30 minutes"
+msgstr ""
+
+msgctxt "#35235"
+msgid "After 1 hour"
+msgstr ""
+
+msgctxt "#35236"
+msgid "After 4 hours"
+msgstr ""
+
+msgctxt "#35237"
+msgid "Not until next start"
+msgstr ""
+
+msgctxt "#35238"
+msgid "How long to wait before asking again after \"Remind me later\" - and then only at a natural break: on Home or a library, when playback ends, or when you're back from being away.\nNot until next start: the update completes the next time the addon starts."
+msgstr ""
+
+msgctxt "#35239"
+msgid "1 minute"
+msgstr ""
+
+msgctxt "#35240"
+msgid "{minutes} minutes"
+msgstr ""
+
+msgctxt "#35241"
+msgid "You're away once the screensaver starts."
+msgstr ""
+
+msgctxt "#35242"
+msgid "You're away after {time} with no user input (Note: playback never counts as being away)."
+msgstr ""
+
+msgctxt "#35407"
+msgid "Recommended"
+msgstr ""
+
+msgctxt "#35408"
+msgid "Library"
+msgstr ""
+
+msgctxt "#35409"
+msgid "Couldn't load Watch Together rooms"
+msgstr ""
+
+msgctxt "#35410"
+msgid "You're not in any Watch Together room"
+msgstr ""
+
+msgctxt "#35411"
+msgid "This room plays something from a server you can't reach"
+msgstr ""
+
+msgctxt "#35412"
+msgid "Waiting for the host to start"
+msgstr ""
+
+msgctxt "#35413"
+msgid "Leave room"
+msgstr ""
+
+msgctxt "#35414"
+msgid "Invited"
+msgstr ""
+
+msgctxt "#35415"
+msgid "Joined"
+msgstr ""
+
+msgctxt "#35416"
+msgid "The Watch Together room has ended"
+msgstr ""
+
+msgctxt "#35417"
+msgid "Leave the room?"
+msgstr ""
+
+msgctxt "#35418"
+msgid "Invite people"
+msgstr ""
+
+msgctxt "#35419"
+msgid "{0} (may not have this server)"
+msgstr ""
+
+msgctxt "#35420"
+msgid "No one to invite"
+msgstr ""
+
+msgctxt "#35421"
+msgid "This item can't be watched together"
+msgstr ""
+
+msgctxt "#35428"
+msgid "Black"
+msgstr ""
+
+msgctxt "#35429"
+msgid "Near black"
+msgstr ""
+
+msgctxt "#35430"
+msgid "Charcoal"
+msgstr ""
+
+msgctxt "#35431"
+msgid "Dark slate"
+msgstr ""
+
+msgctxt "#35432"
+msgid "Midnight blue"
+msgstr ""
+
+msgctxt "#35433"
+msgid "Custom hex code..."
+msgstr ""
+
+msgctxt "#35434"
+msgid "Background colour as a hex code (RRGGBB)"
+msgstr ""
+
+msgctxt "#35435"
+msgid "Not a hex colour: {0}"
+msgstr ""
+
+msgctxt "#35436"
+msgid "The plain background's colour, used when dynamic background art is off. Black suits OLED screens. Pick Custom hex code to type any colour as RRGGBB, for example 101820. Needs an addon restart."
+msgstr ""
