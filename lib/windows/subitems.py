@@ -166,6 +166,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.setBoolProperty("is_watchlisted", self.is_watchlisted)
 
         self.updateProperties()
+        # a Discover show with the Watchlist off: no button in the row - the summary, else the seasons
+        self.focusWithoutWatchlist(fallback=self.SUB_ITEM_LIST_ID)
         self.setBoolProperty("initialized", True)
         self.batch_simple([(self.fill, None, None),
                            (self.fillExtras, None, None),
@@ -937,12 +939,16 @@ class ArtistWindow(ShowWindow):
         self.setProperty('artist.title', self.mediaItem.title)
         genres = u' / '.join([g.tag for g in util.removeDups(self.mediaItem.genres())][:6])
         self.setProperty('artist.genre', genres)
-        self.fillAlbumRow(self.subItemListControl, albums)
+        # the uno theme's rows keep the server's order (fillAlbumRow()); PM4K's one row merges every type, by year
+        self.fillAlbumRow(self.subItemListControl, albums, by_year=not self.hasTypeRows)
 
-    def fillAlbumRow(self, control, albums):
+    def fillAlbumRow(self, control, albums, by_year=False):
+        """by_year: sorted by year. Otherwise the server's order: the library's own "How to sort the albums for
+        artists" (albumSort - newest first, oldest first or by name), which /children honours; a local sort overrode
+        it."""
         items = []
         idx = 0
-        for album in sorted(albums, key=lambda x: x.year):
+        for album in (sorted(albums, key=lambda x: x.year) if by_year else albums):
             mli = self.createListItem(album)
             if mli:
                 mli.setProperty('index', str(idx))

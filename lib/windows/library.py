@@ -411,7 +411,8 @@ def sectionTabModes(section):
     empty library (markSectionEmpty())."""
     if realSection(section) is not section or _emptyKey(section) in _emptySections:
         return ()
-    kind = section.TYPE
+    # Home's own section and Playlists (home.VirtualSection) are no library and have no TYPE
+    kind = getattr(section, 'TYPE', None)
     if kind in ('movie', 'show'):
         return 'recommended', 'library', 'collections', 'categories'
     if kind == 'artist':
@@ -425,12 +426,16 @@ class LibrarySettings(object):
     def __init__(self, section_or_server_id, ignoreLibrarySettings=False):
         self.ignoreLibrarySettings = ignoreLibrarySettings
         self.forcedItemType = None
+        # showWholeLibrary(): an item type for this view only, in place of the saved one
+        self._itemTypeOverride = None
+        self.sectionType = None
         if isinstance(section_or_server_id, six.string_types):
             self.serverID = section_or_server_id
             self.sectionID = None
         else:
             self.serverID = section_or_server_id.getServer().uuid
             self.sectionID = section_or_server_id.key
+            self.sectionType = getattr(section_or_server_id, 'TYPE', None)
             # a pinned item-type view always opens in its own type, no matter which type was
             # last selected while inside it
             self.forcedItemType = section_or_server_id.__dict__.get('itemType')
@@ -446,14 +451,26 @@ class LibrarySettings(object):
         setItemType(self.forcedItemType or self.getItemType() or ITEM_TYPE)
 
     def getItemType(self):
+        if self._itemTypeOverride:
+            return self._itemTypeOverride
+
         if not self._settings or self.sectionID not in self._settings:
             return None
 
         return self._settings[self.sectionID].get('ITEM_TYPE')
 
     def setItemType(self, item_type):
+        self._itemTypeOverride = None
         setItemType(item_type)
         self._mutate(lambda entry: entry.update({'ITEM_TYPE': item_type}))
+
+    def showWholeLibrary(self):
+        """A view filtered by a genre (or director, actor...) shows the whole library's items in it, not the
+        Collections tab's: the section's own type in place of a saved 'collection', for this view only. Not saved,
+        so the library still opens on Collections."""
+        if ITEM_TYPE == 'collection' and self.sectionType and not self.forcedItemType:
+            self._itemTypeOverride = self.sectionType
+            setItemType(self.sectionType)
 
     def _readSettings(self):
         """The server's saved blob, every section in it, as it stands now."""
@@ -551,6 +568,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.cleared = True
         self.librarySettings = LibrarySettings(self.section,
                                                ignoreLibrarySettings=kwargs.get("ignoreLibrarySettings", False))
+        if self.filter:
+            # a genre (or director, actor...): the library's own items, not the Collections tab's
+            self.librarySettings.showWholeLibrary()
         self.reset()
 
         self.lock = threading.Lock()

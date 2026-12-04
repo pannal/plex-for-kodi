@@ -245,6 +245,11 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                 elif action == xbmcgui.ACTION_STOP:
                     self.doClose()
 
+                if getattr(self, '_closing', False):
+                    # closed by now - by the stop above, or by a click on a row item, which opened it and closed this
+                    # window (openItem()) - which cleared the paginators below; the key press arrives here too
+                    return
+
                 if controlID == self.RELATED_LIST_ID:
                     if self.relatedPaginator.boundaryHit:
                         self.relatedPaginator.paginate()

@@ -177,6 +177,8 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.duration = None
         self.setDuration()
         self.updateFromTrack()
+        # Next/Previous follow where the playing track sits: worked out again now, not a queue refresh (5 s) later
+        self.updateProperties()
 
     def onAudioChanged(self, *args, **kwargs):
         util.setGlobalProperty('ignore_spinner', '')
@@ -203,19 +205,49 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
                 panel_colors.coloursFor(track),
                 seed=track.get('parentRatingKey') or track.get('ratingKey') or track.get('title')))
 
-    def repeatButtonClicked(self):
-        if player.PLAYER.handler.playQueue and player.PLAYER.handler.playQueue.isRemote:
+    @staticmethod
+    def setKodiRepeat(mode):
+        """Kodi's own repeat mode - 'off', 'one', 'all' or 'cycle' - through Player.SetRepeat on the music player.
+        Not PlayerControl(Repeat*): that applies to Kodi's current playlist, which Kodi sets to none whenever a skip
+        runs off the end of one, and a repeat change made then is dropped without a word - the queue recorded
+        repeat-all and nothing wrapped. The JSON-RPC call finds the playlist from the player."""
+        try:
+            kodijsonrpc.rpc.Player.SetRepeat(playerid=0, repeat=mode)
+        except Exception as e:
+            util.DEBUG_LOG('Could not set Kodi repeat to {}: {}', mode, e)
+
+    def cycleRepeat(self, pq):
+        """Off, all, one, off. setRepeat() only flags the queue (it rides along on the next request), so Kodi is told
+        as well, or repeat-all looped nothing. Next/Previous depend on the mode (hasNext()/hasPrev() wrap with
+        repeat-all): worked out again."""
+        if pq and pq.isRemote:
             if xbmc.getCondVisibility('Playlist.IsRepeatOne'):
-                xbmc.executebuiltin('PlayerControl(RepeatOff)')
-            elif player.PLAYER.handler.playQueue.isRepeat:
-                player.PLAYER.handler.playQueue.setRepeat(False)
-                player.PLAYER.handler.playQueue.refresh(force=True)
-                xbmc.executebuiltin('PlayerControl(RepeatOne)')
+                self.setKodiRepeat('off')
+            elif pq.isRepeat:
+                pq.setRepeat(False)
+                pq.refresh(force=True)
+                self.setKodiRepeat('one')
             else:
-                player.PLAYER.handler.playQueue.setRepeat(True)
-                player.PLAYER.handler.playQueue.refresh(force=True)
+                pq.setRepeat(True)
+                pq.refresh(force=True)
+                self.setKodiRepeat('all')
         else:
-            xbmc.executebuiltin('PlayerControl(Repeat)')
+            self.setKodiRepeat('cycle')
+        self.updateProperties()
+
+    def repeatButtonClicked(self):
+        self.cycleRepeat(player.PLAYER.handler.playQueue)
+
+    def playerSkip(self, command):
+        """PlayerControl(Next) / PlayerControl(Previous), stepping over repeat-one: Kodi applies it to skips too, so
+        they only restarted the track. Lifted for the skip and put straight back; builtins and the JSON-RPC calls run
+        in the order posted."""
+        repeatOne = xbmc.getCondVisibility('Playlist.IsRepeatOne')
+        if repeatOne:
+            self.setKodiRepeat('off')
+        xbmc.executebuiltin('PlayerControl({0})'.format(command))
+        if repeatOne:
+            self.setKodiRepeat('one')
 
     def skipPrevButtonClicked(self):
         if not xbmc.getCondVisibility('MusicPlayer.HasPrevious') and player.PLAYER.handler.playQueue and player.PLAYER.handler.playQueue.isRemote:
@@ -223,7 +255,7 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
             if not player.PLAYER.handler.playQueue.refresh(force=True, wait=True):
                 return
 
-        xbmc.executebuiltin('PlayerControl(Previous)')
+        self.playerSkip('Previous')
 
     def skipNextButtonClicked(self):
         if not xbmc.getCondVisibility('MusicPlayer.HasNext') and player.PLAYER.handler.playQueue and player.PLAYER.handler.playQueue.isRemote:
@@ -231,7 +263,7 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
             if not player.PLAYER.handler.playQueue.refresh(force=True, wait=True):
                 return
 
-        xbmc.executebuiltin('PlayerControl(Next)')
+        self.playerSkip('Next')
 
     def optionsButtonClicked(self, pos=(670, 1060)):
         track = player.PLAYER.currentTrack()
@@ -429,8 +461,9 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         if pq:
             if pq.isRemote:
                 self.setProperty('pq.isRemote', '1')
-                self.setProperty('pq.hasnext', pq.allowSkipNext and '1' or '')
-                self.setProperty('pq.hasprev', pq.allowSkipPrev and '1' or '')
+                # where the playing track sits, not allowSkipNext/allowSkipPrev (lit at both ends)
+                self.setProperty('pq.hasnext', pq.hasNext() and '1' or '')
+                self.setProperty('pq.hasprev', pq.hasPrev() and '1' or '')
                 self.setProperty('pq.repeat', pq.isRepeat and '1' or '')
                 self.setProperty('pq.shuffled', pq.isShuffled and '1' or '')
             else:
