@@ -239,6 +239,79 @@ class OptionsSetting(BasicSetting):
         return 0
 
 
+def hexColour(text):
+    """A colour typed as a hex code - RRGGBB or AARRGGBB, with or without a leading # or 0x - as Kodi's lowercase
+    AARRGGBB, opaque when no alpha is given; None when it isn't one."""
+    code = (text or '').strip().lower()
+    for prefix in ('#', '0x'):
+        if code.startswith(prefix):
+            code = code[len(prefix):]
+            break
+    if len(code) not in (6, 8) or any(c not in '0123456789abcdef' for c in code):
+        return None
+    return code if len(code) == 8 else 'ff' + code
+
+
+def _hexLabel(code):
+    """Kodi's AARRGGBB as it's typed: #RRGGBB when opaque, #AARRGGBB otherwise."""
+    return '#' + (code[2:] if code.startswith('ff') else code).upper()
+
+
+class BackgroundColourSetting(OptionsSetting):
+    """
+    The plain background's colour, with dynamic background art off: dark presets, or any colour typed as a hex code.
+    A typed colour is kept in custom_background_colour, which kodigui uses over background_colour whenever it's set,
+    so picking a preset clears it.
+    """
+    CUSTOM = '-'
+    CUSTOM_ID = 'custom_background_colour'
+
+    def __init__(self, ID, label, default, **kwargs):
+        OptionsSetting.__init__(self, ID, label, default, (
+            ('ff000000', T(35428, 'Black')),
+            ('ff111111', T(35429, 'Near black')),
+            ('ff1c1c1c', T(35430, 'Charcoal')),
+            ('ff1a2027', T(35431, 'Dark slate')),
+            ('ff0a1428', T(35432, 'Midnight blue')),
+            (self.CUSTOM, T(35433, 'Custom hex code...')),
+        ), **kwargs)
+
+    def custom(self):
+        return hexColour(util.getSetting(self.CUSTOM_ID, ''))
+
+    def translate(self, val):
+        custom = self.custom()
+        if custom:
+            return _hexLabel(custom)
+        label = OptionsSetting.translate(self, val)
+        if label is None and hexColour(val):
+            # a colour picked from Kodi's own colour list, before this setting moved here
+            return _hexLabel(hexColour(val))
+        return label
+
+    def optionIndex(self):
+        if self.custom():
+            return len(self.options) - 1
+        return OptionsSetting.optionIndex(self)
+
+    def set(self, val, skip_get=False):
+        if val == self.CUSTOM:
+            current = self.custom()
+            typed = xbmcgui.Dialog().input(T(35434, 'Background colour as a hex code (RRGGBB)'),
+                                           current and _hexLabel(current) or '', xbmcgui.INPUT_ALPHANUM)
+            if not typed:
+                return
+            code = hexColour(typed)
+            if not code:
+                xbmcgui.Dialog().notification(T(33200, 'Background Color'),
+                                              T(35435, 'Not a hex colour: {0}').format(typed))
+                return
+            util.setSetting(self.CUSTOM_ID, code)
+        else:
+            util.setSetting(self.CUSTOM_ID, '')
+        return OptionsSetting.set(self, val, skip_get=skip_get)
+
+
 DEFAULT = "__DEFAULT__"
 
 
@@ -720,6 +793,19 @@ class Settings(object):
                     'scale_indicators', T(33077, ''), True, theme_relevant=True
                 ).description(
                     T(33078, "")
+                ),
+                BoolSetting(
+                    'dynamic_backgrounds', T(32468, 'Show dynamic background art'), True
+                ).description(
+                    T(35177, "The focused item's art at the top right and the colour panel behind it. Off, every "
+                             "screen has a plain background in the colour set below. Needs an addon restart.")
+                ),
+                BackgroundColourSetting(
+                    'background_colour', T(33200, 'Background Color'), 'ff000000'
+                ).description(
+                    T(35436, "The plain background's colour, used when dynamic background art is off. Black suits "
+                             "OLED screens. Pick Custom hex code to type any colour as RRGGBB, for example 101820. "
+                             "Needs an addon restart.")
                 ),
                 BoolSetting(
                     'ui_no_crossfade', T(35424, 'Increase responsiveness: no crossfade'), False, theme_relevant=True
