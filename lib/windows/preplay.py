@@ -21,6 +21,7 @@ from . import pagination
 from . import playersettings
 from . import search
 from . import videoplayer
+from . import watchtogether
 from . import windowutils
 from .mixins.ratings import RatingsMixin
 from .mixins.playbackbtn import PlaybackBtnMixin
@@ -86,8 +87,9 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
         mli.setProperty('progress', util.getProgressImage(item))
 
 
-class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixin, PlaybackBtnMixin, ThemeMusicMixin,
-                    RolesMixin, CommonMixin, WatchlistUtilsMixin, TasksMixin, PlaybackReturnMixin):
+class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, RatingsMixin,
+                    PlaybackBtnMixin, ThemeMusicMixin, RolesMixin, CommonMixin, WatchlistUtilsMixin, TasksMixin,
+                    PlaybackReturnMixin):
     xmlFile = 'script-plex-pre_play.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -122,6 +124,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
     MAIN_BUTTON_GROUP_ID = 300
     INFO_BUTTON_ID = 304
     PLAY_BUTTON_ID = 302
+    # the uno theme splits Play into these two for a part-watched video (in.progress, setProgressProperties())
+    RESUME_BUTTON_ID = 305
+    RESTART_BUTTON_ID = 307
+    hasResumeButtons = False  # set in onFirstInit() from the template
     TRAILER_BUTTON_ID = 303
     SETTINGS_BUTTON_ID = 305
     OPTIONS_BUTTON_ID = 306
@@ -166,6 +172,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         kodigui.ControlledWindow.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
         self._setupProgressHook()
         self.extraListControl = kodigui.ManagedControlList(self, self.EXTRA_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
@@ -175,6 +182,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         self.setBoolProperty("is_watchlisted", self.is_watchlisted)
 
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
+        try:
+            self.getControl(self.RESUME_BUTTON_ID)
+            self.hasResumeButtons = True
+        except RuntimeError:
+            self.hasResumeButtons = False  # PM4K's own template: Play and its In Progress menu
         self.setup()
         self.initialized = True
 
@@ -270,7 +282,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         if (self._closing or self._returnClosed or generation != self._returnGeneration
                 or not self.is_current_window):
             return
-        if oldFocusId == self.PLAY_BUTTON_ID:
+        # any of the play buttons: a resumed-then-finished video goes from Resume/Restart back to Play
+        if oldFocusId in (self.PLAY_BUTTON_ID, self.RESUME_BUTTON_ID, self.RESTART_BUTTON_ID):
             self.focusPlayButton()
 
     def onAction(self, action):
@@ -296,12 +309,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                         return
 
             elif action == xbmcgui.ACTION_NAV_BACK:
-                if (not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(
-                        self.OPTIONS_GROUP_ID)) or not controlID) and \
-                        not util.addonSettings.fastBack:
-                    if self.getProperty('on.extras'):
-                        self.setFocusId(self.OPTIONS_GROUP_ID)
-                        return
+                if self.handleBack():
+                    return
 
             elif self.isWatchedAction(action) and xbmc.getCondVisibility('ControlGroup({}).HasFocus(0)'.format(self.MAIN_BUTTON_GROUP_ID)):
                 self.toggleWatched(self.video)
@@ -342,6 +351,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         kodigui.ControlledWindow.onAction(self, action)
 
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.EXTRA_LIST_ID:
@@ -355,6 +366,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                 return
         elif controlID == self.PLAY_BUTTON_ID:
             self.playVideo()
+        elif controlID == self.RESUME_BUTTON_ID:
+            self.playVideo(resume=True)
+        elif controlID == self.RESTART_BUTTON_ID:
+            self.playVideo(resume=False)
         elif controlID in self.WL_RELEVANT_BTNS and self.fromWatchlist and self.wl_availability:
             self.wl_item_opener(self.video, self.openItem)
         elif controlID in self.WL_BTN_STATE_BTNS:
@@ -376,6 +391,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
 
         if 399 < controlID < 500:
@@ -399,6 +415,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.checkIsWatchlisted(self.video)
         self.refreshInfo()
         util.MONITOR.watchStatusChanged()
+
+    def sidebarSectionKey(self):
+        return windowutils.librarySectionKey(getattr(self, 'video', None))
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self, section_id=self.video.getLibrarySectionId() or None))
@@ -441,6 +460,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         if self.video.type in ('episode', 'movie'):
             options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(self.video.getLibrarySectionTitle())})
 
+        if watchtogether.offers(self.video):
+            options.append({'key': 'watch_together', 'display': T(35260, 'Watch together')})
+
         if plexapp.ACCOUNT.isAdmin:
             options.append(dropdown.SEPARATOR)
             options.append({'key': 'refresh', 'display': T(33719, 'Refresh metadata')})
@@ -480,6 +502,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.processCommand(opener.sectionClicked(section,
                                                       came_from=self.video.ratingKey)
                                 )
+        elif choice['key'] == 'watch_together':
+            watchtogether.start(self.video, self)
         elif choice['key'] == 'delete':
             self.delete()
         elif choice['key'] == 'refresh':
@@ -616,13 +640,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
 
         return True
 
-    def playVideo(self, from_auto_play=False, force_resume_menu=False):
-        if self.playBtnClicked:
-            return
-
-        if not self.video.available():
-            util.messageDialog(T(32312, 'Unavailable'), T(32313, 'This item is currently unavailable.'))
-            return
+    def resumeChoice(self, from_auto_play=False, force_resume_menu=False, resume=None):
+        """Whether playback resumes: True or False, or None when the user backed out of the In Progress menu.
+        resume: the choice already made (the uno theme's Resume and Restart buttons), so nothing is asked."""
+        if resume is not None:
+            return bool(resume and self.video.viewOffset.asInt())
 
         resume = False
         if self.video.viewOffset.asInt() and not self.startOver:
@@ -640,12 +662,25 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                 )
 
                 if not choice:
-                    return
+                    return None
 
                 if choice['key'] == 'resume':
                     resume = True
             else:
                 resume = True
+        return resume
+
+    def playVideo(self, from_auto_play=False, force_resume_menu=False, resume=None):
+        if self.playBtnClicked:
+            return
+
+        if not self.video.available():
+            util.messageDialog(T(32312, 'Unavailable'), T(32313, 'This item is currently unavailable.'))
+            return
+
+        resume = self.resumeChoice(from_auto_play, force_resume_menu, resume)
+        if resume is None:
+            return
 
         if not from_auto_play:
             self.playBtnClicked = True
@@ -708,12 +743,19 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         if extended:
             self.setFocusId(self.wl_play_button_id)
             return
+        # Resume, not Play, for a part-watched video when the theme splits Play (in.progress hides Play there)
+        button_id = self.PLAY_BUTTON_ID
+        if self.hasResumeButtons and self.getProperty('in.progress'):
+            button_id = self.RESUME_BUTTON_ID
         try:
-            if not self.getFocusId() == self.PLAY_BUTTON_ID:
-                self.setFocusId(self.PLAY_BUTTON_ID)
+            if not self.getFocusId() == button_id:
+                if button_id != self.PLAY_BUTTON_ID:
+                    # its <visible> follows a property just set: Kodi may not have shown it yet
+                    self.waitForVisibility(button_id)
+                self.setFocusId(button_id)
         except (SystemError, RuntimeError):
             util.ERROR()
-            self.setFocusId(self.PLAY_BUTTON_ID)
+            self.setFocusId(button_id)
 
     @busy.dialog()
     def setup(self):
@@ -742,12 +784,36 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.checkIsWatchlisted(self.video)
 
         self.setInfo()
+        if self.hasResumeButtons and self.getProperty('in.progress'):
+            self.focusPlayButton()  # Play has made way for Resume now that setInfo() knows the video's progress
         self.setBoolProperty("initialized", True)
         self.batch_simple([(self.fillRoles, None, None),
                            (self.fillReviews, None, None),
                            (self.fillExtras, None, None),
                            (self.fillRelated, None, None),
                            (self.fillCollections, None, None)])
+
+    def handleBack(self):
+        return self.backToRowStartOrRetract()
+
+    def backResetRows(self):
+        rows = {self.ROLES_LIST_ID: self.rolesListControl,
+                self.REVIEWS_LIST_ID: self.reviewsListControl,
+                self.EXTRA_LIST_ID: self.extraListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
+        rows.update(zip(self.COLLECTION_LIST_IDS, self.collectionListControls))
+        return rows
+
+    def setProgressProperties(self):
+        """in.progress and resume.timeleft: the uno theme's Resume ("50m left") and Restart in place of Play for a
+        part-watched video. Cleared otherwise, so the previous video's never show. An offset without a duration keeps
+        Play, which resumes it anyway (playVideo())."""
+        view_offset = self.video.viewOffset.asInt()
+        duration = self.video.duration.asInt()
+        in_progress = bool(view_offset and duration) and not self.fromWatchlist
+        self.setBoolProperty('in.progress', in_progress)
+        self.setProperty('resume.timeleft', in_progress and T(33615, "{time} left").format(
+            time=util.remainingTimeToShortText(duration - view_offset)) or '')
 
     def setInfo(self, skip_bg=False):
         if not skip_bg:
@@ -759,6 +825,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         self.setProperty('unwatched', not self.video.isWatched and '1' or '')
         self.setBoolProperty('watched', self.video.isFullyWatched)
         self.setBoolProperty('disable_playback', self.fromWatchlist)
+        self.setProgressProperties()
 
         directors = u' / '.join([d.tag for d in self.video.directors()][:3])
         directorsLabel = len(self.video.directors) > 1 and T(32401, u'DIRECTORS').upper() or T(32383, u'DIRECTOR').upper()

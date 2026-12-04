@@ -16,7 +16,7 @@ from . import search
 from . import windowutils
 
 
-class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
+class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin):
     xmlFile = 'script-plex-album.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -49,6 +49,7 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.lastPlayingRK = None
 
     def onFirstInit(self):
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
         self.trackListControl = kodigui.ManagedControlList(self, self.TRACKS_LIST_ID, 5)
 
         self.setup()
@@ -132,7 +133,12 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
 
         return False
 
+    def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
+
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.TRACKS_LIST_ID:
@@ -226,6 +232,9 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
             self.album = self.albums[pos]
 
         return True
+
+    def sidebarSectionKey(self):
+        return windowutils.librarySectionKey(getattr(self, 'album', None))
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self, section_id=self.album.getLibrarySectionId() or None))
