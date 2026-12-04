@@ -5,7 +5,8 @@ under the row's title, with the grid's own caption lines (grid_labels.py). On co
 beside the sidebar, no sort or filter. A subclass per tile shape, each its own template (see_more.xml.tpl's children).
 
 Such a list runs to hundreds, so it's the library grid's way: every position an empty tile at once (setup()), the items
-fetched a chunk at a time, the first where focus starts and the rest as it moves (_requestAround()).
+fetched a chunk at a time, the first where focus starts and the rest as it moves (_requestAround()). A screen's own
+poster row (Related, a collection: pagination.RowMaxMixin) opens the poster grid the same way (openRowGrid()).
 """
 from __future__ import absolute_import
 
@@ -15,7 +16,9 @@ from kodi_six import xbmcgui
 from plexnet import plexobjects
 
 from lib import util
+from lib.util import T
 from . import collection
+from . import credits
 from . import grid_labels
 from . import kodigui
 from . import opener
@@ -225,6 +228,126 @@ class Ar16x9GridWindow(HubGridWindow):
             # an empty path never falls back (util.standInThumb())
             return (obj.defaultArt or obj.defaultThumb).asTranscodedImageURL(*self.THUMB_DIM)
         return HubGridWindow.thumbFor(self, obj)
+
+
+class GroupPaginator(collection.BoundedGridPaginator):
+    """The group shown (CreditsGridWindow.groupItems), whole: it's in memory, and paging it - a boundary item at the
+    60th, the next page loaded with the grid back at its top - reads as the grid wrapping round. The tile is all
+    createListItem()'s - no watch state on top."""
+    def __init__(self, control, parent_window, leaf_count):
+        collection.BoundedGridPaginator.__init__(self, control, parent_window=parent_window, leaf_count=leaf_count)
+        self.initialPageSize = max(leaf_count, 1)
+
+    def getData(self, offset, amount):
+        return self.parentWindow.groupItems[offset:offset + amount]
+
+    def createListItem(self, data):
+        return self.parentWindow.createListItem(data)
+
+    def prepareListItem(self, data, mli):
+        pass
+
+
+class CreditsGridWindow(SeeMoreWindow):
+    """A film's or show's every credit, Cast or Crew, from its Cast & Crew row's "See more" tile
+    (RolesMixin.seeMoreCredits()): the list the row was filled from (credits.cachedForItem()), so nothing is asked
+    for. Its tile is the row's own (includes/role_tile.xml.tpl); a button per group over the grid (see_more.xml.tpl's
+    grouplist 910)."""
+    xmlFile = 'script-plex-see_more_credits.xml'
+    # the rows' own (preplay.py, subitems.py)
+    ROLES_DIM = util.scaleResolution(334, 334)
+    GROUP_BUTTON_IDS = (911, 912, 913, 914)
+
+    def __init__(self, *args, **kwargs):
+        SeeMoreWindow.__init__(self, *args, **kwargs)
+        self.item = kwargs.get('item')
+        # the group shown, an index
+        self.group = 0
+        self._groups = []
+        self.groupItems = []
+
+    def title(self):
+        return u'{0}'.format(self.item.title or '')
+
+    def setup(self):
+        # the film's or show's own art, as the screen it came from shows it
+        self.updateBackgroundFrom(self.item)
+        self.setProperty('grid.title', self.title())
+        itemCredits = credits.cachedForItem(self.item)
+        groups = [(T(32419, 'Cast'), itemCredits.cast), (T(35166, 'Crew'), itemCredits.crew)]
+        self._groups = [group for group in groups if group[1]][:len(self.GROUP_BUTTON_IDS)]
+        self.setBoolProperty('grid.groups', bool(self._groups))
+        self.showGroup(0)
+        self.setFocusId(self.GRID_ID)
+
+    def showGroup(self, index):
+        """The group's items in the grid, from its first."""
+        self.group = index
+        self.labelGroupButtons()
+        self.groupItems = self._groups[index][1] if self._groups else []
+        self.paginator = GroupPaginator(self.gridControl, parent_window=self, leaf_count=len(self.groupItems))
+        if not self.groupItems:
+            self.gridControl.reset()
+            return
+        self.paginator.paginate()
+        self.gridControl.selectItem(0)
+
+    def labelGroupButtons(self):
+        """"Cast (9)", the group shown in the sidebar's active orange, as the Filmography screen's type buttons are
+        labelled; '' hides a button."""
+        for i in range(len(self.GROUP_BUTTON_IDS)):
+            label = ''
+            if i < len(self._groups):
+                label = u'{0} ({1})'.format(self._groups[i][0], len(self._groups[i][1]))
+                if i == self.group:
+                    label = u'[COLOR FFE5A00D]{0}[/COLOR]'.format(label)
+            self.setProperty('group.{0}.label'.format(i), label)
+
+    def createListItem(self, role):
+        """The row's tile (RolesMixin.fillCreditsRow()): the name, and the character or job."""
+        return kodigui.ManagedListItem(role.tag, role.role or util.TRANSLATED_ROLES[role.translated_role],
+                                       thumbnailImage=role.thumb.asTranscodedImageURL(*self.ROLES_DIM),
+                                       data_source=role)
+
+    def itemMenu(self):
+        """A credit has no item menu."""
+        pass
+
+    def itemClicked(self):
+        """The person screen, as from the row (RolesMixin.roleClicked())."""
+        mli = self.gridControl.getSelectedItem()
+        if not mli or mli.dataSource is None:
+            return
+        self.processCommand(opener.open(mli.dataSource, context=self))
+
+    def onClick(self, controlID):
+        if controlID in self.GROUP_BUTTON_IDS:
+            index = self.GROUP_BUTTON_IDS.index(controlID)
+            if index < len(self._groups) and index != self.group:
+                self.showGroup(index)
+            return
+        SeeMoreWindow.onClick(self, controlID)
+
+
+class RowList(object):
+    """A screen's own poster row (pre-play's Related and collections, the show and episodes screens' Related:
+    pagination.RowMaxMixin) as the hub PosterGridWindow takes: its listing (key, on server), the title its row shows
+    and the items it holds (the fallback art is the first's type). No hubIdentifier, so the grid's captions are each
+    item type's own (grid_labels)."""
+    hubIdentifier = ''
+
+    def __init__(self, server, key, title, items):
+        self.server = server
+        self.key = key
+        self.title = title
+        self.items = items
+
+
+def openRowGrid(window, server, key, title, control):
+    """A poster row's "See more" (is.more): its whole list in the poster grid, under the row's title. control: the
+    row's list, for the items it holds."""
+    items = [mli.dataSource for mli in control if mli.dataSource is not None]
+    window.openWindow(PosterGridWindow, hub=RowList(server, key, title, items), title=title)
 
 
 def hubGridWindow(display_type, base):

@@ -25,7 +25,7 @@ class Value(str):
 
 def related(kind, **values):
     data = dict(type=kind, year='1999', duration=Value('8160000'), isWatched=False, isFullyWatched=False,
-                viewOffset=Value('0'))
+                isPlayed=False, viewOffset=Value('0'))
     data.update(values)
     item = SimpleNamespace(**data)
     item.get = lambda key, default='': getattr(item, key, default)

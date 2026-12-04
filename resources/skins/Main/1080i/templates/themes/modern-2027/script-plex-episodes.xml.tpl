@@ -451,6 +451,7 @@
                  comment, still below) broke the non-in-progress case entirely (landed on Info
                  always, not just when in-progress) - so it silently doesn't support multiple
                  tags the way onup/onright demonstrably do elsewhere in this exact file. -->
+            <ondown condition="Control.IsVisible(300) + !String.IsEmpty(Container(400).ListItem.Property(in.progress))">318</ondown>
             <ondown condition="Control.IsVisible(300)">301</ondown>
             <ondown>402</ondown>
             <onleft condition="!String.IsEmpty(Container(400).ListItem.Property(left.boundary))">noop</onleft>
@@ -484,6 +485,7 @@
                 <onup condition="Control.IsVisible(205)">205</onup>
                 <onup>200</onup>
                 <!-- Same fix as this row's own copy above - see its comment. -->
+                <ondown condition="Control.IsVisible(300) + !String.IsEmpty(Container(400).ListItem.Property(in.progress))">318</ondown>
                 <ondown condition="Control.IsVisible(300)">301</ondown>
                 <ondown>402</ondown>
                 <onleft condition="!String.IsEmpty(Container(400).ListItem.Property(left.boundary))">noop</onleft>
@@ -508,6 +510,7 @@
                         <posx>5</posx>
                         <posy>{{ vscale(4) }}</posy>
                         <control type="image">
+                            <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
                             <posx>0</posx>
                             <posy>0</posy>
                             <width>536</width>
@@ -519,11 +522,20 @@
                              (see its own comment) - but sized identically to it (536x312, posx=0), matching
                              the episode cards' landscape art, not the poster-shaped 216x312/posx=159 an
                              earlier pass here tried and dropped on request. -->
+                        <control type="image">
+                            <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                            <posx>0</posx>
+                            <posy>0</posy>
+                            <width>536</width>
+                            <height>{{ vscale(312) }}</height>
+                            <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                        </control>
                         <control type="group">
                             <posx>3</posx>
                             <posy>3</posy>
                             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                             <control type="image">
+                                <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                 <posx>0</posx>
                                 <posy>0</posy>
                                 <width>512</width>
@@ -548,6 +560,7 @@
                                  an earlier request - see git history for the further-back 90%/0x19 figure
                                  this was originally derived from. -->
                             <control type="image">
+                                <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                 <posx>0</posx>
                                 <posy>0</posy>
                                 <width>512</width>
@@ -557,6 +570,16 @@
                                 <colordiffuse>FF333333</colordiffuse>
                             </control>
                             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
+                            <control type="image">
+                                <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                <posx>0</posx>
+                                <posy>0</posy>
+                                <width>512</width>
+                                <height>{{ vscale(288) }}</height>
+                                <texture diffuse="script.plex/masks/ar16x9-mask.png">script.plex/white-square.png</texture>
+                                <aspectratio scalediffuse="false">scale</aspectratio>
+                                <colordiffuse>0AFFFFFF</colordiffuse>
+                            </control>
                             <!-- Season card's own art (is.season.card - EpisodesWindow.createSeasonCardItem()):
                                  a separate control, not just a per-item colordiffuse switch on the one above -
                                  colordiffuse has no $INFO[]/ListItem.Property binding, it's a fixed XML
@@ -568,6 +591,15 @@
                                  rather than always the show's, so a season's own distinct background shows
                                  when the server has one. No colordiffuse dimming, on request - this item
                                  doesn't represent "unfocused among many peers" the way episode thumbs do. -->
+                            <control type="image">
+                                <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                <posx>0</posx>
+                                <posy>0</posy>
+                                <width>512</width>
+                                <height>{{ vscale(288) }}</height>
+                                <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
+                                <aspectratio scalediffuse="false">scale</aspectratio>
+                            </control>
                             <!-- Season name panel, top-right corner (mirrors the episode-number badge's own
                                  position/height below) - background color and (via two purpose-built wider
                                  masks, see below) corner-pairing behavior both match that badge exactly.
@@ -579,6 +611,53 @@
                                  getControl(id)) doesn't carry over to a list's own itemlayout/focusedlayout
                                  template: Kodi doesn't expose individual list items as separate Control
                                  objects, only the list control itself (id 400) is addressable that way. -->
+                            <control type="group">
+                                <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                <posx>326</posx>
+                                <posy>0</posy>
+                                <control type="image">
+                                    <!-- Paired look: this card's own watched indicator (further below, xoff=326
+                                         for the season-card case) sits to the left when shown, so only the outer
+                                         corner (top-right, touching the art's own edge) needs rounding - exact
+                                         same condition as the episode-number badge's own paired mask below, since
+                                         createSeasonCardItem() sets the same watched/unwatched/unwatched.count
+                                         properties a real episode would. badge-mask-tr-only-wide.png: same
+                                         derivation as badge-mask-tr-wide.png below (cut badge-mask-tr-only.png at
+                                         a safe column, widen by duplicating it) - badge-mask-tr-only.png has no
+                                         border scaling either, so a direct stretch would distort its own single
+                                         corner curve the same way. -->
+                                    <visible>{% if indicators.use_unwatched %}[!String.IsEmpty(ListItem.Property(unwatched)) + String.IsEmpty(ListItem.Property(watched))] | !String.IsEmpty(ListItem.Property(unwatched.count)){% else %}!String.IsEmpty(ListItem.Property(watched)) | !String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
+                                    <width>186</width>
+                                    <height>{{ vscale(32) }}</height>
+                                    <texture diffuse="script.plex/masks/badge-mask-tr-only-wide.png">script.plex/white-square.png</texture>
+                                    <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
+                                </control>
+                                <control type="image">
+                                    <!-- Standalone look: no watched indicator to seam against, so round both the
+                                         diagonal corners (badge-mask-tr-wide.png, matching badge-mask-tr.png's own
+                                         diagonal style below) for a self-contained shape - exact negation of the
+                                         sibling control's own condition above, same as the episode-number badge's
+                                         own pairing. -->
+                                    <visible>{% if indicators.use_unwatched %}[String.IsEmpty(ListItem.Property(unwatched)) | !String.IsEmpty(ListItem.Property(watched))] + String.IsEmpty(ListItem.Property(unwatched.count)){% else %}String.IsEmpty(ListItem.Property(watched)) + String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
+                                    <width>186</width>
+                                    <height>{{ vscale(32) }}</height>
+                                    <texture diffuse="script.plex/masks/badge-mask-tr-wide.png">script.plex/white-square.png</texture>
+                                    <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
+                                </control>
+                                <control type="label">
+                                    <posx>12</posx>
+                                    <width>162</width>
+                                    <height>{{ vscale(32) }}</height>
+                                    <font>font8</font>
+                                    <align>center</align>
+                                    <aligny>center</aligny>
+                                    <scroll>true</scroll>
+                                    <scrollspeed>35</scrollspeed>
+                                    <textcolor>DDFFFFFF</textcolor>
+                                    <shadowcolor>66000000</shadowcolor>
+                                    <label>$INFO[ListItem.Property(title)]</label>
+                                </control>
+                            </control>
                             <!-- Inset pill, not the old flush-bottom bar: matches Recommended's/Seasons' own
                                  poster progress bar exactly (includes/hub_itemlayout_poster.xml.tpl, itself
                                  matching official Plex's own measured inset) - 8px in from the art's left/
@@ -658,7 +737,16 @@
                                 </control>
                             </control>
                             <control type="group">
+                                <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                 {% include "includes/watched_indicator.xml.tpl" with xoff=472 & uw_size=35 & wbg_w=40 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
+                            </control>
+                            <control type="group">
+                                <!-- Season card's own watched indicator - same include, xoff=326 instead of
+                                     472 to sit flush against the season-name panel's own left edge (its own
+                                     posx above) rather than the episode-number badge's, which the season card
+                                     doesn't render. -->
+                                <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                {% include "includes/watched_indicator.xml.tpl" with xoff=326 & uw_size=35 & wbg_w=40 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
                             </control>
 
                             <control type="group">
@@ -668,7 +756,7 @@
                                      own art (the season poster, via the same ListItem.Thumb control
                                      above) shown plainly, not hidden under this grey/chevron/spinner
                                      overlay. -->
-                                <visible>!String.IsEmpty(ListItem.Property(is.boundary))</visible>
+                                <visible>!String.IsEmpty(ListItem.Property(is.boundary)) + String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                 <control type="image">
                                     <posx>0</posx>
                                     <posy>0</posy>
@@ -726,6 +814,7 @@
                                  too, and the gate - left from when only the focused card had a shadow -
                                  took the shadow off it then. The focus rings (below) stay gated. -->
                             <control type="image">
+                                <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                 <posx>0</posx>
                                 <posy>0</posy>
                                 <width>536</width>
@@ -734,11 +823,20 @@
                             </control>
                             <!-- Season card's own shadow - see itemlayout's own copy of this control/comment
                                  above for the full reasoning. -->
+                            <control type="image">
+                                <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                <posx>0</posx>
+                                <posy>0</posy>
+                                <width>536</width>
+                                <height>{{ vscale(312) }}</height>
+                                <texture border="24">script.plex/drop-shadow-directional.png</texture>
+                            </control>
                             <control type="group">
                                 <posx>3</posx>
                                 <posy>3</posy>
                                 <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                                 <control type="image">
+                                    <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                     <posx>0</posx>
                                     <posy>0</posy>
                                     <width>512</width>
@@ -748,6 +846,7 @@
                                     <colordiffuse>0AFFFFFF</colordiffuse>
                                 </control>
                                 <control type="image">
+                                    <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                     <posx>0</posx>
                                     <posy>0</posy>
                                     <width>512</width>
@@ -756,10 +855,63 @@
                                     <aspectratio scalediffuse="false">scale</aspectratio>
                                 </control>
                                 <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
+                                <control type="image">
+                                    <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                    <posx>0</posx>
+                                    <posy>0</posy>
+                                    <width>512</width>
+                                    <height>{{ vscale(288) }}</height>
+                                    <texture diffuse="script.plex/masks/ar16x9-mask.png">script.plex/white-square.png</texture>
+                                    <aspectratio scalediffuse="false">scale</aspectratio>
+                                    <colordiffuse>0AFFFFFF</colordiffuse>
+                                </control>
                                 <!-- Season card's own art - see itemlayout's own copy of this control/comment
                                      above for the full reasoning. -->
+                                <control type="image">
+                                    <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                    <posx>0</posx>
+                                    <posy>0</posy>
+                                    <width>512</width>
+                                    <height>{{ vscale(288) }}</height>
+                                    <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
+                                    <aspectratio scalediffuse="false">scale</aspectratio>
+                                </control>
                                 <!-- Season name panel - see itemlayout's own copy of this control/comment
                                      above for the full reasoning. -->
+                                <control type="group">
+                                    <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                    <posx>326</posx>
+                                    <posy>0</posy>
+                                    <control type="image">
+                                        <!-- Paired/standalone corner pairing - see itemlayout's own copy of these
+                                             two controls for the full reasoning. -->
+                                        <visible>{% if indicators.use_unwatched %}[!String.IsEmpty(ListItem.Property(unwatched)) + String.IsEmpty(ListItem.Property(watched))] | !String.IsEmpty(ListItem.Property(unwatched.count)){% else %}!String.IsEmpty(ListItem.Property(watched)) | !String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
+                                        <width>186</width>
+                                        <height>{{ vscale(32) }}</height>
+                                        <texture diffuse="script.plex/masks/badge-mask-tr-only-wide.png">script.plex/white-square.png</texture>
+                                        <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
+                                    </control>
+                                    <control type="image">
+                                        <visible>{% if indicators.use_unwatched %}[String.IsEmpty(ListItem.Property(unwatched)) | !String.IsEmpty(ListItem.Property(watched))] + String.IsEmpty(ListItem.Property(unwatched.count)){% else %}String.IsEmpty(ListItem.Property(watched)) + String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
+                                        <width>186</width>
+                                        <height>{{ vscale(32) }}</height>
+                                        <texture diffuse="script.plex/masks/badge-mask-tr-wide.png">script.plex/white-square.png</texture>
+                                        <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
+                                    </control>
+                                    <control type="label">
+                                        <posx>12</posx>
+                                        <width>162</width>
+                                        <height>{{ vscale(32) }}</height>
+                                        <font>font8</font>
+                                        <align>center</align>
+                                        <aligny>center</aligny>
+                                        <scroll>true</scroll>
+                                        <scrollspeed>35</scrollspeed>
+                                        <textcolor>DDFFFFFF</textcolor>
+                                        <shadowcolor>66000000</shadowcolor>
+                                        <label>$INFO[ListItem.Property(title)]</label>
+                                    </control>
+                                </control>
                                 <!-- Inset pill, matching itemlayout's own copy above - see that control's own
                                      comment for the full reasoning. -->
                                 <control type="group">
@@ -820,13 +972,20 @@
                                     </control>
                                 </control>
                                 <control type="group">
+                                    <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                     {% include "includes/watched_indicator.xml.tpl" with xoff=472 & uw_size=35 & wbg_w=40 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
+                                </control>
+                                <control type="group">
+                                    <!-- Season card's own watched indicator - see itemlayout's own copy of
+                                         this control/comment above for the full reasoning. -->
+                                    <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                    {% include "includes/watched_indicator.xml.tpl" with xoff=326 & uw_size=35 & wbg_w=40 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
                                 </control>
 
                                 <control type="group">
                                     <!-- Excludes is.season.card - see itemlayout's own copy of this
                                          group/comment above for the full reasoning. -->
-                                    <visible>!String.IsEmpty(ListItem.Property(is.boundary))</visible>
+                                    <visible>!String.IsEmpty(ListItem.Property(is.boundary)) + String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                     <control type="image">
                                         <posx>0</posx>
                                         <posy>0</posy>
@@ -861,7 +1020,7 @@
                                 </control>
                             </control>
                             <control type="image">
-                                <visible>Control.HasFocus(400)</visible>
+                                <visible>Control.HasFocus(400) + String.IsEmpty(ListItem.Property(is.season.card))</visible>
                                 <posx>0</posx>
                                 <posy>0.5</posy>
                                 <width>518</width>
@@ -872,6 +1031,15 @@
                             <!-- Season card's own focus ring - see itemlayout's own copy of the shadow/art
                                  controls' comment for why this stays a separate control despite matching
                                  the episode ring's own dimensions exactly. -->
+                            <control type="image">
+                                <visible>Control.HasFocus(400) + !String.IsEmpty(ListItem.Property(is.season.card))</visible>
+                                <posx>0</posx>
+                                <posy>0.5</posy>
+                                <width>518</width>
+                                <height>{{ vscale(294) }}</height>
+                                <texture diffuse="script.plex/masks/ring-mask-ar16x9.png">script.plex/white-square.png</texture>
+                                <colordiffuse>FFE9A20D</colordiffuse>
+                            </control>
                         </control>
                     </control>
                 </focusedlayout>
@@ -943,7 +1111,7 @@
                              to fall through to that control's own nav (here: the grouplist's normal
                              computed neighbour), same as any other hidden-item skip elsewhere in this row -
                              not live-confirmed for this specific case though, worth an explicit check. -->
-                        {% include template with name="info" & id=304 & overlay=True %}
+                        {% include template with name="info" & id=304 & overlay=True & visible="!Container(400).ListItem.Property(is.season.card)" %}
                         {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="info" &
                             label="$ADDON[{{ core.addon_id }} 35059]" & label_suffix_info="" &
                             label_width=92 & pill_width=154 & group_width=110 &
@@ -957,8 +1125,8 @@
                              from its own episode (applySeasonCardPlayState(), episodes.py), its labels
                              naming that episode. -->
                         {% include template with name="play" & id=301 & overlay=True & onleft=304 & onright=303 &
-                            enable="!String.IsEmpty(Window.Property(current_item.loaded))" &
-                            visible="!String.IsEmpty(Window.Property(current_item.loaded))"
+                            enable="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(in.progress))" &
+                            visible="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(in.progress))"
                         %}
                         {% include template with name="play" & id=306 & overlay=True & onleft=304 & onright=303 &
                                             visible="String.IsEmpty(Window.Property(current_item.loaded))"
@@ -974,10 +1142,19 @@
                              and sizeSeasonCardPlayLabel() (episodes.py), which measures the real
                              string and shrinks these three ids to fit. play.episode is a window
                              property, not a ListItem one: it's resolved per season, not per row. -->
-                        {% include ol with id=3010 & visible="[Control.HasFocus(301) | Control.HasFocus(306)]" & name="play" &
+                        {% include ol with id=3010 & visible="[Control.HasFocus(301) | Control.HasFocus(306)] + String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="play" &
                             label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
                             label_width=51 & pill_width=113 & group_width=69 &
                             onleft=301 & onright=303
+                        %}
+                        {% include ol with id=3016 & visible="[Control.HasFocus(301) | Control.HasFocus(306)] + !String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="play" &
+                            label="$ADDON[{{ core.addon_id }} 33020] $INFO[Window.Property(play.episode)]" & label_suffix_info="" &
+                            label_width=161 & pill_width=223 & group_width=179 &
+                            pill_id=3017 & label_id=3018 &
+                            onleft=301 & onright=303
+                        %}
+                        {% include template with name="resume" & id=318 & overlay=True & onleft=304 & onright=303 &
+                            visible="!String.IsEmpty(Window.Property(current_item.loaded)) + !String.IsEmpty(Container(400).ListItem.Property(in.progress))"
                         %}
                         <!-- Two variants, not one width covering both: remainingTimeToShortText() (util.py)
                              only ever outputs "Xm" (<=90 min) or "XhYm" (>90) - String.Contains(...,h)
@@ -985,6 +1162,16 @@
                              shorter than "XhYm left" on average, so one shared width would either waste
                              a lot of space for the common short case or clip the long one - first-pass
                              estimates below, needs the same precise measurement the other buttons got. -->
+                        {% include ol with id=3180 & visible="Control.HasFocus(318) + String.IsEmpty(Container(400).ListItem.Property(is.season.card)) + !String.Contains(Container(400).ListItem.Property(resume.timeleft),h)" & name="resume" &
+                            label="$ADDON[{{ core.addon_id }} 32316]" & label_suffix_info="resume.timeleft" &
+                            label_width=208 & pill_width=270 & group_width=226 &
+                            onleft=318 & onright=303
+                        %}
+                        {% include ol with id=3183 & visible="Control.HasFocus(318) + String.IsEmpty(Container(400).ListItem.Property(is.season.card)) + String.Contains(Container(400).ListItem.Property(resume.timeleft),h)" & name="resume" &
+                            label="$ADDON[{{ core.addon_id }} 32316]" & label_suffix_info="resume.timeleft" &
+                            label_width=237 & pill_width=299 & group_width=255 &
+                            onleft=318 & onright=303
+                        %}
                         <!-- One control for the season card, not the short/long pair above: its
                              width is measured and applied at runtime anyway (sizeSeasonCardPlayLabel(),
                              episodes.py - the episode number moves the string further than the
@@ -993,10 +1180,30 @@
                              "Resume S12E345 <bullet> 1h31m left" = 347 measured (Inter-Regular.ttf
                              at font10; 346 in InterUI.ttf) - the same string ShowWindow's own Resume overlay shows
                              (script-plex-seasons.xml.tpl), where it's now sized to match. -->
+                        {% include ol with id=3186 & visible="Control.HasFocus(318) + !String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="resume" &
+                            label="$ADDON[{{ core.addon_id }} 32316] $INFO[Window.Property(play.episode)]" & label_suffix_info="resume.timeleft" &
+                            label_width=347 & pill_width=409 & group_width=365 &
+                            pill_id=3187 & label_id=3188 &
+                            onleft=318 & onright=303
+                        %}
                         <!-- On the season card too, its label naming the episode it restarts (the card
                              doesn't name one, and it's that episode, not the season, that starts over):
                              "Restart S1E4", sized like its Resume (sizeSeasonCardPlayLabel(),
                              episodes.py). Worst case "Restart S12E345" = 188 measured (font10). -->
+                        {% include template with name="restart" & id=319 & overlay=True & onleft=318 & onright=303 &
+                            visible="!String.IsEmpty(Window.Property(current_item.loaded)) + !String.IsEmpty(Container(400).ListItem.Property(in.progress))"
+                        %}
+                        {% include ol with id=3190 & visible="Control.HasFocus(319) + String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="restart" &
+                            label="$ADDON[{{ core.addon_id }} 35061]" & label_suffix_info="" &
+                            label_width=82 & pill_width=144 & group_width=100 &
+                            onleft=319 & onright=303
+                        %}
+                        {% include ol with id=3196 & visible="Control.HasFocus(319) + !String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="restart" &
+                            label="$ADDON[{{ core.addon_id }} 35061] $INFO[Window.Property(play.episode)]" & label_suffix_info="" &
+                            label_width=192 & pill_width=254 & group_width=210 &
+                            pill_id=3197 & label_id=3198 &
+                            onleft=319 & onright=303
+                        %}
                         <!-- Add to / Remove from watchlist (308/309, as on Seasons and Pre-play), a skipChildren
                              show's card only: that show never opens its own screen (opener.showClicked()), where the
                              pair sits after Play/Resume/Restart as here (script-plex-seasons.xml.tpl). Labels as
@@ -1025,6 +1232,7 @@
                              season/show (shuffleButtonClicked() - episodes.py), which only makes sense
                              from the season-level card, not a single episode's own. -->
                         {% include template with name="shuffle" & id=302 & overlay=True & onleft=303 &
+                            visible="Container(400).ListItem.Property(is.season.card)"
                         %}
                         {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
                             label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
@@ -1128,6 +1336,7 @@
                 <!-- Same fix as Container(400)'s own copy of this (script-plex-episodes.xml.tpl's own
                      button row comment) - routes straight to the actual button (Resume/Play), not the
                      grouplist id relying on its unreliable defaultcontrol. -->
+                <onup condition="Control.IsVisible(300) + !String.IsEmpty(Container(400).ListItem.Property(in.progress))">318</onup>
                 <onup condition="Control.IsVisible(300)">301</onup>
                 <onup>400</onup>
                 <!-- Related (404) is a skipChildren show's season card only, and can be there without Extras -->

@@ -59,7 +59,8 @@ class Video(SimpleNamespace):
 def video(kind, key):
     return Video(type=kind, ratingKey=key, title=kind, defaultTitle=kind, year='2001', parentIndex='1',
                  index='2', grandparentTitle='Show', thumb=Art('/thumb/' + key), art=Art('/art/' + key),
-                 duration=Value('60000'), isWatched=False, isFullyWatched=False, viewOffset=Value('0'))
+                 duration=Value('60000'), isWatched=False, isFullyWatched=False, isPlayed=False,
+                 viewOffset=Value('0'))
 
 
 class PlaylistTest(KodiTestCase):

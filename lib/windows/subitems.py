@@ -41,6 +41,11 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.mediaItem.getRelated(offset=offset, limit=amount)
 
 
+# The Modern (2027) theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
+class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+    pass
+
+
 class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, SeasonsMixin,
                  DeleteMediaMixin, RatingsMixin, RolesMixin, PlaybackBtnMixin, WatchlistUtilsMixin, ThemeMusicMixin,
                  CommonMixin, TasksMixin, playbacksettings.PlaybackSettingsMixin):
@@ -137,6 +142,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
     def onReInit(self):
         PlaybackBtnMixin.onReInit(self)
+        # the account may have come back online meanwhile; its watchlisted state is asked for below
+        self.watchlist_reinit(self.mediaItem)
         self.wl_auto_remove(self.mediaItem)
         self.checkIsWatchlisted(self.mediaItem)
         self.themeMusicReinit(self.mediaItem)
@@ -146,8 +153,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             # fixme, multiple? choice?
             self.mediaItem.related_source = "more-from-credits"
         self.mediaItem.reload(includeExtras=1, includeExtrasCount=10, includeOnDeck=1)
-        self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
-                                                 parent_window=self)
+        cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+        self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
+                                    parent_window=self)
 
         self.watchlist_setup(self.mediaItem)
         if self.fromWatchlist:
@@ -175,11 +183,12 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         self.setProperty('date', self.mediaItem.year)
         self.setSeasonCount()
         self.setBoolProperty('disable_playback', self.fromWatchlist)
-        if not self.mediaItem.isWatched:
+        # Plex's "played" (every episode played): a re-watch in progress keeps the tick
+        if not self.mediaItem.isPlayed:
             self.setProperty('unwatched.count', str(self.mediaItem.unViewedLeafCount) or '')
             self.setBoolProperty('unwatched.count.large', self.mediaItem.unViewedLeafCount > 999)
         else:
-            self.setBoolProperty('watched', self.mediaItem.isWatched)
+            self.setBoolProperty('watched', self.mediaItem.isPlayed)
 
         self.setProperty('extras.header', T(32305, 'Extras'))
         self.setProperty('related.header', T(32306, 'Related Shows') if not self.fromWatchlist else T(34018, 'Related Media'))
@@ -195,6 +204,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
         genres = self.mediaItem.genres()
         self.setProperty('info', genres and (u' / '.join([g.tag for g in genres][:3])) or '')
+        # a show's edition, the Modern (2027) meta row's pill
+        self.setProperty('edition', u'{0}'.format(self.mediaItem.get('editionTitle') or ''))
 
         if self.fromWatchlist and not self.wl_availability:
             self.setProperty('wl_server_availability_verbose',
@@ -328,7 +339,13 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            self.openItem(self.relatedListControl)
+            if pagination.isMoreSelected(self.relatedListControl):
+                # its whole list in the poster grid (RelatedRowPaginator)
+                from . import see_more
+                see_more.openRowGrid(self, self.mediaItem.server, self.mediaItem.relatedKey(),
+                                     self.getProperty('related.header'), self.relatedListControl)
+            else:
+                self.openItem(self.relatedListControl)
         elif controlID == self.ROLES_LIST_ID:
             if not self.roleClicked():
                 return
@@ -755,7 +772,13 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
         return True
 
+    def creditsItem(self):
+        return self.mediaItem
+
     def fillRoles(self):
+        if kodigui.themeShipsTemplates():
+            # Discover's whole list, the first 20 and See more (RolesMixin.fillCreditsRow())
+            return self.fillCreditsRow()
         items = []
         idx = 0
         if not self.mediaItem.roles:

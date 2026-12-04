@@ -1,19 +1,23 @@
 from __future__ import absolute_import
 
 import json
+import re
 import threading
 import time
+import unicodedata
 
 from kodi_six import xbmcgui, xbmc
-from plexnet import plexapp
+from plexnet import plexapp, plexobjects
 
 from lib import util
 from lib.util import T
 from lib.kodijsonrpc import rpc
+from . import copies
 from . import kodigui
 from . import opener
 from . import optionsdialog
 from . import windowutils
+from .mixins.spoilers import SpoilersMixin
 
 
 class HistoryItem(object):
@@ -25,7 +29,7 @@ class HistoryItem(object):
         self.is_clear = is_clear
 
 
-class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.SidebarMixin):
+class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.SidebarMixin, SpoilersMixin):
     xmlFile = 'script-plex-search.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -91,6 +95,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
         windowutils.UtilMixin.__init__(self)
+        # episodes' titles and stills in the Modern (2027) theme's grid (episodeSpoilers())
+        SpoilersMixin.__init__(self)
         self.parentWindow = kwargs.get('parent_window')
         self.sectionID = kwargs.get('section_id')
         self.resultsThread = None
@@ -136,6 +142,11 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         try:
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 self.isActive = False
+            elif action == xbmcgui.ACTION_CONTEXT_MENU and len(self.hubControls) == 1 \
+                    and self.getFocusId() == self.hubControls[0].controlID:
+                # the Modern (2027) grid: Open from, for a card with copies or versions (openFrom())
+                if self.openFrom():
+                    return
             elif action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_UP):
                 if self._skipEmptyRow(action):
                     return
@@ -210,6 +221,9 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         if query:
             with self.propertyContext('searching'):
                 hubs = plexapp.SERVERMANAGER.selectedServer.hubs(count=10, search_query=query, section=self.sectionID)
+                if len(self.hubControls) == 1:
+                    # the Modern (2027) theme's one grid: one card per title, collections as themselves
+                    hubs = dedupeResults(resolveCollections(dropShowNameEpisodes(hubs, query)))
                 self.showHubs(hubs)
         else:
             self.showSearchHistory()
@@ -325,8 +339,10 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         mli = control.getSelectedItem()
         if not mli:
             return
+        self.openResult(mli.dataSource, control, mli)
 
-        hubItem = mli.dataSource
+    def openResult(self, hubItem, control=None, mli=None):
+        """Open a result: the focused card's (hubItemClicked()), or one of its copies (openFrom())."""
         if hubItem.TYPE == 'playlist' and not hubItem.exists():  # Workaround for server bug
             util.messageDialog('No Access', 'Playlist not accessible by this user.')
             util.DEBUG_LOG('Search: Playlist does not exist - probably wrong user')
@@ -337,7 +353,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         try:
             command = opener.open(hubItem)
 
-            if not hubItem.exists():
+            if control is not None and not hubItem.exists():
                 control.removeManagedItem(mli)
 
             self.processCommand(command)
@@ -346,6 +362,24 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                 self.show()
             else:
                 self.isActive = False
+
+    def openFrom(self):
+        """The Modern (2027) grid's context menu on a card with more than one copy (dedupeResults()) or version: which to open -
+        a row for each version of each copy, its library and quality, the copy then opened with that version chosen
+        (copies.chooseVersion()). True if it was one."""
+        if len(self.hubControls) != 1:
+            return False
+        mli = self.hubControls[0].getSelectedItem()
+        # not for a person: their screen gathers every library's films whichever copy opens it
+        if not mli or mli.dataSource is None or mli.dataSource.TYPE in ('Role', 'Director'):
+            return False
+        entries = openFromEntries(mli.dataSource)
+        if len(entries) < 2:
+            return False
+        picked = copies.chooseFrom(entries, False)
+        if picked is not None:
+            self.openResult(picked[0])
+        return True
 
     def hubLists(self):
         """The result lists the template has: a row per type from 2100 up (PM4K's own), or the one grid (the Modern (2027)
@@ -398,7 +432,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         self.opaqueBackground(on=False)
         # the Modern (2027) theme's type buttons: shown once the search has found anything it can show, whichever type is
         # chosen - one with nothing for this query can still be changed
-        self.setBoolProperty('has.results', any(h.size.asInt() > 0 and h.type in self.HUBMAP for h in hubs))
+        self.setBoolProperty('has.results', any(h.size.asInt() > 0 and (h.type in self.HUBMAP or h.type in self.GRID_HUBMAP) for h in hubs))
 
         allowed = self.SECTION_TYPES.get(self.getProperty('search.section'))
         if len(self.hubControls) == 1:
@@ -424,22 +458,32 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         else:
             self.setProperty('no.results', '1')
 
+    # Result types only the Modern (2027) theme's grid shows (showGrid()): a search's collections, resolved
+    # (resolveCollections()), under their library's kind of type button
+    GRID_HUBMAP = {'collection': {'type': 'poster'}}
+
     # Each art shape's size on the Modern (2027) theme's result cards (art.type)
     ART_SIZES = {'poster': (133, 200), 'square': (133, 133), 'circle': (133, 133), 'ar16x9': (133, 75)}
 
     def showGrid(self, hubs, allowed):
+        # allowed: the type button's types, a collection's library kind among them (its librarySectionType)
         """The Modern (2027) theme's one grid: every type's results in the rows' order, those the type button allows. Whether
         it found any."""
         items = []
         for hub in hubs:
-            if allowed and hub.type not in allowed or hub.size.asInt() <= 0:
+            if allowed and hub.type not in allowed and hub.type != 'collection' or hub.size.asInt() <= 0:
                 continue
-            info = self.HUBMAP.get(hub.type)
+            info = self.HUBMAP.get(hub.type) or self.GRID_HUBMAP.get(hub.type)
             if not info:
                 util.DEBUG_LOG('Unhandled hub type: {0}', hub.type)
                 continue
             for hubItem in hub.items:
-                mli = self.createListItem(hubItem, size=util.scaleResolution(*self.ART_SIZES[info['type']]))
+                if hub.type == 'collection' and allowed and hubItem.get('librarySectionType') not in allowed:
+                    continue
+                size = util.scaleResolution(*self.ART_SIZES[info['type']])
+                mli = self.createListItem(hubItem, size=size)
+                if mli and hubItem.TYPE == 'episode':
+                    self.episodeSpoilers(mli, hubItem, size)
                 if mli:
                     mli.setProperty('art.type', info['type'])
                     mli.setProperty('subtitle', self.subtitle(hubItem))
@@ -451,6 +495,20 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         if items:
             self.opaqueBackground()
         return bool(items)
+
+    def episodeSpoilers(self, mli, episode, size, redo=False):
+        """An episode the spoiler settings cover: its title hidden and its still blurred, as on the Episodes screen.
+        redo: its show's genres are in (spoilerCovered()), so both are set either way."""
+        if not (self.noTitles or self.noImages):
+            return
+        covered = self.spoilerCovered(
+            episode, on_known=lambda ep, mli=mli: mli.dataSource is ep and self.episodeSpoilers(mli, ep, size, True))
+        if not covered and not redo:
+            return
+        mli.setLabel(covered and self.noTitles and T(33008, '[Spoilers removed]') or episode.title)
+        opts = covered and self.noImages and {'blur': util.addonSettings.episodeNoSpoilerBlur} or {}
+        if opts or redo:
+            mli.setThumbnailImage(episode.get('thumb').asTranscodedImageURL(*size, **opts))
 
     # A result's type, last on the line under its title in the Modern (2027) theme's grid (typeLine())
     TYPE_NAMES = {
@@ -466,6 +524,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         'playlist': (35150, 'Playlist'),
         'Role': (32473, 'Actor'),
         'Director': (32474, 'Director'),
+        'collection': (32382, 'Collection'),
     }
 
     def typeLine(self, hubItem):
@@ -486,9 +545,14 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
             parts.append(hubItem.get('parentTitle', ''))
         elif kind == 'track':
             parts.append(hubItem.get('grandparentTitle', ''))
-        name = self.TYPE_NAMES.get(kind)
+        elif kind == 'collection':
+            # collections aren't merged: two libraries' are different collections (resolveCollections())
+            parts.append(hubItem.get('librarySectionTitle', ''))
+        name = SearchDialog.TYPE_NAMES.get(kind)
         if name:
             parts.append(T(*name))
+        # where a title merged from copies opens, and how many others there are (dedupeResults())
+        parts.append(placesLine(hubItem))
         return u' \u00b7 '.join(u'{0}'.format(part) for part in parts if part)
 
     def subtitle(self, hubItem):
@@ -555,3 +619,158 @@ def dialog(parent_window, section_id=None):
             return command
         finally:
             parent_window.setProperty('search.dialog.hasresults', '')
+
+
+def _words(text):
+    """text as lower-case words, accents dropped, for matching a query against a title."""
+    text = unicodedata.normalize('NFKD', u'{0}'.format(text or ''))
+    text = u''.join(c for c in text if not unicodedata.combining(c)).lower()
+    return re.sub(r'[\W_]+', ' ', text, flags=re.UNICODE).split()
+
+
+def _matches(words, text):
+    """Whether every word typed is in text, as a word or the start of one ("star" in "Starling"), or anywhere in it
+    ("star" in "Superstar")."""
+    text = u' '.join(_words(text))
+    return bool(words) and all(word in text for word in words)
+
+
+def _resized(hub, items):
+    hub.items = items
+    hub.size = plexobjects.PlexValue(str(len(items)), hub)
+
+
+def dropShowNameEpisodes(rows, query):
+    """The episodes Plex sends only because their show's name matches: the show has its own result, and they fill the
+    episode row (all 30 of "arrow"'s). Plex doesn't mark them; they're the episodes whose show's name has every word
+    typed and whose own title hasn't. One matched some other way stays."""
+    words = _words(query)
+    if not words:
+        return rows
+    for hub in rows:
+        if hub.type != 'episode':
+            continue
+        kept = [item for item in hub.items
+                if _matches(words, item.get('title')) or not _matches(words, item.get('grandparentTitle'))]
+        if len(kept) != len(hub.items):
+            _resized(hub, kept)
+    return rows
+
+
+# How long the libraries have to answer for a search's collections (resolveCollections())
+LOOKUP_TIMEOUT = 5.0
+
+
+def resolveCollections(rows):
+    """The search's collections as the collections themselves. Plex sends each as its tag (plexnet media.Collection):
+    the tag's id, a filter key and TMDB's art - not something to open, and the tag's id isn't the collection's
+    ratingKey. A library's collections whose index is the tags' ids are them: one request per library
+    (/library/sections/<id>/collections?index=a,b), the libraries together. Each keeps its tag's library, for its card
+    and the type buttons. One not found - gone, or its library too slow - is dropped: there'd be nothing to open."""
+    hub = next((h for h in rows if h.type == 'collection'), None)
+    if hub is None or not hub.items:
+        return rows
+    groups = {}
+    for tag in hub.items:
+        library = u'{0}'.format(tag.get('librarySectionID') or '')
+        if library and getattr(tag, 'server', None) is not None:
+            groups.setdefault(library, (tag.server, []))[1].append(tag)
+    found = {}
+    lock = threading.Lock()
+
+    def ask(server, library, tags):
+        try:
+            collections = plexobjects.listItems(server, '/library/sections/{0}/collections'.format(library), params={
+                'index': ','.join(u'{0}'.format(tag.get('id')) for tag in tags)})
+            with lock:
+                for collection in collections:
+                    found[(library, u'{0}'.format(collection.get('index')))] = collection
+        except Exception:
+            util.ERROR()
+
+    threads = []
+    for library, (server, tags) in groups.items():
+        thread = threading.Thread(target=ask, args=(server, library, tags), name='search.collections.' + library)
+        thread.daemon = True
+        thread.start()
+        threads.append(thread)
+    started = time.time()
+    for thread in threads:
+        thread.join(max(0, LOOKUP_TIMEOUT - (time.time() - started)))
+    items = []
+    with lock:
+        for tag in hub.items:
+            collection = found.get((u'{0}'.format(tag.get('librarySectionID') or ''), u'{0}'.format(tag.get('id'))))
+            if collection is None:
+                continue
+            collection.set('librarySectionTitle', tag.get('librarySectionTitle'))
+            collection.set('librarySectionType', tag.get('librarySectionType'))
+            items.append(collection)
+    _resized(hub, items)
+    return rows
+
+
+# The types whose copies are one result (dedupeResults()): the things an agent matched, by its guid; and people, who
+# have none, by their plex.tv person's key (tagKey - the same in every library). Not playlists: two of one name hold
+# different things. Not collections: two libraries' are different collections under one guid.
+MERGED_TYPES = ('movie', 'show', 'season', 'episode', 'artist', 'album', 'track')
+PEOPLE_TYPES = ('actor', 'director')
+
+
+def _personKey(item):
+    """What makes two people results one person: their plex.tv key. None without one."""
+    return u'{0}'.format(item.get('tagKey') or '') or None
+
+
+def copiesOf(item):
+    """A merged result's copies, the one shown first (dedupeResults()); [] for one with none. Read from __dict__: a
+    plexnet object answers any missing attribute with an empty value."""
+    return item.__dict__.get('searchCopies') or []
+
+
+def dedupeResults(rows):
+    """Each row's copies of one thing in two libraries of the server as one result: the copy copies.pickCopy()
+    chooses (part-watched first), in the place the first copy had (the best scored), the others kept with it
+    (copiesOf()). Plex lists a film in two libraries twice, and a person once per library."""
+    for hub in rows:
+        if hub.type in MERGED_TYPES:
+            keyOf = copies.sameTitleKey
+        elif hub.type in PEOPLE_TYPES:
+            keyOf = _personKey
+        else:
+            continue
+        groups, slots = {}, []
+        for item in hub.items:
+            key = keyOf(item)
+            if key is None:
+                slots.append([item])
+            elif key in groups:
+                groups[key].append(item)
+            else:
+                groups[key] = [item]
+                slots.append(groups[key])
+        if all(len(group) == 1 for group in slots):
+            continue
+        items = []
+        for group in slots:
+            best = copies.pickCopy(group, {})
+            if len(group) > 1:
+                best.searchCopies = [best] + [copy for copy in group if copy is not best]
+            items.append(best)
+        _resized(hub, items)
+    return rows
+
+
+def placesLine(item):
+    """Where a result merged from copies opens - its library - and how many others there are: "Films + 1"
+    (dedupeResults()). Nothing for a result with no copies, or a person: their page gathers every library's."""
+    found = copiesOf(item)
+    if not found or item.TYPE in ('Role', 'Director'):
+        return ''
+    return u'{0} + {1}'.format(item.get('librarySectionTitle') or '', len(found) - 1)
+
+
+def openFromEntries(item):
+    """Open from's rows for a result (SearchDialog.openFrom()): every version of each of its copies
+    (copies.versionEntries())."""
+    return copies.versionEntries(copiesOf(item) or [item])

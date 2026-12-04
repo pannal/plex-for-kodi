@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <window>{# this is the basic window/dialog structure #}
     {% block headers %}{% endblock %}
+    {# a pop-up's open or close animation: the Modern (2027) theme's fade out (includes/dialog_close_fade.xml.tpl) #}
+    {% block window_animation %}{% endblock %}
     {% block coordinates %}
     <coordinates>
         <system>1</system>

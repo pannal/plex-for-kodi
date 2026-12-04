@@ -13,6 +13,7 @@ from lib.util import T
 from lib.language_util import getNativeLanguages
 from . import busy
 from . import dropdown
+from . import grid_labels
 from . import info
 from . import kodigui
 from . import opener
@@ -35,14 +36,22 @@ from .mixins.playbackreturn import PlaybackReturnMixin
 VIDEO_RELOAD_KW = dict(includeExtras=1, includeExtrasCount=10, includeChapters=1, includeReviews=1)
 
 
+def yearLine(item):
+    """A row tile's second line under PM4K's themes: the bare year."""
+    return str(item.year) if item.year else ''
+
+
 class RelatedPaginator(pagination.BaseRelatedPaginator):
+    # the tiles' second line
+    yearLine = staticmethod(yearLine)
+
     def getData(self, offset, amount):
         return self.parentWindow.video.getRelated(offset=offset, limit=amount)
 
     def createListItem(self, rel):
         return kodigui.ManagedListItem(
             rel.title or '',
-            str(rel.year) if rel.year else '',
+            self.yearLine(rel),
             thumbnailImage=rel.defaultThumb.asTranscodedImageURL(*self.parentWindow.RELATED_DIM),
             data_source=rel
         )
@@ -53,6 +62,8 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
     pageSize = 8
     orphans = 4
     thumbFallback = 'script.plex/thumb_fallbacks/movie.png'
+    # the tiles' second line
+    yearLine = staticmethod(yearLine)
 
     def setup(self, server, path):
         self._server = server
@@ -76,15 +87,25 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
     def createListItem(self, item):
         return kodigui.ManagedListItem(
             item.title or '',
-            str(item.year) if item.year else '',
+            self.yearLine(item),
             thumbnailImage=item.defaultThumb.asTranscodedImageURL(*self.parentWindow.RELATED_DIM),
             data_source=item
         )
 
     def prepareListItem(self, item, mli):
         mli.setProperty('unwatched', not item.isWatched and '1' or '')
-        mli.setBoolProperty('watched', item.isFullyWatched)
+        mli.setBoolProperty('watched', item.isPlayed)
         mli.setProperty('progress', util.getProgressImage(item))
+
+
+# The Modern (2027) theme's rows of a server item: the first 20 and "See more", as the Home rows (pagination.rowMax()), each
+# tile's edition before its year ("The Final Cut • 1982")
+class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+    yearLine = staticmethod(grid_labels.editionLine)
+
+
+class CollectionRowPaginator(pagination.RowMaxMixin, CollectionPaginator):
+    yearLine = staticmethod(grid_labels.editionLine)
 
 
 class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, RatingsMixin,
@@ -216,6 +237,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.progressImageControl.setWidth(1)
             self.setProperty('remainingTime', T(32914, "Loading"))
         self.video.reload(checkFiles=1, fromMediaChoice=self.video.mediaChoice is not None, skip_cache=True, **VIDEO_RELOAD_KW)
+        # the account may have come back online meanwhile; its watchlisted state is asked for below
+        self.watchlist_reinit(self.video)
         removed_from_wl = False
         if self.fromPlayback:
             removed_from_wl = self.wl_auto_remove(self.video)
@@ -356,9 +379,23 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            self.openItem(self.relatedListControl)
+            if pagination.isMoreSelected(self.relatedListControl):
+                # its whole list in the poster grid (RelatedRowPaginator)
+                from . import see_more
+                see_more.openRowGrid(self, self.video.server, self.video.relatedKey(),
+                                     self.getProperty('related.header'), self.relatedListControl)
+            else:
+                self.openItem(self.relatedListControl)
         elif controlID in self.COLLECTION_LIST_IDS:
-            self.openItem(self.collectionListControls[self.COLLECTION_LIST_IDS.index(controlID)])
+            idx = self.COLLECTION_LIST_IDS.index(controlID)
+            control = self.collectionListControls[idx]
+            paginator = self.collectionPaginators[idx]
+            if paginator and pagination.isMoreSelected(control):
+                from . import see_more
+                see_more.openRowGrid(self, self.video.server, paginator._path,
+                                     self.getProperty('collection.header.{0}'.format(idx)), control)
+            else:
+                self.openItem(control)
         elif controlID == self.ROLES_LIST_ID:
             if not self.roleClicked():
                 return
@@ -778,8 +815,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.video.related_source = "more-from-credits"
         self.video.reload(checkFiles=1, **VIDEO_RELOAD_KW)
         try:
-            self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.video.relatedCount),
-                                                     parent_window=self)
+            cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+            self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.video.relatedCount),
+                                        parent_window=self)
         except ValueError:
             raise util.NoDataException
 
@@ -828,7 +866,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setProperty('duration', self.video.duration and util.durationToText(self.video.duration.asInt()))
         self.setSummary(self.video.summary.strip().replace('\t', ' '))
         self.setProperty('unwatched', not self.video.isWatched and '1' or '')
-        self.setBoolProperty('watched', self.video.isFullyWatched)
+        self.setBoolProperty('watched', self.video.isPlayed)
         self.setBoolProperty('disable_playback', self.fromWatchlist)
         self.setProgressProperties()
 
@@ -876,6 +914,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), self.video.media()))) > 1)
 
         self.populateRatings(self.video, self)
+        # a film's edition ("Director's Cut"), the Modern (2027) meta row's pill; written empty too, as next and previous reuse
+        # this window
+        self.setProperty('edition', u'{0}'.format(self.video.get('editionTitle') or ''))
 
         if not self.fromWatchlist:
             self.setAudioAndSubtitleInfo()
@@ -1000,6 +1041,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         except Exception:
             util.ERROR()
 
+        rowCls = CollectionRowPaginator if pagination.rowMax(self.fromWatchlist) else CollectionPaginator
         for i, list_control in enumerate(self.collectionListControls):
             if i >= len(collections):
                 list_control.reset()
@@ -1015,7 +1057,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 # Fallback: filter-based path. Works but ignores custom sort order.
                 path = '/library/sections/{0}/all?type=1&{1}'.format(section_id, collection.filter)
 
-            paginator = CollectionPaginator(list_control, parent_window=self, leaf_count=0)
+            paginator = rowCls(list_control, parent_window=self, leaf_count=0)
             paginator.setup(self.video.server, path)
             try:
                 paginator.paginate()
@@ -1029,7 +1071,13 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.collectionPaginators[i] = paginator
             self.setProperty('collection.header.{0}'.format(i), collection.tag)
 
+    def creditsItem(self):
+        return self.video
+
     def fillRoles(self):
+        if kodigui.themeShipsTemplates():
+            # Discover's whole list, the first 20 and See more (RolesMixin.fillCreditsRow())
+            return self.fillCreditsRow()
         items = []
         idx = 0
 
