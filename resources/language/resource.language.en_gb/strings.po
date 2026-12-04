@@ -3360,3 +3360,642 @@ msgstr ""
 msgctxt "#35050"
 msgid "Plex is temporarily limiting Watchlist requests. Try again in {} seconds."
 msgstr ""
+
+msgctxt "#35052"
+msgid "by"
+msgstr ""
+
+
+msgctxt "#35063"
+msgid "Change view"
+msgstr ""
+
+
+msgctxt "#35082"
+msgid "Repeat all"
+msgstr ""
+
+
+msgctxt "#35083"
+msgid "Repeat one"
+msgstr ""
+
+
+msgctxt "#35084"
+msgid "Repeat off"
+msgstr ""
+
+
+msgctxt "#35080"
+msgid "Shuffle on"
+msgstr ""
+
+
+msgctxt "#35081"
+msgid "Shuffle off"
+msgstr ""
+
+
+msgctxt "#35076"
+msgid "Pause"
+msgstr ""
+
+
+msgctxt "#35077"
+msgid "Stop"
+msgstr ""
+
+
+msgctxt "#35078"
+msgid "Next"
+msgstr ""
+
+
+msgctxt "#35079"
+msgid "Play queue"
+msgstr ""
+
+
+msgctxt "#35400"
+msgid "Uno"
+msgstr ""
+
+msgctxt "#35401"
+msgid "Plex"
+msgstr ""
+
+msgctxt "#35402"
+msgid "Silo"
+msgstr ""
+
+msgctxt "#35403"
+msgid "Jellyfin"
+msgstr ""
+
+msgctxt "#35253"
+msgid "Skip recap"
+msgstr ""
+
+
+msgctxt "#35254"
+msgid "Skipping recap"
+msgstr ""
+
+
+msgctxt "#35255"
+msgid "Skip preview"
+msgstr ""
+
+
+msgctxt "#35256"
+msgid "Skipping preview"
+msgstr ""
+
+msgctxt "#35243"
+msgid "On a phone or computer, open {link} and enter this code:"
+msgstr ""
+
+
+msgctxt "#35244"
+msgid "Sign-in was refused."
+msgstr ""
+
+
+msgctxt "#35245"
+msgid "The code expired before it was approved. Please try again."
+msgstr ""
+
+
+msgctxt "#35246"
+msgid "Couldn't sign in. Please try again."
+msgstr ""
+
+
+msgctxt "#35247"
+msgid "Silo server address, for example http://192.168.1.10:8090"
+msgstr ""
+
+
+msgctxt "#35248"
+msgid "Could not reach a Silo server at {address}."
+msgstr ""
+
+
+msgctxt "#35249"
+msgid "{address} is not a Silo server SiloMod can use."
+msgstr ""
+
+
+msgctxt "#35250"
+msgid "PIN for {name}"
+msgstr ""
+
+
+msgctxt "#35251"
+msgid "Too many wrong PINs. Try again in {minutes} minutes."
+msgstr ""
+
+
+msgctxt "#35252"
+msgid "Can't reach the Silo server. Check your connection and try again."
+msgstr ""
+
+
+msgctxt "#35257"
+msgid "Add to Favorites"
+msgstr ""
+
+
+msgctxt "#35258"
+msgid "Remove from Favorites"
+msgstr ""
+
+
+msgctxt "#35259"
+msgid "Favorites"
+msgstr ""
+
+
+msgctxt "#35260"
+msgid "Watch together"
+msgstr ""
+
+
+msgctxt "#35262"
+msgid "Party code"
+msgstr ""
+
+
+
+msgctxt "#35264"
+msgid "Waiting for the host to start something..."
+msgstr ""
+
+
+msgctxt "#35265"
+msgid "The watch party has ended"
+msgstr ""
+
+
+msgctxt "#35266"
+msgid "This profile joined the watch party on another device"
+msgstr ""
+
+
+msgctxt "#35267"
+msgid "Only the host controls playback"
+msgstr ""
+
+
+msgctxt "#35268"
+msgid "In a watch party, the host picks what plays"
+msgstr ""
+
+
+msgctxt "#35269"
+msgid "End watch party"
+msgstr ""
+
+
+msgctxt "#35270"
+msgid "Couldn't start the watch party"
+msgstr ""
+
+
+msgctxt "#35271"
+msgid "Watch party"
+msgstr ""
+
+
+msgctxt "#35272"
+msgid "No watch party has that code"
+msgstr ""
+
+
+msgctxt "#35273"
+msgid "Leave the watch party?"
+msgstr ""
+
+
+msgctxt "#35274"
+msgid "End the watch party for everyone?"
+msgstr ""
+
+
+msgctxt "#35275"
+msgid "You stopped watching."
+msgstr ""
+
+
+msgctxt "#35276"
+msgid "Stop for everyone"
+msgstr ""
+
+
+msgctxt "#35277"
+msgid "Keep watching"
+msgstr ""
+
+
+msgctxt "#35278"
+msgid "Nothing picked yet"
+msgstr ""
+
+
+msgctxt "#35279"
+msgid "Up next: {0}"
+msgstr ""
+
+
+msgctxt "#35280"
+msgid "Playing: {0}"
+msgstr ""
+
+
+msgctxt "#35281"
+msgid "{0} of {1} ready"
+msgstr ""
+
+
+msgctxt "#35282"
+msgid "Start for everyone"
+msgstr ""
+
+
+msgctxt "#35283"
+msgid "Guests can play and pause"
+msgstr ""
+
+
+msgctxt "#35284"
+msgid "I'm ready"
+msgstr ""
+
+
+msgctxt "#35285"
+msgid "Leave watch party"
+msgstr ""
+
+
+msgctxt "#35286"
+msgid "In the party"
+msgstr ""
+
+
+msgctxt "#35287"
+msgid "Host"
+msgstr ""
+
+
+msgctxt "#35288"
+msgid "Ready"
+msgstr ""
+
+
+msgctxt "#35289"
+msgid "Not ready"
+msgstr ""
+
+
+msgctxt "#35290"
+msgid "Watch party · {0}"
+msgstr ""
+
+
+msgctxt "#35291"
+msgid "Couldn't suggest it"
+msgstr ""
+
+
+msgctxt "#35292"
+msgid "Vote on what to watch"
+msgstr ""
+
+
+msgctxt "#35293"
+msgid "Choose a suggestion to play it for everyone"
+msgstr ""
+
+
+msgctxt "#35294"
+msgid "The host plays one"
+msgstr ""
+
+
+msgctxt "#35295"
+msgid "Members vote on what to watch"
+msgstr ""
+
+
+msgctxt "#35296"
+msgid "Suggestions"
+msgstr ""
+
+
+msgctxt "#35297"
+msgid "No suggestions yet"
+msgstr ""
+
+
+msgctxt "#35298"
+msgid "Suggest something with Watch together on its screen"
+msgstr ""
+
+
+msgctxt "#35299"
+msgid "1 vote"
+msgstr ""
+
+
+msgctxt "#35300"
+msgid "{0} votes"
+msgstr ""
+
+
+msgctxt "#35301"
+msgid "Username"
+msgstr ""
+
+
+msgctxt "#35302"
+msgid "Password"
+msgstr ""
+
+
+msgctxt "#35303"
+msgid "Wrong username or password."
+msgstr ""
+
+
+msgctxt "#35304"
+msgid "Use your phone instead"
+msgstr ""
+
+
+msgctxt "#35305"
+msgid "Server"
+msgstr ""
+
+
+msgctxt "#35306"
+msgid "Change"
+msgstr ""
+
+
+msgctxt "#35307"
+msgid "Enter address"
+msgstr ""
+
+
+msgctxt "#35308"
+msgid "Silo servers on your network"
+msgstr ""
+
+
+msgctxt "#35309"
+msgid "Sign in with your password"
+msgstr ""
+
+
+msgctxt "#35310"
+msgid "Nothing to play."
+msgstr ""
+
+
+msgctxt "#35311"
+msgid "Switch server"
+msgstr ""
+
+
+msgctxt "#35312"
+msgid "Add server"
+msgstr ""
+
+
+msgctxt "#35313"
+msgid "Remove path mapping"
+msgstr ""
+
+
+msgctxt "#35314"
+msgid "Too many sign-in attempts. Wait a moment and try again."
+msgstr ""
+
+msgctxt "#35317"
+msgid "Could not reach a Jellyfin server at {address}."
+msgstr ""
+
+
+msgctxt "#35318"
+msgid "{address} is not a Jellyfin server JellyMod can use."
+msgstr ""
+
+
+msgctxt "#35319"
+msgid "Can't reach the Jellyfin server. Check your connection and try again."
+msgstr ""
+
+
+msgctxt "#35321"
+msgid "Manual Login"
+msgstr ""
+
+
+msgctxt "#35322"
+msgid "Skip commercial"
+msgstr ""
+
+
+msgctxt "#35323"
+msgid "Skipping commercial"
+msgstr ""
+
+
+msgctxt "#35330"
+msgid "Watch together"
+msgstr ""
+
+
+msgctxt "#35331"
+msgid "Create group"
+msgstr ""
+
+
+msgctxt "#35332"
+msgid "Group name"
+msgstr ""
+
+
+msgctxt "#35333"
+msgid "Leave group"
+msgstr ""
+
+
+msgctxt "#35334"
+msgid "Stop for everyone"
+msgstr ""
+
+
+msgctxt "#35335"
+msgid "Keep watching"
+msgstr ""
+
+
+msgctxt "#35336"
+msgid "Pause"
+msgstr ""
+
+
+msgctxt "#35337"
+msgid "Play"
+msgstr ""
+
+
+msgctxt "#35338"
+msgid "Next"
+msgstr ""
+
+
+msgctxt "#35339"
+msgid "Previous"
+msgstr ""
+
+
+msgctxt "#35340"
+msgid "Participants"
+msgstr ""
+
+
+msgctxt "#35341"
+msgid "Nothing playing yet"
+msgstr ""
+
+
+msgctxt "#35342"
+msgid "Pick something with Watch together on its screen"
+msgstr ""
+
+
+msgctxt "#35343"
+msgid "Playing: {0}"
+msgstr ""
+
+
+msgctxt "#35344"
+msgid "Paused: {0}"
+msgstr ""
+
+
+msgctxt "#35345"
+msgid "Waiting: {0}"
+msgstr ""
+
+
+msgctxt "#35346"
+msgid "1 participant"
+msgstr ""
+
+
+msgctxt "#35347"
+msgid "{0} participants"
+msgstr ""
+
+
+msgctxt "#35348"
+msgid "You stopped watching."
+msgstr ""
+
+
+msgctxt "#35349"
+msgid "Couldn't start Watch together"
+msgstr ""
+
+
+msgctxt "#35350"
+msgid "Couldn't join the group"
+msgstr ""
+
+
+msgctxt "#35351"
+msgid "Couldn't load SyncPlay groups"
+msgstr ""
+
+
+msgctxt "#35352"
+msgid "Left the Watch together group"
+msgstr ""
+
+
+msgctxt "#35353"
+msgid "The Watch together group ended"
+msgstr ""
+
+
+msgctxt "#35354"
+msgid "You don't have access to this library"
+msgstr ""
+
+
+msgctxt "#35355"
+msgid "Watch together · {0}"
+msgstr ""
+
+
+msgctxt "#35356"
+msgid "{0}'s group"
+msgstr ""
+
+
+msgctxt "#35357"
+msgid "Connect to Server"
+msgstr ""
+
+
+msgctxt "#35358"
+msgid "Host"
+msgstr ""
+
+
+msgctxt "#35359"
+msgid "192.168.1.100:8096 or https://myserver.com"
+msgstr ""
+
+
+msgctxt "#35360"
+msgid "Connect"
+msgstr ""
+
+
+msgctxt "#35361"
+msgid "Found {name} on your network"
+msgstr ""
+
+
+msgctxt "#35362"
+msgid "Enter the address of your Jellyfin server."
+msgstr ""
+
+
+msgctxt "#35363"
+msgid "Use Quick Connect"
+msgstr ""
+
+
+msgctxt "#35364"
+msgid "Quick Connect is off on this server."
+msgstr ""
+
+
+msgctxt "#35365"
+msgid "Enter your username."
+msgstr ""
+
+msgctxt "#35366"
+msgid "Quick Connect"
+msgstr ""
+
+
+msgctxt "#35367"
+msgid "Sign in to continue"
+msgstr ""
+
