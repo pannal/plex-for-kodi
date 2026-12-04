@@ -3360,3 +3360,11 @@ msgstr ""
 msgctxt "#35050"
 msgid "Plex is temporarily limiting Watchlist requests. Try again in {} seconds."
 msgstr ""
+
+msgctxt "#35051"
+msgid "Use the O key for player info"
+msgstr ""
+
+msgctxt "#35052"
+msgid "Pressing the O key while watching shows the player info. Turn this off to leave the O key to Kodi's keymap, for example to open another player information add-on."
+msgstr ""
