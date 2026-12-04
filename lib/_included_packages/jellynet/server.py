@@ -1072,6 +1072,9 @@ class JellyfinServer(SignalsMixin):
             raise exceptions.NotFound
         return plexobjects.buildItem(self, streaminfo.sessionElement(session), '/status/sessions')
 
+    def timelineSession(self, rating_key):
+        return self.playback.sessions.get(str(rating_key))
+
     def reportTimeline(self, params):
         """Translate a NowPlayingManager timeline update into Jellyfin session reporting."""
         if not isinstance(params, dict):
@@ -1079,7 +1082,8 @@ class JellyfinServer(SignalsMixin):
         rating_key = params.get('ratingKey')
         if rating_key is None:
             return
-        self.playback.timeline(str(rating_key), params.get('state'), params.get('time'))
+        session = params['playbackSession'] if 'playbackSession' in params else self.timelineSession(rating_key)
+        self.playback.timeline(rating_key, params.get('state'), params.get('time'), session)
 
     def updateReachability(self, force=True, allowFallback=False):
         pass

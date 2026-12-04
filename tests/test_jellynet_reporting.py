@@ -53,6 +53,38 @@ class JellyfinReportingTest(KodiTestCase):
         plexplayer.PlexPlayer(movie, 0).build()
         return session, srv, movie
 
+    def test_queued_stop_cannot_stop_a_replacement_for_the_same_title(self):
+        session, srv, movie = self._start_movie()
+        item = util.AttributeDict(ratingKey='item-1', duration=7_200_000, key=movie.key)
+        manager = nowplayingmanager.NowPlayingManager()
+        started, release = threading.Event(), threading.Event()
+
+        request = session.request
+
+        def report_start(method, url, **kwargs):
+            if url == BASE + '/Sessions/Playing' and not started.is_set():
+                started.set()
+                release.wait(3)
+                return FakeResponse(204)
+            return request(method, url, **kwargs)
+
+        with mock.patch.object(session, 'request', side_effect=report_start):
+            try:
+                manager.updatePlaybackState('video', item, 'playing', 1_000, server=srv)
+                self.assertTrue(started.wait(3))
+                manager.updatePlaybackState('video', item, 'stopped', 2_000, server=srv)
+                session.queue(playback_info_response(play_session_id='replacement'), FakeResponse(204), FakeResponse(204))
+                srv.playback.start('item-1')
+                manager.updatePlaybackState('video', item, 'playing', 3_000, server=srv)
+            finally:
+                release.set()
+                manager.waitForTimelines(3)
+        self.assertEqual(srv.findVideoSession('replacement', 'item-1').ratingKey, 'item-1')
+        self.assertTrue(any(call['url'].endswith('/Sessions/Playing') and call['json']['PlaySessionId'] == 'replacement'
+                            for call in session.calls))
+        self.assertFalse(any(call['url'].endswith('/Stopped') and call['json']['PlaySessionId'] == 'replacement'
+                             for call in session.calls))
+
     def test_start_progress_stop_in_order(self):
         session, srv, movie = self._start_movie(
             FakeResponse(204),
@@ -282,3 +314,22 @@ class JellyfinReportingTest(KodiTestCase):
         self.assertEqual(session.calls[2]['url'], f'{BASE}/Sessions/Playing/Progress')
         self.assertFalse(session.calls[2]['json']['IsPaused'])
         self.assertEqual(session.calls[2]['json']['SubtitleStreamIndex'], 3)
+
+
+class SessionLookupTest(KodiTestCase):
+    def test_a_session_started_during_a_lookup_does_not_break_it(self):
+        from jellynet.playback import Playback
+
+        playback = Playback(client=None)
+
+        class Running:
+            play_session_id = 'other'
+
+            @property
+            def ended(self):
+                playback.sessions['late'] = object()  # another thread starts a playback meanwhile
+                return False
+
+        playback.sessions['a'] = Running()
+
+        self.assertIsNone(playback.find_session(session_id='wanted'))

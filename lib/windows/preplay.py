@@ -304,7 +304,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 or not self.is_current_window):
             return
         # any of the play buttons: a resumed-then-finished video goes from Resume/Restart back to Play
-        if oldFocusId in (self.PLAY_BUTTON_ID, self.RESUME_BUTTON_ID, self.RESTART_BUTTON_ID):
+        playButtons = ((self.PLAY_BUTTON_ID, self.RESUME_BUTTON_ID, self.RESTART_BUTTON_ID) if self.hasResumeButtons
+                       else (self.PLAY_BUTTON_ID,))
+        if oldFocusId in playButtons:
             self.focusPlayButton()
 
     def onAction(self, action):
@@ -401,9 +403,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 return
         elif controlID == self.PLAY_BUTTON_ID:
             self.playVideo()
-        elif controlID == self.RESUME_BUTTON_ID:
+        # 305 and 307 are Resume and Restart only under the Modern (2027) theme: PM4K's themes have Settings and Media there
+        elif self.hasResumeButtons and controlID == self.RESUME_BUTTON_ID:
             self.playVideo(resume=True)
-        elif controlID == self.RESTART_BUTTON_ID:
+        elif self.hasResumeButtons and controlID == self.RESTART_BUTTON_ID:
             self.playVideo(resume=False)
         elif controlID in self.WL_RELEVANT_BTNS and self.fromWatchlist and self.wl_availability:
             self.wl_item_opener(self.video, self.openItem)

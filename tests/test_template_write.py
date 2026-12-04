@@ -54,6 +54,26 @@ class TemplateWriteTest(KodiTestCase):
                 render.render_templates(theme='modern-2027')
             apply.assert_not_called()
 
+    def test_upgrade_regenerates_modern2027_windows_from_the_previous_cache_version(self):
+        from lib.templating import render
+
+        with tempfile.TemporaryDirectory() as target:
+            engine = make_engine(target)
+            for name in engine.templates_for('modern-2027'):
+                engine.write(name, '<window />')
+            with mock.patch.object(render, 'engine', engine), \
+                    mock.patch.object(render, 'getSetting', side_effect=lambda name, default=None: {
+                        'theme_version': 103,
+                        'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
+                        'panel_dither': 'test-mode',
+                        'last_template_theme': 'modern-2027',
+                    }.get(name, default)), \
+                    mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'), \
+                    mock.patch.object(render, 'ProgressDialog'):
+                render.render_templates(theme='modern-2027')
+            with open(os.path.join(target, 'script-plex-posters-small.xml'), encoding='utf-8') as window:
+                self.assertIn('id="304"', window.read())
+
     def test_non_ascii_window_is_written_without_waiting(self):
         target = tempfile.mkdtemp(prefix="um4k-write-")
         try:

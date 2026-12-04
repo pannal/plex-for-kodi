@@ -240,19 +240,19 @@ class BoundedGridWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowu
         mli.setProperty('progress', util.getProgressImage(data))
 
     def itemClicked(self):
-        """A collection, a show, a folder or a film: TYPE first - shows come as <Directory type="show"> too."""
+        """Typed members can also be Directory elements. Plain folders have TYPE 'Directory'."""
         mli = self.gridControl.getSelectedItem()
         if not mli or mli.dataSource is None:
             return
         data = mli.dataSource
         if data.TYPE == 'collection':
             self.openWindow(CollectionWindow, collection=data)
-        elif data.TYPE == 'show':
-            self.openItem(data, parent_list=self.gridControl)
-        elif data.isDirectory():
+        elif data.TYPE == 'Directory':
             self.openDirectory(data)
-        else:
+        elif data.TYPE == 'movie':
             self.openWindow(preplay.PrePlayWindow, video=data, parent_list=self.gridControl)
+        else:
+            self.openItem(data, parent_list=self.gridControl)
 
     def openDirectory(self, data):
         """A collection's members are never plain folders; SubDirWindow opens its subfolders."""

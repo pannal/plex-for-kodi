@@ -272,6 +272,9 @@ def chooseProfile(account):
     if credentials.profileId and account.getHomeUser(credentials.profileId) is None:
         credentials.profileId = credentials.profileToken = None  # removed since: choose again
         account.isAuthenticated = False
+    if account.isProtected and not credentials.profileToken:
+        account.isAuthenticated = False
+        return
     if account.isAuthenticated:
         return
     if not credentials.profileId and len(account.homeUsers) == 1:

@@ -29,6 +29,7 @@ Master branch is based off of the official plex-for-kodi master branch.
 * Optional, recommended: Install Plextuary skin using the above
 
 ### Manual
+* This version requires Kodi 21 (Omega) or newer.
 * Checkout any branch of this GitHub repository, rename to `script.plexmod` and use as an addon (for it to work with "Install from zip", the contents of the zip should be the folder `script.plexmod`.
 
 ### Installing to a read-only or write-protected location

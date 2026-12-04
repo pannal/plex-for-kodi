@@ -9,6 +9,7 @@ D11); a transcode is left for what Kodi can't take. The attempt's progress and s
 """
 
 import uuid
+from threading import Lock
 
 from .client import log
 from .errors import SiloError
@@ -269,6 +270,7 @@ class Playback:
         self.appVersion = appVersion
         self._installationId = None
         self.attempts = {}
+        self._attemptsLock = Lock()
 
     def installationId(self, fresh=False):
         if fresh or not self._installationId:
@@ -290,7 +292,8 @@ class Playback:
     ):
         """Starts an attempt for the item (key: its ratingKey) and returns it; PlaybackRefused for a terminal. pinned:
         a watch party's file, which Silo keeps to (allow_alternate_versions false), as every member plays it."""
-        previous = self.attempts.pop(key, None)
+        with self._attemptsLock:
+            previous = self.attempts.pop(key, None)
         if previous is not None:
             previous.stop()
         for fresh in (False, True):
@@ -321,25 +324,29 @@ class Playback:
                 terminal.get('message') or "Silo can't play this",
             )
         attempt = Attempt(self.client, body['installation_id'], decision, body)
-        self.attempts[key] = attempt
+        with self._attemptsLock:
+            self.attempts[key] = attempt
         log(f'playing {key} as {attempt.delivery} ({attempt.plan.get("decision_reason")})')
         return attempt
 
     def attemptFor(self, fileId):
         """The attempt playing the file (the latest), or None."""
-        for attempt in reversed(list(self.attempts.values())):
+        with self._attemptsLock:
+            attempts = list(self.attempts.values())  # start() and timeline() change it on other threads
+        for attempt in reversed(attempts):
             if str(attempt.request.get('file_id')) == str(fileId):
                 return attempt
         return None
 
-    def timeline(self, key, state, milliseconds):
+    def timeline(self, key, state, milliseconds, attempt):
         """A player timeline (nowplayingmanager): playing, paused or buffering are progress, stopped stops."""
-        attempt = self.attempts.get(key)
-        if attempt is None:
-            return
+        with self._attemptsLock:
+            if attempt is None or self.attempts.get(key) is not attempt:
+                return
+            if state == 'stopped':
+                del self.attempts[key]
         seconds = int(milliseconds or 0) / 1000.0
         if state == 'stopped':
-            self.attempts.pop(key, None)
             attempt.stop(seconds)
         else:
             attempt.progress(seconds, paused=state == 'paused')

@@ -87,6 +87,14 @@ class JellyfinAccount:
         if self.on_change:
             self.on_change(self.sessions, self._active_user_id)
 
+    def _activate_session(self, user_id):
+        self._active_user_id = user_id
+        self._sync_client()
+        self._notify_change()
+        playback = getattr(pnUtil.INTERFACE, 'playbackManager', None)
+        if pnUtil.ACCOUNT is self and playback is not None:
+            playback.setUserID(self, reallyChanged=True)
+
     def _rebuild_home_users(self):
         merged = list(self._public_users)
         seen = {u.id for u in merged}
@@ -155,19 +163,18 @@ class JellyfinAccount:
     def recordAuth(self, result, has_password=None, primary_image_tag=''):
         """Store a newly authenticated user's session while keeping every other user's token intact."""
         uid = str(result.user_id)
-        existing = self.sessions.get(uid) or {}
-        self.sessions[uid] = {
-            'user_id': uid,
-            'username': result.user_name or existing.get('username') or '',
-            'access_token': result.access_token,
-            'is_admin': bool(result.is_admin),
-            'has_password': existing.get('has_password', True) if has_password is None else bool(has_password),
-            'primary_image_tag': primary_image_tag or existing.get('primary_image_tag') or '',
-        }
-        self._active_user_id = uid
-        self._sync_client()
-        self._rebuild_home_users()
-        self._notify_change()
+        with self.client.sessionLock:
+            existing = self.sessions.get(uid) or {}
+            self.sessions[uid] = {
+                'user_id': uid,
+                'username': result.user_name or existing.get('username') or '',
+                'access_token': result.access_token,
+                'is_admin': bool(result.is_admin),
+                'has_password': existing.get('has_password', True) if has_password is None else bool(has_password),
+                'primary_image_tag': primary_image_tag or existing.get('primary_image_tag') or '',
+            }
+            self._rebuild_home_users()
+            self._activate_session(uid)
 
     def verifyCurrentUser(self):
         """Confirm the active session via authenticated GET /Users/Me and refresh user metadata."""
@@ -232,13 +239,12 @@ class JellyfinAccount:
         """
         self.switchUser = False
         uid = str(user_id) if user_id else None
-        if uid and self.hasSession(uid):
-            self._active_user_id = uid
-            self._sync_client()
-            self._notify_change()
-            self.switchUser = True
-            self.isAuthenticated = True
-            return True
+        with self.client.sessionLock:
+            if uid and self.hasSession(uid):
+                self._activate_session(uid)
+                self.switchUser = True
+                self.isAuthenticated = True
+                return True
 
         target = self.getHomeUser(uid) if uid else None
         target_name = (username or (target.username if target else '')).strip()

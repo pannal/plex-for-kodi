@@ -10,10 +10,21 @@ connection (and its token) from the servers already known. Ported from Plex Uno 
 
 from __future__ import absolute_import
 
+import requests
 from kodienv import ENV
 
 ENV.abort_requested = True
-from plexnet import http, myplexaccount, myplexmanager, plexapp, playqueue, plexrequest, plexresult, plexserver  # noqa: E402
+from plexnet import (
+    http,
+    myplexaccount,
+    myplexmanager,
+    nowplayingmanager,
+    playqueue,
+    plexapp,
+    plexrequest,
+    plexresult,
+    plexserver,
+)
 from plexnet import util as pnUtil  # noqa: E402
 
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
@@ -81,6 +92,37 @@ class FailingCallersTest(KodiTestCase):
         account.homeUsers = ["kept"]
         account.onHomeUsersUpdateResponse(None, failed_result(), None)
         self.assertEqual(["kept"], account.homeUsers)
+
+    def test_playback_timeline_wait_ends_on_success_failure_and_cancel(self):
+        class Server:
+            buildUrl = mock.Mock(return_value='http://127.0.0.1/:/timeline')
+            getToken = mock.Mock(return_value='')
+            trigger = mock.Mock()
+
+        for outcome in ('success', 'connection error', 'cancel'):
+            with self.subTest(outcome=outcome):
+                app = plexapp.App()
+                manager = app.nowplayingmanager
+                session = mock.Mock()
+                if outcome == 'connection error':
+                    session.get.side_effect = requests.ConnectionError('network down')
+                else:
+                    session.get.return_value = mock.Mock(status_code=200, content=b'<MediaContainer />')
+                start = mock.Mock()
+                with mock.patch.object(pnUtil, 'APP', app), \
+                        mock.patch.object(http.asyncadapter, 'Session', return_value=session), \
+                        mock.patch.object(http.threadutils, 'KillableThread', return_value=start) as thread:
+                    item = pnUtil.AttributeDict(ratingKey='item', duration=10_000)
+                    manager.updatePlaybackState('video', item, 'playing', 1000, server=Server())
+                    kwargs = thread.call_args.kwargs
+                    if outcome == 'cancel':
+                        kwargs['kwargs']['context'].request.cancel()
+                    else:
+                        kwargs['target'](*kwargs['args'], **kwargs['kwargs'])
+
+                with mock.patch.object(nowplayingmanager.time, 'sleep') as sleep:
+                    manager.waitForTimelines(0.01)
+                sleep.assert_not_called()
 
     def test_no_resources_and_no_cache_keeps_the_known_servers(self):
         manager = myplexmanager.MyPlexManager()

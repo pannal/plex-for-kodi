@@ -209,6 +209,14 @@ class ClickTest(Modern2027TestCase, KodiTestCase):
         win = self.click(show)
         win.openItem.assert_called_once_with(show, parent_list=win.gridControl)
 
+    def test_music_members_open_through_the_item_opener(self):
+        for kind in ('album', 'artist', 'track'):
+            with self.subTest(kind=kind):
+                member = Item(kind, directory=kind != 'track')
+                win = self.click(member)
+                win.openItem.assert_called_once_with(member, parent_list=win.gridControl)
+                win.openWindow.assert_not_called()
+
     def test_a_film(self):
         film = Item('movie')
         win = self.click(film)

@@ -159,12 +159,12 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
 
     def _skipEmptyRow(self, action):
         controlID = self.getFocusId()
-        if not (2100 <= controlID < 2100 + self.SEARCH_HUB_COUNT):
+        if not (2100 <= controlID < 2100 + len(self.hubControls)):
             return False
         idx = controlID - 2100
         step = 1 if action == xbmcgui.ACTION_MOVE_DOWN else -1
         nxt = idx + step
-        while 0 <= nxt < self.SEARCH_HUB_COUNT:
+        while 0 <= nxt < len(self.hubControls):
             control = self.hubControls[nxt]
             if control and control.size() > 0:
                 self.setFocusId(2100 + nxt)
@@ -251,11 +251,14 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                     # the Modern (2027) theme's one grid: one card per title, collections as themselves
                     hubs = dedupeResults(resolveCollections(dropShowNameEpisodes(hubs, query)))
             with self._resultsLock:
-                if request is self._searchRequest and self.isActive and not self._closing:
-                    if query:
-                        self.showHubs(hubs)
-                    else:
-                        self.showSearchHistory()
+                current = request is self._searchRequest and self.isActive and not self._closing
+            # Drawn outside the lock, so typing (updateResults()) never waits for it. One worker draws, in order: a
+            # newer query's results still come last.
+            if current:
+                if query:
+                    self.showHubs(hubs)
+                else:
+                    self.showSearchHistory()
 
     def sectionClicked(self, controlID):
         section = self.SECTION_BUTTONS[controlID]

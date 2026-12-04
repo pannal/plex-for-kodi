@@ -424,11 +424,11 @@ def sectionTabModes(section):
 
 
 class LibrarySettings(object):
-    def __init__(self, section_or_server_id, ignoreLibrarySettings=False):
+    def __init__(self, section_or_server_id, ignoreLibrarySettings=False, item_type=None):
         self.ignoreLibrarySettings = ignoreLibrarySettings
         self.forcedItemType = None
-        # showWholeLibrary(): an item type for this view only, in place of the saved one
-        self._itemTypeOverride = None
+        # A tab or showWholeLibrary() can override the saved type for this view.
+        self._itemTypeOverride = item_type
         self.sectionType = None
         if isinstance(section_or_server_id, six.string_types):
             self.serverID = section_or_server_id
@@ -446,10 +446,12 @@ class LibrarySettings(object):
     def _loadSettings(self):
         self._settings = {}
         if self.ignoreLibrarySettings or not self.sectionID:
+            if self._itemTypeOverride:
+                setItemType(self._itemTypeOverride)
             return
 
         self._settings = self._readSettings()
-        setItemType(self.forcedItemType or self.getItemType() or ITEM_TYPE)
+        setItemType(self._itemTypeOverride or self.forcedItemType or self.getItemType() or ITEM_TYPE)
 
     def getItemType(self):
         if self._itemTypeOverride:
@@ -569,7 +571,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
         self.cleared = True
         self.librarySettings = LibrarySettings(self.section,
-                                               ignoreLibrarySettings=kwargs.get("ignoreLibrarySettings", False))
+                                               ignoreLibrarySettings=kwargs.get("ignoreLibrarySettings", False),
+                                               item_type=kwargs.get('item_type'))
         if self.filter:
             # a genre (or director, actor...): the library's own items, not the Collections tab's
             self.librarySettings.showWholeLibrary()

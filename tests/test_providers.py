@@ -61,6 +61,33 @@ class ProvidersTest(KodiTestCase):
             self.assertTrue(providers.init("jellyfin", previous="old-server"))
         self.assertEqual(Module.calls, ["init", ("switch", "old-server")])
 
+    def test_other_providers_leave_plex_local_mode_saved(self):
+        from plexnet import plexapp
+
+        util.setSetting('local_mode', True)
+        for provider in (providers.SILO, providers.JELLYFIN):
+            with self.subTest(provider=provider), patch.object(plexapp.util, 'LOCAL_MODE', True), \
+                    patch.object(providers, 'load') as load, patch.object(providers, '_announce'):
+                load.return_value.init.side_effect = lambda: not plexapp.util.LOCAL_MODE
+                self.assertTrue(providers.init(provider))
+                self.assertTrue(util.getSetting('local_mode', False))
+
+    def test_other_providers_signing_out_preserves_plex_settings(self):
+        from plexnet import plexapp
+
+        from lib import main
+
+        for provider in (providers.SILO, providers.JELLYFIN):
+            with self.subTest(provider=provider), patch.object(plexapp, 'ACCOUNT') as account, \
+                    patch.object(main, 'signedOut', False):
+                providers.setActive(provider)
+                util.setSetting('local_mode', True)
+                util.setSetting('auth.token', 'test-plex-session')
+                main.signout()
+                account.signOut.assert_called_once_with()
+                self.assertTrue(util.getSetting('local_mode', False))
+                self.assertEqual(util.getSetting('auth.token'), 'test-plex-session')
+
     def test_a_silo_or_jellyfin_start_announces_its_server_and_account(self):
         # PM4K's playback settings and data cache follow change:selectedServer (sent by Plex's server manager); a
         # Silo or Jellyfin start sets plexapp.SERVERMANAGER and plexapp.ACCOUNT itself, so providers.init() tells them

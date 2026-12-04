@@ -112,6 +112,9 @@ def init(provider_id, previous=None):
 
         return plex.init(local=util.getSetting('local_mode', False))
 
+    from plexnet import util as pnUtil
+
+    pnUtil.LOCAL_MODE = False
     module = load(provider_id)
     ready = module.initAfterSwitch(previous) if previous else module.init()
     if ready:

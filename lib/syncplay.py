@@ -65,6 +65,7 @@ class SyncPlayController:
         self.last_target = None
         self._lead = SEEK_LEAD
         self._token = 0
+        self._turn_lock = threading.Lock()  # see _new_turn()
         self._converging = False
         self._echo_until = 0.0
         self._pending_ready = False
@@ -265,12 +266,19 @@ class SyncPlayController:
         delay = 0.0 if when is None or self.link is None else when - self.link.server_time()
         self.later(max(0.0, delay), lambda: self._apply_command(command))
 
+    def _new_turn(self):
+        """The next command's turn: an older command's convergence sees it and stops. Commands run on timer threads,
+        so two can claim at once; each gets its own."""
+        with self._turn_lock:
+            self._token += 1
+            return self._token
+
     def _apply_command(self, command):
         if self._over():
             return
         action = command.get('Command')
         if action == 'Stop':
-            self._token += 1
+            self._new_turn()
             self.state = 'Idle'
             self.is_playing = False
             self.last_command = command
@@ -317,8 +325,7 @@ class SyncPlayController:
                 return base
             return base + max(0.0, self.link.server_time() - execute_at)
 
-        self._token += 1
-        token = self._token
+        token = self._new_turn()
         self.last_command = command
         self.last_target = base if (is_seek and not playing) else group_position()
         self._converge(group_position, playing, is_seek, token)
@@ -585,11 +592,12 @@ def start_with_item(video, play):
     """Create a SyncPlay group if needed, set video as the new queue, and run the group loop."""
     server = video.getServer() if hasattr(video, 'getServer') else video.server
     session = current(server)
+    created = None  # the session begun here, left again if the start fails
     item_id = str(video.ratingKey)
     try:
         if session is None:
             group = jf_syncplay.create_group(server.client, _default_group_name(server))
-            session = _begin(server, group)
+            session = created = _begin(server, group)
             wait_fn = getattr(session, 'wait_connected', None)
             if callable(wait_fn):
                 wait_fn()
@@ -597,6 +605,8 @@ def start_with_item(video, play):
         session.controller.adopt_queue([item_id], playing_position=0, start_seconds=0.0)
     except JellyfinError as e:
         util.LOG('SyncPlay: starting item failed: {0}', e)
+        if created is not None:
+            created.leave()
         util.showNotification(T(35349, "Couldn't start Watch together"), header=T(35330, 'Watch together'))
         return
     run_group(session, play)
