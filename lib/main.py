@@ -28,6 +28,7 @@ from plexnet import plexapp
 from .templating import render_templates
 from .windows import background, userselect, home, windowutils, kodigui, busy
 from . import player
+from . import playback_sync
 from . import backgroundthread
 from . import util
 from .logging import KodiLogProxyHandler
@@ -373,6 +374,7 @@ def _main():
             plexapp.util.INTERFACE.shutdownCache()
             plexapp.util.INTERFACE.playbackManager.deinit()
             player.shutdown()
+            playback_sync.shutdown()
             plexapp.util.APP.preShutdown()
             util.CRON.stop()
             backgroundthread.BGThreader.shutdown()
