@@ -2,6 +2,7 @@
 from __future__ import absolute_import
 
 import sys
+import time
 import traceback
 import types
 import logging
@@ -12,6 +13,22 @@ from .kodi_util import ADDON, translatePath
 from .addonsettings import addonSettings
 
 _SHUTDOWN = False
+
+# Kodi's own debug logging (System.GetBool(debug.showloginfo)) is asked at most every KODI_DEBUG_RECHECK seconds:
+# each getCondVisibility() waits for the GUI lock (~7.6 ms on a CoreELEC box) and DEBUG_LOG runs dozens of times per
+# screen, while the answer only changes when the user flips the setting.
+KODI_DEBUG_RECHECK = 5.0
+_kodiDebugCheckedAt = 0.0
+_kodiDebug = False
+
+
+def _kodiDebugOn():
+    global _kodiDebugCheckedAt, _kodiDebug
+    now = time.monotonic()
+    if not _kodiDebugCheckedAt or now - _kodiDebugCheckedAt >= KODI_DEBUG_RECHECK:
+        _kodiDebug = bool(xbmc.getCondVisibility('System.GetBool(debug.showloginfo)'))
+        _kodiDebugCheckedAt = now
+    return _kodiDebug
 
 def setShutdown():
     global _SHUTDOWN
@@ -32,16 +49,24 @@ def log(msg, *args, **kwargs):
     if kwargs:
         # resolve dynamic kwargs
         msg = msg.format(**dict((k, v()) if isinstance(v, types.FunctionType) else v for k, v in kwargs.items()))
-    xbmc.log('script.plexmod: {0}'.format(msg), level)
+    xbmc.log('script.plexmod: {0}'.format(_masked(msg)), level)
+
+
+def _masked(text):
+    """text with its tokens and secrets masked (plexnet.util.cleanToken), line by line: a failed request's error quotes
+    its URL, query string and all, and Kodi's log may be shared."""
+    from plexnet.util import cleanToken
+
+    return '\n'.join(cleanToken(line) for line in text.split('\n'))
 
 
 def log_error(txt='', hide_tb=False):
-    short = str(sys.exc_info()[1])
+    short = _masked(str(sys.exc_info()[1]))
     if hide_tb:
         xbmc.log('script.plexmod: ERROR: {0} - {1}'.format(txt, short), xbmc.LOGERROR)
         return short
 
-    tb = traceback.format_exc()
+    tb = _masked(traceback.format_exc())
     xbmc.log("_________________________________________________________________________________", xbmc.LOGERROR)
     xbmc.log('script.plexmod: ERROR: ' + txt, xbmc.LOGERROR)
     for l in tb.splitlines():
@@ -59,7 +84,7 @@ def DEBUG_LOG(msg, *args, **kwargs):
     if _SHUTDOWN:
         return
 
-    if not addonSettings.debug and not xbmc.getCondVisibility('System.GetBool(debug.showloginfo)'):
+    if not addonSettings.debug and not _kodiDebugOn():
         return
 
     return log(msg, *args, **kwargs)
@@ -110,3 +135,13 @@ class KodiLogProxyHandler(logging.Handler):
             self.log_func(self.format(record))
         except:
             self.handleError(record)
+
+
+def logUrllib3(clean):
+    """urllib3's debug lines into Kodi's log ("Debug requests"), each through clean(): its request lines carry the
+    query string, token and all. Returns the handler."""
+    handler = KodiLogProxyHandler(level=logging.DEBUG, log_func=lambda msg: log(clean(msg), prepend_msg="[urllib3]"))
+    logger = logging.getLogger("urllib3")
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    return handler

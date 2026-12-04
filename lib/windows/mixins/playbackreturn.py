@@ -84,7 +84,8 @@ class PlaybackReturnMixin(object):
         self._returnDiscardReported = False
         watchlist = None
         if self.wl_enabled:
-            watchlist = dict(server=plexapp.SERVERMANAGER.getDiscoverServer(), key=str(reference.ratingKey),
+            from .watchlist import watchlistServer
+            watchlist = dict(server=watchlistServer(), key=str(reference.ratingKey),
                              guid=str(reference.guid).rsplit('/', 1)[-1], type=reference.TYPE,
                              watched=bool(reference.isFullyWatched),
                              remove=self.is_watchlisted and util.getUserSetting('watchlist_auto_remove', True))

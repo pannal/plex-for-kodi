@@ -40,6 +40,8 @@ class WatchlistActionsTest(KodiTestCase):
                          False if key == 'home_confirm_actions' else get_setting(key, *args, **kwargs)),
             patch.object(playback_sync, 'supersedeWrites', return_value=None),
             patch.object(watchlist.pnUtil, 'ACCOUNT', SimpleNamespace(isOffline=False)),
+            # the shows here have ended: a show still airing stays on (test_watchlist_show_ended.py)
+            patch.object(watchlist, 'showFinished', return_value=True),
         ]
         # Capture only the cloud removal boundary; exercise the real window,
         # common watch action, plexnet mark/reload, and completion properties.
