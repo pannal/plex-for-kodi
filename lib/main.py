@@ -195,8 +195,11 @@ def _main():
     util.setGlobalProperty('is_active', '1')
 
     try:
+        previousServer = None  # the server Switch server left (Silo, Jellyfin): start-up falls back to it
         while not util.MONITOR.abortRequested():
-            if providers.init(providers.activeId() or providers.DEFAULT):
+            ready = providers.init(providers.activeId() or providers.DEFAULT, previousServer)
+            previousServer = None
+            if ready:
                 background.setSplash(False)
                 fromSwitch = False
                 while not util.MONITOR.abortRequested():
@@ -317,6 +320,13 @@ def _main():
                             util.DEBUG_LOG('Main: Switching users...: {}', plexapp.ACCOUNT.ID)
                             plexapp.ACCOUNT.isAuthenticated = False
                             fromSwitch = True
+                        elif closeOption == 'session_ended':
+                            # the server ended the session (Silo, Jellyfin): start up again, which signs in
+                            break
+                        elif isinstance(closeOption, dict) and closeOption.get('switch_server'):
+                            # another server picked (Silo, Jellyfin): start up again on it
+                            previousServer = closeOption['switch_server']
+                            break
                         elif isinstance(closeOption, dict):
                             if closeOption.get('fast_switch'):
                                 uid = closeOption['fast_switch']
