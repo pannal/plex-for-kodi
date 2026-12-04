@@ -348,6 +348,15 @@ class BasePlayerHandler(object):
         return
 
 
+def seekDialogClass():
+    """The video player's OSD: Plex Uno's under the Modern (2027) theme (seekdialog_modern2027.Modern2027SeekDialog), PM4K's otherwise."""
+    from .windows import kodigui
+    if kodigui.themeShipsTemplates():
+        from .windows import seekdialog_modern2027
+        return seekdialog_modern2027.Modern2027SeekDialog
+    return seekdialog.SeekDialog
+
+
 class SeekPlayerHandler(BasePlayerHandler):
     NO_SEEK = 0
     SEEK_IN_PROGRESS = 2
@@ -482,7 +491,7 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def getDialog(self, setup=False):
         if not self.dialog:
-            self.dialog = seekdialog.SeekDialog.create(show=False, handler=self)
+            self.dialog = seekDialogClass().create(show=False, handler=self)
 
         return self.dialog
 
@@ -652,7 +661,12 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.seeking = self.SEEK_IN_PROGRESS
 
         if self.player.playState == self.player.STATE_PAUSED:
-            self.player.pauseAfterPlaybackStarted = True
+            if self.unPauseAfterSeek:
+                # paused only for this seek (the Modern (2027) theme's OSD, seekdialog_modern2027.Modern2027SeekDialog.doSeek()): the
+                # restarted playback plays
+                self.unPauseAfterSeek = False
+            else:
+                self.player.pauseAfterPlaybackStarted = True
 
         util.DEBUG_LOG('New player offset: {0}, state: {1}', self.offset, self.player.playState)
         self.player._playVideo(offset, seeking=self.seeking, force_update=settings_changed)
