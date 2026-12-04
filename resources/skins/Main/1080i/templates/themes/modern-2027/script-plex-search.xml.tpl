@@ -1952,7 +1952,7 @@
             <posy>0</posy>
             <width>398</width>
             <height>{{ vscale(226) }}</height>
-            <texture diffuse="script.plex/masks/ring-mask-search-card.png">script.plex/white-square.png</texture>
+            <texture>script.plex/masks/ring-mask-search-card.png</texture>
             <colordiffuse>FFE9A20D</colordiffuse>
         </control>
     </focusedlayout>

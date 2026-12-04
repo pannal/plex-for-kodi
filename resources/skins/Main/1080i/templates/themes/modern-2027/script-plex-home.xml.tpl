@@ -1,4 +1,9 @@
 {% extends "default.xml.tpl" %}
+{# The colour panel and its copy in the cover (the header block) read one texture, which HomeWindow sets as a global
+   property (PANEL_TEXTURE_PROPERTY): see includes/background_panel.xml.tpl's panel_info. #}
+{% block background %}
+    {% include "includes/default_background.xml.tpl" with panel_info="$INFO[Window(10000).Property(script.plex.home_panel)]" %}
+{% endblock %}
 {#- Home in the Modern (2027) theme: Plex Uno's look on PM4K's Home. The sidebar rail stands in for the header row (Home's own
     section list 101 and its server, user and Search buttons 201/202/203, in group 200, which Home's Back treats as
     the header); PM4K's tiles (includes/hub_*layout_*); and the hero, the focused hub item's title or logo, meta row
@@ -31,6 +36,10 @@
     {% with group_id = i + 500 & hub_id = i + 400 %}
     <control type="group" id="{{ group_id }}">
         <visible>Integer.IsGreater(Container({{ hub_id }}).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
+        <!-- A row above the focused one is hidden once its slide up is over (the slides' 200 ms): alpha 0, which Kodi
+             doesn't draw, so the cover over the rows needn't be drawn at rest either. Back at once when the focus
+             comes back above it, while the cover (rows.moving, HomeWindow.setHubFocus()) hides it as it slides down. -->
+        <animation effect="fade" start="100" end="0" time="0" delay="200" reversible="false" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }})">Conditional</animation>
         <defaultcontrol>{{ hub_id }}</defaultcontrol>
         <width>1920</width>
         <height>{{ vscale(446) }}</height>
@@ -104,8 +113,12 @@
 
 {% block header %}
 <!-- The cover: the band above the anchor line, the background again over the rows that slid up into it. A grouplist,
-     as it clips to its own height. -->
+     as it clips to its own height. Drawn only while the rows slide (rows.moving, HomeWindow.setHubFocus()): at rest
+     the rows above the focused one are hidden (group 50's rows), and the band would cost a screen's worth of fill
+     each time the hero redraws. Alpha 0 rather than hidden: Kodi skips drawing it but keeps its images loaded and
+     their textures current, so it shows the same picture as the background the moment it draws again. -->
 <control type="grouplist">
+    <animation effect="fade" start="100" end="0" time="0" condition="String.IsEmpty(Window.Property(rows.moving))">Conditional</animation>
     <posx>0</posx>
     <posy>0</posy>
     <width>1920</width>
@@ -126,7 +139,7 @@
             <texture>script.plex/white-square.png</texture>
             <colordiffuse>$INFO[Window.Property(background_colour)]</colordiffuse>
         </control>
-        {% include "includes/default_background.xml.tpl" with panel_cover=True %}
+        {% include "includes/default_background.xml.tpl" with panel_cover=True & panel_info="$INFO[Window(10000).Property(script.plex.home_panel)]" %}
     </control>
 </control>
 <!-- The hero (HomeWindow.HERO_GROUP_ID): the focused hub item's -->
@@ -174,8 +187,6 @@
         <font>font45_title</font>
         <align>left</align>
         <aligny>top</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFFFFFFF</textcolor>
         <label>$INFO[Window.Property(title)]</label>
     </control>
@@ -196,8 +207,6 @@
         <font>font45_title</font>
         <align>left</align>
         <aligny>bottom</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFFFFFFF</textcolor>
         <label>$INFO[Window.Property(title)]</label>
     </control>
@@ -214,8 +223,6 @@
         <font>font45_title</font>
         <align>left</align>
         <aligny>bottom</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFFFFFFF</textcolor>
         <label>$INFO[Window.Property(title)]</label>
     </control>
@@ -256,8 +263,6 @@
         <font>font32_title</font>
         <align>left</align>
         <aligny>top</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFD2CCCE</textcolor>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
@@ -273,8 +278,6 @@
         <font>font30_title</font>
         <align>left</align>
         <aligny>top</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
         <textcolor>FFD2CCCE</textcolor>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
@@ -288,8 +291,8 @@
         <align>left</align>
         <textcolor>FFD2CCCE</textcolor>
         <shadowcolor>66000000</shadowcolor>
-        <scrolltime>200</scrolltime>
-        <autoscroll delay="2000" time="2000" repeat="10000"/>
+        <!-- No autoscroll: setHeroInfo() cuts the summary to these three lines (HERO_SUMMARY_CHARS), and a scrolling
+             text would redraw the screen every frame for as long as Home sits still on the item. -->
         <label>$INFO[Window.Property(summary)]</label>
     </control>
 </control>
@@ -357,7 +360,7 @@
                 <posy>{{ vscale(28) }}</posy>
                 <width>69</width>
                 <height>{{ vscale(69) }}</height>
-                <texture diffuse="script.plex/masks/ring-mask-square-69.png">script.plex/white-square.png</texture>
+                <texture>script.plex/masks/ring-mask-square-69.png</texture>
                 <colordiffuse>FFE9A20D</colordiffuse>
             </control>
         </control>

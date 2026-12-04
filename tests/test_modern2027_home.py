@@ -140,6 +140,16 @@ class HeroTest(KodiTestCase):
         self.assertTrue(summary.endswith(u'\u2026'))
         self.assertLessEqual(len(summary), util.SUMMARY_BOX_CHARS + 1)
 
+    def test_the_summary_is_cut_to_three_lines_of_one_paragraph(self):
+        # The hero's box shows three lines and doesn't scroll: a longer text would sit cut off mid-sentence, and a
+        # paragraph break would spend the rest of its line.
+        win = window()
+        win.setHeroInfo(movie(summary=('word ' * 30) + '\n\n' + ('more ' * 60)))
+        summary = win.props['summary']
+        self.assertNotIn('\n', summary)
+        self.assertTrue(summary.endswith(u'\u2026'))
+        self.assertLessEqual(len(summary), home.HomeWindow.HERO_SUMMARY_CHARS + 1)
+
     def test_the_background_update_feeds_the_hero_only_with_one(self):
         for hero in (True, False):
             win = window(hero=hero)
@@ -320,6 +330,14 @@ class TemplateTest(KodiTestCase):
         for control_id in (home.HomeWindow.SECTION_LIST_ID, home.HomeWindow.SERVER_BUTTON_ID,
                            home.HomeWindow.USER_BUTTON_ID, home.HomeWindow.SEARCH_BUTTON_ID):
             self.assertIsNotNone(self.control(header, control_id), control_id)
+
+    def test_nothing_in_the_hero_moves_by_itself(self):
+        # A textbox that autoscrolls, or a label that scrolls its overflow, redraws the screen every frame for as long
+        # as Home sits still on an item with a long text.
+        hero = self.control(self.modern2027, home.HomeWindow.HERO_GROUP_ID)
+        self.assertEqual([c.get('type') for c in hero.iter('control') if c.find('autoscroll') is not None], [])
+        self.assertEqual([c.findtext('label') for c in hero.iter('control')
+                          if (c.findtext('scroll') or '').strip().lower() == 'true'], [])
 
     def test_pm4ks_home_has_neither(self):
         self.assertIsNone(self.control(self.pm4k, 9000))
