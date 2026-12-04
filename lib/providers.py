@@ -19,7 +19,8 @@ ORDER = (SILO, PLEX, JELLYFIN)  # left to right on the server picker
 DEFAULT = PLEX
 SETTING = 'server_type'
 PENDING = 'server_type_pending'  # Change server type's choice, for the next run to start (start())
-# Window(10000) script.plex.server_type: the type starting or in use, used to choose provider-specific logos.
+# Window(10000) script.plex.server_type: the type starting or in use, which the skin draws its logos by
+# (script.plex/<home|user_select|splash>/<type>.png)
 SKIN_PROPERTY = 'server_type'
 CHANGE_TYPE = 'change_server_type'  # a sign-in screen's answer for its Change server type button
 

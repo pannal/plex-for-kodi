@@ -1,6 +1,8 @@
 """
-The server type in use tells the skin which provider logo to show with the clock, busy spinner and Home's server
-details. All themes show the same UM4K artwork on the start-up splash.
+The add-on names the server type in use with that type's own logos instead of Plex's: a server type that starts tells
+the skin (Window(10000) script.plex.server_type), and every screen draws its logos from that - the wordmark by the
+clock, the logo over the busy spinner and the start-up splash. Home's server icon (at the bottom of the uno theme's
+sidebar, in the header of PM4K's own themes) is the type's own too.
 """
 
 import os
@@ -22,7 +24,7 @@ from .base import MEDIA_DIR, KodiTestCase, make_engine  # noqa: E402
 TYPES = ('plex', 'silo', 'jellyfin')
 SERVER_TYPE = 'Window(10000).Property(script.plex.server_type)'
 # each logo the skin draws by server type, as script.plex/<dir>/<type>.png
-LOGO_DIRS = ('home', 'home/device', 'user_select')
+LOGO_DIRS = ('home', 'home/device', 'user_select', 'splash')
 # Plex's own logos, which no screen may show whatever the server type
 PLEX_LOGOS = ('script.plex/home/plex.png', 'script.plex/user_select/plex.png', 'script.plex/splash.png',
               'script.plex/splash/plex.png')
@@ -122,24 +124,8 @@ class ServerTypeLogoTemplateTest(KodiTestCase):
                     with self.subTest(theme=theme, window=name, texture=image.findtext('texture')):
                         self.assertEqual(image.findtext('aspectratio'), 'keep')
 
-    def test_start_up_splash_shows_the_um4k_logo(self):
-        for theme, windows in self.rendered.items():
-            with self.subTest(theme=theme):
-                (splash,) = (
-                    control
-                    for control in ET.fromstring(windows['background']).iter('control')
-                    if control.get('type') == 'image'
-                    and 'script.plex.background.splash' in (control.findtext('visible') or '')
-                )
-                texture = splash.findtext('texture') or ''
-                self.assertEqual(texture, 'script.plex/splash/um4k.png')
-                self.assertEqual(splash.findtext('aspectratio'), 'keep')
-                self.assertIn(f'!String.IsEmpty({SERVER_TYPE})', splash.findtext('visible') or '')
-                with Image.open(os.path.join(MEDIA_DIR, texture)) as image:
-                    image.verify()
-
-    def test_busy_logo_waits_for_a_server_type(self):
-        # The busy screen can show before a provider starts, when there is no provider logo to load.
+    def test_start_up_logos_wait_for_a_server_type(self):
+        # the splash and busy screens show before a server type starts: no logo until one has (no texture miss)
         for theme, windows in self.rendered.items():
             for image in logoImages(windows['background']):
                 with self.subTest(theme=theme, texture=image.findtext('texture')):

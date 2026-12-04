@@ -4,13 +4,14 @@
 
 {% block controls %}
 <control type="image">
+    <!-- the server type's logo, once one is starting (lib/providers.py SKIN_PROPERTY) -->
     <visible>!String.IsEmpty(Window(10000).Property(script.plex.background.splash)) + !String.IsEmpty(Window(10000).Property(script.plex.server_type))</visible>
     <posx>710</posx>
     <posy>{{ vperc(vscale(232.5)) }}</posy>
     <width>500</width>
     <height>{{ vscale(232.5) }}</height>
     <aspectratio>keep</aspectratio>
-    <texture>script.plex/splash/um4k.png</texture>
+    <texture>script.plex/splash/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
 </control>
 
 <control type="group">
