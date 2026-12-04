@@ -5,6 +5,8 @@ that section (Home swaps its rows in place), Search opens Search, the user and s
 server list. A screen whose template has no sidebar (PM4K's own) does none of it.
 """
 
+import os
+import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 from unittest import mock
 
@@ -14,7 +16,7 @@ ENV.abort_requested = True
 from lib import util  # noqa: E402
 from lib.windows import home, windowutils  # noqa: E402
 
-from .base import KodiTestCase, UnoTestCase  # noqa: E402
+from .base import KodiTestCase, UnoTestCase, make_engine  # noqa: E402
 
 MOVIES = SimpleNamespace(key='1', title='Movies', type='movie')
 SHOWS = SimpleNamespace(key='2', title='TV Shows', type='show')
@@ -117,6 +119,38 @@ class UnoSidebarTest(UnoTestCase, KodiTestCase):
         self.assertEqual(util.getGlobalProperty('sidebar_focus'), 'other')
         screen.trackSidebarFocus(302)
         self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+
+class HomeSidebarTest(KodiTestCase):
+    def test_last_sidebar_cursor_position_is_a_visible_row(self):
+        target = self.mktemp()
+        engine = make_engine(target)
+        engine.apply('uno', lambda *args: None, templates=['home', 'pre_play'])
+        for window, list_id in [('home', '101'), ('pre_play', '9001')]:
+            with self.subTest(window=window):
+                root = ET.parse(os.path.join(target, 'script-plex-{}.xml'.format(window)))
+                rail = root.find(".//control[@type='fixedlist'][@id='{}']".format(list_id))
+                rows = int(rail.findtext('height')) // int(rail.find('itemlayout').get('height'))
+                self.assertEqual(int(rail.findtext('focusposition')) + int(rail.findtext('movement')), rows - 1)
+
+    def test_short_home_sidebar_has_only_selectable_sections(self):
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.hasRail = True
+        win.librarySettings = {}
+        win.anyLibraryHidden = False
+        win.sectionList = mock.Mock()
+        win.setFocusId = mock.Mock()
+        server = mock.Mock()
+        server.library.sections.return_value = [MOVIES]
+        server.playlists.return_value = []
+        server.hasHubs.return_value = False
+        manager = mock.Mock(selectedServer=server)
+        manager.getWatchlistServer.return_value = None
+        with mock.patch.object(home.plexapp, 'SERVERMANAGER', manager), \
+                mock.patch.object(home, 'pmm', SimpleNamespace(mapping={})):
+            win.showSections()
+        items = win.sectionList.addItems.call_args.args[0]
+        self.assertEqual([item.dataSource for item in items], [home.home_section, MOVIES])
 
 
 class HomeCommandsTest(KodiTestCase):

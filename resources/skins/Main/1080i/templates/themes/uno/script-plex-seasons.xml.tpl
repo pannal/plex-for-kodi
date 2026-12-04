@@ -328,7 +328,7 @@
                         visible="String.IsEmpty(Window.Property(disable_playback))"
                     %}
                     {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="play" &
-                        label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+                        string_id=33020 & label_suffix_info="" &
                         label_width=51 & pill_width=113 & group_width=69 &
                         pill_id=3021 & label_id=3022 &
                         onleft=302 & onright=308
@@ -336,12 +336,12 @@
                     {% include "includes/wl_dynamic_buttons.xml.tpl" %}
                     {% include "includes/wl_add_remove_buttons.xml.tpl" %}
                     {% include ol with id=3080 & visible="Control.HasFocus(308)" & name="watchlist" &
-                        label="$ADDON[{{ core.addon_id }} 35062]" & label_suffix_info="" &
+                        string_id=35062 & label_suffix_info="" &
                         label_width=181 & pill_width=243 & group_width=199 &
                         onleft=308 & onright=309
                     %}
                     {% include ol with id=3090 & visible="Control.HasFocus(309)" & name="watchlisted" &
-                        label="$ADDON[{{ core.addon_id }} 34011]" & label_suffix_info="" &
+                        string_id=34011 & label_suffix_info="" &
                         label_width=255 & pill_width=317 & group_width=273 &
                         onleft=309 & onright=303
                     %}
@@ -349,7 +349,7 @@
                         visible="String.IsEmpty(Window.Property(disable_playback))"
                     %}
                     {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="shuffle" &
-                        label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
+                        string_id=32935 & label_suffix_info="" &
                         label_width=84 & pill_width=146 & group_width=102 &
                         onleft=303 & onright=304
                     %}
@@ -357,7 +357,7 @@
                         visible="String.IsEmpty(Window.Property(disable_playback))"
                     %}
                     {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="more" &
-                        label="$ADDON[{{ core.addon_id }} 32307]" & label_suffix_info="" &
+                        string_id=32307 & label_suffix_info="" &
                         label_width=61 & pill_width=123 & group_width=79 &
                         onleft=304 & onright=""
                     %}

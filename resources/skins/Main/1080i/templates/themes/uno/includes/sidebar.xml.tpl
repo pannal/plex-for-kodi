@@ -178,17 +178,9 @@
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
         <focusposition>3</focusposition>
-        <!-- movement=6, not higher: fixedlist's own cursor math is maxCursor = min(focusposition +
-             movement, itemsPerPage) (Kodi's GUIFixedListContainer::GetCursorRange), but valid row slots
-             only run 0..itemsPerPage-1 - with itemsPerPage now 10 (880/88) and movement=7, maxCursor
-             would land on 10, one past the last real slot. SelectItem() then pins an 11th+ item's cursor
-             at that invalid slot instead of clamping to 9, which renders it below the control's own clip
-             rect - invisible, not scrolled into view. Confirmed against Kodi's actual C++ source, not
-             guessed - re-derived here from itemsPerPage=9/movement=5's identical reasoning when this
-             list only fit 9 items; re-verify this same math again if itemsPerPage ever changes further
-             (e.g. an 11th+ sidebar entry needing this list to scroll instead of grow). movement=6 caps
-             maxCursor at 9 (itemsPerPage-1), the last valid slot. -->
-        <movement>6</movement>
+        <!-- Kodi permits a cursor at itemsPerPage. Cap focusposition + movement at the last
+             visible index: 8 on Home (Search has its own button), 9 on the other screens. -->
+        <movement>{% if sidebar_search_id %}5{% else %}6{% endif %}</movement>
         <pagecontrol>0</pagecontrol>
         <!-- SIDEBAR ITEM LAYOUT (unfocused list) -->
         <!-- height=88, not 72: measured against official Plex, icon-to-icon pitch is a very consistent
