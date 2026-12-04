@@ -4741,3 +4741,39 @@ msgstr ""
 msgctxt "#35408"
 msgid "Library"
 msgstr ""
+
+msgctxt "#35428"
+msgid "Black"
+msgstr ""
+
+msgctxt "#35429"
+msgid "Near black"
+msgstr ""
+
+msgctxt "#35430"
+msgid "Charcoal"
+msgstr ""
+
+msgctxt "#35431"
+msgid "Dark slate"
+msgstr ""
+
+msgctxt "#35432"
+msgid "Midnight blue"
+msgstr ""
+
+msgctxt "#35433"
+msgid "Custom hex code..."
+msgstr ""
+
+msgctxt "#35434"
+msgid "Background colour as a hex code (RRGGBB)"
+msgstr ""
+
+msgctxt "#35435"
+msgid "Not a hex colour: {0}"
+msgstr ""
+
+msgctxt "#35436"
+msgid "The plain background's colour, used when dynamic background art is off. Black suits OLED screens. Pick Custom hex code to type any colour as RRGGBB, for example 101820. Needs an addon restart."
+msgstr ""

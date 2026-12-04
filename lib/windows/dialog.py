@@ -67,16 +67,19 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         except:
             util.ERROR()
 
-        if self.roundRobin and action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) and \
+        # Focus is tracked on every move, rounding from one end to the other only with roundRobin: a picker's
+        # description (SettingsPickerDialog) follows lastSelectedItem
+        if action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) and \
                 self.getFocusId() == self.OPTIONS_LIST_ID:
             to_pos = None
             last_index = self.optionsList.size() - 1
 
             if last_index > 0:
-                if action == xbmcgui.ACTION_MOVE_UP and self.lastSelectedItem == 0 and self.optionsList.topHasFocus():
+                if self.roundRobin and action == xbmcgui.ACTION_MOVE_UP and self.lastSelectedItem == 0 \
+                        and self.optionsList.topHasFocus():
                     to_pos = last_index
 
-                elif action == xbmcgui.ACTION_MOVE_DOWN and self.lastSelectedItem == last_index \
+                elif self.roundRobin and action == xbmcgui.ACTION_MOVE_DOWN and self.lastSelectedItem == last_index \
                         and self.optionsList.bottomHasFocus():
                     to_pos = 0
 
@@ -171,6 +174,20 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         self.doClose()
 
     def showOptions(self):
+        self.optionsList.reset()
+        self.optionsList.addItems(self.optionItems())
+        self.fitFrame(len(self.options))
+        self.selectOption()
+
+    def selectOption(self):
+        if self.selectedIdx is not None:
+            self.optionsList.selectItem(self.selectedIdx)
+
+        self.setFocusId(self.OPTIONS_LIST_ID)
+
+    def optionItems(self):
+        """The options' rows. An option is (choice, title or (title, value)[, ticked[, its row's own properties - the
+        uno theme's 'more' for one that opens more choices, a settings row's 'description']])."""
         items = []
         for option in self.options:
             ds, title1 = option[0], option[1]
@@ -191,23 +208,47 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
                 item.setProperty('selected', '1')  # the current choice, for a template to mark (the uno theme ticks it)
             if self.menu:
                 item.setProperty('menu', '1')
+            for key, value in (option[3] if len(option) > 3 else {}).items():
+                item.setProperty(key, value)
             items.append(item)
+        return items
 
-        self.optionsList.reset()
-        self.optionsList.addItems(items)
-        self.fitFrame(len(self.options))
 
-        if self.selectedIdx is not None:
-            self.optionsList.selectItem(self.selectedIdx)
+class SidebarMenuDialog(SelectDialog):
+    """A section's menu beside the uno theme's sidebar (HomeWindow._showSectionMenu()): the option picker without the
+    zorder that keeps the others above the video player's OSD, so what its rows open over it (Manage Hubs, Kodi's
+    folder browser) opens on top (script-plex-sidebar_menu.xml.tpl)."""
+    xmlFile = 'script-plex-sidebar_menu.xml'
 
-        self.setFocusId(self.OPTIONS_LIST_ID)
+
+class UserMenuDialog(SelectDialog):
+    """The uno theme's user menu, beside the sidebar (script-plex-user_menu.xml.tpl): the picker's cards in a frame of
+    their own, with no heading, as tall as its options - its panel's top at 42, where PM4K's in-screen dropdown
+    started, and the list at 345, beside the sidebar's rail."""
+    xmlFile = 'script-plex-user_menu.xml'
+
+    FRAME_X = 345  # the list's left, 20 inside the panel's
+    FRAME_TOP = 42  # the panel's top
+    PAD = 17  # panel above the first row and below the last (their cards 3 in: 20 to each)
+
+    def fitFrame(self, rows):
+        """The panel round the rows, up to the template's 13 (then it scrolls)."""
+        listHeight = min(rows * self.ROW_HEIGHT, util.vscalei(self.LIST_HEIGHT))
+        height = listHeight + util.vscalei(2 * self.PAD)
+        self.optionsList.setHeight(listHeight)
+        self.getControl(self.FRAME_BACKDROP_ID).setHeight(height)
+        self.getControl(self.FRAME_SHADOW_ID).setHeight(height + util.vscalei(80))
+        self.getControl(self.FRAME_GROUP_ID).setPosition(self.FRAME_X, util.vscalei(self.FRAME_TOP + self.PAD))
 
 
 def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, trim=True, on_choice=None, menu=False,
-                      nested=False, beside_sidebar=False, hold_dim=False):
-    w = SelectDialog.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,
-                          trim=trim, on_choice=on_choice, menu=menu, nested=nested, beside_sidebar=beside_sidebar,
-                          hold_dim=hold_dim)
+                      nested=False, beside_sidebar=False, hold_dim=False, user_menu=False, cls=None, **kwargs):
+    """user_menu: the uno theme's user menu (UserMenuDialog). cls: a SelectDialog of another kind to open (the uno
+    theme's settings pickers: settings.SettingsPickerDialog), kwargs any more of its own."""
+    cls = cls or (UserMenuDialog if user_menu else SelectDialog)
+    w = cls.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,
+                 trim=trim, on_choice=on_choice, menu=menu, nested=nested, beside_sidebar=beside_sidebar,
+                 hold_dim=hold_dim, **kwargs)
     choice = w.choice
     del w
     util.garbageCollect()

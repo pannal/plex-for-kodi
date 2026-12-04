@@ -431,6 +431,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setAudioAndSubtitleInfo()
 
     def infoButtonClicked(self):
+        if kodigui.themeShipsTemplates():
+            # the uno theme's media details popup: the screen behind shows the rest
+            info.showMediaDetails(self.video)
+            return
         opener.handleOpen(
             info.InfoWindow,
             title=self.video.defaultTitle,

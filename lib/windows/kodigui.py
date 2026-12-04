@@ -13,6 +13,7 @@ from six.moves import range
 from six.moves import zip
 
 from .. import panel_texture
+from . import panel_colors
 from .. import util
 
 from plexnet import plexapp
@@ -59,6 +60,83 @@ class BaseFunctions(object):
     usesGenerate = False
     lastWinID = None
     lastDialogID = None
+
+    # the uno theme's colour panel (hasPanel()), on windows and dialogs alike, rebound per one as it's found and
+    # painted
+    _hasPanel = None
+    _panelColors = ('', '', '', '')
+    _panelTexture = ''
+    _absentPanelCopies = frozenset()
+
+    # the uno theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
+    PANEL_TEXTURE_CONTROLS = (2109,)
+    PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
+    # The uno theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
+    # right lifted a touch with a faint cool cast (setNeutralPanel())
+    NEUTRAL_PANEL_CORNERS = {'topLeft': 'FF2C2C31', 'topRight': 'FF080808',
+                             'bottomLeft': 'FF080808', 'bottomRight': 'FF222226'}
+
+    def hasPanel(self):
+        """Whether this window's template draws the colour panel under sharp hero art (the uno theme) rather than
+        PM4K's blurred full-screen background. Known once the window has loaded."""
+        if self._hasPanel is None:
+            if not getattr(self, 'started', False):
+                return False
+            self._hasPanel = False
+            if themeShipsTemplates():
+                try:
+                    self.getControl(self.PANEL_TEXTURE_CONTROLS[0])
+                    self._hasPanel = True
+                except RuntimeError:
+                    pass
+        return self._hasPanel
+
+    def updatePanelFrom(self, ds):
+        """The colour panel from ds alone, for a screen that shows no hero art: the server's corner colours for its
+        art (panel_colors.coloursFor(): an episode's season's, an album's cover's), or a stand-in hashed from the
+        item when it has none."""
+        if util.addonSettings.dynamicBackgrounds and ds is not None:
+            self._setPanelCorners(util.backgroundPanelCorners(panel_colors.coloursFor(ds),
+                                                              seed=ds.get('ratingKey') or ds.get('title')))
+
+    def setNeutralPanel(self):
+        """NEUTRAL_PANEL_CORNERS in the colour panel: for a screen with no item to take colours from."""
+        if util.addonSettings.dynamicBackgrounds:
+            self._setPanelCorners(self.NEUTRAL_PANEL_CORNERS)
+
+    def _setPanelCorners(self, corners):
+        """The colour panel for these corner colours: one texture drawn from them (lib/panel_texture.py), which
+        crossfades from the last one by itself (its <fadetime>)."""
+        if getattr(self, 'started', False) and not self.hasPanel():
+            return
+        values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
+        if values == self._panelColors:
+            return
+        self._panelColors = values
+        self._paintPanelTexture(panel_texture.textureFor(values))
+
+    def _paintPanelTexture(self, path=None):
+        """The colour panel's texture straight onto its image with setImage(), not through
+        $INFO[Window.Property(...)]: Kodi resolves that against the topmost modal dialog while one is open, so every
+        dialog would lose the panel. '' clears it, showing the window's own colour. Not through Kodi's texture
+        cache: each set of colours is its own file. path: None repaints the remembered one."""
+        if path is not None:
+            self._panelTexture = path
+        elif not self._panelTexture:
+            return
+        if not self.hasPanel():
+            return  # not loaded yet (repaintPanel() at first init), or PM4K's template
+        for cid in self.PANEL_TEXTURE_CONTROLS:
+            if cid in self._absentPanelCopies:
+                continue
+            try:
+                self.getControl(cid).setImage(self._panelTexture, False)
+            except (RuntimeError, TypeError):
+                self._absentPanelCopies = self._absentPanelCopies | {cid}
+
+    def repaintPanel(self):
+        """The colour panel's texture again, once the window's controls exist."""
+        self._paintPanelTexture()
 
     def __init__(self):
         self.isOpen = True
@@ -318,12 +396,8 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                  "_closeSignalled")
     supportsAutoPlay = False
 
-    # the uno theme's colour panel and hero art (hasPanel()), rebound per window as they're found and painted
-    _hasPanel = None
+    # the uno theme's hero art as last written (windowSetBackground())
     _bgURL = None
-    _panelColors = ('', '', '', '')
-    _panelTexture = ''
-    _absentPanelCopies = frozenset()
 
     def __init__(self, *args, **kwargs):
         BaseFunctions.__init__(self)
@@ -478,32 +552,10 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         if ds:
             return self.windowSetBackground(util.backgroundFromArt(ds.get('art', ds.get('parentArt', ds.get('grandparentArt', None))), width=self.width, height=self.height))
 
-    # the uno theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
-    PANEL_TEXTURE_CONTROLS = (2109,)
-    PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
-    # The uno theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
-    # right lifted a touch with a faint cool cast (setNeutralPanel())
-    NEUTRAL_PANEL_CORNERS = {'topLeft': 'FF2C2C31', 'topRight': 'FF080808',
-                             'bottomLeft': 'FF080808', 'bottomRight': 'FF222226'}
     # the hero art: a plain 16:9 transcode, sharp and at full strength; the box crops it in the skin
     HERO_ART_SIZE = (1280, 720)
     # Plex's own Various Artists entry - the same guid on every server, unlike its ratingKey
     VARIOUS_ARTISTS_GUID = 'plex://artist/5d07bbfc403c6402904a5ec9'
-
-    def hasPanel(self):
-        """Whether this window's template draws the colour panel under sharp hero art (the uno theme) rather than
-        PM4K's blurred full-screen background. Known once the window has loaded."""
-        if self._hasPanel is None:
-            if not getattr(self, 'started', False):
-                return False
-            self._hasPanel = False
-            if themeShipsTemplates():
-                try:
-                    self.getControl(self.PANEL_TEXTURE_CONTROLS[0])
-                    self._hasPanel = True
-                except RuntimeError:
-                    pass
-        return self._hasPanel
 
     def heroArtFor(self, ds):
         """The hero art's URL for ds: the first of its own, its parent's and its grandparent's art, or '' for none.
@@ -529,52 +581,6 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
             if ds.get(guid_key) == self.VARIOUS_ARTISTS_GUID:
                 return str(art).startswith('/library/metadata/{0}/'.format(ds.get(key_key)))
         return False
-
-    def updatePanelFrom(self, ds):
-        """The colour panel from ds alone, for a screen that shows no hero art: the server's corner colours for its
-        art, or a stand-in hashed from the item when it has none."""
-        if util.addonSettings.dynamicBackgrounds and ds is not None:
-            self._setPanelCorners(util.backgroundPanelCorners(getattr(ds, 'ultraBlurColors', None),
-                                                              seed=ds.get('ratingKey') or ds.get('title')))
-
-    def setNeutralPanel(self):
-        """NEUTRAL_PANEL_CORNERS in the colour panel: for a screen with no item to take colours from."""
-        if util.addonSettings.dynamicBackgrounds:
-            self._setPanelCorners(self.NEUTRAL_PANEL_CORNERS)
-
-    def _setPanelCorners(self, corners):
-        """The colour panel for these corner colours: one texture drawn from them (lib/panel_texture.py), which
-        crossfades from the last one by itself (its <fadetime>)."""
-        if getattr(self, 'started', False) and not self.hasPanel():
-            return
-        values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
-        if values == self._panelColors:
-            return
-        self._panelColors = values
-        self._paintPanelTexture(panel_texture.textureFor(values))
-
-    def _paintPanelTexture(self, path=None):
-        """The colour panel's texture straight onto its image with setImage(), not through
-        $INFO[Window.Property(...)]: Kodi resolves that against the topmost modal dialog while one is open, so every
-        dialog would lose the panel. '' clears it, showing the window's own colour. Not through Kodi's texture
-        cache: each set of colours is its own file. path: None repaints the remembered one."""
-        if path is not None:
-            self._panelTexture = path
-        elif not self._panelTexture:
-            return
-        if not self.hasPanel():
-            return  # not loaded yet (repaintPanel() at first init), or PM4K's template
-        for cid in self.PANEL_TEXTURE_CONTROLS:
-            if cid in self._absentPanelCopies:
-                continue
-            try:
-                self.getControl(cid).setImage(self._panelTexture, False)
-            except (RuntimeError, TypeError):
-                self._absentPanelCopies = self._absentPanelCopies | {cid}
-
-    def repaintPanel(self):
-        """The colour panel's texture again, once the window's controls exist."""
-        self._paintPanelTexture()
 
     def windowSetBackground(self, value):
         if self.hasPanel():
@@ -703,6 +709,8 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
             self.onReInit()
         else:
             self.started = True
+            # the colour panel, now there's a control to paint
+            self.repaintPanel()
             plexapp.util.APP.on('close.dialogs', self.onCloseSignal)
             # this one's own dim, if it has one, has taken over: see holdDialogDim()
             releaseDialogDim()

@@ -116,3 +116,35 @@ class PassingOverTest(KodiTestCase):
         self.assertEqual(1, p.press(DOWN))
         self.assertEqual(2, p.press(DOWN))
         self.assertEqual(0, p.press(DOWN))
+
+
+class WithoutRoundingTest(KodiTestCase):
+    """A picker opened with round_robin=False (the uno theme's Settings) still knows where focus is, and still passes
+    over group rows; it only stops at the ends."""
+
+    def unrounded(self, *groups):
+        p = picker(*groups)
+        p.roundRobin = False
+        return p
+
+    def test_it_keeps_track_of_the_focused_row(self):
+        p = self.unrounded(['a', 'b', 'c'])
+        p.press(DOWN)
+        self.assertEqual(1, p.lastSelectedItem)
+        p.press(DOWN)
+        self.assertEqual(2, p.lastSelectedItem)
+        p.press(UP)
+        self.assertEqual(1, p.lastSelectedItem)
+
+    def test_it_stops_at_the_ends(self):
+        p = self.unrounded(['a', 'b'])
+        self.assertEqual(0, p.press(UP))
+        self.assertEqual(0, p.lastSelectedItem)
+        p.press(DOWN)
+        self.assertEqual(1, p.press(DOWN))
+        self.assertEqual(1, p.lastSelectedItem)
+
+    def test_it_passes_over_a_group_row(self):
+        p = self.unrounded(['a'], ['b', 'c'])
+        self.assertEqual(2, p.press(DOWN))
+        self.assertEqual(2, p.lastSelectedItem)
