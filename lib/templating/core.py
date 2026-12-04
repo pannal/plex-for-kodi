@@ -8,6 +8,7 @@ from kodi_six import xbmcvfs, xbmc
 from ibis.context import ContextDict
 from lib.logging import log as LOG, log_error as ERROR
 from .util import deep_update
+from . import skin_fonts
 from ..util import PROFILE
 from ..kodi_util import GLOBAL_PROP_PREFIX, STOCK_PROP_PREFIX
 from .filters import *
@@ -59,6 +60,8 @@ class TemplateEngine(object):
     context = None
     debug_log = None
     TEMPLATES = None
+    # {font name the active skin lacks: its substitute} (skin_fonts.active_substitutions())
+    font_map = None
 
     def init(self, target_dir, template_dir, custom_template_dir):
         self.target_dir = target_dir
@@ -122,7 +125,7 @@ class TemplateEngine(object):
 
     def compile(self, fn, data):
         template = self.loader(fn)
-        rendered = template.render(data)
+        rendered = skin_fonts.apply(template.render(data), self.font_map)
         if GLOBAL_PROP_PREFIX != STOCK_PROP_PREFIX:
             # the skin files read the stock add-on's global properties; a renamed copy reads its own
             # (kodi_util.globalPropPrefix), also inside include arguments that {{ }} can't reach
