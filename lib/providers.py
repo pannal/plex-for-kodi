@@ -19,19 +19,36 @@ ORDER = (SILO, PLEX, JELLYFIN)  # left to right on the server picker
 DEFAULT = PLEX
 SETTING = 'server_type'
 
-# module: the provider's start-up module under lib; label: (string id, English fallback)
-Provider = namedtuple('Provider', ('id', 'module', 'label'))
+# module: the provider's start-up module under lib; label: (string id, English fallback); hiddenSections and
+# hiddenSettings: the settings screen's sections and settings the server type doesn't read, hidden there (their
+# defaults stay, for the code that still reads them)
+Provider = namedtuple('Provider', ('id', 'module', 'label', 'hiddenSections', 'hiddenSettings'))
+
+# plex.tv and Plex server connections
+_PLEX_SECTIONS = frozenset(('network',))
+# read only by a Plex server's transcoder (subtitles burned in, SSA styling), its subtitle auto-sync, its cinema
+# trailers and pre-rolls, and its request cache
+_PLEX_SETTINGS = frozenset(('burn_subtitles', 'burn_ssa', 'auto_sync', 'preplay_preroll', 'preplay_preroll_first',
+                            'preplay_trailers', 'cache_requests', 'persist_requests_cache'))
 
 _PROVIDERS = {
-    PLEX: Provider(PLEX, 'plex', (35401, 'Plex')),
-    SILO: Provider(SILO, 'silo', (35402, 'Silo')),
-    JELLYFIN: Provider(JELLYFIN, 'jellyfin', (35403, 'Jellyfin')),
+    PLEX: Provider(PLEX, 'plex', (35401, 'Plex'), frozenset(), frozenset()),
+    # a Silo server keeps its own watchlist
+    SILO: Provider(SILO, 'silo', (35402, 'Silo'), _PLEX_SECTIONS, _PLEX_SETTINGS),
+    # Jellyfin has no watchlist
+    JELLYFIN: Provider(JELLYFIN, 'jellyfin', (35403, 'Jellyfin'), _PLEX_SECTIONS,
+                       _PLEX_SETTINGS | {'use_watchlist', 'watchlist_auto_remove'}),
 }
 
 
 def get(provider_id):
     """The provider with this id; KeyError for an unknown one."""
     return _PROVIDERS[provider_id]
+
+
+def active():
+    """The provider in use: the chosen one, or Plex before one has been chosen."""
+    return get(activeId() or DEFAULT)
 
 
 def activeId():
