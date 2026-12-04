@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="script.plexmod"
-       name="Plex"
+<addon id="script.unimod"
+       name="UM4K"
        version="1.17.13"
        provider-name="pannal">
     <requires>

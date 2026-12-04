@@ -184,7 +184,7 @@ class AddonSettingsTest(KodiTestCase):
 
     def test_addon_info_comes_from_the_working_tree(self):
         info = xbmcaddon.Addon()
-        self.assertEqual("script.plexmod", info.getAddonInfo("id"))
+        self.assertEqual("script.unimod", info.getAddonInfo("id"))
         self.assertEqual(REPO_ROOT, info.getAddonInfo("path"))
         self.assertNotEqual("0.0.0", info.getAddonInfo("version"))
 

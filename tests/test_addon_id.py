@@ -69,3 +69,13 @@ class AddonIdTest(unittest.TestCase):
             self.assertGreater(right, 0)
         finally:
             shutil.rmtree(target, ignore_errors=True)
+
+    def test_addon_installs_under_its_own_id_beside_pm4k(self):
+        """
+        Kodi keys an add-on by its ID. Shipped as "script.plexmod", UM4K would replace PM4K on install and PM4K's
+        updates would replace UM4K, so the two could never sit side by side.
+        """
+        with open(os.path.join(REPO_ROOT, "addon.xml"), encoding="utf-8") as fp:
+            match = re.search(r'<addon\s+id="([^"]+)"', fp.read())
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group(1), "script.unimod")
