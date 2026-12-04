@@ -157,9 +157,3 @@ class SiloAccount:
 
     def refreshAccount(self):
         self.updateHomeUsers()
-
-    def cancelOfflineRetry(self):
-        pass  # plex.tv's offline retry; Silo has no separate account service to wait for
-
-    def resumeOfflineRetry(self):
-        pass

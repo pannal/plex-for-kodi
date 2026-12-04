@@ -14,57 +14,23 @@ from jellynet.client import ClientIdentity, JellyfinClient
 from jellynet.errors import JellyfinAuthError, JellyfinError, JellyfinIncompatible, JellyfinUnavailable
 from jellynet.server import JellyfinServer
 from jellynet.server_info import probe
-from jellynet.servermanager import JellyfinServerManager
 from kodi_six import xbmc
 from plexnet import plexapp
 from plexnet import util as pnUtil
 
 from . import util
+from .provider_server import ProviderServerManager
+from .stored_servers import ServerList, StoredServer, normalizeUrl
 from .util import T
 from .windows import jellyfinsignin as signin
 from .windows import jellyfinuserselect as userselect
-from .windows.dialog import showOptionsDialog
 
 SERVERS_SETTING = 'jellyfin_servers_json'
 SESSIONS_SETTING = 'jellyfin_sessions_json'
-ADD_SERVER = 'add'  # pickServer()'s Add server row
 SWITCH_SERVER = 'switch_server'  # the sign-in screen's Switch server connected to another server
 
 
-class StoredServer:
-    def __init__(self, baseUrl, serverId, name=None, version=None):
-        self.baseUrl = baseUrl
-        self.serverId = serverId
-        self.name = name
-        self.version = str(version or '')
-
-    def toJson(self):
-        data = {'base_url': self.baseUrl, 'server_id': self.serverId, 'name': self.name}
-        if self.version:
-            data['version'] = self.version
-        return data
-
-
-def normalizeUrl(address):
-    """What people type, as a base URL: http:// unless they said otherwise, no trailing slash."""
-    address = address.strip().rstrip('/')
-    return address if '://' in address else 'http://' + address
-
-
-def storedServers():
-    try:
-        data = json.loads(util.getSetting(SERVERS_SETTING, '') or '[]')
-    except ValueError:
-        data = []
-    return [
-        StoredServer(d['base_url'], d['server_id'], d.get('name'), version=d.get('version'))
-        for d in data
-        if isinstance(d, dict) and d.get('base_url') and d.get('server_id')
-    ]
-
-
-def saveServers(servers):
-    util.setSetting(SERVERS_SETTING, json.dumps([s.toJson() for s in servers]))
+SERVERS = ServerList(SERVERS_SETTING)
 
 
 def addServer(address, identity=None, session=None, serverId=None):
@@ -75,7 +41,7 @@ def addServer(address, identity=None, session=None, serverId=None):
     if serverId and info.server_id != serverId:
         raise JellyfinIncompatible(0, f'{baseUrl} is another server')
     stored = StoredServer(baseUrl, info.server_id, info.name, version=info.version)
-    saveServers([s for s in storedServers() if s.serverId != info.server_id] + [stored])
+    SERVERS.store(stored)
     util.DEBUG_LOG('Jellyfin: stored server ({})', info.version)
     return stored
 
@@ -92,31 +58,10 @@ def relocate(stored, identity=None, session=None):
     return None
 
 
-def useServer(serverId):
-    """Make a stored server the one start-up opens: init() opens the one stored last."""
-    servers = storedServers()
-    saveServers([s for s in servers if s.serverId != serverId] + [s for s in servers if s.serverId == serverId])
-
-
 def pickServer(identity=None, session=None, dialog_props=None):
-    """The user menu's Switch server picker: stored servers (the active one selected), then Add server.
-    Returns the previous server's ID when the user switched to or added another server, else None."""
-    servers = storedServers()
-    current = servers[-1].serverId if servers else None
-    options = [(s.serverId, f'{s.name or s.baseUrl} ({s.baseUrl})') for s in servers]
-    choice = showOptionsDialog(
-        T(35311, 'Switch server'),
-        options + [(ADD_SERVER, T(35312, 'Add server'))],
-        non_playback=True,
-        selected_idx=len(servers) - 1 if servers else None,
-    )
-    if choice is None or choice == current:
-        return None
-    if choice != ADD_SERVER:
-        useServer(choice)
-        return current
-    added = connectToServer(identity, session=session)
-    return current if added is not None and added.serverId != current else None
+    """The user menu's Switch server (ServerList.pick()), Add server opening Connect to Server. Returns the previous
+    server's ID when the user switched to or added another server, else None."""
+    return SERVERS.pick(lambda: connectToServer(identity, session=session))
 
 
 def connectToServer(identity=None, session=None, address='', error=''):
@@ -209,15 +154,15 @@ def initAfterSwitch(previousId, session=None):
     """Start-up on the server just picked; if the user backs out, return to previousId."""
     if init(session):
         return True
-    useServer(previousId)
+    SERVERS.use(previousId)
     return init(session)
 
 
 def init(session=None):
     """Prepare JM4K to open Home: a server (Connect to Server), a signed-in user (Sign in to continue), the server's
-    users, and JellyfinAccount and JellyfinServerManager on plexapp."""
+    users, and JellyfinAccount and a ProviderServerManager on plexapp."""
     identity = deviceIdentity()
-    servers = storedServers()
+    servers = SERVERS.all()
     stored = servers[-1] if servers else connectToServer(identity, session=session)
     if stored is None:
         return False
@@ -260,7 +205,7 @@ def init(session=None):
             return False
 
     plexapp.ACCOUNT = pnUtil.ACCOUNT = account
-    plexapp.SERVERMANAGER = pnUtil.SERVERMANAGER = JellyfinServerManager([JellyfinServer(stored, client)])
+    plexapp.SERVERMANAGER = pnUtil.SERVERMANAGER = ProviderServerManager([JellyfinServer(stored, client)])
     if not account.isSignedIn:
         result = signInScreen()
         if result == SWITCH_SERVER:

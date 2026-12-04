@@ -1,6 +1,6 @@
 """
 lib/silo.py init(): SM4K's start-up. With no server it asks for one, with no session it signs in with a code,
-and then it hands PM4K's screens a SiloAccount and a SiloServerManager through plexapp, the way plex.init() handed
+and then it hands PM4K's screens a SiloAccount and a ProviderServerManager through plexapp, the way plex.init() handed
 them Plex's.
 """
 
@@ -91,7 +91,7 @@ class SiloStartupTest(KodiTestCase):
             self.assertTrue(silo.init(session=session))
 
         signIn.assert_called_once()
-        self.assertEqual([s.serverId for s in silo.storedServers()], ['srv-1'])
+        self.assertEqual([s.serverId for s in silo.SERVERS.all()], ['srv-1'])
         self.assertEqual(plexapp.ACCOUNT.ID, 'p1')
         self.assertTrue(plexapp.ACCOUNT.isAdmin)
         self.assertEqual(plexapp.SERVERMANAGER.selectedServer.uuid, 'srv-1')
@@ -109,7 +109,7 @@ class SiloStartupTest(KodiTestCase):
         address = [c for c in ENV.dialog_calls if c[0] == 'input'][0][1][1]
         self.assertEqual(address, 'http://silo.lan:8090')  # pre-filled with the stored one
         self.assertEqual([c[0][1] for c in signIn.call_args_list], ['http://silo.lan:8090', 'http://silo.lan:8091'])
-        self.assertEqual([s.baseUrl for s in silo.storedServers()], ['http://silo.lan:8091'])
+        self.assertEqual([s.baseUrl for s in silo.SERVERS.all()], ['http://silo.lan:8091'])
 
     def test_change_given_up_shows_the_card_again(self):
         ENV.settings[silo.SERVERS_SETTING] = json.dumps([STORED])
@@ -183,7 +183,7 @@ class SiloStartupTest(KodiTestCase):
             self.assertTrue(silo.init(session=session))
 
         signIn.assert_not_called()  # the stored session goes on at the new address
-        self.assertEqual([s.baseUrl for s in silo.storedServers()], ['http://silo.lan:8091'])
+        self.assertEqual([s.baseUrl for s in silo.SERVERS.all()], ['http://silo.lan:8091'])
         self.assertEqual(session.calls[-1]['url'], 'http://silo.lan:8091/api/v2/profiles')
 
     def test_another_server_claiming_the_id_is_not_taken(self):
@@ -198,7 +198,7 @@ class SiloStartupTest(KodiTestCase):
             self.assertFalse(silo.init(session=FakeSession(requests.ConnectionError('down'), *answers)))
 
         self.assertEqual(signIn.call_args[1], {'reachable': False})
-        self.assertEqual([s.baseUrl for s in silo.storedServers()], ['http://silo.lan:8090'])
+        self.assertEqual([s.baseUrl for s in silo.SERVERS.all()], ['http://silo.lan:8090'])
 
     def signInWith(self, result, *answers):
         ENV.settings[silo.SERVERS_SETTING] = json.dumps([STORED])
@@ -314,4 +314,4 @@ class SiloServerSwitchTest(KodiTestCase):
 
         self.assertEqual(signIn.call_args[0][1], 'http://b.lan:8090')
         self.assertEqual(plexapp.SERVERMANAGER.selectedServer.uuid, 'srv-1')
-        self.assertEqual(silo.storedServers()[-1].serverId, 'srv-1')
+        self.assertEqual(silo.SERVERS.all()[-1].serverId, 'srv-1')

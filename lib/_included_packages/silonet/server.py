@@ -9,7 +9,7 @@ import re
 from urllib.parse import parse_qsl
 from xml.etree import ElementTree
 
-from plexnet.signalsmixin import SignalsMixin
+from lib.provider_server import ProviderServer, videoPart
 
 from . import (
     detail,
@@ -58,66 +58,15 @@ SUBTITLE_KEY = '/silo/subtitles/'
 COLLECTION_PATH = re.compile(r'^/library/collections/([^/]+)/children$')
 
 
-class SiloConnection:
-    """A Silo server's one connection, its base URL: what plexnet reads of PlexServer.activeConnection."""
-
-    def __init__(self, address):
-        self.address = address
-
-
-class SiloServer(SignalsMixin):
-    offline = False
-    suspect = False
-    gone = False
-    owned = True
-    allowsMediaDeletion = False  # no deleting through Silo (pre-play's More menu reads it)
+class SiloServer(ProviderServer):
     platform = 'silo'
-    pendingReachabilityRequests = 0  # Plex's connection tests; a Silo server has one address
-    # What Plex Uno's media decision engine asks a server (plexnet mediadecisionengine.py). Silo decides each attempt
-    # itself (silonet.playback), so these only let the engine pick a version and its tracks.
-    supportsVideoTranscoding = True
-    supportsVideoRemuxOnly = False
-    supportsAudioTranscoding = True
-    # the player's playback info panel (seekdialog.py) reads this and anyLANConnection; the playing item's session
-    # comes from findVideoSession(), as Silo lists no Plex sessions
-    sessions = ()
-    # theme music (lib/windows/mixins/thememusic.py) downloads a theme first unless the server is local
-    isLocal = False
     # the formats Kodi plays a theme song in (ThemePlaybackRequest): Silo sends the original when one matches
     THEME_FORMATS = ('mp3', 'mp4', 'm4a', 'flac', 'ogg', 'opus', 'wav', 'aac')
-
-    # What PM4K's screens and player ask of a server that a Silo server answers the same way every time
-    DEFER_HUBS = False  # home rows load with the screen
-    anyPDHostNotResolvable = False  # plex.direct host mapping: Plex only
-    currentHubs = None  # Home keeps the rows it showed for a server here
-    prefs = {}  # Plex server preferences (played threshold and such): Silo has none to read
     rawVersion = ''
-    supportsPhotoTranscoding = False
-    synced = False
-    icon = iconmod = iconmod2 = ''  # the server list's Plex device icons
     sourceType = 'silo'  # not a stored or plex.tv server: Home's plex.direct host check skips it
 
-    @property
-    def isSecure(self):
-        return self.client.baseUrl.startswith('https://')
-
-    def hasHubs(self):
-        return True
-
-    def isSecondary(self):
-        return False
-
-    def getToken(self):
-        return ''  # Silo's requests carry their own bearer token (SiloClient)
-
     def __init__(self, stored, client):
-        SignalsMixin.__init__(self)  # the seek dialog's timeline and stream-terminated callbacks
-        self.stored = stored
-        self.client = client
-        self.uuid = stored.serverId
-        self.name = stored.name or stored.baseUrl
-        self.activeConnection = SiloConnection(client.baseUrl)
-        self.session = client.session  # plexnet passes its methods to query() (method=server.session.put)
+        ProviderServer.__init__(self, stored, client, client.baseUrl)
         self._unmapped = set()
         self._routes = {'/library/sections': self._sections}
         self._homeCapabilities = None
@@ -292,10 +241,6 @@ class SiloServer(SignalsMixin):
             self._libraryPaths = {str(entry.get('id')): entry.get('paths') or [] for entry in data.get('items') or []}
         return list(self._libraryPaths.get(str(libraryId), []))
 
-    def isRequestToServer(self, url):
-        """Whether url points at this Silo server (plexnet asks this of a server before treating a URL as its own)."""
-        return bool(url) and url.startswith(self.client.baseUrl)
-
     def buildUrl(self, path, includeToken=False):
         """An absolute URL for a path. A subtitle file's key (silonet.detail: /silo/subtitles/<file>/<source>/<ref>)
         is the URL the playing attempt's plan lists for it."""
@@ -309,9 +254,6 @@ class SiloServer(SignalsMixin):
 
     def getImageTranscodeURL(self, path, width, height, **extraOpts):
         return self.buildUrl(path)
-
-    def isReachable(self, onlySupported=True):
-        return True
 
     def isLocalConnection(self):
         return True  # Silo applies its own local and remote stream limits to each attempt
@@ -332,7 +274,7 @@ class SiloServer(SignalsMixin):
 
     def fileId(self, video):
         """Silo's id of the file video plays (its chosen version's, else its first)."""
-        part = _part(video)
+        part = videoPart(video)
         return part.id if part is not None else None
 
     def getObject(self, key, assume_container=False):
@@ -399,9 +341,6 @@ class SiloServer(SignalsMixin):
         """Whether the item is one of the profile's favorites (decision D19); None when Silo can't say."""
         return lists.isMember(self.client, lists.FAVORITES, item.ratingKey)
 
-    def setFavorite(self, item, add):
-        lists.change(self.client, lists.FAVORITES, item.ratingKey, add)
-
     def themeUrl(self, item):
         """The item's theme song (decision D15) as a short-lived URL (POST .../themes/{id}/playback), or None: no
         theme, or Silo refused. Not logged: the URL is its own credential."""
@@ -431,7 +370,7 @@ class SiloServer(SignalsMixin):
         SubtitleStreams Plex Uno's download dialog lists (plexnet video.findSubtitles())."""
         from plexnet import media
 
-        part = _part(video)
+        part = videoPart(video)
         if part is None:
             return []
         body = {'media_file_id': str(part.id), 'languages': [language]}
@@ -466,7 +405,7 @@ class SiloServer(SignalsMixin):
         from plexnet import plexstream
 
         result = self._subtitleResults.get(key)
-        part = _part(video)
+        part = videoPart(video)
         if not result or part is None:
             return None
         body = {
@@ -522,9 +461,6 @@ class SiloServer(SignalsMixin):
         attempt = params['playbackSession'] if 'playbackSession' in params else self.timelineSession(key)
         self.playback.timeline(key, params.get('state'), params.get('time'), attempt)
 
-    def updateReachability(self, force=True, allowFallback=False):
-        pass  # no connection to test: a request that fails says so itself
-
     def close(self):
         """The add-on is ending (plexapp.App.preShutdown()): its connections to the server close."""
         self.client.session.close()
@@ -572,29 +508,3 @@ class SiloServer(SignalsMixin):
                 log(f'home capabilities failed: {e.status} {e.type}')
                 return {}
         return self._homeCapabilities
-
-    def playlists(self):
-        return []  # Silo has no playlists
-
-    @property
-    def library(self):
-        """The library (its sections), as PlexServer.library: a property PM4K's Home reads."""
-        from plexnet import plexlibrary
-
-        return plexlibrary.Library(self.query('/library/'), server=self)
-
-
-def _part(video):
-    """The part (file) the video plays: its chosen version's, else its first."""
-    from plexnet.plexobjects import PlexValue
-
-    choice = getattr(video, 'mediaChoice', None)
-    if choice is not None and getattr(choice, 'part', None) is not None:
-        return choice.part
-    media = getattr(video, 'media', None)
-    if isinstance(media, PlexValue):
-        return None  # an item not loaded with its files (a card): plexnet's stand-in for an attribute it lacks
-    media = media() if callable(media) else media
-    if media and media[0].parts:
-        return media[0].parts[0]
-    return None

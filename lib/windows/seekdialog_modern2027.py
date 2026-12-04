@@ -61,7 +61,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     ROW_FADE_OUT = 0.3
 
     # the play queue's card row, below the chapters' (includes/osd_card_row.xml.tpl)
-    QUEUE_GROUP_ID = 510
     QUEUE_LIST_ID = 511
     ROW_LIST_IDS = (SeekDialog.BIG_SEEK_LIST_ID, QUEUE_LIST_ID)
 

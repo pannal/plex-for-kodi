@@ -281,12 +281,6 @@ class JellyfinAccount:
             if pnUtil.APP:
                 pnUtil.APP.trigger('account:session_ended')
 
-    def requireVerification(self):
-        if self.isAuthenticated:
-            self.isAuthenticated = False
-            if pnUtil.APP:
-                pnUtil.APP.trigger('account:verification_required')
-
     def signOut(self, expired=False):
         """Revoke the active user's session on Jellyfin and forget only that user's token locally."""
         if self.client.token:
@@ -301,9 +295,3 @@ class JellyfinAccount:
         self.isAuthenticated = False
         self._rebuild_home_users()
         self._notify_change()
-
-    def cancelOfflineRetry(self):
-        pass
-
-    def resumeOfflineRetry(self):
-        pass
