@@ -4400,3 +4400,19 @@ msgstr ""
 msgctxt "#35423"
 msgid "Or scan the QR code with your phone's camera: the code is filled in for you."
 msgstr ""
+
+msgctxt "#35424"
+msgid "Increase responsiveness: no crossfade"
+msgstr ""
+
+msgctxt "#35425"
+msgid "Turn off the background's crossfade on the Home screen (and the other screens with the colour background) to possibly increase performance, at the expense of the background colours switching abruptly instead of blending into each other."
+msgstr ""
+
+msgctxt "#35426"
+msgid "Increase responsiveness: no dithering"
+msgstr ""
+
+msgctxt "#35427"
+msgid "Turn off the background's dithering on the Home screen (and the other screens with the colour background) to possibly increase performance, at the expense of visible colour banding (stepped bands instead of smooth gradients) in the background."
+msgstr ""
