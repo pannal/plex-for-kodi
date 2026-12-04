@@ -173,6 +173,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
     def onFirstInit(self):
         self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.setupSummary()
         self._setupProgressHook()
         self.extraListControl = kodigui.ManagedControlList(self, self.EXTRA_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
@@ -182,11 +183,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setBoolProperty("is_watchlisted", self.is_watchlisted)
 
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
-        try:
-            self.getControl(self.RESUME_BUTTON_ID)
-            self.hasResumeButtons = True
-        except RuntimeError:
-            self.hasResumeButtons = False  # PM4K's own template: Play and its In Progress menu
+        # without them (PM4K's own template): Play and its In Progress menu
+        self.hasResumeButtons = windowutils.hasControl(self, self.RESUME_BUTTON_ID)
         self.setup()
         self.initialized = True
 
@@ -383,6 +381,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.settingsButtonClicked()
         elif controlID == self.TRAILER_BUTTON_ID:
             self.openItem(item=self.trailer)
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.showFullSummary(self.video.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
         elif controlID == self.MEDIA_BUTTON_ID:
@@ -822,7 +822,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         self.setProperty('title', self.video.title)
         self.setProperty('clear.logo', util.clearLogoFrom(self.video, *self.CLEAR_LOGO_DIM))
         self.setProperty('duration', self.video.duration and util.durationToText(self.video.duration.asInt()))
-        self.setProperty('summary', self.video.summary.strip().replace('\t', ' '))
+        self.setSummary(self.video.summary.strip().replace('\t', ' '))
         self.setProperty('unwatched', not self.video.isWatched and '1' or '')
         self.setBoolProperty('watched', self.video.isFullyWatched)
         self.setBoolProperty('disable_playback', self.fromWatchlist)
