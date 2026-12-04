@@ -22,6 +22,16 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
     height = 1080
 
     SETTINGS_LIST_ID = 100
+    # the uno theme's frame, the option pickers' (dialog.SelectDialog's): 876 high from 103, 13 rows of 61, then it
+    # scrolls - so each of its pickers opens exactly over it
+    FRAME_GROUP_ID = 200
+    FRAME_BACKDROP_ID = 201
+    FRAME_SHADOW_ID = 202
+    ROW_HEIGHT = util.vscalei(61)
+    FRAME_X = 1290
+    FRAME_TOP = 103
+    FRAME_HEIGHT = 876
+    LIST_HEIGHT = 793
 
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
@@ -35,6 +45,12 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             self.sessionID = self.parent.player.handler.sessionID
         self.roundRobin = kwargs.get('round_robin', True)
         self.lastSelectedItem = 0
+        # the uno theme's OSD (seekdialog_uno.UnoSeekDialog): Repeat, Shuffle and VS10 Mode as rows - its OSD has no
+        # buttons for them - Download subtitles, Subtitle Delay and auto-sync in the Subtitles picker, and Kodi's
+        # settings windows as one row
+        self.unoOsd = bool(self.viaOSD and getattr(self.parent, 'UNO_OSD', False))
+        self.shuffleAsked = None  # the shuffle state last asked for, until the play queue has it
+        self.vs10Asked = None  # the VS10 mode last asked for, until the player reports it
 
         if not self.video.mediaChoice:
             playerObject = plexnet.plexplayer.PlexPlayer(self.video)
@@ -111,14 +127,37 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
 
         audio, subtitle = self.getAudioAndSubtitleInfo()
 
-        options = [
+        options = []
+        if self.unoOsd and util.CE_VS10:
+            # until the mode reads back as the one asked for, the row shows that one
+            mode = currentVS10Mode()
+            if self.vs10Asked is not None and self.vs10Asked != mode:
+                mode = self.vs10Asked
+            else:
+                self.vs10Asked = None
+            labels = dict((m, label) for m, label, _ in VS10_MODES())
+            options.append(('vs10', T(34090, 'VS10 Mode'), labels.get(mode, '')))
+
+        options += [
             ('audio', T(32395, 'Audio'), audio),
             ('subs', T(32396, 'Subtitles'), subtitle),
             ('quality', T(32397, 'Quality'), u'{0}'.format(current)),
-            ('download_subs', T(33703, "Download subtitles"), ''),
         ]
+        if not self.unoOsd:
+            options.append(('download_subs', T(33703, "Download subtitles"), ''))
+        else:
+            options.append(('repeat', T(32934, 'Repeat'), self.REPEAT_LABELS()[self.parent.repeatMode()]))
+            if self.parent.canShuffle():
+                shuffled = self.parent.isShuffled()
+                if self.shuffleAsked is not None and self.shuffleAsked != shuffled:
+                    shuffled = self.shuffleAsked
+                else:
+                    self.shuffleAsked = None
+                options.append(('shuffle', T(32935, 'Shuffle'), shuffled and T(35181, 'On') or T(32481, 'Off')))
+            # Kodi's own settings windows, one row: its picker lists them (kodiSettingsOptions())
+            options.append(('kodi', T(35182, 'Kodi settings'), ''))
 
-        if not self.nonPlayback:
+        if not self.nonPlayback and not self.unoOsd:
             options += [
                 ('kodi_video', T(32398, 'Kodi Video Settings'), ''),
                 ('kodi_audio', T(32399, 'Kodi Audio Settings'), ''),
@@ -150,11 +189,41 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         else:
             self.settingsList.replaceItems(items)
 
-        if self.nonPlayback:
-            # we don't have enough items for a scrollbar, increase width
-            self.settingsList.setWidth(1000)
-
+        self.fitList(len(items))
         self.setFocusId(self.SETTINGS_LIST_ID)
+
+    def fitList(self, rows):
+        """The uno theme's frame: the list as many rows high as there are, up to 13 (then it scrolls). PM4K's own
+        themes: away from the player there aren't enough rows for a scrollbar, so the list takes its room."""
+        if not kodigui.themeShipsTemplates():
+            if self.nonPlayback:
+                self.settingsList.setWidth(1000)
+            return
+        header = util.vscalei(66)
+        height = util.vscalei(self.FRAME_HEIGHT)
+        self.settingsList.setHeight(min(rows * self.ROW_HEIGHT, util.vscalei(self.LIST_HEIGHT)))
+        self.getControl(self.FRAME_BACKDROP_ID).setHeight(height)
+        self.getControl(self.FRAME_SHADOW_ID).setHeight(height + util.vscalei(80))
+        self.getControl(self.FRAME_GROUP_ID).setPosition(self.FRAME_X, util.vscalei(self.FRAME_TOP) + header)
+
+    @staticmethod
+    def kodiSettingsOptions():
+        """The uno OSD's Kodi settings row's picker: (what to run, its name) for each of Kodi's settings windows."""
+        options = [
+            ('ActivateWindow(OSDVideoSettings)', T(35183, 'Video settings')),
+            ('ActivateWindow(OSDAudioSettings)', T(35184, 'Audio settings')),
+        ]
+        if util.KODI_VERSION_MAJOR >= 18:
+            options.append(('ActivateWindow(OSDSubtitleSettings)', T(35185, 'Subtitle settings')))
+            if xbmc.getCondVisibility('Player.HasResolutions'):
+                options.append(('Action(PlayerResolutionSelect)', T(35186, 'Resolution settings')))
+        if util.KODI_VERSION_MAJOR >= 20 and xbmc.getCondVisibility('System.HasCMS'):
+            options.append(('ActivateWindow(osdcmssettings)', T(35187, 'Colour settings')))
+        return options
+
+    @staticmethod
+    def REPEAT_LABELS():
+        return {'off': T(32481, 'Off'), 'all': T(32345, 'All'), 'one': T(35180, 'One')}
 
     def getAudioAndSubtitleInfo(self):
         sas = self.video.selectedAudioStream()
@@ -195,8 +264,42 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
 
         if result == 'audio':
             showAudioDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID)
+        elif result == 'subs' and self.unoOsd:
+            # the player's own download (its Subtitles button's), and Subtitle Delay and auto-sync
+            choice = showSubtitlesDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID,
+                                         download=self.parent.downloadSubtitles, player=self.parent)
+            if choice is SUBTITLE_DELAY:
+                # Kodi's slider, over this (which hides while it's up)
+                xbmc.executebuiltin('Action(SubtitleDelay)')
+            elif choice is SUBTITLE_AUTO_SYNC:
+                self.parent.toggleSubtitleAutoSync(hide_osd=False)
         elif result == 'subs':
             showSubtitlesDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID)
+        elif result == 'vs10':
+            choice = showVS10Dialog()
+            if choice is VS10_PLAYER_INFO:
+                # as the VS10 button's, this out of its way
+                self.doClose()
+                xbmc.executebuiltin('ActivateWindow(playerprocessinfo)')
+                return
+            if choice is not None:
+                self.vs10Asked = choice
+        elif result == 'repeat':
+            labels = self.REPEAT_LABELS()
+            modes = ('off', 'all', 'one')
+            choice = showOptionsDialog(T(32934, 'Repeat'), [(m, labels[m]) for m in modes],
+                                       selected_idx=modes.index(self.parent.repeatMode()))
+            if choice is not None:
+                self.parent.setRepeatMode(choice)
+                if not self.parent.handler.playlist:
+                    # Kodi's own repeat: let the builtin land before the row reads it back
+                    xbmc.sleep(100)
+        elif result == 'shuffle':
+            self.shuffleAsked = self.parent.toggleShuffle()
+        elif result == 'kodi':
+            choice = showOptionsDialog(T(35182, 'Kodi settings'), self.kodiSettingsOptions())
+            if choice is not None:
+                xbmc.executebuiltin(choice)
         elif result == 'download_subs':
             downloaded = self.downloadPlexSubtitles(self.video, non_playback=self.nonPlayback)
             if downloaded:
@@ -254,23 +357,70 @@ def showAudioDialog(video, non_playback=False, session_id=None):
     video.clearCache()
 
 
-def showSubtitlesDialog(video, non_playback=False, session_id=None):
-    options = [(plexnet.plexstream.NoneStream(), 'None')]
-    idx = None
+# showSubtitlesDialog()'s answers for the uno OSD's own options: Download subtitles, Subtitle Delay and auto-sync
+DOWNLOAD_SUBTITLES = object()
+SUBTITLE_DELAY = object()
+SUBTITLE_AUTO_SYNC = object()
+SUBTITLE_ACTIONS = (DOWNLOAD_SUBTITLES, SUBTITLE_DELAY, SUBTITLE_AUTO_SYNC)
+
+
+def subtitleOptions(video, with_download=False, player=None):
+    """
+    The Subtitles picker's options and the current one's index: None, the streams - and for the uno theme's OSD
+    (with_download, player) Off in place of None when there are streams, the current one ticked, Download subtitles,
+    and Subtitle Delay when a subtitle's on and auto-sync when that one can.
+    """
+    uno = with_download or player is not None
+    none_label = T(32481, 'Off') if uno and video.subtitleStreams else 'None'
+    options = [(plexnet.plexstream.NoneStream(), none_label)]
+    idx = 0 if uno else None
     sss = video.selectedSubtitleStream(
         forced_subtitles_override=util.getSetting("forced_subtitles_override") and plexnet.util.ACCOUNT.subtitlesForced == 0,
         deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or [])
     )
     for i, s in enumerate(video.subtitleStreams):
         if s == sss:
-    #for i, s in enumerate(video.subtitleStreams):
-    #    if s.isSelected():
             idx = i + 1
         options.append((s, s.getTitle(metadata.apiTranslate)))
 
-    choice = showOptionsDialog(T(32396, 'Subtitle'), options, non_playback=non_playback, selected_idx=idx)
+    if with_download:
+        options.append((DOWNLOAD_SUBTITLES, T(33703, "Download subtitles")))
+
+    if player is not None and video.hasSubtitles and video.hasSubtitle:
+        options.append((SUBTITLE_DELAY, T(32406, 'Subtitle Delay')))
+        playing = video.selectedSubtitleStream()
+        if xbmc.getCondVisibility('VideoPlayer.SubtitlesEnabled') and playing and playing.canAutoSync.asBool():
+            if playing.force_auto_sync is None:
+                playing.should_auto_sync = video.playbackSettings.auto_sync
+            options.append((SUBTITLE_AUTO_SYNC, playing.should_auto_sync and T(33658, 'Disable Auto-Sync') or
+                            T(33657, 'Enable Auto-Sync')))
+
+    return options, idx
+
+
+def showSubtitlesDialog(video, non_playback=False, session_id=None, with_download=False, download=None,
+                        player=None):
+    """
+    The subtitle streams to choose from (subtitleOptions()); choosing one selects it. The uno theme's OSD: Download
+    subtitles runs download (a callable) with the picker left open beneath what it opens, and comes back to the
+    picker; with_download alone returns DOWNLOAD_SUBTITLES for the caller to run. player (the OSD) adds Subtitle Delay
+    and auto-sync where they apply, returning SUBTITLE_DELAY or SUBTITLE_AUTO_SYNC when chosen.
+    """
+    withDownload = with_download or download is not None
+
+    def onChoice(choice):
+        if choice is DOWNLOAD_SUBTITLES and download is not None:
+            download()
+            return subtitleOptions(video, withDownload, player)
+        return None
+
+    options, idx = subtitleOptions(video, withDownload, player)
+    choice = showOptionsDialog(T(32396, 'Subtitle'), options, non_playback=non_playback, selected_idx=idx,
+                               on_choice=onChoice if withDownload else None)
     if choice is None:
         return
+    if any(choice is action for action in SUBTITLE_ACTIONS):
+        return choice
 
     video.selectStream(choice, from_session=not non_playback, session_id=session_id)
     video.clearCache()
@@ -310,6 +460,41 @@ def showQualityDialog(video, non_playback=False, selected_idx=None):
     video.settings.setPrefOverride('local_quality2', choice)
     video.settings.setPrefOverride('remote_quality2', choice)
     video.settings.setPrefOverride('online_quality2', choice)
+
+
+# showVS10Dialog()'s answer for Kodi's Player Info, for the caller to open once its own dialogs are out of the way
+VS10_PLAYER_INFO = object()
+
+
+def VS10_MODES():
+    """VS10 Mode's choices (CoreELEC's VS10 builds, util.CE_VS10): (its vs10.<mode> action, its label, the
+    amlogic.vs10.mode.raw values that mean it)."""
+    return (('dv', 'Dolby Vision', ('0', '1')), ('hdr10', 'HDR10', ('2',)), ('sdr', 'SDR', ('3',)),
+            ('original', T(32001, 'Original'), ('5',)))
+
+
+def currentVS10Mode():
+    """The VS10 mode in force (VS10_MODES()'s), or None when it's none of them."""
+    raw = xbmc.getInfoLabel('Player.Process(amlogic.vs10.mode.raw)')
+    for mode, _, raws in VS10_MODES():
+        if raw in raws:
+            return mode
+    return None
+
+
+def showVS10Dialog():
+    """The uno OSD's VS10 picker: the modes, the current one ticked, and Kodi's Player Info; choosing a mode switches to
+    it. Returns the mode chosen, VS10_PLAYER_INFO for the caller to open, or None."""
+    current = currentVS10Mode()
+    options = [(mode, label) for mode, label, _ in VS10_MODES()]
+    idx = next((i for i, (mode, _) in enumerate(options) if mode == current), None)
+    options.append((VS10_PLAYER_INFO, 'Player Info'))
+    choice = showOptionsDialog(T(34090, 'VS10 Mode'), options, selected_idx=idx)
+    if choice is None or choice is VS10_PLAYER_INFO:
+        return choice
+
+    xbmc.executebuiltin('Action(vs10.{})'.format(choice))
+    return choice
 
 
 def showDialog(video, non_playback=False, via_osd=False, parent=None):

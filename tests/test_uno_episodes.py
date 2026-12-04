@@ -1,0 +1,109 @@
+"""
+The episodes screen in the uno theme (themes/uno/script-plex-episodes.xml.tpl): its season tabs (205, where PM4K's
+template has a row of the other seasons at 401) - Show, then every season with this one marked - its summary popup
+(350: the selected episode's summary under the show's title and the episode's) and the dim behind the rows below the
+episodes. Uno's season card and Resume/Restart pair aren't part of the port.
+"""
+
+from types import SimpleNamespace
+from unittest import mock
+
+from kodienv import ENV
+
+ENV.abort_requested = True
+from lib.util import T  # noqa: E402
+from lib.windows import episodes, info, kodigui  # noqa: E402
+
+from .base import KodiTestCase, UnoTestCase  # noqa: E402
+
+
+class Rows(list):
+    selected = None
+
+    def reset(self):
+        del self[:]
+
+    def addItems(self, items):
+        self.extend(items)
+
+    def getSelectedItem(self):
+        return self.selected
+
+    def setSelectedItemByPos(self, pos):
+        self.selected = self[pos]
+
+
+def season(key):
+    return SimpleNamespace(ratingKey=key, title='Season ' + key)
+
+
+def window():
+    win = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+    win.props = {}
+    win.setProperty = lambda key, value: win.props.__setitem__(key, value)
+    win.seasonsListControl = Rows()
+    win.season = season('2')
+    win.show_ = SimpleNamespace(ratingKey='9', title='Show', server='srv')
+    win.fromWatchlist = False
+    return win
+
+
+class SeasonTabsTest(UnoTestCase, KodiTestCase):
+    def test_the_template_decides_the_seasons_list(self):
+        win = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+        win.getControl = mock.Mock()
+        win.useSeasonTabs()
+        self.assertEqual((win.SEASONS_LIST_ID, win.hasSeasonTabs), (205, True))
+        pm4k = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+        pm4k.getControl = mock.Mock(side_effect=RuntimeError('Non-Existent Control 205'))
+        pm4k.useSeasonTabs()
+        self.assertEqual((pm4k.SEASONS_LIST_ID, pm4k.hasSeasonTabs), (401, False))
+
+    def test_the_tabs(self):
+        win = window()
+        win.fillSeasonTabs([season('1'), win.season, season('3')])
+        tabs = win.seasonsListControl
+        self.assertEqual([mli.getLabel() for mli in tabs], [T(35058, 'Show'), 'Season 1', 'Season 2', 'Season 3'])
+        self.assertEqual([mli.getProperty('current') for mli in tabs], ['', '', '1', ''])
+        self.assertIs(tabs.selected, tabs[2])
+
+    def test_one_season_no_tabs(self):
+        win = window()
+        win.fillSeasonTabs([win.season])
+        self.assertEqual(list(win.seasonsListControl), [])
+
+    def test_the_show_tab_opens_the_show(self):
+        win = window()
+        win.SEASONS_LIST_ID = 205
+        win.fillSeasonTabs([season('1'), win.season])
+        win.seasonsListControl.selected = win.seasonsListControl[0]
+        win.processCommand = mock.Mock()
+        with mock.patch.object(episodes.opener, 'open', return_value='cmd') as opened:
+            win.onClick(205)
+        opened.assert_called_once_with('9', came_from='2', server='srv')
+        win.processCommand.assert_called_once_with('cmd')
+
+
+class SummaryTest(KodiTestCase):
+    def test_the_selected_episodes_summary(self):
+        win = window()
+        mli = kodigui.ManagedListItem('Pilot')
+        mli.setProperty('title', 'Pilot')
+        mli.setProperty('summary', 'It begins.')
+        win.episodeListControl = mock.Mock(getSelectedItem=lambda: mli)
+        with mock.patch.object(info, 'showSummary') as shown:
+            win.onClick(350)
+        shown.assert_called_once_with('Show', 'It begins.', subtitle='Pilot')
+
+
+class RowDimTest(KodiTestCase):
+    def test_dim_below_the_episodes(self):
+        win = window()
+        win.setPlayButtonState = mock.Mock()
+        writes = []
+        win.setProperty = lambda key, value: writes.append((key, value))
+        win.relatedListControl = mock.Mock()
+        with mock.patch.object(episodes.xbmc, 'getCondVisibility', return_value=False):
+            for cid in (400, 402, 301):
+                win.onFocus(cid)
+        self.assertEqual([v for k, v in writes if k == 'row.focused'], ['1', ''])

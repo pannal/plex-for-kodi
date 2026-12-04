@@ -1,0 +1,123 @@
+"""
+Home's section tabs in the uno theme (includes/section_tabs.xml.tpl over Home's rows, 320): on a library section's
+rows - Recommended, Home itself - then Library, the grid, Collections and Categories where the section has them, as the
+library grid's own tabs. None on Home's root or a pinned view, nor in PM4K's own template.
+"""
+
+import threading
+from types import SimpleNamespace
+from unittest import mock
+
+from kodienv import ENV
+
+ENV.abort_requested = True
+from lib.util import T  # noqa: E402
+from lib.windows import genres, home, library, opener  # noqa: E402
+
+from .base import KodiTestCase  # noqa: E402
+
+
+class Tabs(list):
+    selected = None
+
+    def reset(self):
+        del self[:]
+
+    def addItems(self, items):
+        self.extend(items)
+
+    def getSelectedItem(self):
+        return self.selected
+
+    def selectItem(self, pos):
+        self.selected = self[pos]
+
+
+def section(kind='movie', key='7'):
+    return SimpleNamespace(key=key, TYPE=kind, type=kind, title='Films')
+
+
+def window():
+    win = home.HomeWindow.__new__(home.HomeWindow)
+    win.props = {}
+    win.setProperty = lambda key, value: win.props.__setitem__(key, value)
+    win.tabList = Tabs()
+    win.processCommand = mock.Mock()
+    win._ignoreInput = False
+    return win
+
+
+class HomeTabsTest(KodiTestCase):
+    def test_a_library_sections_tabs(self):
+        win = window()
+        win.showSectionTabs(section())
+        labels = [T(35407, 'Recommended'), T(35408, 'Library'), T(32490, 'Collections'), T(34102, 'Categories')]
+        self.assertEqual([mli.getLabel() for mli in win.tabList], labels)
+        self.assertEqual([mli.getProperty('current') for mli in win.tabList], ['1', '', '', ''])
+        self.assertEqual(win.props['hide.section_tabs'], '')
+
+    def test_built_once_per_section(self):
+        win = window()
+        films = section()
+        win.showSectionTabs(films)
+        win.tabList.selected = win.tabList[2]
+        win.showSectionTabs(films)  # a refresh of the same rows
+        self.assertIs(win.tabList.selected, win.tabList[2])
+        win.showSectionTabs(section(kind='show', key='8'))
+        self.assertIs(win.tabList.selected, win.tabList[0])
+
+    def test_none_on_homes_root(self):
+        # Home's own section and Playlists, as Home has them: not libraries, so no TYPE
+        for virtual in (home.home_section, home.playlists_section):
+            win = window()
+            win.showSectionTabs(virtual)
+            self.assertEqual(list(win.tabList), [])
+            self.assertEqual(win.props['hide.section_tabs'], '1')
+
+    def test_a_failure_before_the_draw_leaves_the_rows_shown(self):
+        """The uno Home hides its rows while 'drawing' is set (Window.Property(drawing)): whatever fails on the way to
+        the draw, showHubs() clears it again."""
+        win = window()
+        win.lock = threading.RLock()
+        win.hasRail = True
+        win.markActiveSection = mock.Mock()
+        win.showSectionTabs = mock.Mock(side_effect=RuntimeError('tabs'))
+        win._showHubs = mock.Mock()
+        with self.assertRaises(RuntimeError):
+            win.showHubs(section())
+        self.assertEqual(win.props['drawing'], '')
+
+    def test_pm4ks_template_has_none(self):
+        win = window()
+        win.tabList = None
+        win.showSectionTabs(section())  # nothing to fill, nothing raised
+
+    def click(self, win, mode):
+        win.tabList.selected = next(m for m in win.tabList if m.getProperty('content.mode') == mode)
+        win.onClick(320)
+
+    def test_what_each_tab_does(self):
+        win = window()
+        films = section()
+        win.showSectionTabs(films)
+        with mock.patch.object(opener, 'sectionClicked', return_value='grid') as grid, \
+                mock.patch.object(opener, 'handleOpen', return_value='genres') as opened:
+            self.click(win, 'recommended')
+            win.processCommand.assert_not_called()
+            self.click(win, 'library')
+            grid.assert_called_with(films)
+            self.click(win, 'collections')
+            grid.assert_called_with(films, item_type='collection')
+            self.click(win, 'categories')
+            self.assertIs(opened.call_args[0][0], genres.GenreBrowserWindow)
+        self.assertEqual([c[0][0] for c in win.processCommand.call_args_list], ['grid', 'grid', 'genres'])
+
+
+class OpenAsCollectionsTest(KodiTestCase):
+    def test_the_grid_opens_in_the_type_asked_for(self):
+        films = SimpleNamespace(key='7', TYPE='movie', server=SimpleNamespace(uuid='u'))
+        with mock.patch.object(opener, 'handleOpen'):
+            opener.sectionClicked(films, item_type='collection')
+            self.assertEqual(library.ITEM_TYPE, 'collection')
+            opener.sectionClicked(films)
+            self.assertEqual(library.ITEM_TYPE, 'movie')

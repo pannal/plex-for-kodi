@@ -1,0 +1,131 @@
+"""
+The uno theme's sidebar on a screen other than Home (windowutils.SidebarMixin): Search, Home and Home's own sections
+(what Home's section list shows, in its order), the screen's own section marked active; a click goes back to Home on
+that section (Home swaps its rows in place), Search opens Search, the user and server buttons open Home's user menu and
+server list. A screen whose template has no sidebar (PM4K's own) does none of it.
+"""
+
+from types import SimpleNamespace
+from unittest import mock
+
+from kodienv import ENV
+
+ENV.abort_requested = True
+from lib import util  # noqa: E402
+from lib.windows import home, windowutils  # noqa: E402
+
+from .base import KodiTestCase, UnoTestCase  # noqa: E402
+
+MOVIES = SimpleNamespace(key='1', title='Movies', type='movie')
+SHOWS = SimpleNamespace(key='2', title='TV Shows', type='show')
+
+
+class Screen(windowutils.SidebarMixin):
+    def __init__(self, sidebar=True, section_key=None):
+        self.controls = {windowutils.SIDEBAR_LIST_ID: mock.Mock()} if sidebar else {}
+        self._section_key = section_key
+        self._props = {}
+        self.goHome = mock.Mock()
+        self.goHomeRoot = mock.Mock()
+        self.searchButtonClicked = mock.Mock()
+
+    def getControl(self, control_id):
+        if control_id not in self.controls:
+            raise RuntimeError('Non-Existent Control %d' % control_id)
+        return self.controls[control_id]
+
+    def setProperty(self, key, value):
+        self._props[key] = value
+
+    def getProperty(self, key):
+        return self._props.get(key, '')
+
+    def sidebarSectionKey(self):
+        return self._section_key
+
+
+def homeWindow():
+    props = {'user.name': 'Sam', 'user.avatar': 'http://avatar', 'server.name': 'Ruby', 'server.icon': 'x.png'}
+    return SimpleNamespace(sectionList=[SimpleNamespace(dataSource=s) for s in (home.home_section, MOVIES, SHOWS)],
+                           getProperty=lambda key: props.get(key, ''))
+
+
+class UnoSidebarTest(UnoTestCase, KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(windowutils, 'HOME', homeWindow())
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def items(self, screen):
+        return screen.sidebarList.items
+
+    def test_a_screen_without_the_sidebar_does_nothing(self):
+        screen = Screen(sidebar=False)
+        self.assertFalse(screen.setupSidebar())
+        self.assertIsNone(screen.sidebarList)
+
+    def test_search_home_and_homes_sections_with_this_screens_one_active(self):
+        screen = Screen(section_key='2')
+        self.assertTrue(screen.setupSidebar())
+        items = self.items(screen)
+        self.assertEqual([i.getLabel() for i in items], ['Search', 'Home', 'Movies', 'TV Shows'])
+        self.assertEqual([i.getProperty('is.active') for i in items], ['', '', '', '1'])
+        self.assertEqual(items[0].getProperty('is.search'), '1')
+        self.assertEqual(items[1].getProperty('is.home'), '1')
+
+    def test_the_user_and_server_come_from_home(self):
+        screen = Screen()
+        screen.setupSidebar()
+        self.assertEqual((screen.getProperty('user.name'), screen.getProperty('server.name')), ('Sam', 'Ruby'))
+
+    def test_clicks(self):
+        screen = Screen(section_key='1')
+        screen.setupSidebar()
+        lst = screen.sidebarList
+        for pos, expected in ((0, ('search',)), (1, ('home', None)), (3, ('home', '2'))):
+            screen.goHome.reset_mock()
+            screen.goHomeRoot.reset_mock()
+            screen.searchButtonClicked.reset_mock()
+            with self.subTest(pos=pos), mock.patch.object(type(lst), 'getSelectedItem',
+                                                          return_value=self.items(screen)[pos]):
+                self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_LIST_ID))
+            if expected[0] == 'search':
+                screen.searchButtonClicked.assert_called_once_with()
+            elif expected[1] is None:
+                screen.goHomeRoot.assert_called_once_with()  # Home's root, its own section
+            else:
+                screen.goHome.assert_called_once_with(expected[1])
+        screen.goHome.reset_mock()
+        self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_USER_BUTTON_ID))
+        screen.goHome.assert_called_once_with('@user')
+        screen.goHome.reset_mock()
+        self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_SERVER_BUTTON_ID))
+        screen.goHome.assert_called_once_with('@server')
+        self.assertFalse(screen.sidebarClicked(302))
+
+    def test_an_items_library_key(self):
+        self.assertEqual(windowutils.librarySectionKey(SimpleNamespace(librarySectionID=7)), '7')
+        for item in (None, SimpleNamespace(), SimpleNamespace(librarySectionID='')):
+            self.assertIsNone(windowutils.librarySectionKey(item))
+
+    def test_focus_is_told_to_the_rows(self):
+        screen = Screen()
+        screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), 'list')
+        screen.trackSidebarFocus(windowutils.SIDEBAR_USER_BUTTON_ID)
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), 'other')
+        screen.trackSidebarFocus(302)
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+
+class HomeCommandsTest(KodiTestCase):
+    def test_home_opens_its_user_menu_and_server_list(self):
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.setFocusId = mock.Mock()
+        win.showUserMenu = mock.Mock()
+        win.showServers = mock.Mock()
+        win.processCommand('HOME:@user')
+        win.showUserMenu.assert_called_once_with()
+        win.processCommand('HOME:@server')
+        win.showServers.assert_called_once_with()

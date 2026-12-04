@@ -13,6 +13,7 @@ from lib.util import T
 from lib.language_util import getNativeLanguages
 from . import busy
 from . import dropdown
+from . import grid_labels
 from . import info
 from . import kodigui
 from . import opener
@@ -21,6 +22,7 @@ from . import pagination
 from . import playersettings
 from . import search
 from . import videoplayer
+from . import watchtogether
 from . import windowutils
 from .mixins.ratings import RatingsMixin
 from .mixins.playbackbtn import PlaybackBtnMixin
@@ -34,14 +36,22 @@ from .mixins.playbackreturn import PlaybackReturnMixin
 VIDEO_RELOAD_KW = dict(includeExtras=1, includeExtrasCount=10, includeChapters=1, includeReviews=1)
 
 
+def yearLine(item):
+    """A row tile's second line under PM4K's themes: the bare year."""
+    return str(item.year) if item.year else ''
+
+
 class RelatedPaginator(pagination.BaseRelatedPaginator):
+    # the tiles' second line
+    yearLine = staticmethod(yearLine)
+
     def getData(self, offset, amount):
         return self.parentWindow.video.getRelated(offset=offset, limit=amount)
 
     def createListItem(self, rel):
         return kodigui.ManagedListItem(
             rel.title or '',
-            str(rel.year) if rel.year else '',
+            self.yearLine(rel),
             thumbnailImage=rel.defaultThumb.asTranscodedImageURL(*self.parentWindow.RELATED_DIM),
             data_source=rel
         )
@@ -52,6 +62,8 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
     pageSize = 8
     orphans = 4
     thumbFallback = 'script.plex/thumb_fallbacks/movie.png'
+    # the tiles' second line
+    yearLine = staticmethod(yearLine)
 
     def setup(self, server, path):
         self._server = server
@@ -75,19 +87,30 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
     def createListItem(self, item):
         return kodigui.ManagedListItem(
             item.title or '',
-            str(item.year) if item.year else '',
+            self.yearLine(item),
             thumbnailImage=item.defaultThumb.asTranscodedImageURL(*self.parentWindow.RELATED_DIM),
             data_source=item
         )
 
     def prepareListItem(self, item, mli):
         mli.setProperty('unwatched', not item.isWatched and '1' or '')
-        mli.setBoolProperty('watched', item.isFullyWatched)
+        mli.setBoolProperty('watched', item.isPlayed)
         mli.setProperty('progress', util.getProgressImage(item))
 
 
-class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixin, PlaybackBtnMixin, ThemeMusicMixin,
-                    RolesMixin, CommonMixin, WatchlistUtilsMixin, TasksMixin, PlaybackReturnMixin):
+# The uno theme's rows of a server item: the first 20 and "See more", as the Home rows (pagination.rowMax()), each
+# tile's edition before its year ("The Final Cut • 1982")
+class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+    yearLine = staticmethod(grid_labels.editionLine)
+
+
+class CollectionRowPaginator(pagination.RowMaxMixin, CollectionPaginator):
+    yearLine = staticmethod(grid_labels.editionLine)
+
+
+class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, RatingsMixin,
+                    PlaybackBtnMixin, ThemeMusicMixin, RolesMixin, CommonMixin, WatchlistUtilsMixin, TasksMixin,
+                    PlaybackReturnMixin):
     xmlFile = 'script-plex-pre_play.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -122,6 +145,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
     MAIN_BUTTON_GROUP_ID = 300
     INFO_BUTTON_ID = 304
     PLAY_BUTTON_ID = 302
+    # the uno theme splits Play into these two for a part-watched video (in.progress, setProgressProperties())
+    RESUME_BUTTON_ID = 305
+    RESTART_BUTTON_ID = 307
+    hasResumeButtons = False  # set in onFirstInit() from the template
     TRAILER_BUTTON_ID = 303
     SETTINGS_BUTTON_ID = 305
     OPTIONS_BUTTON_ID = 306
@@ -166,6 +193,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         kodigui.ControlledWindow.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSummary()
         self._setupProgressHook()
         self.extraListControl = kodigui.ManagedControlList(self, self.EXTRA_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
@@ -175,6 +204,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         self.setBoolProperty("is_watchlisted", self.is_watchlisted)
 
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
+        # without them (PM4K's own template): Play and its In Progress menu
+        self.hasResumeButtons = windowutils.hasControl(self, self.RESUME_BUTTON_ID)
         self.setup()
         self.initialized = True
 
@@ -206,6 +237,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.progressImageControl.setWidth(1)
             self.setProperty('remainingTime', T(32914, "Loading"))
         self.video.reload(checkFiles=1, fromMediaChoice=self.video.mediaChoice is not None, skip_cache=True, **VIDEO_RELOAD_KW)
+        # the account may have come back online meanwhile; its watchlisted state is asked for below
+        self.watchlist_reinit(self.video)
         removed_from_wl = False
         if self.fromPlayback:
             removed_from_wl = self.wl_auto_remove(self.video)
@@ -270,7 +303,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         if (self._closing or self._returnClosed or generation != self._returnGeneration
                 or not self.is_current_window):
             return
-        if oldFocusId == self.PLAY_BUTTON_ID:
+        # any of the play buttons: a resumed-then-finished video goes from Resume/Restart back to Play
+        if oldFocusId in (self.PLAY_BUTTON_ID, self.RESUME_BUTTON_ID, self.RESTART_BUTTON_ID):
             self.focusPlayButton()
 
     def onAction(self, action):
@@ -296,12 +330,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                         return
 
             elif action == xbmcgui.ACTION_NAV_BACK:
-                if (not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(
-                        self.OPTIONS_GROUP_ID)) or not controlID) and \
-                        not util.addonSettings.fastBack:
-                    if self.getProperty('on.extras'):
-                        self.setFocusId(self.OPTIONS_GROUP_ID)
-                        return
+                if self.handleBack():
+                    return
 
             elif self.isWatchedAction(action) and xbmc.getCondVisibility('ControlGroup({}).HasFocus(0)'.format(self.MAIN_BUTTON_GROUP_ID)):
                 self.toggleWatched(self.video)
@@ -342,19 +372,39 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         kodigui.ControlledWindow.onAction(self, action)
 
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            self.openItem(self.relatedListControl)
+            if pagination.isMoreSelected(self.relatedListControl):
+                # its whole list in the poster grid (RelatedRowPaginator)
+                from . import see_more
+                see_more.openRowGrid(self, self.video.server, self.video.relatedKey(),
+                                     self.getProperty('related.header'), self.relatedListControl)
+            else:
+                self.openItem(self.relatedListControl)
         elif controlID in self.COLLECTION_LIST_IDS:
-            self.openItem(self.collectionListControls[self.COLLECTION_LIST_IDS.index(controlID)])
+            idx = self.COLLECTION_LIST_IDS.index(controlID)
+            control = self.collectionListControls[idx]
+            paginator = self.collectionPaginators[idx]
+            if paginator and pagination.isMoreSelected(control):
+                from . import see_more
+                see_more.openRowGrid(self, self.video.server, paginator._path,
+                                     self.getProperty('collection.header.{0}'.format(idx)), control)
+            else:
+                self.openItem(control)
         elif controlID == self.ROLES_LIST_ID:
             if not self.roleClicked():
                 return
         elif controlID == self.PLAY_BUTTON_ID:
             self.playVideo()
+        elif controlID == self.RESUME_BUTTON_ID:
+            self.playVideo(resume=True)
+        elif controlID == self.RESTART_BUTTON_ID:
+            self.playVideo(resume=False)
         elif controlID in self.WL_RELEVANT_BTNS and self.fromWatchlist and self.wl_availability:
             self.wl_item_opener(self.video, self.openItem)
         elif controlID in self.WL_BTN_STATE_BTNS:
@@ -368,6 +418,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.settingsButtonClicked()
         elif controlID == self.TRAILER_BUTTON_ID:
             self.openItem(item=self.trailer)
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.showFullSummary(self.video.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
         elif controlID == self.MEDIA_BUTTON_ID:
@@ -376,7 +428,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
+        self.setRowFocused(399 < controlID < 500)
 
         if 399 < controlID < 500:
             self.setProperty('hub.focus', str(controlID - 400))
@@ -400,6 +454,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         self.refreshInfo()
         util.MONITOR.watchStatusChanged()
 
+    def sidebarSectionKey(self):
+        return windowutils.librarySectionKey(getattr(self, 'video', None))
+
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self, section_id=self.video.getLibrarySectionId() or None))
 
@@ -411,6 +468,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         self.setAudioAndSubtitleInfo()
 
     def infoButtonClicked(self):
+        if kodigui.themeShipsTemplates():
+            # the uno theme's media details popup: the screen behind shows the rest
+            info.showMediaDetails(self.video)
+            return
         opener.handleOpen(
             info.InfoWindow,
             title=self.video.defaultTitle,
@@ -440,6 +501,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
 
         if self.video.type in ('episode', 'movie'):
             options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(self.video.getLibrarySectionTitle())})
+
+        if watchtogether.offers(self.video):
+            options.append({'key': 'watch_together', 'display': T(35260, 'Watch together')})
 
         if plexapp.ACCOUNT.isAdmin:
             options.append(dropdown.SEPARATOR)
@@ -480,6 +544,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.processCommand(opener.sectionClicked(section,
                                                       came_from=self.video.ratingKey)
                                 )
+        elif choice['key'] == 'watch_together':
+            watchtogether.start(self.video, self)
         elif choice['key'] == 'delete':
             self.delete()
         elif choice['key'] == 'refresh':
@@ -616,13 +682,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
 
         return True
 
-    def playVideo(self, from_auto_play=False, force_resume_menu=False):
-        if self.playBtnClicked:
-            return
-
-        if not self.video.available():
-            util.messageDialog(T(32312, 'Unavailable'), T(32313, 'This item is currently unavailable.'))
-            return
+    def resumeChoice(self, from_auto_play=False, force_resume_menu=False, resume=None):
+        """Whether playback resumes: True or False, or None when the user backed out of the In Progress menu.
+        resume: the choice already made (the uno theme's Resume and Restart buttons), so nothing is asked."""
+        if resume is not None:
+            return bool(resume and self.video.viewOffset.asInt())
 
         resume = False
         if self.video.viewOffset.asInt() and not self.startOver:
@@ -640,12 +704,25 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                 )
 
                 if not choice:
-                    return
+                    return None
 
                 if choice['key'] == 'resume':
                     resume = True
             else:
                 resume = True
+        return resume
+
+    def playVideo(self, from_auto_play=False, force_resume_menu=False, resume=None):
+        if self.playBtnClicked:
+            return
+
+        if not self.video.available():
+            util.messageDialog(T(32312, 'Unavailable'), T(32313, 'This item is currently unavailable.'))
+            return
+
+        resume = self.resumeChoice(from_auto_play, force_resume_menu, resume)
+        if resume is None:
+            return
 
         if not from_auto_play:
             self.playBtnClicked = True
@@ -708,12 +785,19 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         if extended:
             self.setFocusId(self.wl_play_button_id)
             return
+        # Resume, not Play, for a part-watched video when the theme splits Play (in.progress hides Play there)
+        button_id = self.PLAY_BUTTON_ID
+        if self.hasResumeButtons and self.getProperty('in.progress'):
+            button_id = self.RESUME_BUTTON_ID
         try:
-            if not self.getFocusId() == self.PLAY_BUTTON_ID:
-                self.setFocusId(self.PLAY_BUTTON_ID)
+            if not self.getFocusId() == button_id:
+                if button_id != self.PLAY_BUTTON_ID:
+                    # its <visible> follows a property just set: Kodi may not have shown it yet
+                    self.waitForVisibility(button_id)
+                self.setFocusId(button_id)
         except (SystemError, RuntimeError):
             util.ERROR()
-            self.setFocusId(self.PLAY_BUTTON_ID)
+            self.setFocusId(button_id)
 
     @busy.dialog()
     def setup(self):
@@ -731,8 +815,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.video.related_source = "more-from-credits"
         self.video.reload(checkFiles=1, **VIDEO_RELOAD_KW)
         try:
-            self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.video.relatedCount),
-                                                     parent_window=self)
+            cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+            self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.video.relatedCount),
+                                        parent_window=self)
         except ValueError:
             raise util.NoDataException
 
@@ -742,6 +827,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.checkIsWatchlisted(self.video)
 
         self.setInfo()
+        if self.hasResumeButtons and self.getProperty('in.progress'):
+            self.focusPlayButton()  # Play has made way for Resume now that setInfo() knows the video's progress
+        # a Discover film with the Watchlist off: no button in the row - the summary, else the first row
+        self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
         self.setBoolProperty("initialized", True)
         self.batch_simple([(self.fillRoles, None, None),
                            (self.fillReviews, None, None),
@@ -749,16 +838,39 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                            (self.fillRelated, None, None),
                            (self.fillCollections, None, None)])
 
+    def handleBack(self):
+        return self.backToRowStartOrRetract()
+
+    def backResetRows(self):
+        rows = {self.ROLES_LIST_ID: self.rolesListControl,
+                self.REVIEWS_LIST_ID: self.reviewsListControl,
+                self.EXTRA_LIST_ID: self.extraListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
+        rows.update(zip(self.COLLECTION_LIST_IDS, self.collectionListControls))
+        return rows
+
+    def setProgressProperties(self):
+        """in.progress and resume.timeleft: the uno theme's Resume ("50m left") and Restart in place of Play for a
+        part-watched video. Cleared otherwise, so the previous video's never show. An offset without a duration keeps
+        Play, which resumes it anyway (playVideo())."""
+        view_offset = self.video.viewOffset.asInt()
+        duration = self.video.duration.asInt()
+        in_progress = bool(view_offset and duration) and not self.fromWatchlist
+        self.setBoolProperty('in.progress', in_progress)
+        self.setProperty('resume.timeleft', in_progress and T(33615, "{time} left").format(
+            time=util.remainingTimeToShortText(duration - view_offset)) or '')
+
     def setInfo(self, skip_bg=False):
         if not skip_bg:
             self.updateBackgroundFrom(self.video)
         self.setProperty('title', self.video.title)
         self.setProperty('clear.logo', util.clearLogoFrom(self.video, *self.CLEAR_LOGO_DIM))
         self.setProperty('duration', self.video.duration and util.durationToText(self.video.duration.asInt()))
-        self.setProperty('summary', self.video.summary.strip().replace('\t', ' '))
+        self.setSummary(self.video.summary.strip().replace('\t', ' '))
         self.setProperty('unwatched', not self.video.isWatched and '1' or '')
-        self.setBoolProperty('watched', self.video.isFullyWatched)
+        self.setBoolProperty('watched', self.video.isPlayed)
         self.setBoolProperty('disable_playback', self.fromWatchlist)
+        self.setProgressProperties()
 
         directors = u' / '.join([d.tag for d in self.video.directors()][:3])
         directorsLabel = len(self.video.directors) > 1 and T(32401, u'DIRECTORS').upper() or T(32383, u'DIRECTOR').upper()
@@ -804,6 +916,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), self.video.media()))) > 1)
 
         self.populateRatings(self.video, self)
+        # a film's edition ("Director's Cut"), the uno meta row's pill; written empty too, as next and previous reuse
+        # this window
+        self.setProperty('edition', u'{0}'.format(self.video.get('editionTitle') or ''))
 
         if not self.fromWatchlist:
             self.setAudioAndSubtitleInfo()
@@ -907,8 +1022,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         return True
 
     def fillCollections(self):
-        collections = self.video.collections() if self.video.type == 'movie' and self.video.collections else []
         section_id = self.video.getLibrarySectionId()
+        # Both ways to a collection's listing below are in the film's library section, so none without one: a
+        # Watchlist (Discover) film's every row 404'd on '/library/sections//all'.
+        collections = self.video.collections() if (self.video.type == 'movie' and self.video.collections
+                                                   and section_id) else []
 
         # Fetch the section's collection metadata items to get their proper keys,
         # which respect the sort order set in Plex (Custom / Alphabetical / Release Date).
@@ -916,10 +1034,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         # so we can't use it directly — match by title instead.
         col_key_map = {}  # title → key (e.g. "/library/metadata/12345/children")
         try:
-            col_items = plexobjects.listItems(
+            # no collections, no request
+            col_items = collections and plexobjects.listItems(
                 self.video.server,
                 '/library/sections/{0}/collections'.format(section_id)
-            )
+            ) or []
             for col_item in col_items:
                 title = str(col_item.title)
                 key = str(col_item.key)
@@ -928,6 +1047,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         except Exception:
             util.ERROR()
 
+        rowCls = CollectionRowPaginator if pagination.rowMax(self.fromWatchlist) else CollectionPaginator
         for i, list_control in enumerate(self.collectionListControls):
             if i >= len(collections):
                 list_control.reset()
@@ -943,7 +1063,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
                 # Fallback: filter-based path. Works but ignores custom sort order.
                 path = '/library/sections/{0}/all?type=1&{1}'.format(section_id, collection.filter)
 
-            paginator = CollectionPaginator(list_control, parent_window=self, leaf_count=0)
+            paginator = rowCls(list_control, parent_window=self, leaf_count=0)
             paginator.setup(self.video.server, path)
             try:
                 paginator.paginate()
@@ -957,7 +1077,13 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.collectionPaginators[i] = paginator
             self.setProperty('collection.header.{0}'.format(i), collection.tag)
 
+    def creditsItem(self):
+        return self.video
+
     def fillRoles(self):
+        if kodigui.themeShipsTemplates():
+            # Discover's whole list, the first 20 and See more (RolesMixin.fillCreditsRow())
+            return self.fillCreditsRow()
         items = []
         idx = 0
 
