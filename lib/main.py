@@ -31,6 +31,7 @@ from . import player
 from . import backgroundthread
 from . import util
 from .logging import KodiLogProxyHandler
+from .kodi_util import ADDON_ID
 from .data_cache import dcm
 
 BACKGROUND = None
@@ -95,7 +96,7 @@ def realExit():
         xbmc.executebuiltin('Quit')
 
     elif restart:
-        xbmc.executebuiltin('RunScript(script.plexmod)')
+        xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
     else:
         if not skipEnsureLastUsed and util.getSetting('ensure_lastused'):
             updateLastUsedAddon()
@@ -115,7 +116,7 @@ exit_timer_started = False
 
 def hardExit():
     util.LOG('Main: script.plexmod: timer hit, triggering hard exit...')
-    xbmc.executebuiltin('StopScript(script.plexmod)')
+    xbmc.executebuiltin('StopScript({})'.format(ADDON_ID))
     interrupt_main()
 
 
@@ -163,7 +164,7 @@ def updateLastUsedAddon():
     """
     try:
         util.setGlobalProperty('ignore_spinner', '1', wait=True)
-        xbmc.executebuiltin("RunAddon(script.plexmod,stub)")
+        xbmc.executebuiltin("RunAddon({},stub)".format(ADDON_ID))
         xbmc.executebuiltin('Action(back)')
     finally:
         util.setGlobalProperty('ignore_spinner', '')
