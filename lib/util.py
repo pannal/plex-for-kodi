@@ -35,8 +35,9 @@ from .logging import log, DEBUG_LOG, LOG, ERROR, setShutdown, showNotification
 from .i18n import T, TRANSLATED_ROLES
 from . import aspectratio
 # noinspection PyUnresolvedReferences
-from .kodi_util import (ADDON, xbmc, xbmcvfs, xbmcaddon, xbmcgui, translatePath, KODI_VERSION_MAJOR, KODI_VERSION_MINOR,
-                        KODI_BUILD_NUMBER, FROM_KODI_REPOSITORY, PYTHON_VERSION, ENABLE_HIGH_CONCURRENCY)
+from .kodi_util import (ADDON, ADDON_ID, xbmc, xbmcvfs, xbmcaddon, xbmcgui, translatePath, KODI_VERSION_MAJOR, KODI_VERSION_MINOR,
+                        KODI_BUILD_NUMBER, FROM_KODI_REPOSITORY, UPDATER_ENABLED, PYTHON_VERSION,
+                        ENABLE_HIGH_CONCURRENCY)
 from .properties import setGlobalProperty, setGlobalBoolProperty, waitForGPEmpty, waitForConsumption, getGlobalProperty
 # noinspection PyUnresolvedReferences
 from .addonsettings import addonSettings, AddonSettings
@@ -58,12 +59,12 @@ UI_INTERVAL = 1 / float(addonSettings.uiWaitRate)
 
 MONITOR.wait_interval = UI_INTERVAL
 
-xbmc.log('script.plexmod: Kodi {0}.{1} (build {2}, Python: {3}, '
+xbmc.log('{5}: Kodi {0}.{1} (build {2}, Python: {3}, '
          'High concurrency possible: {4})'.format(KODI_VERSION_MAJOR, KODI_VERSION_MINOR, KODI_BUILD_NUMBER,
-                                         PYTHON_VERSION, ENABLE_HIGH_CONCURRENCY),
+                                         PYTHON_VERSION, ENABLE_HIGH_CONCURRENCY, ADDON_ID),
          xbmc.LOGINFO)
 
-xbmc.log('script.plexmod: UI wait rate is {0} ({1} Hz)'.format(UI_INTERVAL, addonSettings.uiWaitRate),
+xbmc.log('{2}: UI wait rate is {0} ({1} Hz)'.format(UI_INTERVAL, addonSettings.uiWaitRate, ADDON_ID),
          xbmc.LOGINFO)
 
 def getChannelMapping():
@@ -1119,7 +1120,7 @@ def dumpSettings():
             f.close()
         all_settings = SETTING_RE.findall(data)
     except:
-        LOG('script.plexmod: No settings.xml found')
+        LOG('{}: No settings.xml found', ADDON_ID)
         return
 
     final = OrderedDict({"settings": OrderedDict((k, []) for k in sections), "addon_settings": [], "unspecified": []})

@@ -15,7 +15,8 @@ import tempfile
 import unittest
 
 from tests import REPO_ROOT
-from tests.base import make_engine
+from kodienv import ENV
+from tests.base import KodiTestCase, make_engine
 
 # PM4K's own update channel downloads and unpacks script.plexmod by name on purpose
 EXEMPT = {os.path.join("lib", "updater.py"), os.path.join("lib", "update_checker.py")}
@@ -23,6 +24,8 @@ KODI_COMMAND = re.compile(
     r"(RunScript|StopScript|RunAddon|NotifyAll)\(\s*['\"]?script\.plexmod\b|"
     r"sender\s*==\s*['\"]script\.plexmod['\"]|format\(\s*['\"]script\.plexmod['\"]"
 )
+# a log call whose message names the stock add-on instead of the running one
+LOG_NAMES_STOCK_ID = re.compile(r"\b(log|LOG|DEBUG_LOG|ERROR|log_error|service_log)\(\s*['\"][^'\"]*script\.plexmod\b")
 
 
 def python_sources():
@@ -79,3 +82,36 @@ class AddonIdTest(unittest.TestCase):
             match = re.search(r'<addon\s+id="([^"]+)"', fp.read())
         self.assertIsNotNone(match)
         self.assertEqual(match.group(1), "script.unimod")
+
+
+class LogPrefixTest(KodiTestCase):
+    """
+    Kodi's log is shared by every add-on. With PM4K installed beside this copy, a line that says "script.plexmod"
+    could have come from either, so every line names the add-on that wrote it.
+    """
+
+    def test_log_lines_name_the_running_addon(self):
+        from lib.logging import LOG, log_error, service_log
+
+        LOG("probe {0}", "one")
+        try:
+            raise ValueError("boom")
+        except ValueError:
+            log_error("probe two", hide_tb=True)
+            log_error("probe three")
+        service_log("probe four")
+
+        self.assertTrue(ENV.logged("script.unimod: probe one"))
+        self.assertTrue(ENV.logged("script.unimod: ERROR: probe two - boom"))
+        self.assertTrue(ENV.logged("script.unimod: ERROR: probe three"))
+        self.assertTrue(ENV.logged("script.unimod/Updater: probe four"))
+        self.assertEqual([msg for msg, _level in ENV.log_lines if "script.plexmod" in msg], [])
+
+    def test_no_log_message_names_the_stock_addon(self):
+        found = []
+        for rel in python_sources():
+            with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as fp:
+                for no, line in enumerate(fp, 1):
+                    if LOG_NAMES_STOCK_ID.search(line):
+                        found.append(f"{rel}:{no}: {line.strip()}")
+        self.assertEqual(found, [])

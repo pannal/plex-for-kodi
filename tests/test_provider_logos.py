@@ -16,13 +16,14 @@ ENV.abort_requested = True  # importing lib.windows starts lib.player's monitor 
 from PIL import Image  # noqa: E402
 
 from lib import providers, util  # noqa: E402
+from lib.kodi_util import GLOBAL_PROP_BASE  # noqa: E402
 from lib.windows import home  # noqa: E402
 
 from . import test_templates  # noqa: E402
 from .base import MEDIA_DIR, KodiTestCase, make_engine  # noqa: E402
 
 TYPES = ('plex', 'silo', 'jellyfin')
-SERVER_TYPE = 'Window(10000).Property(script.plex.server_type)'
+SERVER_TYPE = 'Window(10000).Property({0})'.format(GLOBAL_PROP_BASE.format('server_type'))
 # each logo the skin draws by server type, as script.plex/<dir>/<type>.png
 LOGO_DIRS = ('home', 'home/device', 'user_select', 'splash')
 # Plex's own logos, which no screen may show whatever the server type

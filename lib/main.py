@@ -87,14 +87,14 @@ def waitForThreads():
         util.DEBUG_LOG("Main: Not waiting for remaining threads as exit already took to long; hard exit")
 
     if time.time() >= started + util.addonSettings.maxShutdownWait or (exit_timer_started and not exit_timer_was_alive):
-        util.LOG('Main: script.plexmod: threads took too long or timer hit, HARD EXITING')
+        util.LOG('Main: {}: threads took too long or timer hit, HARD EXITING', ADDON_ID)
         sys.exit(0)
 
 @atexit.register
 def realExit():
-    xbmc.log('Main: script.plexmod: REALLY FINISHED', xbmc.LOGINFO)
+    xbmc.log('Main: {}: REALLY FINISHED'.format(ADDON_ID), xbmc.LOGINFO)
     if quitKodi:
-        xbmc.log('Main: script.plexmod: QUITTING KODI', xbmc.LOGINFO)
+        xbmc.log('Main: {}: QUITTING KODI'.format(ADDON_ID), xbmc.LOGINFO)
         xbmc.executebuiltin('Quit')
 
     elif restart:
@@ -126,7 +126,7 @@ def signout():
 exit_timer_started = False
 
 def hardExit():
-    util.LOG('Main: script.plexmod: timer hit, triggering hard exit...')
+    util.LOG('Main: {}: timer hit, triggering hard exit...', ADDON_ID)
     xbmc.executebuiltin('StopScript({})'.format(ADDON_ID))
     interrupt_main()
 

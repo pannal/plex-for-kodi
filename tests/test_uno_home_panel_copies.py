@@ -17,6 +17,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from lib import panel_texture, util  # noqa: E402
+from lib.kodi_util import GLOBAL_PROP_BASE  # noqa: E402
 from lib.windows import home, kodigui  # noqa: E402
 
 from .base import KodiTestCase, make_engine  # noqa: E402
@@ -44,7 +45,7 @@ class PanelTemplateTest(KodiTestCase):
     def test_both_copies_on_home_read_one_texture(self):
         textures = panel_textures(render('uno', 'home'))
         self.assertEqual(sorted(textures), list(PANEL_IDS))
-        self.assertEqual(set(textures.values()), {'$INFO[Window(10000).Property(script.plex.home_panel)]'})
+        self.assertEqual(set(textures.values()), {'$INFO[Window(10000).Property({0})]'.format(GLOBAL_PROP_BASE.format('home_panel'))})
 
     def test_other_screens_keep_the_texture_python_sets_on_the_control(self):
         self.assertEqual(panel_textures(render('uno', 'pre_play')), {'2109': ''})
@@ -82,7 +83,7 @@ class HomePanelTest(KodiTestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         Timer.pending = []
-        ENV.window_props[10000].pop('script.plex.home_panel', None)
+        ENV.window_props[10000].pop(GLOBAL_PROP_BASE.format('home_panel'), None)
 
     def rest(self):
         while Timer.pending:
@@ -108,5 +109,5 @@ class HomePanelTest(KodiTestCase):
             win.updatePanelFrom(SimpleNamespace(ultraBlurColors={'topLeft': colour}, get=data.get))
             self.rest()
             corner = util.backgroundPanelCorners({'topLeft': colour})['topLeft']
-            self.assertEqual(ENV.window_props[10000]['script.plex.home_panel'], 'tex:{0}|||'.format(corner))
+            self.assertEqual(ENV.window_props[10000][GLOBAL_PROP_BASE.format('home_panel')], 'tex:{0}|||'.format(corner))
         self.assertEqual([control.images for control in win.controls.values()], [[], []])

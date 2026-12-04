@@ -6,7 +6,7 @@ import sys
 
 from lib.logging import log, KodiLogProxyHandler
 # noinspection PyUnresolvedReferences
-from lib.kodi_util import translatePath, xbmc, xbmcgui, ADDON_ID
+from lib.kodi_util import translatePath, xbmc, xbmcgui, ADDON_ID, INSTANCE_LOCK_NAME
 from lib.properties import getGlobalProperty, setGlobalProperty
 from tendo_singleton import SingleInstance, SingleInstanceException
 
@@ -44,10 +44,10 @@ try:
     # reactivate/maximize
     if getGlobalProperty('running'):
         try:
-            log('Main: script.plexmod: Trying to reactivate minimized addon')
+            log('Main: {}: Trying to reactivate minimized addon', ADDON_ID)
             xbmc.executebuiltin('NotifyAll({0},{1},{2})'.format(ADDON_ID, 'RESTORE', '{}'))
         except:
-            log('Main: script.plexmod: Already running or faulty, couldn\'t reactivate other instance, exiting.')
+            log('Main: {}: Already running or faulty, couldn\'t reactivate other instance, exiting.', ADDON_ID)
         else:
             sys.exit(0)
     else:
@@ -56,11 +56,11 @@ try:
             # we're waiting for the addon to start, immediate start was requested
             if getGlobalProperty('waiting_for_start'):
                 setGlobalProperty('waiting_for_start', '', wait=True)
-                log('Main: script.plexmod: Currently waiting for start, immediate start was requested.')
+                log('Main: {}: Currently waiting for start, immediate start was requested.', ADDON_ID)
                 sys.exit(0)
 
             # only allow a single instance
-            with SingleInstance("pm4k"):
+            with SingleInstance(INSTANCE_LOCK_NAME):
                 started = True
                 skip_ensure_home = False
                 from lib import main
@@ -76,7 +76,7 @@ try:
                     if boot_delay:
                         set_waiting_for_start = True
                         setGlobalProperty('waiting_for_start', '1', wait=True)
-                        log('Main: script.plexmod: Delaying start for {}s.', boot_delay)
+                        log('Main: {}: Delaying start for {}s.', ADDON_ID, boot_delay)
                         while (not main.util.MONITOR.abortRequested() and waited < main.util.MONITOR.waitAmount(boot_delay)
                                and getGlobalProperty('waiting_for_start')):
                             waited += 1
@@ -84,7 +84,7 @@ try:
 
                     # boot delay canceled by immediate start
                     if waited < boot_delay:
-                        log('Main: script.plexmod: Forced start before auto-start delay ({:.1f}/{} s).',
+                        log('Main: {}: Forced start before auto-start delay ({:.1f}/{} s).', ADDON_ID,
                             waited, boot_delay)
                         skip_ensure_home = True
 
@@ -101,8 +101,8 @@ try:
                                 waited < 120 and (
                                 xbmcgui.getCurrentWindowId() > 10000 or xbmcgui.getCurrentWindowDialogId() > 9999):
                             if waited == 0:
-                                log('Main: script.plexmod: Waiting for auto-start; we\'re not home or have an '
-                                    'active dialog.')
+                                log('Main: {}: Waiting for auto-start; we\'re not home or have an '
+                                    'active dialog.', ADDON_ID)
                             waited += 0.1
                             main.util.MONITOR.waitForAbort(0.1)
 
@@ -115,7 +115,7 @@ try:
 
                 main.main()
         else:
-            log('Main: script.plexmod: Already running, exiting')
+            log('Main: {}: Already running, exiting', ADDON_ID)
 
 except SingleInstanceException:
     pass

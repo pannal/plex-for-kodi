@@ -9,6 +9,7 @@ from ibis.context import ContextDict
 from lib.logging import log as LOG, log_error as ERROR
 from .util import deep_update
 from ..util import PROFILE
+from ..kodi_util import GLOBAL_PROP_PREFIX, STOCK_PROP_PREFIX
 from .filters import *
 
 
@@ -121,7 +122,13 @@ class TemplateEngine(object):
 
     def compile(self, fn, data):
         template = self.loader(fn)
-        return template.render(data)
+        rendered = template.render(data)
+        if GLOBAL_PROP_PREFIX != STOCK_PROP_PREFIX:
+            # the skin files read the stock add-on's global properties; a renamed copy reads its own
+            # (kodi_util.globalPropPrefix), also inside include arguments that {{ }} can't reach
+            rendered = rendered.replace('Window(10000).Property({}.'.format(STOCK_PROP_PREFIX),
+                                        'Window(10000).Property({}.'.format(GLOBAL_PROP_PREFIX))
+        return rendered
 
     def write(self, template, data, retry=0):
         def ensure_file_exists(file_name, expected_size):
