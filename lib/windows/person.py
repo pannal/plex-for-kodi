@@ -11,15 +11,57 @@ from lib import util
 from lib.util import T
 from plexnet import util as plexnetUtil
 from . import busy
+from . import collection
 from . import dropdown
+from . import info
 from . import kodigui
 from . import opener
 from . import search
 from . import windowutils
+from .dialog import showOptionsDialog
 
 FILMOGRAPHY_PAGE_SIZE = 10
 DISCOVER_HUB_SLOTS = 6
 NOT_IN_LIBRARY_BATCH_SIZE = 10
+
+# The credit types the Modern (2027) theme's person screen lists under the name (creditTypesLine()): Discover's, less Appearances
+# and Additional Credits - being on a talk show, or crew jobs with no group of their own, say little of what someone
+# does
+NAMED_CREDIT_TYPES_EXCLUDED = ('appeared', 'other')
+
+
+def creditTypesLine(groups):
+    """"Producer, Actor, Writer": the credit types of titled Discover groups [(type, title, credits)], their names and
+    order Discover's own, Appearances and Additional Credits left out."""
+    return u', '.join(u'{0}'.format(title) for group_type, title, _credits in groups
+                      if group_type not in NAMED_CREDIT_TYPES_EXCLUDED)
+
+
+def openDiscoverCredit(window, item, in_library):
+    """A Discover credit (DiscoverItem), from the selected server's library when it's there, else from Discover."""
+    from plexnet import plexapp
+    from plexnet.compat import quote_plus
+    local_server = plexapp.SERVERMANAGER.selectedServer
+    if local_server and in_library:
+        try:
+            # a plex:// guid resolves against the server's library
+            window.processCommand(opener.open('/library/metadata/{0}'.format(quote_plus(item.guid)),
+                                              server=local_server))
+            return
+        except Exception as e:
+            util.DEBUG_LOG('Person: local open failed for {0}: {1}', item.guid, e)
+
+    if plexnetUtil.LOCAL_MODE:
+        util.DEBUG_LOG('Person: not opening a Discover credit in local mode')
+        return
+
+    discover_server = plexnetUtil.SERVERMANAGER.getDiscoverServer()
+    if not discover_server:
+        util.DEBUG_LOG('Person: no Discover server')
+        return
+
+    window.processCommand(opener.open(item.ratingKey, server=discover_server, from_watchlist=True,
+                                      external_item=True))
 
 
 class PersonDetailsTask(backgroundthread.Task):
@@ -96,18 +138,20 @@ class DiscoverItem(object):
 
 
 class DiscoverCreditsTask(backgroundthread.Task):
-    def __init__(self, role, server, callback, credit_type=None):
+    def __init__(self, role, server, callback, credit_type=None, titled=False):
         super(DiscoverCreditsTask, self).__init__()
         self.role = role
         self.server = server
         self.callback = callback
         self.credit_type = credit_type
+        # groups as (type, Discover's title for it, items): the Modern (2027) theme's credit types line and Filmography screen
+        self.titled = titled
 
     def run(self):
         if self.isCanceled():
             return
 
-        credit_groups = self.role.getDiscoverCredits(credit_type=self.credit_type)
+        credit_groups = self.role.getDiscoverCredits(credit_type=self.credit_type, titled=self.titled)
         if self.isCanceled() or not credit_groups:
             self.callback([], set())
             return
@@ -115,7 +159,8 @@ class DiscoverCreditsTask(backgroundthread.Task):
         discover_hubs = []
         all_guids = []
 
-        for group_type, credits in credit_groups:
+        for group in credit_groups:
+            group_type, credits = group[0], group[-1]
             group_items = []
             for credit in credits:
                 item = DiscoverItem(credit)
@@ -123,7 +168,7 @@ class DiscoverCreditsTask(backgroundthread.Task):
                     group_items.append(item)
                     all_guids.append(item.guid)
             if group_items:
-                discover_hubs.append((group_type, group_items))
+                discover_hubs.append((group_type, group[1], group_items) if self.titled else (group_type, group_items))
 
         if self.isCanceled():
             self.callback([], set())
@@ -137,7 +182,7 @@ class DiscoverCreditsTask(backgroundthread.Task):
             self.callback(discover_hubs, library_guids)
 
 
-class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
+class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin):
     xmlFile = 'script-plex-person.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -155,6 +200,14 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
     SEARCH_BUTTON_ID = 202
     PLAYER_STATUS_BUTTON_ID = 204
     FILTER_BUTTON_ID = 300
+    # The Modern (2027) theme's (Plex Uno's) person screen: the Filmography button, the click target over the bio, and in place
+    # of PM4K's Discover rows the credit types line; the photo Discover's 2:3 cover poster
+    FILMOGRAPHY_BUTTON_ID = 302
+    SUMMARY_BUTTON_ID = 310
+    MODERN2027_THUMB_DIM = util.scaleResolution(376, 564)
+    # the social link lines under the bio, one per link in Discover's order; the networks with an icon of their own
+    SOCIAL_SLOTS = 3
+    SOCIAL_ICONS = ('facebook', 'instagram', 'twitter')
 
     # Override in subclasses
     CREDIT_TYPE = None      # passed to getDiscoverCredits — None fetches all types
@@ -175,6 +228,9 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.filmographyMore = False
         self.discoverListControls = []
         self.libraryGuids = set()
+        # the Modern (2027) theme's layout (onFirstInit()), and the titled Discover groups its Filmography screen shows
+        self.modern2027Layout = False
+        self.discoverGroups = []
         self.tasks = backgroundthread.Tasks()
         self.exitCommand = None
         self.initialized = False
@@ -182,9 +238,11 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
     def onFirstInit(self):
         self.setProperty('loading', '1')
         self.filmographyListControl = kodigui.ManagedControlList(self, self.FILMOGRAPHY_LIST_ID, 5)
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.modern2027Layout = windowutils.hasControl(self, self.FILMOGRAPHY_BUTTON_ID)
 
         self.discoverListControls = []
-        for i in range(DISCOVER_HUB_SLOTS):
+        for i in range(0 if self.modern2027Layout else DISCOVER_HUB_SLOTS):
             list_id = self.DISCOVER_LIST_BASE_ID + i
             try:
                 control = kodigui.ManagedControlList(self, list_id, 5)
@@ -201,7 +259,11 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.setProperty('person.type_label', T(self.TYPE_LABEL_ID, self.PRIMARY_TYPE.title()))
         self.setProperty('filmography.filter', T(32345, 'All'))
         if self.role.thumb:
-            self.setProperty('person.thumb', self.role.thumb.asTranscodedImageURL(*self.THUMB_DIM))
+            self.setProperty('person.thumb', self.role.thumb.asTranscodedImageURL(*self.thumbDim()))
+        if self.modern2027Layout:
+            # no art, and no colours of a person's own: the neutral colour panel
+            self.setNeutralPanel()
+            self.updateFilmographyButton()
 
         self.fetchPersonDetails()
         self.fetchFilmography()
@@ -239,7 +301,13 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         return False
 
     def onClick(self, controlID):
-        if controlID == self.HOME_BUTTON_ID:
+        if self.sidebarClicked(controlID):
+            return
+        if controlID == self.FILMOGRAPHY_BUTTON_ID:
+            self.openFilmography()
+        elif controlID == self.SUMMARY_BUTTON_ID:
+            self.summaryButtonClicked()
+        elif controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.FILTER_BUTTON_ID:
             self.filterButtonClicked()
@@ -253,6 +321,7 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
             self.openDiscoverItem(controlID)
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         if self.FILMOGRAPHY_LIST_ID <= controlID <= self.DISCOVER_LIST_BASE_ID + DISCOVER_HUB_SLOTS:
             self.setProperty('hub.focus', str(controlID - self.FILMOGRAPHY_LIST_ID))
 
@@ -304,6 +373,7 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
             return
 
         self.filmographyAllItems.extend(items)
+        self.updateMixed()
 
         newUniqueItems, newByGuid = self.groupFilmographyByGuid(items, existingByGuid=self.filmographyByGuid)
         self.filmographyItems.extend(newUniqueItems)
@@ -333,6 +403,9 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
 
         self.personDetails = details
         self.setProperty('person.name', details.get('name', ''))
+        if self.modern2027Layout:
+            self.modern2027PersonDetails(details)
+            return
         self.setProperty('person.summary', details.get('summary', ''))
         self.setProperty('person.birthPlace', details.get('birthPlace', ''))
 
@@ -365,13 +438,18 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
 
         task = DiscoverCreditsTask(
             self.role, self.role.server, self.onDiscoverCredits,
-            credit_type=self.CREDIT_TYPE
+            credit_type=None if self.modern2027Layout else self.CREDIT_TYPE, titled=self.modern2027Layout
         )
         self.tasks.add(task)
         backgroundthread.BGThreader.addTask(task)
 
     def onDiscoverCredits(self, discover_hubs, library_guids):
         self.libraryGuids = library_guids
+        if self.modern2027Layout:
+            # the Modern (2027) theme: the credit types line here, the credits on the Filmography screen (openFilmography())
+            self.discoverGroups = discover_hubs
+            self.setProperty('person.credit_types', creditTypesLine(discover_hubs))
+            return
 
         slot = 0
         for group_type, items in discover_hubs:
@@ -456,6 +534,7 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.setProperty('loading', '')
         items = result.get('items', [])
         self.filmographyAllItems = items
+        self.updateMixed()
         self.filmographyOffset = result.get('offset', 0)
         self.filmographyTotalSize = result.get('totalSize', len(items))
         self.filmographyMore = result.get('more', False)
@@ -485,7 +564,26 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/{0}.png'.format(
             item_type in ('show', 'season', 'episode') and 'show' or 'movie'))
 
+        if self.modern2027Layout:
+            self.modern2027FilmographyCard(mli, item, item_type)
+
         return mli
+
+    def modern2027FilmographyCard(self, mli, item, item_type):
+        """The Modern (2027) theme's card: the year line (edition first), the watched tick, unwatched count and progress pill
+        as a row's, and where it is - its server, and how many other versions it has ("Animal + 1")."""
+        year = str(item.year) if getattr(item, 'year', None) else ''
+        mli.setProperty('year', collection.editionLine(item) if hasattr(item, 'get') else year)
+        played = bool(getattr(item, 'isPlayed', False))
+        mli.setBoolProperty('watched', played)
+        if item_type == 'show' and not played:
+            mli.setProperty('unwatched.count', str(item.unViewedLeafCount))
+            mli.setBoolProperty('unwatched.count.large', item.unViewedLeafCount > 999)
+        mli.setProperty('progress', util.getProgressImage(item))
+        server = getattr(getattr(item, 'server', None), 'name', '') or ''
+        guid = self.getItemGuid(item)
+        others = len(self.filmographyByGuid.get(guid, [item])) - 1 if guid else 0
+        mli.setProperty('copies', u'{0} + {1}'.format(server, others) if others else server)
 
     def fillFilmography(self):
         listItems = []
@@ -508,13 +606,20 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
             {'key': 'movie', 'display': T(32348, 'Movies')},
             {'key': 'show',  'display': T(32350, 'Shows')},
         ]
-        choice = dropdown.showDropdown(
-            options=options,
-            pos=(560, 515),
-            close_direction='none',
-            set_dropdown_prop=False,
-            align_items='left'
-        )
+        if self.modern2027Layout:
+            # the Modern (2027) theme's option picker, the filter showing ticked
+            current = next((i for i, o in enumerate(options) if o['key'] == self.filmographyFilter), 0)
+            index = showOptionsDialog(T(35212, 'Filter'), [(i, o['display']) for i, o in enumerate(options)],
+                                      non_playback=True, menu=True, selected_idx=current)
+            choice = options[index] if index is not None else None
+        else:
+            choice = dropdown.showDropdown(
+                options=options,
+                pos=(560, 515),
+                close_direction='none',
+                set_dropdown_prop=False,
+                align_items='left'
+            )
         if choice is None:
             return
         self.filmographyFilter = choice['key']
@@ -553,6 +658,97 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self))
+
+    def thumbDim(self):
+        """The photo's size: the Modern (2027) theme's 2:3 cover poster, PM4K's square."""
+        return self.MODERN2027_THUMB_DIM if self.modern2027Layout else self.THUMB_DIM
+
+    def modern2027PersonDetails(self, details):
+        """The Modern (2027) theme's person: the bio cut to its summary box (the whole a click away), born and died lines with
+        the age, the social links, Discover's cover poster (its square photo without one), and the Filmography button
+        once the person's plex.tv key is known."""
+        self.setProperty('person.summary', util.summaryForBox(details.get('summary', '')))
+        born, died = self.lifeLines(details.get('birthDate', ''), details.get('deathDate', ''))
+        self.setProperty('person.born', born)
+        self.setProperty('person.died', died)
+        self.setSocialLinks(details.get('external') or [])
+
+        thumb = details.get('coverPoster') or details.get('thumb', '')
+        if thumb:
+            self.setProperty('person.thumb', self.role.server.getImageTranscodeURL(thumb, *self.thumbDim()))
+
+        tag_key = details.get('tagKey', '')
+        if tag_key and not getattr(self.role, 'tagKey', None):
+            self.role.tagKey = tag_key
+            self.fetchDiscoverCredits()
+        self.updateFilmographyButton()
+        self.focusDefault()
+
+    def lifeLines(self, birthDate, deathDate):
+        """The born and died lines' dates (the template puts "Born" and "Died" before them), '' for none: the age
+        with the birth while they're alive, with the death after."""
+        age = self.calculateAge(birthDate, deathDate) if birthDate else None
+        born = self.formatDate(birthDate) if birthDate else ''
+        died = self.formatDate(deathDate) if deathDate else ''
+        if age is not None:
+            if died:
+                died = u'{0} ({1})'.format(died, age)
+            elif born:
+                born = u'{0} ({1})'.format(born, age)
+        return born, died
+
+    def setSocialLinks(self, links):
+        """The social link lines (SOCIAL_SLOTS): each network's icon and the handle, in Discover's order; '' hides a
+        line."""
+        links = [link for link in links if link.get('id')]
+        for i in range(self.SOCIAL_SLOTS):
+            icon = label = ''
+            if i < len(links):
+                source = (links[i].get('source') or '').lower()
+                icon = 'script.plex/social/{0}.png'.format(source if source in self.SOCIAL_ICONS else 'link')
+                label = links[i].get('id')
+            self.setProperty('person.social.{0}.icon'.format(i), icon)
+            self.setProperty('person.social.{0}.label'.format(i), label)
+
+    def updateFilmographyButton(self):
+        """The Filmography button shows once the person's plex.tv key is known - Discover's credits are asked for by
+        it - and never in local mode."""
+        self.setBoolProperty('filmography.available',
+                             bool(getattr(self.role, 'tagKey', None)) and not plexnetUtil.LOCAL_MODE)
+
+    def focusDefault(self):
+        """The Modern (2027) theme's first focus: the Filmography button, or the bio without one - each shows once its
+        property is set, after the skin's own default was tried. Never away from where the user has gone."""
+        if self.getFocusId() not in (0, self.SUMMARY_BUTTON_ID):
+            return
+        if self.getProperty('filmography.available'):
+            target = self.FILMOGRAPHY_BUTTON_ID
+        elif self.getProperty('person.summary') and not self.getFocusId():
+            target = self.SUMMARY_BUTTON_ID
+        else:
+            return
+        kodigui.waitForVisibility(target, amount=1)
+        self.setFocusId(target)
+
+    def summaryButtonClicked(self):
+        """The whole bio, as pre-play's summary box opens the whole summary."""
+        details = self.personDetails or {}
+        if details.get('summary'):
+            info.showSummary(details.get('name') or self.role.tag, details.get('summary'))
+
+    def openFilmography(self):
+        """Every credit Discover has for the person, by type (filmography.FilmographyWindow), with what this screen
+        has fetched already."""
+        from . import filmography
+        self.openWindow(filmography.FilmographyWindow, role=self.role, groups=self.discoverGroups or None,
+                        present=self.libraryGuids)
+
+    def updateMixed(self):
+        """The Modern (2027) theme's filter button shows only for a filmography of both films and shows (filmography.mixed)."""
+        if not self.modern2027Layout:
+            return
+        types = set(getattr(item, 'type', None) for item in self.filmographyAllItems)
+        self.setBoolProperty('filmography.mixed', 'movie' in types and 'show' in types)
 
     def formatDate(self, dateStr):
         if not dateStr:
