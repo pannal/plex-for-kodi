@@ -988,7 +988,7 @@ def backgroundFromArt(art, width=1920, height=1080, background=colors.noAlpha.Ba
 CLEAR_LOGO_MIN_RATIO = 2.5
 
 
-def clearLogoAspect(item, logo):
+def clearLogoAspect(item, logo, cache_only=False):
     """
     The logo's width/height, or None when it can't be measured.
 
@@ -999,8 +999,10 @@ def clearLogoAspect(item, logo):
     """
     from lib.data_cache import dcm
 
-    cached = dcm.getCacheData('clear_logo_aspect', str(logo))
-    if cached:
+    # A lookup on a worker can finish after a server switch.
+    server_uuid = getattr(getattr(item, 'server', None), 'uuid', None)
+    cached = dcm.getCacheData('clear_logo_aspect', str(logo), server_uuid=server_uuid)
+    if cached or cache_only:
         return cached
 
     try:
@@ -1017,11 +1019,11 @@ def clearLogoAspect(item, logo):
         return None
 
     ratio = round(w / float(h), 3)
-    dcm.setCacheData('clear_logo_aspect', str(logo), ratio)
+    dcm.setCacheData('clear_logo_aspect', str(logo), ratio, server_uuid=server_uuid)
     return ratio
 
 
-def clearLogoFrom(item, width, height):
+def clearLogoFrom(item, width, height, cache_only=False):
     """
     The item's clear logo scaled to its control, or '' when it has none or the user doesn't want them.
 
@@ -1032,6 +1034,8 @@ def clearLogoFrom(item, width, height):
     minSize is off, unlike everywhere else: it makes the server scale until the box is covered and crop the
     overflow, which is what you want for a poster and never for a logo - a wide wordmark would be blown up
     until its height filled the box and then have its sides cut off. Off means fit inside the box instead.
+
+    With cache_only, return None when the logo still needs measuring.
     """
     if not getSetting('clear_logos', True):
         return ''
@@ -1043,7 +1047,9 @@ def clearLogoFrom(item, width, height):
 
     # too square to read as a wordmark: fall back to the written title. Unmeasurable logos are shown, so a
     # server that won't answer the probe costs nothing more than the odd squarish logo slipping through.
-    ratio = clearLogoAspect(item, logo)
+    ratio = clearLogoAspect(item, logo, cache_only=cache_only)
+    if cache_only and ratio is None:
+        return None
     if ratio is not None and ratio < CLEAR_LOGO_MIN_RATIO:
         return ''
 

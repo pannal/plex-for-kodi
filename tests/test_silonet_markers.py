@@ -62,7 +62,8 @@ class SiloMarkersTest(KodiTestCase):
         ensure_plex_interface()
 
     def played(self, watch):
-        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201), watch)
+        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201),
+                              routes={BASE + '/watch/movie-tmdb-718821': watch})
         movie = tile(server(session), MOVIE).reload()
         plexplayer.PlexPlayer(movie, 0).build()
         self.session = session
@@ -71,7 +72,7 @@ class SiloMarkersTest(KodiTestCase):
     def test_the_played_files_markers(self):
         movie = self.played(ok(WATCH))
 
-        self.assertEqual(self.session.calls[3]['url'], BASE + '/watch/movie-tmdb-718821')
+        self.assertIn(BASE + '/watch/movie-tmdb-718821', [call['url'] for call in self.session.calls])
         self.assertEqual(
             [(m.type, m.startTimeOffset.asInt(), m.endTimeOffset.asInt(), m.final.asBool()) for m in movie.markers],
             [('intro', 30000, 95500, False), ('recap', 0, 29000, False), ('credits', 7000000, 7342000, True)],

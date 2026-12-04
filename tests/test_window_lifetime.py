@@ -70,6 +70,22 @@ class WindowLifetimeTest(KodiTestCase):
     def assertNoSubscribers(self, emitter):
         self.assertFalse(any(signal.slots for signal in emitter._signals.values()))
 
+    def test_a_released_library_host_does_not_trigger_a_full_collection(self):
+        class Host:
+            def __init__(self, *args, **kwargs):
+                self._multiWindow = kwargs['multi_window']
+
+            def modal(self):
+                pass
+
+        class Screen(kodigui.MultiWindow):
+            bgXML = path = theme = res = 'test'
+
+        with patch.object(kodigui, '_MWBackground', Host), patch.object(gc, 'collect') as collect:
+            screen = Screen.open(windows=[object])
+        self.assertIsNone(screen.exitCommand)
+        collect.assert_not_called()
+
     def seekDialog(self, server):
         handler = SimpleNamespace(player=SimpleNamespace(video=SimpleNamespace(server=server)),
                                   playlist=None, useAlternateSeek=False)

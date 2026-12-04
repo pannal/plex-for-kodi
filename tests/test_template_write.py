@@ -11,6 +11,7 @@ import os
 import shutil
 import tempfile
 import time
+from unittest import mock
 
 from tests.base import make_engine
 
@@ -20,6 +21,39 @@ BULLET = chr(0x2022)
 
 
 class TemplateWriteTest(KodiTestCase):
+    def test_rebuilding_an_identical_window_preserves_the_existing_file(self):
+        with tempfile.TemporaryDirectory() as target:
+            engine = make_engine(target)
+            xml = '<window><label>Title</label></window>'
+            engine.write('same', xml)
+            path = os.path.join(target, 'script-plex-same.xml')
+            os.utime(path, (1, 1))
+            engine.write('same', xml)
+            self.assertEqual(os.stat(path).st_mtime, 1)
+            engine.write('same', xml.replace('Title', 'Other'))
+            with open(path, encoding='utf-8') as window:
+                self.assertIn('Other', window.read())
+
+    def test_an_extra_window_from_another_theme_does_not_force_a_rebuild(self):
+        from lib.templating import render
+
+        with tempfile.TemporaryDirectory() as target:
+            engine = make_engine(target)
+            expected = engine.templates_for('uno')
+            for name in expected + ['old-theme-only']:
+                engine.write(name, '<window />')
+            with mock.patch.object(render, 'engine', engine), \
+                    mock.patch.object(render, 'getSetting', side_effect=lambda name, default=None: {
+                        'theme_version': render.THEME_VERSION,
+                        'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
+                        'panel_dither': 'test-mode',
+                        'last_template_theme': 'uno',
+                    }.get(name, default)), \
+                    mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'), \
+                    mock.patch.object(engine, 'apply') as apply:
+                render.render_templates(theme='uno')
+            apply.assert_not_called()
+
     def test_non_ascii_window_is_written_without_waiting(self):
         target = tempfile.mkdtemp(prefix="um4k-write-")
         try:

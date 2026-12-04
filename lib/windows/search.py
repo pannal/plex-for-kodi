@@ -5,6 +5,7 @@ import re
 import threading
 import time
 import unicodedata
+from contextlib import nullcontext
 
 from kodi_six import xbmcgui, xbmc
 from plexnet import plexapp, plexobjects
@@ -100,7 +101,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         self.parentWindow = kwargs.get('parent_window')
         self.sectionID = kwargs.get('section_id')
         self.resultsThread = None
-        self.updateResultsTimeout = 0
+        self._resultsLock = threading.Lock()
+        self._searchRequest = None
         self.isActive = True
         self.useKodiKbd = util.getSetting('search_use_kodi_kbd')
 
@@ -205,28 +207,55 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         self.updateResults()
 
     def updateResults(self):
-        self.updateResultsTimeout = time.time() + 1
-        if not self.resultsThread or not self.resultsThread.is_alive():
-            self.resultsThread = threading.Thread(target=self._updateResults, name='search.update')
-            self.resultsThread.start()
+        query = self.edit.getText()
+        with self._resultsLock:
+            self._searchRequest = (time.monotonic() + 1, query)
+            if self.resultsThread is None:
+                self.resultsThread = threading.Thread(target=self._updateResults, name='search.update', daemon=True)
+                self.resultsThread.start()
 
     def _updateResults(self):
-        while time.time() < self.updateResultsTimeout and not util.MONITOR.waitForAbort(0.1):
-            pass
+        try:
+            while self.isActive and not self._closing and not util.MONITOR.abortRequested():
+                with self._resultsLock:
+                    request = self._searchRequest
+                    if request is None:
+                        self.resultsThread = None
+                        return
+                remaining = request[0] - time.monotonic()
+                if remaining > 0:
+                    if util.MONITOR.waitForAbort(min(remaining, 0.1)):
+                        return
+                    continue
+                try:
+                    self._reallyUpdateResults(request)
+                except Exception:  # noqa: BLE001 - A failed request must not discard a newer query.
+                    util.ERROR()
+                with self._resultsLock:
+                    if request is self._searchRequest:
+                        self._searchRequest = None
+        finally:
+            with self._resultsLock:
+                if self.resultsThread is threading.current_thread():
+                    self.resultsThread = None
 
-        self._reallyUpdateResults()
-
-    def _reallyUpdateResults(self):
-        query = self.edit.getText()
-        if query:
-            with self.propertyContext('searching'):
+    def _reallyUpdateResults(self, request):
+        query = request[1]
+        with self.propertyContext('searching') if query else nullcontext():
+            if query:
                 hubs = plexapp.SERVERMANAGER.selectedServer.hubs(count=10, search_query=query, section=self.sectionID)
                 if len(self.hubControls) == 1:
+                    with self._resultsLock:
+                        if request is not self._searchRequest or not self.isActive or self._closing:
+                            return
                     # the uno theme's one grid: one card per title, collections as themselves
                     hubs = dedupeResults(resolveCollections(dropShowNameEpisodes(hubs, query)))
-                self.showHubs(hubs)
-        else:
-            self.showSearchHistory()
+            with self._resultsLock:
+                if request is self._searchRequest and self.isActive and not self._closing:
+                    if query:
+                        self.showHubs(hubs)
+                    else:
+                        self.showSearchHistory()
 
     def sectionClicked(self, controlID):
         section = self.SECTION_BUTTONS[controlID]
