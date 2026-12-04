@@ -21,6 +21,7 @@ from . import pagination
 from . import playersettings
 from . import search
 from . import videoplayer
+from . import watchtogether
 from . import windowutils
 from .mixins.ratings import RatingsMixin
 from .mixins.playbackbtn import PlaybackBtnMixin
@@ -441,6 +442,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
         if self.video.type in ('episode', 'movie'):
             options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(self.video.getLibrarySectionTitle())})
 
+        if watchtogether.offers(self.video):
+            options.append({'key': 'watch_together', 'display': T(35260, 'Watch together')})
+
         if plexapp.ACCOUNT.isAdmin:
             options.append(dropdown.SEPARATOR)
             options.append({'key': 'refresh', 'display': T(33719, 'Refresh metadata')})
@@ -480,6 +484,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             self.processCommand(opener.sectionClicked(section,
                                                       came_from=self.video.ratingKey)
                                 )
+        elif choice['key'] == 'watch_together':
+            watchtogether.start(self.video, self)
         elif choice['key'] == 'delete':
             self.delete()
         elif choice['key'] == 'refresh':
