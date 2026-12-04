@@ -392,12 +392,24 @@ class Role(MediaTag):
                                     url.split('/')[2], data.tag, [c.tag for c in data]))
                                 
                                 for elem in list(data.findall('Directory')) + list(data.findall('Metadata')) + list(data):
-                                    if elem.get('summary') or elem.get('birthDate'):
+                                    # Discover's dates are bornAt/diedAt: birthDate/deathDate, read alone, were
+                                    # never there
+                                    born = elem.get('bornAt') or elem.get('birthDate')
+                                    if elem.get('summary') or born:
                                         util.DEBUG_LOG('Found rich actor metadata!')
                                         result['summary'] = elem.get('summary', result.get('summary', ''))
-                                        result['birthDate'] = elem.get('birthDate', result.get('birthDate', ''))
-                                        result['deathDate'] = elem.get('deathDate', result.get('deathDate', ''))
+                                        result['birthDate'] = born or result.get('birthDate', '')
+                                        result['deathDate'] = (elem.get('diedAt') or elem.get('deathDate')
+                                                               or result.get('deathDate', ''))
                                         result['birthPlace'] = elem.get('birthPlace', result.get('birthPlace', ''))
+                                        # social links: [{'source': 'instagram', 'sourceTitle': 'Instagram', 'id':
+                                        # handle, 'url': profile}]
+                                        result['external'] = [dict(ext.attrib) for ext in elem.findall('External')]
+                                        # the 2:3 portrait the uno theme's person screen shows: the same photo as
+                                        # thumb, framed wider
+                                        result['coverPoster'] = next(
+                                            (img.get('url') for img in elem.findall('Image')
+                                             if img.get('type') == 'coverPoster' and img.get('url')), '')
                                         if elem.get('thumb'):
                                             result['thumb'] = elem.get('thumb')
                                         break
@@ -609,13 +621,16 @@ class Role(MediaTag):
 
         return items
 
-    def getDiscoverCredits(self, credit_type=None):
+    def getDiscoverCredits(self, credit_type=None, titled=False):
         """
         Fetch full filmography from Plex's discover API (not just local library).
 
         Args:
             credit_type: None to return all credit groups, or a string like
                          'actor', 'director', 'producer' to filter to one group.
+            titled: with credit_type None, each group as (type_name, title, credits) - title being
+                    Discover's own name for it ('Appearances' for 'appeared'), as the uno theme's
+                    filmography screen shows it.
 
         Returns:
             When credit_type is None: list of (type_name, credits) tuples for each
@@ -669,7 +684,9 @@ class Role(MediaTag):
             for group in credit_groups:
                 group_type = group.get('type', '')
                 credits = group.get('Credit', [])
-                if credits:
+                if credits and titled:
+                    result.append((group_type, group.get('title') or group_type.title(), credits))
+                elif credits:
                     result.append((group_type, credits))
             util.DEBUG_LOG('getDiscoverCredits: Found {0} credit groups for {1}: {2}'.format(
                 len(result), self.tag, [r[0] for r in result]))
