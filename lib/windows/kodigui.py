@@ -7,6 +7,7 @@ import threading
 import time
 import traceback
 import os
+import weakref
 
 from kodi_six import xbmc
 from kodi_six import xbmcgui
@@ -23,6 +24,29 @@ MONITOR = None
 
 # Guards a window's panel colours against its rest timer painting colours since left (BaseFunctions._setPanelCorners())
 _PANEL_LOCK = threading.Lock()
+
+
+def _panelRested(ref, values):
+    """The panel for values, on the rest timer's thread, unless the colours have moved on since or the window has gone.
+    Where the dither is baked in, the small texture crossfades in first and the bake follows once that fade is over: a
+    crossfade between two bakes reads both full-screen images on every frame, which on a 4K Mali-G52 cost a tenth of the
+    frame rate on a slow scroll (2026-12-03). The bake's own fade is over the same colours: only the grain fades in.
+    The bake (0.1 s) holds no window, so one closed meanwhile goes the moment it is dropped (_startPanelTimer())."""
+    window = ref()
+    if window is None or not window._paintRested(values):
+        return
+    del window
+    started = time.time()
+    baked = panel_texture.bake(values)
+    window = ref()
+    if baked and window is not None:
+        window._fadeInBake(values, baked, started)
+
+
+def _panelBakeFadedIn(ref, values, baked):
+    window = ref()
+    if window is not None:
+        window._bakeFadedIn(values, baked)
 
 
 def themeShipsTemplates():
@@ -141,38 +165,38 @@ class BaseFunctions(object):
                 self._restPanel(values, self.PANEL_REST)
 
     def _restPanel(self, values, delay):
-        timer = threading.Timer(delay, self._panelRested, (values,))
+        self._startPanelTimer(delay, _panelRested, values)
+
+    def _startPanelTimer(self, delay, step, *args):
+        """step(a weak reference to this window, *args) on a timer thread after delay. Weak, as the window keeps the
+        timer (_panelTimer): a timer holding the window too made a cycle only a full collection frees, long after the
+        window closed, and Kodi leaves a Python window only once the object is freed. The library's grid then went
+        after its background had, and Kodi fell back to its own Home with the add-on still running (2026-12-03)."""
+        timer = threading.Timer(delay, step, (weakref.ref(self),) + args)
         timer.daemon = True
         self._panelTimer = timer
         timer.start()
 
-    def _panelRested(self, values):
-        """The panel for values, on the rest timer's thread, unless the colours have moved on since. Where the dither
-        is baked in, the small texture crossfades in first and the bake follows once that fade is over: a crossfade
-        between two bakes reads both full-screen images on every frame, which on a 4K Mali-G52 cost a tenth of the
-        frame rate on a slow scroll (2026-12-03). The bake's own fade is over the same colours: only the grain fades
-        in."""
+    def _paintRested(self, values):
+        """The small texture for values once the focus has rested (_panelRested()), unless the colours have moved on
+        since. Whether the bake follows."""
         if values != self._panelColors:
-            return
+            return False
         with _PANEL_LOCK:
             if values != self._panelColors:
-                return
+                return False
             small = panel_texture.textureFor(values)
             if small != self._panelTexture:  # the first colours' is already fading in
                 self._paintPanelTexture(small)
-        if panel_texture.mode() != panel_texture.BAKE:
-            return
-        started = time.time()
-        baked = panel_texture.bake(values)
-        if not baked:
-            return
+        return panel_texture.mode() == panel_texture.BAKE
+
+    def _fadeInBake(self, values, baked, started):
+        """The bake for values once its small texture has crossfaded in (PANEL_FADE from started), unless the colours
+        have moved on since."""
         with _PANEL_LOCK:
             if values == self._panelColors:
-                timer = threading.Timer(max(0.0, self.PANEL_FADE - (time.time() - started)), self._bakeFadedIn,
-                                        (values, baked))
-                timer.daemon = True
-                self._panelTimer = timer
-                timer.start()
+                self._startPanelTimer(max(0.0, self.PANEL_FADE - (time.time() - started)), _panelBakeFadedIn,
+                                      values, baked)
 
     def _bakeFadedIn(self, values, baked):
         """The bake for values, once its small texture has crossfaded in, unless the colours have moved on since."""
@@ -1644,8 +1668,13 @@ class MultiWindow(object):
 
         if self._current is not None:
             self._current.doClose()
+            # Kodi leaves a Python window for the one it came from (the background, still open) only once the object
+            # is freed: one a reference cycle kept would go with a later collection, after the background, and Kodi
+            # would fall back to its own Home.
+            ref = util.windowRef(self._current)
             self._current = None
             del self._currentOnAction
+            util.collectIfAlive(ref)
         self._next = None
 
     def setProperty(self, key, value):

@@ -86,6 +86,36 @@ class WindowLifetimeTest(KodiTestCase):
         self.assertIsNone(screen.exitCommand)
         collect.assert_not_called()
 
+    def test_a_closed_library_screen_goes_while_its_background_is_there(self):
+        # Kodi leaves a Python window for the one it came from (the library's background) only once the object is
+        # freed. One kept by a reference cycle went with the next full collection, after the background: Kodi then
+        # fell back to its own Home and the add-on ran on with no window (2026-12-03).
+        screens = []
+
+        class Grid:
+            xmlFile = path = theme = res = 'test'
+
+            def __init__(self, *args):
+                self.cycle = self
+                screens.append(weakref.ref(self))
+
+            def modal(self):
+                library._allClosed = True
+
+            def onAction(self, action):
+                pass
+
+            def doClose(self):
+                pass
+
+        library = kodigui.MultiWindow(windows=[Grid])
+        self.patch(kodigui, 'MONITOR', SimpleNamespace(abortRequested=lambda: False))
+        gc.disable()
+        self.addCleanup(gc.enable)
+        library._open()
+        self.assertEqual(len(screens), 1)
+        self.assertIsNone(screens[0]())
+
     def seekDialog(self, server):
         handler = SimpleNamespace(player=SimpleNamespace(video=SimpleNamespace(server=server)),
                                   playlist=None, useAlternateSeek=False)
