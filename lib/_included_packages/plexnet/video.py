@@ -461,7 +461,10 @@ class Video(media.MediaItem, AudioCodecMixin):
 
     @property
     def bestMedia(self):
-        return sorted(self.media(), key=lambda m: m.videoResolution)[0]
+        """The copy with the most pixels, the higher bitrate between equals, by height and bitrate as numbers: sorted
+        by videoResolution ('4k', '1080', 'sd'), which PlexValue compares as integers, a film with two copies raised
+        here and lost its captions. Raises ValueError with no media, which the captions catch."""
+        return max(self.media(), key=lambda m: (int(m.get('height') or 0), int(m.get('bitrate') or 0)))
 
     def meta_resolutionString(self, *args, **kwargs):
         try:

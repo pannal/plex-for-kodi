@@ -20,7 +20,10 @@ METADATA_RELATED_OTHER = 12
 
 class MediaItem(plexobjects.PlexObject):
     def __eq__(self, other):
-        return self.ratingKey == other.ratingKey
+        # anything without a ratingKey isn't this item, None most of all: `x in items` runs this for every entry
+        if other is None:
+            return False
+        return self.ratingKey == getattr(other, 'ratingKey', None)
 
     def __ne__(self, other):
         return not self.__eq__(other)

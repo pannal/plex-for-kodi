@@ -246,7 +246,7 @@ class PlexObject(Checks):
             return
 
         if util.DEBUG_REQUESTS:
-            util.DEBUG_LOG("Clearing cache for: {0}, {1}".format(self, urls))
+            util.DEBUG_LOG("Clearing cache for: {0}, {1}".format(self, [util.cleanToken(url) for url in urls]))
 
         from .asyncadapter import Session
         s = Session()
@@ -254,7 +254,7 @@ class PlexObject(Checks):
             try:
                 s.cache.delete_url(url)
             except Exception as e:
-                util.LOG('Failed to delete cached URL {0}: {1}', url, e)
+                util.LOG('Failed to delete cached URL {0}: {1}', util.cleanToken(url), e)
 
         # compact DB
         s.cache.vacuum()
