@@ -3764,8 +3764,8 @@ msgid "Play queue"
 msgstr ""
 
 msgctxt "#35400"
-msgid "Uno"
-msgstr "Uno"
+msgid "Gem"
+msgstr "Gem"
 
 msgctxt "#35401"
 msgid "Plex"
