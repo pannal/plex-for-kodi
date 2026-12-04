@@ -3588,3 +3588,15 @@ msgstr ""
 msgctxt "#35400"
 msgid "Uno"
 msgstr "Uno"
+
+msgctxt "#35401"
+msgid "Plex"
+msgstr ""
+
+msgctxt "#35402"
+msgid "Silo"
+msgstr ""
+
+msgctxt "#35403"
+msgid "Jellyfin"
+msgstr ""
