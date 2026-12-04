@@ -168,7 +168,7 @@ class Checks(object):
 
 class PlexObject(Checks):
     __slots__ = ("initpath", "key", "server", "container", "mediaChoice", "titleSort", "deleted", "_reloaded", "data",
-                 "_not_cachable")
+                 "_not_cachable", "reloadFailed")
     TYPE = None
     cachable = False
     is_watchlist = False
@@ -186,6 +186,7 @@ class PlexObject(Checks):
         # items initialized by containers that shouldn't be cached get this special attribute set, which overrides
         # cachable
         self._not_cachable = kwargs.get('not_cachable', False)
+        self.reloadFailed = False  # the last reload() couldn't get this item (deleted, or the server unreachable)
         self.data = data
 
         if data is None:
@@ -343,10 +344,12 @@ class PlexObject(Checks):
                     data = self.server.query(self.key, params=kwargs)
                 data = data[0]
                 self._reloaded = True
+                self.reloadFailed = False
             except Exception as e:
                 import traceback
                 traceback.print_exc()
                 util.ERROR(err=e)
+                self.reloadFailed = True
                 self.initpath = self.key
                 self.clearCache()
                 return self
@@ -446,6 +449,13 @@ class PlexObject(Checks):
         elem = data.find('Session')
         if elem is not None:
             return PlexObject(elem, self.initpath, server=self.server)
+        return None
+
+    def _findUltraBlurColors(self, data):
+        """The server's per-corner colours for the item's art (<UltraBlurColors>), or None."""
+        elem = data.find('UltraBlurColors')
+        if elem is not None:
+            return elem.attrib
         return None
 
     def getAbsolutePath(self, attr):

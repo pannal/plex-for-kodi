@@ -25,7 +25,7 @@ class HistoryItem(object):
         self.is_clear = is_clear
 
 
-class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
+class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.SidebarMixin):
     xmlFile = 'script-plex-search.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -39,7 +39,22 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
         902: 'movie',
         903: 'show',
         904: 'artist',
-        905: 'photo'
+        905: 'photo',
+        # the uno theme's type buttons
+        911: 'all',
+        912: 'movie',
+        913: 'show',
+        914: 'artist',
+        915: 'photo',
+        916: 'people',
+    }
+    # the result types each type button shows
+    SECTION_TYPES = {
+        'movie': ('movie',),
+        'show': ('show', 'season', 'episode'),
+        'artist': ('artist', 'album', 'track'),
+        'photo': ('photo', 'photodirectory'),
+        'people': ('actor', 'director'),
     }
 
     EDIT_CONTROL_ID = 650
@@ -83,11 +98,17 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
         self.isActive = True
         self.useKodiKbd = util.getSetting('search_use_kodi_kbd')
 
+    def sidebarSectionKey(self):
+        return windowutils.SEARCH_ENTRY
+
+    def searchButtonClicked(self):
+        pass  # the sidebar's Search entry, on Search already
+
     def onFirstInit(self):
-        self.hubControls = [
-            kodigui.ManagedControlList(self, 2100 + i, 5)
-            for i in range(self.SEARCH_HUB_COUNT)
-        ]
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        # no item to take colours from: the uno theme's neutral colour panel
+        self.setNeutralPanel()
+        self.hubControls = self.hubLists()
         self.historyList = kodigui.ManagedControlList(self, self.HISTORY_LIST_ID, self.MAX_HISTORY_ITEMS + 1)
 
         self.edit = kodigui.SafeControlEdit(self.EDIT_CONTROL_ID, 651, self, key_callback=self.updateFromEdit,
@@ -139,6 +160,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
         return False
 
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if 1000 < controlID < 1037:
             self.letterClicked(controlID)
         elif controlID in self.SECTION_BUTTONS:
@@ -155,6 +178,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
             self.historyItemClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         if 2099 < controlID < 2200:
             self.setProperty('hub.focus', str(controlID - 2100))
 
@@ -323,7 +347,18 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
             else:
                 self.isActive = False
 
-    def createListItem(self, hubItem):
+    def hubLists(self):
+        """The result lists the template has: a row per type from 2100 up (PM4K's own), or the one grid (the uno
+        theme's)."""
+        lists = []
+        for i in range(self.SEARCH_HUB_COUNT):
+            try:
+                lists.append(kodigui.ManagedControlList(self, 2100 + i, 5))
+            except RuntimeError:
+                break
+        return lists
+
+    def createListItem(self, hubItem, size=(256, 256)):
         if hubItem.TYPE in ('Genre', 'Director', 'Role'):
             if hubItem.TYPE == 'Genre':
                 thumb = (self.SECTION_TYPE_MAP.get(hubItem.librarySectionType) or {}).get('thumb', '')
@@ -331,18 +366,22 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
                 mli.setProperty('thumb.fallback', thumb)
             else:
                 mli = kodigui.ManagedListItem(
-                    hubItem.tag, hubItem.reasonTitle, thumbnailImage=hubItem.get('thumb').asTranscodedImageURL(256, 256), data_source=hubItem
+                    hubItem.tag, hubItem.reasonTitle, thumbnailImage=hubItem.get('thumb').asTranscodedImageURL(*size),
+                    data_source=hubItem
                 )
                 mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/role.png')
         else:
             if hubItem.TYPE == 'playlist':
-                mli = kodigui.ManagedListItem(hubItem.tag, thumbnailImage=hubItem.get('composite').asTranscodedImageURL(256, 256), data_source=hubItem)
+                mli = kodigui.ManagedListItem(hubItem.tag, data_source=hubItem,
+                                              thumbnailImage=hubItem.get('composite').asTranscodedImageURL(*size))
                 mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/{0}.png'.format(hubItem.playlistType == 'audio' and 'music' or 'movie'))
             elif hubItem.TYPE == 'photodirectory':
-                mli = kodigui.ManagedListItem(hubItem.title, thumbnailImage=hubItem.get('composite').asTranscodedImageURL(256, 256), data_source=hubItem)
+                mli = kodigui.ManagedListItem(hubItem.title, data_source=hubItem,
+                                              thumbnailImage=hubItem.get('composite').asTranscodedImageURL(*size))
                 mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/photo.png')
             else:
-                mli = kodigui.ManagedListItem(hubItem.title, thumbnailImage=hubItem.get('thumb').asTranscodedImageURL(256, 256), data_source=hubItem)
+                mli = kodigui.ManagedListItem(hubItem.title, data_source=hubItem,
+                                              thumbnailImage=hubItem.get('thumb').asTranscodedImageURL(*size))
                 if hubItem.TYPE in ('movie', 'clip'):
                     mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie.png')
                 elif hubItem.TYPE in ('artist', 'album', 'track'):
@@ -357,16 +396,14 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
     def showHubs(self, hubs):
         self.clearHubs()
         self.opaqueBackground(on=False)
+        # the uno theme's type buttons: shown once the search has found anything it can show, whichever type is
+        # chosen - one with nothing for this query can still be changed
+        self.setBoolProperty('has.results', any(h.size.asInt() > 0 and h.type in self.HUBMAP for h in hubs))
 
-        allowed = None
-        if self.getProperty('search.section') == 'movie':
-            allowed = ('movie',)
-        elif self.getProperty('search.section') == 'show':
-            allowed = ('show', 'season', 'episode')
-        elif self.getProperty('search.section') == 'artist':
-            allowed = ('artist', 'album', 'track')
-        elif self.getProperty('search.section') == 'photo':
-            allowed = ('photo', 'photodirectory')
+        allowed = self.SECTION_TYPES.get(self.getProperty('search.section'))
+        if len(self.hubControls) == 1:
+            self.setProperty('no.results', '' if self.showGrid(hubs, allowed) else '1')
+            return
 
         controlID = None
         i = 0
@@ -386,6 +423,81 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
             self.setProperty('no.results', '')
         else:
             self.setProperty('no.results', '1')
+
+    # Each art shape's size on the uno theme's result cards (art.type)
+    ART_SIZES = {'poster': (133, 200), 'square': (133, 133), 'circle': (133, 133), 'ar16x9': (133, 75)}
+
+    def showGrid(self, hubs, allowed):
+        """The uno theme's one grid: every type's results in the rows' order, those the type button allows. Whether
+        it found any."""
+        items = []
+        for hub in hubs:
+            if allowed and hub.type not in allowed or hub.size.asInt() <= 0:
+                continue
+            info = self.HUBMAP.get(hub.type)
+            if not info:
+                util.DEBUG_LOG('Unhandled hub type: {0}', hub.type)
+                continue
+            for hubItem in hub.items:
+                mli = self.createListItem(hubItem, size=util.scaleResolution(*self.ART_SIZES[info['type']]))
+                if mli:
+                    mli.setProperty('art.type', info['type'])
+                    mli.setProperty('subtitle', self.subtitle(hubItem))
+                    mli.setLabel2(self.typeLine(hubItem))
+                    items.append(mli)
+        grid = self.hubControls[0]
+        grid.reset()
+        grid.addItems(items)
+        if items:
+            self.opaqueBackground()
+        return bool(items)
+
+    # A result's type, last on the line under its title in the uno theme's grid (typeLine())
+    TYPE_NAMES = {
+        'movie': (35144, 'Movie'),
+        'show': (32456, 'Show'),
+        'season': (35146, 'Season'),
+        'episode': (35145, 'Episode'),
+        'artist': (32462, 'Artist'),
+        'album': (34043, 'Album'),
+        'track': (35147, 'Track'),
+        'photo': (35148, 'Photo'),
+        'photodirectory': (35149, 'Photo album'),
+        'playlist': (35150, 'Playlist'),
+        'Role': (32473, 'Actor'),
+        'Director': (32474, 'Director'),
+    }
+
+    def typeLine(self, hubItem):
+        """The line under a result's title: what tells it apart - a film's or show's year, a season's show, an
+        episode's number (its show is on the line over it, subtitle()), an album's or track's artist - then its
+        type."""
+        kind = hubItem.TYPE
+        parts = []
+        if kind in ('movie', 'show'):
+            parts.append(hubItem.get('year', ''))
+        elif kind == 'season':
+            parts.append(hubItem.get('parentTitle', ''))
+        elif kind == 'episode':
+            season, episode = hubItem.get('parentIndex', ''), hubItem.get('index', '')
+            if season and episode:
+                parts.append(u'{0} {1}'.format(T(32310, 'S{}').format(season), T(32311, 'E{}').format(episode)))
+        elif kind == 'album':
+            parts.append(hubItem.get('parentTitle', ''))
+        elif kind == 'track':
+            parts.append(hubItem.get('grandparentTitle', ''))
+        name = self.TYPE_NAMES.get(kind)
+        if name:
+            parts.append(T(*name))
+        return u' \u00b7 '.join(u'{0}'.format(part) for part in parts if part)
+
+    def subtitle(self, hubItem):
+        """The line over the type line: an episode's show, a film's or show's edition; nothing for anything else."""
+        if hubItem.TYPE == 'episode':
+            return hubItem.get('grandparentTitle', '')
+        if hubItem.TYPE in ('movie', 'show'):
+            return u'{0}'.format(hubItem.get('editionTitle') or '')
+        return ''
 
     def showHub(self, hub, idx):
         util.DEBUG_LOG('Showing search hub: {0} at {1}', hub.type, idx)
@@ -414,6 +526,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
     def clearHubs(self):
         self.opaqueBackground(on=False)
         self.setProperty('no.results', '')
+        self.setProperty('has.results', '')
         for i, control in enumerate(self.hubControls):
             control.reset()
             hub_id = 2100 + i

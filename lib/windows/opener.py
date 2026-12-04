@@ -153,28 +153,29 @@ def playlistClicked(pl, **kwargs):
 
 
 def collectionClicked(collection, **kwargs):
+    from . import kodigui
+    if kodigui.themeShipsTemplates():
+        # the uno theme's Collection screen
+        from . import collection as collection_window
+        return handleOpen(collection_window.CollectionWindow, collection=collection, **kwargs)
     return sectionClicked(collection, **kwargs)
 
 
-def sectionClicked(section, filter_=None, **kwargs):
+def sectionClicked(section, filter_=None, item_type=None, **kwargs):
     from . import library
-    # a section pinned to the top bar as an item-type view opens in that type; __dict__ is
-    # deliberate, PlexObject.__getattr__ invents an empty attribute for anything asked of it
-    library.ITEM_TYPE = section.__dict__.get('itemType') or section.TYPE
+    # item_type: the grid in that type (the uno theme's Collections tab); a section pinned to the top bar as an
+    # item-type view opens in that type; __dict__ is deliberate, PlexObject.__getattr__ invents an empty attribute
+    # for anything asked of it
+    library.ITEM_TYPE = item_type or section.__dict__.get('itemType') or section.TYPE
     key = section.key
     if not key.isdigit():
         key = section.getLibrarySectionId()
     viewtype = util.getSetting('viewtype.{0}.{1}'.format(section.server.uuid, key))
-    if section.TYPE in ('artist', 'photo', 'photodirectory'):
-        default = library.VIEWS_SQUARE.get(viewtype)
-        return handleOpen(
-            library.LibraryWindow, windows=library.VIEWS_SQUARE.get('all'), default_window=default, section=section, filter_=filter_, **kwargs
-        )
-    else:
-        default = library.VIEWS_POSTER.get(viewtype)
-        return handleOpen(
-            library.LibraryWindow, windows=library.VIEWS_POSTER.get('all'), default_window=default, section=section, filter_=filter_, **kwargs
-        )
+    views = library.viewsFor(section)
+    return handleOpen(
+        library.LibraryWindow, windows=views.get('all'), default_window=views.get(viewtype), section=section,
+        filter_=filter_, **kwargs
+    )
 
 
 def genreClicked(genre, **kwargs):

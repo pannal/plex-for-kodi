@@ -15,6 +15,7 @@ class Audio(media.MediaItem):
             setattr(self, k, plexobjects.PlexValue(v, self))
 
         self.key = plexobjects.PlexValue(self.key.replace('/children', ''), self)
+        self.ultraBlurColors = self._findUltraBlurColors(data)
 
     def isMusicItem(self):
         return True
@@ -24,9 +25,24 @@ class Audio(media.MediaItem):
 class Artist(Audio, media.RelatedMixin):
     TYPE = 'artist'
 
+    # the album types PMS lists under Related, each as its own list (the uno theme's artist rows)
+    OTHER_ALBUM_HUBS = (
+        ("liveAlbums", "artist.albums.live"),
+        ("compilationAlbums", "artist.albums.compilation"),
+        ("singleAlbums", "artist.albums.singles"),
+        ("soundtrackAlbums", "artist.albums.soundtrack"),
+        ("demoAlbums", "artist.albums.demo"),
+        ("remixAlbums", "artist.albums.remix"),
+    )
+
     def _setData(self, data):
         Audio._setData(self, data)
         self.otherAlbums = []
+        for attr, _hub_id in self.OTHER_ALBUM_HUBS:
+            setattr(self, attr, [])
+        # <PopularLeaves> (asked for with includePopularLeaves=1) sits beside <Related>, keyed by its full listing
+        self.popularTracks = []
+        self.popularTracksKey = None
         if self.isFullObject():
             self.countries = plexobjects.PlexItemList(data, media.Country, media.Country.TYPE, server=self.server)
             self.genres = plexobjects.PlexItemList(data, media.Genre, media.Genre.TYPE, server=self.server)
@@ -37,6 +53,14 @@ class Artist(Audio, media.RelatedMixin):
                                                               "artist.albums.demo",
                                                               "artist.albums.remix",
                                                               "artist.albums.compilation"))
+            for attr, hub_id in self.OTHER_ALBUM_HUBS:
+                setattr(self, attr, self.relatedHubs(data, Album, hub_id))
+            popular = data.find("PopularLeaves")
+            # the artist's container: these tracks come with no listing of their own to carry their section
+            self.popularTracks = plexobjects.PlexItemList(popular, Track, "Track", server=self.server,
+                                                          container=self.container)
+            if popular is not None:
+                self.popularTracksKey = popular.get("key") or None
 
     def albums(self):
         path = '%s/children' % self.key

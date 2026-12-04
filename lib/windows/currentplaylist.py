@@ -11,6 +11,7 @@ from . import busy
 from . import dropdown
 from . import kodigui
 from . import opener
+from . import panel_colors
 from . import windowutils
 
 
@@ -110,6 +111,7 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.setFocusId(self.PLAYLIST_LIST_ID)
         self.commonInit()
         self.updateProperties()
+        self.updateFromTrack()
         self._updatePlayQueueHook()
         player.PLAYER.on('playlist.changed', self.playQueueCallback)
 
@@ -174,11 +176,32 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.selectedOffset = 0
         self.duration = None
         self.setDuration()
+        self.updateFromTrack()
 
     def onAudioChanged(self, *args, **kwargs):
         util.setGlobalProperty('ignore_spinner', '')
         self.ignoreStopCommands = False
         self.setDuration()
+        self.updateFromTrack()
+
+    COVER_FALLBACK = 'script.plex/thumb_fallbacks/music.png'
+
+    def updateFromTrack(self, track=None):
+        """cover.url, the uno theme's cover: the track's (by default the one playing), at the player's own list item
+        size so the two share Kodi's texture cache. Set on each track start and never cleared, unlike
+        Player.Art(thumb), which empties for the moment between two tracks and so flashed the stand-in through."""
+        track = track or player.PLAYER.currentTrack()
+        if not track:
+            return
+        thumb = track.defaultThumb
+        self.setProperty('cover.url', (thumb and thumb.asTranscodedImageURL(640, 640)) or self.COVER_FALLBACK)
+        # the colour panel, the whole background here: the track's album's cover's colours (panel_colors.py: one
+        # request per album, kept), else the track's own, or a stand-in seeded on its album so a whole album shares one
+        if util.addonSettings.dynamicBackgrounds:
+            panel_colors.warmCovers([track])
+            self._setPanelCorners(util.backgroundPanelCorners(
+                panel_colors.coloursFor(track),
+                seed=track.get('parentRatingKey') or track.get('ratingKey') or track.get('title')))
 
     def repeatButtonClicked(self):
         if player.PLAYER.handler.playQueue and player.PLAYER.handler.playQueue.isRemote:
@@ -282,6 +305,10 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         label2 = '{0} / {1}'.format(pi['artist'][0], pi['album'])
         plexInfo = pi['comment']
         mli = kodigui.ManagedListItem(pi['title'], label2, thumbnailImage=pi['thumbnail'], data_source=pi)
+        # the uno theme's row: its own title and second line (artist and album, paired as its now-playing line does)
+        mli.setProperty('track.title', pi['title'])
+        mli.setProperty('track.artist', u'{0} \u2022 {1}'.format(pi['artist'][0], pi['album']))
+        mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/music.png')
         mli.setProperty('track.duration', util.simplifiedTimeDisplay(pi['duration'] * 1000))
         if plexInfo.startswith('PLEX-'):
             mli.setProperty('track.ID', plexInfo.split('-', 1)[-1].split(':', 1)[0])

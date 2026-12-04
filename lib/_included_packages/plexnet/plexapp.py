@@ -122,7 +122,7 @@ class App(signalsmixin.SignalsMixin):
             util.DEBUG_LOG('Canceling App() timers...')
             self.cancelAllTimers()
 
-        if SERVERMANAGER.selectedServer:
+        if SERVERMANAGER and SERVERMANAGER.selectedServer:  # none before a server type started
             util.DEBUG_LOG('Closing server...')
             SERVERMANAGER.selectedServer.close()
 
