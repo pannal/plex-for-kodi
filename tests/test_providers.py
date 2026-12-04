@@ -5,6 +5,7 @@ One setting, server_type, names the server type; unset means first start. Only t
 chosen provider's start-up module is imported.
 """
 
+from types import SimpleNamespace
 from typing import ClassVar
 from unittest.mock import patch
 
@@ -13,7 +14,7 @@ from kodienv import ENV
 ENV.abort_requested = True
 from lib import providers, util
 
-from .base import KodiTestCase
+from .base import KodiTestCase, ensure_plex_interface
 
 
 class ProvidersTest(KodiTestCase):
@@ -59,3 +60,32 @@ class ProvidersTest(KodiTestCase):
             self.assertTrue(providers.init("silo"))
             self.assertTrue(providers.init("jellyfin", previous="old-server"))
         self.assertEqual(Module.calls, ["init", ("switch", "old-server")])
+
+    def test_a_silo_or_jellyfin_start_announces_its_server_and_account(self):
+        # PM4K's playback settings and data cache follow change:selectedServer (sent by Plex's server manager); a
+        # Silo or Jellyfin start sets plexapp.SERVERMANAGER and plexapp.ACCOUNT itself, so providers.init() tells them
+        ensure_plex_interface()
+        from plexnet import plexapp
+
+        server = SimpleNamespace(uuid="jellyfin-server-0001")
+        account = SimpleNamespace(ID="user-1")
+
+        class Module:
+            @staticmethod
+            def init():
+                plexapp.SERVERMANAGER = SimpleNamespace(selectedServer=server)
+                plexapp.ACCOUNT = account
+                return True
+
+        heard = []
+
+        def onChange(**kwargs):
+            heard.append(kwargs.get("server"))
+
+        plexapp.util.APP.on("change:selectedServer", onChange)
+        self.addCleanup(plexapp.util.APP.off, "change:selectedServer", onChange)
+        with patch.object(providers, "load", return_value=Module), \
+                patch.object(plexapp, "SERVERMANAGER", None), patch.object(plexapp, "ACCOUNT", None):
+            self.assertTrue(providers.init("jellyfin"))
+            self.assertEqual(heard, [server])
+            self.assertIsNotNone(plexapp.util.INTERFACE.playbackManager(SimpleNamespace(ratingKey="item-1")))
