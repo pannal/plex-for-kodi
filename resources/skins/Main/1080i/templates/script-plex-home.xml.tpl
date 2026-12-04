@@ -327,6 +327,63 @@
 {% endblock content %}
 
 {% block header %}
+<!-- before the header (group 200): its user menu and server list draw over these -->
+<control type="group">
+    <visible>String.IsEmpty(Window.Property(busy)) + !String.IsEmpty(Window.Property(no.content))</visible>
+    <posx>0</posx>
+    <posy>{{ vscale(465) }}</posy>
+    <control type="label">
+        <scroll>false</scroll>
+        <posx>60</posx>
+        <posy>0</posy>
+        <width>1800</width>
+        <height>{{ vscale(35) }}</height>
+        <font>font13</font>
+        <align>center</align>
+        <textcolor>FFFFFFFF</textcolor>
+        <label>[B]$ADDON[{{ core.addon_id }} 32452][/B]</label>
+    </control>
+    <control type="label">
+        <scroll>false</scroll>
+        <posx>60</posx>
+        <posy>{{ vscale(60) }}</posy>
+        <width>1800</width>
+        <height>{{ vscale(35) }}</height>
+        <font>font13</font>
+        <align>center</align>
+        <textcolor>FFCCCCCC</textcolor>
+        <label>$ADDON[{{ core.addon_id }} 32453]</label>
+    </control>
+</control>
+
+<control type="group">
+    <visible>String.IsEmpty(Window.Property(busy)) + !String.IsEmpty(Window.Property(loading.content))</visible>
+    <posx>0</posx>
+    <posy>{{ vscale(465) }}</posy>
+    <control type="label">
+        <scroll>false</scroll>
+        <posx>60</posx>
+        <posy>0</posy>
+        <width>1800</width>
+        <height>{{ vscale(35) }}</height>
+        <font>font13</font>
+        <align>center</align>
+        <textcolor>FFFFFFFF</textcolor>
+        <label>[B]$ADDON[{{ core.addon_id }} 34020][/B]</label>
+    </control>
+    <control type="label">
+        <scroll>false</scroll>
+        <posx>60</posx>
+        <posy>{{ vscale(60) }}</posy>
+        <width>1800</width>
+        <height>{{ vscale(35) }}</height>
+        <font>font13</font>
+        <align>center</align>
+        <textcolor>FFCCCCCC</textcolor>
+        <label>[B]$ADDON[{{ core.addon_id }} 34021][/B]</label>
+    </control>
+</control>
+
 <control type="group" id="200">
     <animation effect="slide" end="0,{{ vscale(-135) }}" time="200" tween="sine" easing="inout" condition="!String.IsEmpty(Window(10000).Property(script.plex.off.sections)) + !ControlGroup(200).HasFocus(0)">Conditional</animation>
     <defaultcontrol always="true">201</defaultcontrol>
@@ -1124,62 +1181,6 @@
         <height>1080</height>
         <texture colordiffuse="99606060">script.plex/white-square.png</texture>
         {% include "includes/scale_background.xml.tpl" %}
-    </control>
-</control>
-
-<control type="group">
-    <visible>String.IsEmpty(Window.Property(busy)) + !String.IsEmpty(Window.Property(no.content))</visible>
-    <posx>0</posx>
-    <posy>{{ vscale(465) }}</posy>
-    <control type="label">
-        <scroll>false</scroll>
-        <posx>60</posx>
-        <posy>0</posy>
-        <width>1800</width>
-        <height>{{ vscale(35) }}</height>
-        <font>font13</font>
-        <align>center</align>
-        <textcolor>FFFFFFFF</textcolor>
-        <label>[B]$ADDON[{{ core.addon_id }} 32452][/B]</label>
-    </control>
-    <control type="label">
-        <scroll>false</scroll>
-        <posx>60</posx>
-        <posy>{{ vscale(60) }}</posy>
-        <width>1800</width>
-        <height>{{ vscale(35) }}</height>
-        <font>font13</font>
-        <align>center</align>
-        <textcolor>FFCCCCCC</textcolor>
-        <label>$ADDON[{{ core.addon_id }} 32453]</label>
-    </control>
-</control>
-
-<control type="group">
-    <visible>String.IsEmpty(Window.Property(busy)) + !String.IsEmpty(Window.Property(loading.content))</visible>
-    <posx>0</posx>
-    <posy>{{ vscale(465) }}</posy>
-    <control type="label">
-        <scroll>false</scroll>
-        <posx>60</posx>
-        <posy>0</posy>
-        <width>1800</width>
-        <height>{{ vscale(35) }}</height>
-        <font>font13</font>
-        <align>center</align>
-        <textcolor>FFFFFFFF</textcolor>
-        <label>[B]$ADDON[{{ core.addon_id }} 34020][/B]</label>
-    </control>
-    <control type="label">
-        <scroll>false</scroll>
-        <posx>60</posx>
-        <posy>{{ vscale(60) }}</posy>
-        <width>1800</width>
-        <height>{{ vscale(35) }}</height>
-        <font>font13</font>
-        <align>center</align>
-        <textcolor>FFCCCCCC</textcolor>
-        <label>[B]$ADDON[{{ core.addon_id }} 34021][/B]</label>
     </control>
 </control>
 
