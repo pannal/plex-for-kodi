@@ -3,6 +3,7 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 
 import json
+import math
 import sys
 import datetime
 import types
@@ -18,6 +19,7 @@ import lib.cache
 from lib import kodi_util
 from lib import util
 from lib import genres
+from lib import skin_fonts
 from lib import actions
 from lib import providers
 from lib.util import T
@@ -1817,12 +1819,13 @@ class SettingsPickerDialog(dialog.SelectDialog):
             lines = self._descLines.get(desc)
             if lines is None:
                 lines = self._descLines[desc] = max(1, min(util.wrappedLines(desc), self.MAX_LINES))
-            height = lines * self.LINE_HEIGHT + 2 * self.PAD
+            # the skin's own lines, where they are taller than Inter's
+            text = int(math.ceil(lines * skin_fonts.line_height('font10', self.LINE_HEIGHT)))
+            height = text + 2 * self.PAD
             if height != self._descHeight:
                 self._descHeight = height
                 try:
-                    self.getControl(self.DESC_TEXT_ID).setHeight(
-                        util.vscalei(lines * self.LINE_HEIGHT + self.DESCENDER_ROOM))
+                    self.getControl(self.DESC_TEXT_ID).setHeight(util.vscalei(text + self.DESCENDER_ROOM))
                     self.getControl(self.DESC_BACKDROP_ID).setHeight(util.vscalei(height))
                     self.getControl(self.DESC_SHADOW_ID).setHeight(util.vscalei(height + 80))
                 except (RuntimeError, SystemError) as e:
