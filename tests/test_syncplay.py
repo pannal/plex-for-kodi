@@ -578,7 +578,9 @@ class SyncPlaySessionAndMenusTest(KodiTestCase):
 
         lib_util.setSetting('server_type', 'jellyfin')
         srv = make_server(FakeSession())
-        menu = ['Refresh Users', 'Watch together', 'Switch server', 'Settings', 'Sign Out', 'Minimize', 'Exit']
+        # UM4K adds Change server type (the server picker) before Settings
+        menu = ['Refresh Users', 'Watch together', 'Switch server', 'Change server type', 'Settings', 'Sign Out',
+                'Minimize', 'Exit']
         in_group = mock.Mock(active=True)
         in_group.controller.group_name = 'Friday Film'
         for current in (None, in_group):
