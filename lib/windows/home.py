@@ -2373,6 +2373,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('change:map_button_home', util.homeButtonMapped)
         plexapp.util.APP.on('loaded:server_connections', self.checkPlexDirectHosts)
         plexapp.util.APP.on('account:response', self.displayServerAndUser)
+        plexapp.util.APP.on('account:online', self.onAccountOnline)
         plexapp.util.APP.on('account:session_ended', self.onSessionEnded)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
@@ -2407,6 +2408,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('change:map_button_home', util.homeButtonMapped)
         plexapp.util.APP.off('loaded:server_connections', self.checkPlexDirectHosts)
         plexapp.util.APP.off('account:response', self.displayServerAndUser)
+        plexapp.util.APP.off('account:online', self.onAccountOnline)
         plexapp.util.APP.off('account:session_ended', self.onSessionEnded)
         plexapp.util.APP.off('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
@@ -2869,6 +2871,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if items:
             self.tabList.selectItem(0)
 
+    def showLibraryEmpty(self, section, empty):
+        """A library's rows came back with nothing in any of them (empty), or not: the uno theme's "This library is
+        empty" (Window.Property(library.empty)), and its tabs row only while it has content (library.markSectionEmpty())."""
+        from . import library
+        self.setBoolProperty('library.empty', empty)
+        if library.markSectionEmpty(section, empty):
+            self._tabsSection = None
+            self.showSectionTabs(section)
+
     def sectionTabClicked(self):
         mli = self.tabList and self.tabList.getSelectedItem()
         if not mli:
@@ -3076,6 +3087,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def setDirty(self, *args, **kwargs):
         self._reloadOnReinit = True
         self.cacheSpoilerSettings()
+
+    def onAccountOnline(self, *args, **kwargs):
+        """plex.tv answers after the account went offline (MyPlexAccount.scheduleOfflineRetry()): what offline mode
+        turned off - the Watchlist's sidebar entry and rows - comes back as Home is shown again (onReInit()'s
+        serverRefresh()), as when the Watchlist setting comes on. The item screens show its buttons when shown again
+        (WatchlistUtilsMixin.watchlist_reinit())."""
+        self.setDirty()
 
     def setHostsDirty(self, *args, **kwargs):
         self._recheckPD = True
@@ -4520,6 +4538,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # passes can never mutate the same hub controls concurrently.
         with self.lock:
             self.setBoolProperty('no.content', False)
+            self.setBoolProperty('library.empty', False)
             if not update:
                 self.setProperty('drawing', '1')
             if self.hasRail:
@@ -4709,6 +4728,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if not hasContent:
             self.setBoolProperty('no.content', True)
+        if self.hasRail and not is_home and not getattr(hubs, 'invalid', False):
+            # a library's rows, fetched: one with anything in it always has a Recently Added row with items - every
+            # row, shown or not, as hiding rows doesn't empty the library
+            self.showLibraryEmpty(section, not any(hub.items for hub in hubs))
 
         # store last visited hubslist identifier (e.g. section key or None for Home)
         self.lastHubs = hubs.identifier
@@ -4810,7 +4833,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         mli.setProperty('episode.number', obj.index and T(32311, 'E').format(obj.index) or '')
         if not obj.isWatched:
             mli.setProperty('unwatched', '1')
-        mli.setBoolProperty('watched', obj.isFullyWatched)
+        mli.setBoolProperty('watched', obj.isPlayed)
         return mli
 
     def createSeasonListItem(self, obj, wide=False):
@@ -4819,10 +4842,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/show.png')
         mli.setLabel2(obj.title)
 
-        if not obj.isWatched:
+        if not obj.isPlayed:
             mli.setProperty('unwatched.count', str(obj.unViewedLeafCount))
             mli.setBoolProperty('unwatched.count.large', obj.unViewedLeafCount > 999)
-        mli.setBoolProperty('watched', obj.isFullyWatched)
+        mli.setBoolProperty('watched', obj.isPlayed)
         return mli
 
     def createMovieListItem(self, obj, wide=False):
@@ -4834,16 +4857,16 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie.png')
         if not obj.isWatched:
             mli.setProperty('unwatched', '1')
-        mli.setBoolProperty('watched', obj.isFullyWatched)
+        mli.setBoolProperty('watched', obj.isPlayed)
         return mli
 
     def createShowListItem(self, obj, wide=False):
         mli = self.createSimpleListItem(obj, *self.THUMB_POSTER_DIM)
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/show.png')
-        if not obj.isWatched:
+        if not obj.isPlayed:
             mli.setProperty('unwatched.count', str(obj.unViewedLeafCount))
             mli.setBoolProperty('unwatched.count.large', obj.unViewedLeafCount > 999)
-        mli.setBoolProperty('watched', obj.isFullyWatched)
+        mli.setBoolProperty('watched', obj.isPlayed)
         return mli
 
     def createAlbumListItem(self, obj, wide=False):
@@ -5131,9 +5154,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         obj = mli.dataSource
         if obj.type in ('episode', 'movie'):
             mli.setProperty('unwatched', not obj.isWatched and '1' or '')
-            mli.setProperty('watched', obj.isFullyWatched and '1' or '')
+            mli.setProperty('watched', obj.isPlayed and '1' or '')
         elif obj.type in ('season', 'show', 'album'):
-            mli.setProperty('watched', obj.isFullyWatched and '1' or '')
+            mli.setProperty('watched', obj.isPlayed and '1' or '')
             if obj.isWatched:
                 mli.setProperty('unwatched.count', '')
             else:

@@ -59,7 +59,9 @@ def open(obj, **kwargs):
         return genreClicked(obj, **kwargs)
     elif obj.TYPE in ('Director'):
         return directorClicked(obj, **kwargs)
-    elif obj.TYPE in ('Role'):
+    elif obj.TYPE in ('Role', 'Writer', 'Producer'):
+        # a writer or producer is a person like any other: the uno credits grid's crew, from the server's own list
+        # (credits._fromServer())
         return actorClicked(obj, **kwargs)
 
 

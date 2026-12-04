@@ -992,6 +992,13 @@ class Movie(PlayableVideo):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
 
     @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
+
+    @property
     def isFullyWatched(self):
         return self.get('viewCount').asInt() > 0 and not self.get('viewOffset').asInt()
 
@@ -1033,6 +1040,13 @@ class Show(CachableItemsMixin, Video, media.RelatedMixin, SectionOnDeckMixin):
         return False
 
     @property
+    def isPlayed(self):
+        """Every episode played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in
+        progress doesn't undo. What the watched tick shows, as the official apps keep it through a re-watch; isWatched
+        stays for picking what to play or focus."""
+        return self.viewedLeafCount.asInt() == self.leafCount.asInt()
+
+    @property
     def isFullyWatched(self):
         return self.isWatched
 
@@ -1053,10 +1067,22 @@ class Show(CachableItemsMixin, Video, media.RelatedMixin, SectionOnDeckMixin):
         return plexobjects.findItem(self.server, path, title)
 
     def episodes(self, watched=None, offset=None, limit=None):
+        if getattr(self.server, 'uuid', None) == 'plexdiscover':
+            return self._episodesBySeason(watched, offset, limit)
         leavesKey = '/library/metadata/%s/allLeaves' % self.ratingKey
         return plexobjects.listItems(self.server, leavesKey, watched=watched, offset=offset, limit=limit,
                                      cachable=self.cachable, cache_ref=self.cacheRef, not_cachable=self._not_cachable,
                                      excludeAllLeaves=1)
+
+    def _episodesBySeason(self, watched=None, offset=None, limit=None):
+        """A Discover show's episodes, season by season: Discover has no allLeaves (a 404), and a show hiding its one
+        season (skipChildren) opens as the show, so its episodes couldn't be listed and the show couldn't be opened.
+        One request for a show of one season."""
+        episodes = []
+        for season in self.seasons():
+            episodes.extend(season.episodes(watched=watched))
+        start = offset or 0
+        return episodes[start:start + limit] if limit is not None else episodes[start:]
 
     def episode(self, title):
         path = '/library/metadata/%s/allLeaves' % self.ratingKey
@@ -1115,6 +1141,13 @@ class Season(CachableItemsMixin, Video):
     @property
     def isWatched(self):
         return self.viewedLeafCount == self.leafCount
+
+    @property
+    def isPlayed(self):
+        """Every episode played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in
+        progress doesn't undo. What the watched tick shows, as the official apps keep it through a re-watch; isWatched
+        stays for picking what to play or focus."""
+        return self.viewedLeafCount.asInt() == self.leafCount.asInt()
 
     @property
     def isFullyWatched(self):
@@ -1215,6 +1248,13 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
 
     @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
+
+    @property
     def isFullyWatched(self):
         return self.get('viewCount').asInt() > 0 and not self.get('viewOffset').asInt()
 
@@ -1256,6 +1296,9 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
     def getRelated(self, offset=None, limit=None, _max=36):
         return self.show().getRelated(offset=offset, limit=limit, _max=_max)
 
+    def relatedKey(self, _max=36):
+        return self.show().relatedKey(_max=_max)
+
 
 @plexobjects.registerLibType
 class Clip(PlayableVideo):
@@ -1272,6 +1315,13 @@ class Clip(PlayableVideo):
     @property
     def isWatched(self):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
+
+    @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
 
     @property
     def isFullyWatched(self):

@@ -69,7 +69,8 @@ def movie(**kw):
 def episode(**kw):
     values = dict(type='episode', title='Pilot', grandparentTitle='Lost', parentIndex=V('1'), index=V('2'),
                   originallyAvailableAt=V('2026-09-01'), duration=V('2580000'), summary='A crash.', viewOffset=V('0'),
-                  isWatched=False, isFullyWatched=False, contentRating=None)
+                  isWatched=False, isFullyWatched=False, isPlayed=False,
+                  contentRating=None)
     values.update(kw)
     return Item(**values)
 
