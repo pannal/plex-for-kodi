@@ -267,7 +267,7 @@ class JellyfinStartupTest(KodiTestCase):
             {'u1': {'user_id': 'u1', 'username': 'alice', 'access_token': 'TOK-OLD', 'is_admin': True}},
             'u1',
         )
-        self.found = [Found('http://192.168.1.250:8096', 'srv-1', 'Home Jellyfin')]
+        self.found = [Found('http://192.168.1.40:8096', 'srv-1', 'Home Jellyfin')]
         session = FakeSession(
             requests.ConnectionError('down'),
             probe_ok('srv-1'),
@@ -279,7 +279,7 @@ class JellyfinStartupTest(KodiTestCase):
             self.assertTrue(jellyfin.init(session=session))
 
         screen.assert_called_once()
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.250:8096'])
+        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.40:8096'])
         self.assertEqual(plexapp.ACCOUNT.authToken, 'TOK-NEW')
 
     def test_a_server_that_stopped_answering_opens_connect_to_server(self):

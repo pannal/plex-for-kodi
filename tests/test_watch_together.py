@@ -361,7 +361,7 @@ LOBBY = {
     'generation': 3,
     'members': [
         {'display_name': 'Claude', 'is_host': True, 'is_self': True, 'lobby_ready': False},
-        {'display_name': 'Sam', 'is_host': False, 'is_self': False, 'lobby_ready': True},
+        {'display_name': 'Jordan', 'is_host': False, 'is_self': False, 'lobby_ready': True},
         {'display_name': 'Alex', 'is_host': False, 'is_self': False, 'lobby_ready': False},
     ],
 }
@@ -369,7 +369,7 @@ GUEST_LOBBY = dict(
     LOBBY,
     members=[
         {'display_name': 'Claude', 'is_host': True, 'is_self': False, 'lobby_ready': False},
-        {'display_name': 'Sam', 'is_host': False, 'is_self': True, 'lobby_ready': False},
+        {'display_name': 'Jordan', 'is_host': False, 'is_self': True, 'lobby_ready': False},
     ],
 )
 
@@ -426,7 +426,7 @@ class PartyScreenTest(KodiTestCase):
         self.assertEqual(rows[keys(rows).index('guest_control')][2], False)
         self.assertIn('end', keys(rows))
         self.assertEqual(
-            [r[1] for r in rows if r[0] == 'member'], [('Claude', 'Host'), ('Sam', 'Ready'), ('Alex', 'Not ready')]
+            [r[1] for r in rows if r[0] == 'member'], [('Claude', 'Host'), ('Jordan', 'Ready'), ('Alex', 'Not ready')]
         )
 
     def test_a_guest_says_it_is_ready(self):
