@@ -15,6 +15,7 @@ from __future__ import absolute_import
 
 import time
 
+import requests
 from kodienv import ENV
 
 ENV.abort_requested = True
@@ -124,6 +125,18 @@ class OfflineRetryTest(AccountTestCase):
             verify.assert_called_once_with(background=True)
             self.answer(503, background=True)
             self.assertEqual(expected, self.timers[-1].delay)
+
+    def test_a_connection_failure_schedules_the_next_offline_retry(self):
+        self.answer(503)
+        failed = mock.Mock()
+        failed.get.side_effect = requests.ConnectionError('network down')
+        with mock.patch.object(plexapp, 'ACCOUNT', self.account), \
+                mock.patch.object(http.asyncadapter, 'Session', return_value=failed), \
+                mock.patch.object(http.threadutils, 'KillableThread',
+                                  side_effect=lambda target, args, kwargs, name:
+                                  mock.Mock(start=lambda: target(*args, **kwargs))):
+            self.account.offlineRetry.function()
+        self.assertEqual([30, 60], [timer.delay for timer in self.timers])
 
     def test_one_retry_at_a_time(self):
         self.answer(503)

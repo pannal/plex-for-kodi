@@ -56,3 +56,20 @@ class LibrarySettingsTest(KodiTestCase):
         music().setItemType('album')
         library.LibrarySettings('the-server').setSetting('sort', 'titleSort')
         self.assertEqual(music().getItemType(), 'album')
+
+    def test_collections_tab_opens_in_collections_with_a_saved_view(self):
+        from lib.windows import opener
+
+        music().setItemType('album')
+        section = Section('10')
+        section.TYPE = 'artist'
+        section.server = section
+
+        def open_grid(window_type, **kwargs):
+            settings = library.LibrarySettings(kwargs['section'], item_type=kwargs.get('item_type'))
+            return settings.getItemType()
+
+        with mock.patch.object(library, 'viewsFor', return_value={}), \
+                mock.patch.object(opener, 'handleOpen', side_effect=open_grid):
+            self.assertEqual(opener.sectionClicked(section, item_type='collection'), 'collection')
+        self.assertEqual(music().getItemType(), 'album')

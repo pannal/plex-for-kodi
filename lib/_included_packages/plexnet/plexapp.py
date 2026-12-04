@@ -54,16 +54,17 @@ class App(signalsmixin.SignalsMixin):
 
     def startRequest(self, request, context, body=None, contentType=None):
         context.request = request
-
-        started = request.startAsync(body=body, contentType=contentType, context=context)
-
-        if started:
-            requestID = context.request.getIdentity()
-            self.pendingRequests[requestID] = context
-        elif context.callback:
-            context.callback(None, context)
-
-        return started
+        # A fast request can finish on its worker before startAsync() returns.
+        self.pendingRequests[request.getIdentity()] = context
+        started = False
+        try:
+            started = request.startAsync(body=body, contentType=contentType, context=context)
+            if not started and context.callback:
+                context.callback(None, context)
+            return started
+        finally:
+            if not started:
+                self.delRequest(request)
 
     def onRequestTimeout(self, context):
         requestID = context.request.getIdentity()
@@ -79,11 +80,9 @@ class App(signalsmixin.SignalsMixin):
             context.callback(None, context)
 
     def delRequest(self, request):
-        requestID = request.getIdentity()
-        if requestID not in self.pendingRequests:
-            return
-
-        del self.pendingRequests[requestID]
+        context = self.pendingRequests.pop(request.getIdentity(), None)
+        if context is not None and context.onFinished:
+            context.onFinished()
 
     def addInitializer(self, name):
         self.initializers[name] = True

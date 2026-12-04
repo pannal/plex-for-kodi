@@ -23,8 +23,16 @@ MAY_BE_MISSING = {
     "playlist": {303},  # OPTIONS_BUTTON_ID, only compared in onClick (playlist.py); Plex Uno's look has no Options button
     "music_current_playlist": {201},  # POSITION_IMAGE_ID, declared but never used
     # Home (201) and Search (202) in the header: the library shell (library.xml.tpl) has none, the sidebar's own
-    # Home and Search entries doing their job
+    # Home and Search entries doing their job - in every library view
     "posters": {201, 202},
+    "posters-small": {201, 202},
+    "posters-compact": {201, 202},
+    "posters-small-compact": {201, 202},
+    "squares": {201, 202},
+    "listview-square": {201, 202},
+    # OPTIONS_BUTTON_ID (ShowWindow's), only compared in onClick (subitems.py): Plex Uno's artist screen has More (303)
+    # and no Options button
+    "artist": {304},
     "genres": {201, 202},
     # INFO_BUTTON_ID, only compared in onClick/onFocus (subitems.py): Plex Uno's show screen has no Info button, its
     # summary opens instead
@@ -46,11 +54,14 @@ THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "temp
 
 
 def window_control_ids():
-    """{template name: control ids its window class uses (*_ID constants, literal getControl/setFocusId ids)}"""
+    """{template name: control ids its window class uses (*_ID constants, literal getControl/setFocusId ids), with
+    those of the classes it extends in the same module: a view such as library.PostersSmallWindow is its own template
+    but clicks and focuses the controls library.PostersWindow names}"""
     found = {}
     for path in glob.glob(os.path.join(REPO_ROOT, "lib", "windows", "*.py")):
         with open(path, encoding="utf-8") as fp:
             tree = ast.parse(fp.read())
+        classes = {}
         for node in ast.walk(tree):
             if not isinstance(node, ast.ClassDef):
                 continue
@@ -71,8 +82,17 @@ def window_control_ids():
                     and isinstance(sub.args[0].value, int)
                 ):
                     ids.add(sub.args[0].value)
+            classes[node.name] = (xml, ids, [base.id for base in node.bases if isinstance(base, ast.Name)])
+
+        def inherited(name, seen=()):
+            if name not in classes or name in seen:
+                return set()
+            _xml, ids, bases = classes[name]
+            return ids.union(*(inherited(base, seen + (name,)) for base in bases))
+
+        for name, (xml, _ids, _bases) in classes.items():
             if xml and xml.startswith("script-plex-"):
-                found.setdefault(xml[len("script-plex-") : -len(".xml")], set()).update(ids)
+                found.setdefault(xml[len("script-plex-") : -len(".xml")], set()).update(inherited(name))
     return found
 
 
@@ -114,6 +134,23 @@ class UnoThemeTest(unittest.TestCase):
             if gone:
                 missing[name] = gone
         self.assertEqual(missing, {})
+
+    def test_the_library_views_move_focus_only_to_their_own_controls(self):
+        # Plex Uno's view button is 331; PM4K's library clicks and focuses 304 (PostersWindow.VIEWTYPE_BUTTON_ID).
+        # A move to an id the window doesn't have leaves the focus where it is.
+        # Home's server-unavailable notice: the shared sidebar (includes/sidebar.xml.tpl) moves there only while
+        # Home sets server.unavailable
+        elsewhere = {2600}
+        dead = {}
+        views = ("posters", "posters-small", "posters-compact", "posters-small-compact", "squares", "listview-square")
+        for name in views:
+            xml = self.uno[name]
+            ids = {int(i) for i in re.findall(r'\bid="(\d+)"', xml)}
+            targets = {int(t) for t in re.findall(r"<on(?:left|right|up|down)(?: [^>]*)?>\s*(\d+)\s*</on", xml)}
+            gone = sorted(targets - ids - elsewhere)
+            if gone:
+                dead[name] = gone
+        self.assertEqual(dead, {})
 
     def test_every_image_the_uno_templates_use_ships(self):
         refs = set()

@@ -43,31 +43,38 @@ class WebSocket:
         host = parts.hostname
         port = parts.port or (443 if secure else 80)
         sock = self._connect((host, port), timeout=self.timeout)
-        if secure:
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
-        self._sock = sock
-        key = base64.b64encode(os.urandom(16)).decode()
-        path = (parts.path or '/') + ('?' + parts.query if parts.query else '')
-        default = (secure and port == 443) or (not secure and port == 80)
-        lines = [
-            f'GET {path} HTTP/1.1',
-            'Host: ' + (host if default else f'{host}:{port}'),
-            'Upgrade: websocket',
-            'Connection: Upgrade',
-            'Sec-WebSocket-Key: ' + key,
-            'Sec-WebSocket-Version: 13',
-            'Sec-WebSocket-Protocol: ' + ', '.join(self.protocols),
-        ]
-        sock.sendall(('\r\n'.join(lines) + '\r\n\r\n').encode())
-        status, headers, body = self._response()
-        if status != 101:
-            self.close(send=False)
-            raise HandshakeError(f'upgrade refused: {status}', status, body)
-        expected = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
-        chosen = headers.get('sec-websocket-protocol')
-        if headers.get('sec-websocket-accept') != expected or chosen not in self.protocols[:1]:
-            self.close(send=False)
-            raise HandshakeError('upgrade answered wrongly')
+        try:
+            if secure:
+                sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            self._sock = sock
+            key = base64.b64encode(os.urandom(16)).decode()
+            path = (parts.path or '/') + ('?' + parts.query if parts.query else '')
+            default = (secure and port == 443) or (not secure and port == 80)
+            # an IPv6 address goes in brackets, as in the URL (RFC 7230, section 5.4)
+            hostName = f'[{host}]' if ':' in host else host
+            lines = [
+                f'GET {path} HTTP/1.1',
+                'Host: ' + (hostName if default else f'{hostName}:{port}'),
+                'Upgrade: websocket',
+                'Connection: Upgrade',
+                'Sec-WebSocket-Key: ' + key,
+                'Sec-WebSocket-Version: 13',
+                'Sec-WebSocket-Protocol: ' + ', '.join(self.protocols),
+            ]
+            sock.sendall(('\r\n'.join(lines) + '\r\n\r\n').encode())
+            status, headers, body = self._response()
+            if status != 101:
+                self.close(send=False)
+                raise HandshakeError(f'upgrade refused: {status}', status, body)
+            expected = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+            chosen = headers.get('sec-websocket-protocol')
+            if headers.get('sec-websocket-accept') != expected or chosen not in self.protocols[:1]:
+                self.close(send=False)
+                raise HandshakeError('upgrade answered wrongly')
+        except BaseException:
+            # no upgrade: no open socket left behind (closing one that close() above closed already does nothing)
+            sock.close()
+            raise
         self.protocol = chosen
         sock.settimeout(None)
         return self

@@ -53,3 +53,53 @@ class RequestLogTest(KodiTestCase):
         self.assertEqual(len(lines), 2)
         for line in lines:
             self.assertNotIn('not-a-real-token', line)
+
+    def test_urllib3_removes_quick_connect_secrets(self):
+        with mock.patch.object(kodilog, 'log') as log:
+            logger = logging.getLogger('urllib3')
+            level = logger.level
+            handler = kodilog.logUrllib3(pnUtil.cleanToken)
+            try:
+                logger.debug('"GET /QuickConnect/Connect?Secret=sample%2Bvalue HTTP/1.1" 200 25')
+            finally:
+                logger.removeHandler(handler)
+                logger.setLevel(level)
+        line = log.call_args[0][0]
+        self.assertNotIn('sample', line)
+        self.assertIn('Secret=**** HTTP/1.1', line)
+
+
+class TracebackLogTest(KodiTestCase):
+    """A failed request's error quotes its URL, query string and all: ERROR()'s traceback goes to Kodi's log (at every
+    log level) masked too."""
+
+    def logged(self, **kwargs):
+        lines = []
+        with mock.patch.object(kodilog.xbmc, 'log', side_effect=lambda msg, level=0: lines.append(msg)):
+            try:
+                try:
+                    raise ConnectionError('Max retries exceeded with url: /QuickConnect/Connect?secret=not-a-secret')
+                except ConnectionError:
+                    raise ConnectionError('Max retries exceeded with url: ' + URL)
+            except ConnectionError:
+                kodilog.log_error('No data', **kwargs)
+        return '\n'.join(lines)
+
+    def test_a_traceback_hides_tokens_and_secrets(self):
+        logged = self.logged()
+        self.assertIn('Max retries exceeded', logged)
+        self.assertNotIn('not-a-real-token', logged)
+        self.assertNotIn('not-a-secret', logged)
+
+    def test_the_short_form_hides_tokens(self):
+        logged = self.logged(hide_tb=True)
+        self.assertIn('Max retries exceeded', logged)
+        self.assertNotIn('not-a-real-token', logged)
+
+    def test_a_traceback_logged_as_a_line_hides_tokens(self):
+        # as videoplayer.py logs a failed playback: LOG("Playback failed: {}", traceback.format_exc())
+        with mock.patch.object(kodilog.xbmc, 'log') as log:
+            kodilog.log('Playback failed: {}', 'ConnectionError: Max retries exceeded with url: ' + URL)
+        line = log.call_args[0][0]
+        self.assertIn('Playback failed: ConnectionError', line)
+        self.assertNotIn('not-a-real-token', line)

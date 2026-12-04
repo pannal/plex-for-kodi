@@ -176,7 +176,7 @@ def sectionClicked(section, filter_=None, item_type=None, **kwargs):
     views = library.viewsFor(section)
     return handleOpen(
         library.LibraryWindow, windows=views.get('all'), default_window=views.get(viewtype), section=section,
-        filter_=filter_, **kwargs
+        filter_=filter_, item_type=item_type, **kwargs
     )
 
 

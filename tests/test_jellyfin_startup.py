@@ -4,6 +4,7 @@ Switch server menu, and session-end handling.
 """
 
 import json
+from contextlib import ExitStack
 from unittest import mock
 
 import requests
@@ -222,6 +223,61 @@ class JellyfinStartupTest(KodiTestCase):
 
         return screen
 
+    def test_startup_and_switch_user_use_the_jellyfin_picker_with_saved_password_users(self):
+        from jellynet.account import JellyfinAccount
+
+        from lib import main, providers
+        from lib.windows import jellyfinuserselect
+
+        account = JellyfinAccount(JellyfinClient(STORED['base_url'], IDENTITY, session=FakeSession()))
+        account.recordAuth(auth_result())
+        account.recordAuth(auth_result('TOK-2', 'u2', 'bob'))
+        jellyfin.chooseUser(account)
+        providers.setActive(providers.JELLYFIN)
+
+        def pick(user_id):
+            self.assertTrue(account.getHomeUser(user_id).isProtected)
+            return account.switchHomeUser(user_id)
+
+        monitor = mock.Mock()
+        monitor.abortRequested.return_value = False
+        first, last = mock.Mock(closeOption='switch'), mock.Mock(closeOption='exit')
+        playback = mock.Mock()
+        with ExitStack() as stack:
+            for obj, name, value in (
+                (plexapp, 'ACCOUNT', account),
+                (plexapp, 'SERVERMANAGER', mock.Mock()),
+                (pnUtil, 'ACCOUNT', account),
+                (pnUtil, 'APP', mock.Mock()),
+                (pnUtil, 'INTERFACE', mock.Mock(playbackManager=playback)),
+                (main, 'BACKGROUND', mock.Mock(_winID=42)),
+                (main, 'background', mock.Mock()),
+                (main, 'backgroundthread', mock.Mock()),
+                (main, 'dcm', mock.Mock()),
+                (main, 'exit_timer', mock.Mock()),
+                (main, 'exit_timer_started', False),
+                (main, 'waitForThreads', mock.Mock()),
+                (main, 'player', mock.Mock()),
+                (main.util, 'MONITOR', monitor),
+                (main.util, 'CRON', mock.Mock()),
+                (main.util, 'shutdown', mock.Mock()),
+                (main.windowutils, 'HOME', None),
+                (main.windowutils, 'shutdownHome', mock.Mock()),
+                (providers, 'start', mock.Mock(return_value=True)),
+                (main.home.HomeWindow, 'create', mock.Mock(side_effect=[first, last])),
+                (main.userselect, 'start', mock.Mock(return_value='cancel')),
+                (jellyfinuserselect, 'start', mock.Mock(
+                    side_effect=lambda window_id: pick('u1' if not first.modal.called else 'u2')
+                )),
+            ):
+                stack.enter_context(mock.patch.object(obj, name, value))
+            main._main()
+            main.userselect.start.assert_not_called()
+            self.assertEqual(jellyfinuserselect.start.call_args_list, [mock.call(42), mock.call(42)])
+            self.assertEqual(account.ID, 'u2')
+            last.modal.assert_called_once_with()
+            self.assertEqual(playback.setUserID.call_args_list, [mock.call(account, reallyChanged=True)] * 2)
+
     def test_first_run_connects_to_a_server_then_signs_in(self):
         session = FakeSession(probe_ok(), PUBLIC_USERS)
 
@@ -366,3 +422,21 @@ class JellyfinStartupTest(KodiTestCase):
 
         self.assertEqual(win.closeOption, 'session_ended')
         win.doClose.assert_called_once_with()
+
+
+class UserListClickTest(KodiTestCase):
+    def test_a_click_with_no_user_selected_does_nothing(self):
+        from unittest import mock
+
+        from lib.windows import jellyfinuserselect
+
+        win = jellyfinuserselect.UserSelectWindow.__new__(jellyfinuserselect.UserSelectWindow)
+        win.userList = mock.Mock()
+        win.userList.getSelectedItem.return_value = None
+        win.userSelected = mock.Mock()
+        win.showForm = mock.Mock()
+
+        win.onClick(win.USER_LIST_ID)
+
+        win.userSelected.assert_not_called()
+        win.showForm.assert_not_called()

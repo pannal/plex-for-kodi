@@ -113,11 +113,12 @@ def pickServerType(focused):
 def signout():
     global signedOut
     signedOut = True
-    util.setSetting('auth.token', '')
-    # signing out always leaves local mode - staying in it would bounce us straight
-    # back into an account-less local session, making the sign-out a visual no-op
-    if util.getSetting('local_mode', False):
-        util.setSetting('local_mode', False)
+    if providers.active().id == providers.PLEX:
+        util.setSetting('auth.token', '')
+        # signing out always leaves local mode - staying in it would bounce us straight
+        # back into an account-less local session, making the sign-out a visual no-op
+        if util.getSetting('local_mode', False):
+            util.setSetting('local_mode', False)
         plexapp.util.LOCAL_MODE = False
     util.DEBUG_LOG('Main: Signing out...')
     plexapp.ACCOUNT.signOut()
@@ -220,7 +221,16 @@ def _main():
 
                     ):
                         oldAccID = plexapp.ACCOUNT.ID
-                        result = userselect.start(BACKGROUND._winID)
+                        if providers.activeId() == providers.JELLYFIN:
+                            from . import jellyfin
+                            from .windows import jellyfinuserselect
+
+                            result = jellyfinuserselect.start(BACKGROUND._winID)
+                            if result == jellyfin.SWITCH_SERVER:
+                                previousServer = plexapp.SERVERMANAGER.selectedServer.uuid
+                                break
+                        else:
+                            result = userselect.start(BACKGROUND._winID)
                         tries = 0
                         while result == 'retry' and tries < 2:
                             util.DEBUG_LOG("Main: User select: possibly wrong pin entered, retrying after refreshing home users ({}/2)", tries + 1)
@@ -330,6 +340,9 @@ def _main():
                             util.DEBUG_LOG('Main: Switching users...: {}', plexapp.ACCOUNT.ID)
                             plexapp.ACCOUNT.isAuthenticated = False
                             fromSwitch = True
+                        elif closeOption == 'verification_required':
+                            background.setBusy(True)
+                            fromSwitch = False  # Back must not reopen Home with an expired PIN session
                         elif isinstance(closeOption, dict) and closeOption.get('server_type'):
                             # Change server type: a fresh add-on run starts it, so nothing of this one survives
                             providers.setPending(closeOption['server_type'])

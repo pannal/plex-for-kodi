@@ -37,9 +37,9 @@ class SiloSearchTest(KodiTestCase):
         super().setUp()
         ensure_plex_interface()
 
-    def search(self, *responses, count=10):
+    def search(self, *responses, count=10, section=None):
         session = FakeSession(*responses)
-        hubs = server(session).hubs(count=count, search_query='Harbor')
+        hubs = server(session).hubs(section=section, count=count, search_query='Harbor')
         self.session = session
         return hubs
 
@@ -63,6 +63,12 @@ class SiloSearchTest(KodiTestCase):
         hubs = self.search(FakeResponse(200, TITLES), FakeResponse(200, PEOPLE), count=1)
 
         self.assertEqual([len(h.items) for h in hubs], [1, 1, 1, 1])
+
+    def test_library_search_scopes_the_catalog(self):
+        self.search(FakeResponse(200, TITLES), FakeResponse(200, PEOPLE), section='library-7')
+        titles, people = self.session.calls
+        self.assertEqual(titles['params']['library_id'], 'library-7')
+        self.assertNotIn('library_id', people['params'])
 
     def test_a_person_opens_as_a_cast_member(self):
         hubs = self.search(FakeResponse(200, TITLES), FakeResponse(200, PEOPLE))

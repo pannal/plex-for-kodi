@@ -128,6 +128,30 @@ class JellyfinClientTest(KodiTestCase):
         self.assertIn('Invalid username or password.', caught.exception.message)
         client.onSessionEnded.assert_not_called()
 
+    def test_401_after_a_user_switch_keeps_the_new_session(self):
+        session = mock.Mock()
+        client = make_client(session)
+        client.onSessionEnded = mock.Mock()
+
+        def finish_old_request(*args, **kwargs):
+            self.assertIn('Token="T1"', kwargs['headers']['Authorization'])
+            client.token = 'T2'
+            client.username = 'bob'
+            return problem(401, 'Unauthorized')
+
+        session.request.side_effect = finish_old_request
+        with self.assertRaises(errors.JellyfinAuthError):
+            client.get('/UserViews')
+        client.onSessionEnded.assert_not_called()
+
+    def test_401_for_an_overridden_authorization_keeps_the_current_session(self):
+        session = FakeSession(problem(401, 'Unauthorized'))
+        client = make_client(session)
+        client.onSessionEnded = mock.Mock()
+        with self.assertRaises(errors.JellyfinAuthError):
+            client.get('/UserViews', headers={'authorization': 'MediaBrowser Token="other"'})
+        client.onSessionEnded.assert_not_called()
+
     def test_503_while_server_starts_is_unavailable(self):
         session = FakeSession(
             FakeResponse(

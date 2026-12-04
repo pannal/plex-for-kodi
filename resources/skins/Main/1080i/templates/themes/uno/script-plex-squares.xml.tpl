@@ -627,7 +627,7 @@
            It used to also show on any section while music played, for a "Play Next" entry that
            skipped the track; dropped, the header's now-playing popout covers that now. #}
         {% include template with name="more" & id=303 & visible="String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(no.options))" %}
-        {# id 331 doubles as VIEWTYPE_BUTTON_ID (library.py) regardless of what this template
+        {# id 304 is VIEWTYPE_BUTTON_ID (library.py), whatever this template
            labels it - a genuine view-type switch (poster/list layout) makes sense for a grid of
            playlists same as any other section, but "chapters" as a label/icon here never did
            (chapters are a video pre-play concept). Hidden for playlists on that mislabeling
@@ -637,7 +637,7 @@
            there is nothing here to toggle. Window.Property(media) is the section type, not the
            item type - the pin covers every item type in the section, so the section-level test is
            the right one. Photos and Playlists keep the button. #}
-        {% include template with name="view" & id=331 & visible="String.IsEmpty(Window.Property(hide.filteroptions)) + !String.IsEqual(Window.Property(media),playlists) + !String.IsEqual(Window.Property(media),artist)" %}
+        {% include template with name="view" & id=304 & visible="String.IsEmpty(Window.Property(hide.filteroptions)) + !String.IsEqual(Window.Property(media),playlists) + !String.IsEqual(Window.Property(media),artist)" %}
     {% endwith %}
 
 </control>
@@ -670,7 +670,7 @@
         <onleft condition="Integer.IsGreater(Container(101).CurrentItem,6) | !Integer.IsEqual(Container(151).ListItem.Property(index),0)">100</onleft>
         <onleft condition="!Integer.IsGreater(Container(101).CurrentItem,6) + Integer.IsEqual(Container(151).ListItem.Property(index),0)">300</onleft>
         <!-- The scrollbar is now a real neighbour to the right, so it needs reaching. (The poster
-             grid's own copy of this routes left to 331/View specifically; this one stays on the
+             grid's own copy of this routes left to 304/View specifically; this one stays on the
              grouplist 300, because View is hidden outright in music sections and More can be
              hidden too - there's no button here that's guaranteed to be the rightmost.) -->
         <onright>152</onright>

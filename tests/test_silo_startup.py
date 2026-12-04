@@ -253,6 +253,20 @@ class SiloStartupTest(KodiTestCase):
         self.assertEqual(acct.ID, 'p1')
         self.assertFalse(asksForProfile(acct))
 
+    def test_a_missing_pin_session_requires_verification_even_with_auto_sign_in(self):
+        ENV.settings['auto_signin'] = 'true'
+        acct = self.startWith(STORED_SESSION, profiles(('p1', True), ('p2', False)))
+        self.assertTrue(asksForProfile(acct))
+
+    def test_switching_profiles_updates_playback_settings_for_the_new_profile(self):
+        from .base import ensure_plex_interface
+
+        manager = ensure_plex_interface().playbackManager
+        acct = self.startWith(STORED_SESSION, profiles(('p1', False), ('p2', False)))
+        with mock.patch.object(manager, '_currentUserID', 'p1'):
+            self.assertTrue(acct.switchHomeUser('p2'))
+            self.assertEqual(manager._currentUserID, 'p2')
+
     def test_a_stored_profile_that_is_gone_asks_again(self):
         acct = self.startWith(dict(STORED_SESSION, profile_id='p9'), profiles(('p1', False), ('p2', False)))
 

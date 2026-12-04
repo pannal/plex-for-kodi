@@ -68,6 +68,8 @@ PLAYLIST_HUB_TITLES = {
 
 class HubsList(list):
     identifier = NO_HUB
+    libraryEmpty = None
+
     def init(self):
         self.lastUpdated = time.time()
         self.invalid = False
@@ -97,6 +99,11 @@ class SectionHubsTask(backgroundthread.Task):
             hubs.identifier = self.section.key
             if self.isCanceled():
                 return
+            if isinstance(self.section, plexlibrary.LibrarySection) and kodigui.themeShipsTemplates():
+                try:
+                    hubs.libraryEmpty = int(self.section.all(start=0, size=0).totalSize) == 0
+                except Exception:  # noqa: BLE001 - the rows are here: a failed count leaves "empty" unknown
+                    util.DEBUG_LOG('Could not get item count for section {}', self.section.key)
             # the uno theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
             # albums' and tracks' covers after
             panel_colors.warm([item for hub in hubs for item in (hub.items or ())])
@@ -2285,6 +2292,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 sorted_hubs = HubsList(self.sortHubsByUserOrder(hubs, is_home=is_home, section_key=section.key))
                 sorted_hubs.lastUpdated = hubs.lastUpdated
                 sorted_hubs.invalid = hubs.invalid
+                sorted_hubs.libraryEmpty = hubs.libraryEmpty
 
                 self.sectionHubs[section.key] = sorted_hubs
 
@@ -2386,6 +2394,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('account:response', self.displayServerAndUser)
         plexapp.util.APP.on('account:online', self.onAccountOnline)
         plexapp.util.APP.on('account:session_ended', self.onSessionEnded)
+        plexapp.util.APP.on('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.on('change:no_episode_spoilers4', self.setDirty)
@@ -2421,6 +2430,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('account:response', self.displayServerAndUser)
         plexapp.util.APP.off('account:online', self.onAccountOnline)
         plexapp.util.APP.off('account:session_ended', self.onSessionEnded)
+        plexapp.util.APP.off('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.off('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.off('change:no_episode_spoilers4', self.setDirty)
@@ -2647,7 +2657,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
                 elif action == xbmcgui.ACTION_MOUSE_LEFT_CLICK:
                     self.showServers(mouse=True)
-                    self.setBoolProperty('show.servers', True)
+                    if providers.active().id == providers.PLEX:
+                        self.setBoolProperty('show.servers', True)
                     return
             elif controlID == self.USER_BUTTON_ID:
                 if action == xbmcgui.ACTION_SELECT_ITEM:
@@ -2917,8 +2928,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.tabList.selectItem(0)
 
     def showLibraryEmpty(self, section, empty):
-        """A library's rows came back with nothing in any of them (empty), or not: the uno theme's "This library is
-        empty" (Window.Property(library.empty)), and its tabs row only while it has content (library.markSectionEmpty())."""
+        """Show Uno's empty library message and update its tabs after checking the library's item count."""
         from . import library
         self.setBoolProperty('library.empty', empty)
         if library.markSectionEmpty(section, empty):
@@ -4327,6 +4337,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             sorted_hubs.lastUpdated = hubs.lastUpdated
             sorted_hubs.invalid = hubs.invalid
             sorted_hubs.identifier = hubs.identifier
+            sorted_hubs.libraryEmpty = hubs.libraryEmpty
 
             self.sectionHubs[section.key] = sorted_hubs
             self.setBoolProperty('loading.content', False)
@@ -4712,7 +4723,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.setBoolProperty('no.content', True)
                 return
 
-            if not hubs and not section_stale:
+            if hubs is None:
                 for task in self.tasks:
                     if task.section == section:
                         backgroundthread.BGThreader.moveToFront(task)
@@ -4753,6 +4764,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
 
         util.DEBUG_LOG('Showing hubs - Section: {0} - Update: {1}', section.key, update)
+
+        if self.hasRail and hubs.libraryEmpty is not None:
+            self.showLibraryEmpty(section, hubs.libraryEmpty)
 
         # Get combined hubs including cross-section hubs if configured
         combined_hubs = self.getCombinedHubsForSection(section)
@@ -4839,10 +4853,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if not hasContent:
             self.setBoolProperty('no.content', True)
-        if self.hasRail and not is_home and not getattr(hubs, 'invalid', False):
-            # a library's rows, fetched: one with anything in it always has a Recently Added row with items - every
-            # row, shown or not, as hiding rows doesn't empty the library
-            self.showLibraryEmpty(section, not any(hub.items for hub in hubs))
 
         # store last visited hubslist identifier (e.g. section key or None for Home)
         self.lastHubs = hubs.identifier
@@ -5311,6 +5321,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.changingServer = False
 
     def showServers(self, from_refresh=False, mouse=False):
+        if providers.active().id != providers.PLEX:
+            if not from_refresh:
+                self.doUserOption('switch_server')
+            return
+
         with self.lock:
             selection = None
             if from_refresh:
@@ -5485,6 +5500,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self._shuttingDown or self.closeOption:
             return
         self.closeOption = 'session_ended'
+        self.doClose()
+
+    def onVerificationRequired(self, *args, **kwargs):
+        if self._shuttingDown or self.closeOption:
+            return
+        self.closeOption = 'verification_required'
         self.doClose()
 
     def doUserOption(self, force_option=None):

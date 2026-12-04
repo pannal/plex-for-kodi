@@ -691,3 +691,90 @@ class PartyEndTest(KodiTestCase):
 
         self.assertEqual(p.selection(), ('movie-tmdb-238', 4711, 61.5))
         self.assertIsNone(party(phase='lobby').selection())
+
+
+class PartyMissingItemTest(KodiTestCase):
+    def test_an_item_the_server_cannot_find_is_not_played(self):
+        session = FakeSession(GUEST_LOBBY, 'guest')
+        session.server.getObject = lambda key: None
+        played = []
+
+        def screen(s):
+            s.party.adopt(dict(s.party.snapshot, phase='playing', playback_state='playing', generation=20))
+            return 'play'
+
+        with mock.patch.object(watch_together.util, 'showNotification') as notify:
+            watch_together.runParty(
+                session, lambda video, seconds: played.append(video), screen=screen, ask=lambda *a: True
+            )
+
+        self.assertEqual(played, [])
+        notify.assert_called_once()
+        self.assertTrue(session.left)
+
+
+class PartyHostFailureTest(KodiTestCase):
+    def test_a_room_that_cannot_take_the_item_is_left_again(self):
+        from silonet.errors import SiloError
+
+        session = FakeSession(LOBBY, 'host')
+
+        def refuse(client, contentId, fileId):
+            raise SiloError(409, 'conflict')
+
+        session.room.stage = refuse
+        movie = mock.Mock(type='movie', ratingKey='movie-1', title='Heat')
+
+        with (
+            mock.patch.object(watch_together, 'current', return_value=None),
+            mock.patch('silonet.room.create', return_value=object()),
+            mock.patch.object(watch_together, '_begin', return_value=session),
+            mock.patch.object(watch_together, 'runParty') as run,
+            mock.patch.object(watch_together.util, 'showNotification') as notify,
+        ):
+            watch_together.pickItem(movie, 4711, lambda video, seconds: None)
+
+        self.assertTrue(session.left)
+        notify.assert_called_once()
+        run.assert_not_called()
+
+    def test_a_failed_pick_keeps_the_party_already_hosted(self):
+        from silonet.errors import SiloError
+
+        session = FakeSession(LOBBY, 'host')
+
+        def refuse(client, contentId, fileId):
+            raise SiloError(409, 'conflict')
+
+        session.room.stage = refuse
+        movie = mock.Mock(type='movie', ratingKey='movie-1', title='Heat')
+
+        with (
+            mock.patch.object(watch_together, 'current', return_value=session),
+            mock.patch.object(watch_together, 'runParty'),
+            mock.patch.object(watch_together.util, 'showNotification'),
+        ):
+            watch_together.pickItem(movie, 4711, lambda video, seconds: None)
+
+        self.assertFalse(session.left)
+
+
+class PartyTurnTest(KodiTestCase):
+    def test_commands_claiming_at_once_each_get_their_own_turn(self):
+        import threading
+
+        p = party()
+        claimed = [[] for _ in range(8)]
+
+        def claim(mine):
+            for _ in range(20000):
+                mine.append(p._newTurn())
+
+        threads = [threading.Thread(target=claim, args=(mine,)) for mine in claimed]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        turns = {turn for mine in claimed for turn in mine}
+        self.assertEqual(len(turns), 8 * 20000)  # every claim made, none shared

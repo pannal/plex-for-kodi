@@ -551,7 +551,7 @@
                there is nothing here to toggle. Window.Property(media) is the section type, not the
                item type - the pin covers every item type in the section, so the section-level test is
                the right one. Photos and Playlists keep the button. #}
-            {% include template with name="view" & id=331 & visible="String.IsEmpty(Window.Property(hide.filteroptions)) + !String.IsEqual(Window.Property(media),artist)" %}
+            {% include template with name="view" & id=304 & visible="String.IsEmpty(Window.Property(hide.filteroptions)) + !String.IsEqual(Window.Property(media),artist)" %}
         {% endwith %}
 
     </control>

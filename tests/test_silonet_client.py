@@ -211,3 +211,13 @@ class SiloClientTest(KodiTestCase):
         self.assertTrue(ENV.log_lines, 'the client should log its requests')
         for secret in ('ACCESS-1', 'ACCESS-2', 'REFRESH-1', 'REFRESH-2', 'PROFILE-1'):
             self.assertFalse(ENV.logged(secret), secret)
+
+
+class InvalidAnswerTest(KodiTestCase):
+    def test_a_success_that_is_not_json_is_a_silo_error(self):
+        answer = FakeResponse(200, {})
+        answer.content = b'<html>captive portal</html>'
+        answer.json = mock.Mock(side_effect=ValueError('Expecting value'))
+
+        with self.assertRaises(errors.SiloError):
+            makeClient(FakeSession(answer)).request('GET', '/api/v2/home/layout')
