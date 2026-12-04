@@ -429,7 +429,8 @@ class LibrarySettings(object):
         self._saveSettings()
 
 
-class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, CommonMixin):
+class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, windowutils.SidebarMixin,
+                    CommonMixin):
     bgXML = 'script-plex-blank.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -524,6 +525,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         pnUtil.APP.on("watchlist:modified", self.setWatchlistDirty)
         util.MONITOR.on("library.back_home", self.goHomeRoot)
         if self.showPanelControl and not self.refill:
@@ -639,6 +641,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.onAction(self, action)
 
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.POSTERS_PANEL_ID:
@@ -665,6 +669,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
 
         if controlID == self.KEY_LIST_ID:
@@ -781,6 +786,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if not li or not li.pos():
             return
         self.keyListControl.selectItem(li.pos())
+
+    def sidebarSectionKey(self):
+        section = getattr(self, 'section', None)
+        return getattr(section, 'key', None)
 
     def searchButtonClicked(self):
         # a pinned item-type view searches the library it belongs to
