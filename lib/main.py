@@ -199,6 +199,8 @@ def _main():
                    util.NEEDS_SCALING)
     background.setSplash()
     util.setGlobalProperty('is_active', '1')
+    # a held picker dim (kodigui.holdDialogDim()) is only released by the run that held it
+    util.setGlobalProperty('dialog_dim', '')
 
     try:
         previousServer = None  # the server Switch server left (Silo, Jellyfin): start-up falls back to it

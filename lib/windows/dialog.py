@@ -26,9 +26,22 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
     height = 1080
 
     OPTIONS_LIST_ID = 100
+    # the uno theme's card frame (includes/option_card_frame.xml.tpl), sized to the options; PM4K's template has none
+    FRAME_GROUP_ID = 200
+    FRAME_BACKDROP_ID = 201
+    FRAME_SHADOW_ID = 202
+    ROW_HEIGHT = util.vscalei(61)  # the frame's row pitch (55 cards, 6 apart)
+    FRAME_X = 1290  # the backdrop's right edge, 20 past the 600 list, at 1910
+    FRAME_TOP = 103
+    FRAME_HEIGHT = 876
+    LIST_HEIGHT = 793  # 13 rows, then it scrolls
+    hasFrame = None
+    menu = False
+    holdDim = False
 
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
+        self.applyLook(kwargs)
         self.heading = kwargs.get('heading')
         self.options = kwargs.get('options')
         self.selectedIdx = kwargs.get('selected_idx')
@@ -99,6 +112,34 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
             self.doClose()
             return
 
+    def applyLook(self, kwargs):
+        """The uno theme's picker looks: menu (a screen's first pop-up, its rows actions), nested (a picker over
+        another), beside_sidebar (a sidebar section's menu); hold_dim keeps the dim over the gap to what a choice opens
+        next (kodigui.holdDialogDim())."""
+        self.menu = bool(kwargs.get('menu'))
+        self.holdDim = bool(kwargs.get('hold_dim'))
+        if kwargs.get('nested'):
+            self.setProperty('nested', '1')
+        if kwargs.get('beside_sidebar'):
+            self.setProperty('beside_sidebar', '1')
+
+    def fitFrame(self, rows):
+        """The uno frame's list as many rows high as there are, up to 13 (then it scrolls); no frame, nothing to do."""
+        if self.hasFrame is None:
+            try:
+                self.getControl(self.FRAME_GROUP_ID)
+                self.hasFrame = True
+            except RuntimeError:
+                self.hasFrame = False
+        if not self.hasFrame:
+            return
+        header = util.vscalei(66)
+        height = util.vscalei(self.FRAME_HEIGHT)
+        self.optionsList.setHeight(min(rows * self.ROW_HEIGHT, util.vscalei(self.LIST_HEIGHT)))
+        self.getControl(self.FRAME_BACKDROP_ID).setHeight(height)
+        self.getControl(self.FRAME_SHADOW_ID).setHeight(height + util.vscalei(80))
+        self.getControl(self.FRAME_GROUP_ID).setPosition(self.FRAME_X, util.vscalei(self.FRAME_TOP) + header)
+
     def isGroup(self, pos):
         return 0 <= pos < len(self.options) and self.options[pos][0] is GROUP
 
@@ -122,6 +163,8 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
                 return
 
         self.choice = choice
+        if self.holdDim:
+            kodigui.holdDialogDim()
         self.doClose()
 
     def showOptions(self):
@@ -141,10 +184,15 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
             if len(option) > 2:
                 # its own tick, in a list of switches rather than one choice
                 item.setProperty('current', '1' if option[2] else '')
+            elif len(self.options) > 1 and len(items) == self.selectedIdx:
+                item.setProperty('selected', '1')  # the current choice, for a template to mark (the uno theme ticks it)
+            if self.menu:
+                item.setProperty('menu', '1')
             items.append(item)
 
         self.optionsList.reset()
         self.optionsList.addItems(items)
+        self.fitFrame(len(self.options))
 
         if self.selectedIdx is not None:
             self.optionsList.selectItem(self.selectedIdx)
@@ -152,9 +200,11 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         self.setFocusId(self.OPTIONS_LIST_ID)
 
 
-def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, trim=True, on_choice=None):
+def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, trim=True, on_choice=None, menu=False,
+                      nested=False, beside_sidebar=False, hold_dim=False):
     w = SelectDialog.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,
-                          trim=trim, on_choice=on_choice)
+                          trim=trim, on_choice=on_choice, menu=menu, nested=nested, beside_sidebar=beside_sidebar,
+                          hold_dim=hold_dim)
     choice = w.choice
     del w
     util.garbageCollect()
