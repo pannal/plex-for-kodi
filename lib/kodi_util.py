@@ -7,6 +7,8 @@ import platform
 from kodi_six import xbmc, xbmcgui, xbmcvfs, xbmcaddon
 
 ADDON = xbmcaddon.Addon()
+# the running add-on's own ID, so a copy installed under another ID starts, stops and reads strings from itself
+ADDON_ID = ADDON.getAddonInfo('id')
 
 _build = None
 # buildversion looks like: XX.X[-TAG] (a+.b+.c+) (.+); there are kodi builds that don't set the build version
@@ -54,7 +56,7 @@ except:
 # no GIL anymore?
 ENABLE_HIGH_CONCURRENCY = False
 try:
-    ENABLE_HIGH_CONCURRENCY = not sys._is_gil_enabled()
+    ENABLE_HIGH_CONCURRENCY = not sys._is_gil_enabled()  # novm: Python 3.13+, guarded
 except:
     pass
 

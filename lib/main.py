@@ -22,15 +22,18 @@ from kodi_six import xbmc
 sys.modules['_asyncio'] = None
 
 from . import plex
+from . import providers
 from . import localmode
 
 from plexnet import plexapp
 from .templating import render_templates
 from .windows import background, userselect, home, windowutils, kodigui, busy
 from . import player
+from . import playback_sync
 from . import backgroundthread
 from . import util
 from .logging import KodiLogProxyHandler
+from .kodi_util import ADDON_ID
 from .data_cache import dcm
 
 BACKGROUND = None
@@ -95,10 +98,16 @@ def realExit():
         xbmc.executebuiltin('Quit')
 
     elif restart:
-        xbmc.executebuiltin('RunScript(script.plexmod)')
+        xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
     else:
         if not skipEnsureLastUsed and util.getSetting('ensure_lastused'):
             updateLastUsedAddon()
+
+
+def pickServerType(focused):
+    """The server picker (first start, or a server type that didn't start), loaded only when it's needed."""
+    from .windows import serverpicker
+    return serverpicker.pick(focused)
 
 
 def signout():
@@ -115,7 +124,7 @@ exit_timer_started = False
 
 def hardExit():
     util.LOG('Main: script.plexmod: timer hit, triggering hard exit...')
-    xbmc.executebuiltin('StopScript(script.plexmod)')
+    xbmc.executebuiltin('StopScript({})'.format(ADDON_ID))
     interrupt_main()
 
 
@@ -163,7 +172,7 @@ def updateLastUsedAddon():
     """
     try:
         util.setGlobalProperty('ignore_spinner', '1', wait=True)
-        xbmc.executebuiltin("RunAddon(script.plexmod,stub)")
+        xbmc.executebuiltin("RunAddon({},stub)".format(ADDON_ID))
         xbmc.executebuiltin('Action(back)')
     finally:
         util.setGlobalProperty('ignore_spinner', '')
@@ -190,10 +199,15 @@ def _main():
                    util.NEEDS_SCALING)
     background.setSplash()
     util.setGlobalProperty('is_active', '1')
+    # a held picker dim (kodigui.holdDialogDim()) is only released by the run that held it
+    util.setGlobalProperty('dialog_dim', '')
 
     try:
+        previousServer = None  # the server Switch server left (Silo, Jellyfin): start-up falls back to it
         while not util.MONITOR.abortRequested():
-            if plex.init(local=util.getSetting('local_mode', False)):
+            ready = providers.start(pickServerType, previousServer)
+            previousServer = None
+            if ready:
                 background.setSplash(False)
                 fromSwitch = False
                 while not util.MONITOR.abortRequested():
@@ -314,6 +328,18 @@ def _main():
                             util.DEBUG_LOG('Main: Switching users...: {}', plexapp.ACCOUNT.ID)
                             plexapp.ACCOUNT.isAuthenticated = False
                             fromSwitch = True
+                        elif isinstance(closeOption, dict) and closeOption.get('server_type'):
+                            # Change server type: a fresh add-on run starts it, so nothing of this one survives
+                            providers.setPending(closeOption['server_type'])
+                            restart = True
+                            return
+                        elif closeOption == 'session_ended':
+                            # the server ended the session (Silo, Jellyfin): start up again, which signs in
+                            break
+                        elif isinstance(closeOption, dict) and closeOption.get('switch_server'):
+                            # another server picked (Silo, Jellyfin): start up again on it
+                            previousServer = closeOption['switch_server']
+                            break
                         elif isinstance(closeOption, dict):
                             if closeOption.get('fast_switch'):
                                 uid = closeOption['fast_switch']
@@ -372,6 +398,7 @@ def _main():
             plexapp.util.INTERFACE.shutdownCache()
             plexapp.util.INTERFACE.playbackManager.deinit()
             player.shutdown()
+            playback_sync.shutdown()
             plexapp.util.APP.preShutdown()
             util.CRON.stop()
             backgroundthread.BGThreader.shutdown()
