@@ -881,7 +881,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                         self.updateProgress()
                         self.showOSD()
 
-                    elif action.getButtonCode() == 61519:
+                    elif action.getButtonCode() == 61519 and util.addonSettings.playerInfoHotkey:
                         if self.getProperty('show.PPI'):
                             self.hidePPIDialog()
                         else:
