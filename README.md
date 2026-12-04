@@ -30,7 +30,7 @@ Master branch is based off of the official plex-for-kodi master branch.
 
 ### Manual
 * This version requires Kodi 21 (Omega) or newer.
-* Checkout any branch of this GitHub repository, rename to `script.plexmod` and use as an addon (for it to work with "Install from zip", the contents of the zip should be the folder `script.plexmod`.
+* Checkout any branch of this GitHub repository, rename to `script.unimod` and use as an addon (for it to work with "Install from zip", the contents of the zip should be the folder `script.unimod`.
 
 ### Installing to a read-only or write-protected location
 Set the environment variable `INSTALLATION_DIR_AVOID_WRITE` to any value before starting Kodi to prevent the addon from trying to write to its installation directory. Useful for package managers.
@@ -40,6 +40,9 @@ You can help! Join the translation effort at [POEditor](https://poeditor.com/joi
 
 ## Help/Bug Reports
 https://forums.plex.tv/t/plexmod-for-kodi-18-19-20-21/481208
+
+## Credits
+UM4K is based on PM4K by pannal and, for its Gem theme and some fixes, on [Plex Uno](https://github.com/FilHarr/plex-for-kodi) by FilHarr. UM4K is not endorsed by FilHarr, so please report UM4K and Gem issues here, not to Plex Uno.
 
 ## License
 [LICENSE](https://github.com/plexinc/plex-for-kodi/blob/master/LICENSE.txt)

@@ -3417,7 +3417,7 @@ msgstr ""
 
 
 msgctxt "#35400"
-msgid "Uno"
+msgid "Gem"
 msgstr ""
 
 msgctxt "#35401"

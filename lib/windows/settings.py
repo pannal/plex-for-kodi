@@ -765,7 +765,7 @@ class Settings(object):
                         ('modern-dotted', T(32986, 'Modern (dotted)')),
                         ('modern-colored', T(32989, 'Modern (colored)')),
                         ('classic', T(32987, 'Classic')),
-                        ('uno', T(35400, 'Uno')),
+                        ('uno', T(35400, 'Gem')),
                         #('custom', T(32988, 'Custom')),
                     ), theme_relevant=True
                 ).description(
@@ -1191,11 +1191,11 @@ class Settings(object):
                 .description(T(33673, "Automatically check for updates periodically. If installed from a "
                                       "Kodi repository and the Update Source setting is set to Repository, Kodi "
                                       "itself will handle the updating of this addon. "
-                                      "Needs a Kodi restart when changed.")) if not util.FROM_KODI_REPOSITORY else None,
+                                      "Needs a Kodi restart when changed.")) if util.UPDATER_ENABLED else None,
                 BoolSetting('update_check_startup', T(33674, 'Check for updates on start'), True)
                 .description(T(33675, "Automatically check for updates on startup. "
                                       "Doesn't do much when Update source is Repository."
-                                      "Needs a Kodi restart when changed.")) if not util.FROM_KODI_REPOSITORY else None,
+                                      "Needs a Kodi restart when changed.")) if util.UPDATER_ENABLED else None,
                 OptionsSetting(
                     'update_source',
                     T(33676, 'Update source'),
@@ -1206,7 +1206,7 @@ class Settings(object):
                                        'when changed and closing settings.\nDefault: Repository\n\nBeta: Bleeding '
                                        'edge (possibly unstable)\nStable: Stable branch (faster than Repository)\n'
                                        'Repository: Kodi repository (official (slow) or Don\'t Panic)')
-                              ) if not util.FROM_KODI_REPOSITORY else None,
+                              ) if util.UPDATER_ENABLED else None,
                 MultiOptionsSetting(
                     'cache_requests', T(33724, 'Cache Plex data for'),
                     [],
@@ -1302,7 +1302,8 @@ class Settings(object):
                                 or T(32329, "No"),
                                 util.getGlobalProperty(kodi_util.SERVICE_VERSION_PROP))),
                 InfoSetting('i_last_update_check', T(33690, "Last update check"),
-                            lambda: util.getGlobalProperty('last_update_check', datetime.datetime.fromtimestamp(0).strftime('%Y-%m-%dT%H:%M:%S.%f'))),
+                            lambda: util.getGlobalProperty('last_update_check', datetime.datetime.fromtimestamp(0).strftime('%Y-%m-%dT%H:%M:%S.%f')))
+                if util.UPDATER_ENABLED else None,
             )
         ),
     }
