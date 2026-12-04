@@ -429,11 +429,19 @@ class LibrarySettings(object):
         self._saveSettings()
 
 
-class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, CommonMixin):
+class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, windowutils.SidebarMixin,
+                    CommonMixin):
     bgXML = 'script-plex-blank.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
     res = '1080i'
+
+    # The uno theme's tabs over the grid (includes/section_tabs.xml.tpl): Recommended, the section's hubs on Home;
+    # Library, this grid; and where the section has them, its collections and its categories (genres)
+    TAB_LIST_ID = 320
+    SECTION_TAB_LABELS = {'recommended': (35407, 'Recommended'), 'library': (35408, 'Library'),
+                          'collections': (32490, 'Collections'), 'categories': (34102, 'Categories')}
+    tabList = None
 
     # Needs to be an even multiple of 6(posters) and 10(small posters) and 12(list)
     # so that we fill an entire row
@@ -483,6 +491,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     def reset(self):
         PlaybackBtnMixin.reset(self)
         util.setGlobalProperty('sort', '')
+        util.setGlobalProperty('sort.alpha', '')
         # Active boolean filters as {filter_key: True}. Start clean on upgrade: old
         # filter.unwatched/filter.hdr/filter.dovi keys are intentionally not read.
         self.boolFilters = self.librarySettings.getSetting('filter.bools', {}) or {}
@@ -524,6 +533,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSectionTabs()
         pnUtil.APP.on("watchlist:modified", self.setWatchlistDirty)
         util.MONITOR.on("library.back_home", self.goHomeRoot)
         if self.showPanelControl and not self.refill:
@@ -549,6 +560,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.setProperty('no.options', self.section.TYPE != 'photodirectory' and '1' or '')
         self.setProperty('unwatched.hascount', self.section.TYPE == 'show' and '1' or '')
         util.setGlobalProperty('sort', self.sort)
+        self.updateSortIcon()
         # Seed the filter display from current state (value filter + any active booleans),
         # not just unwatched, since boolFilters persists across sessions.
         self.updateFilterDisplay()
@@ -639,7 +651,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.onAction(self, action)
 
     def onClick(self, controlID):
-        if controlID == self.HOME_BUTTON_ID:
+        if self.sidebarClicked(controlID):
+            return
+        if controlID == self.TAB_LIST_ID:
+            self.sectionTabClicked()
+        elif controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.POSTERS_PANEL_ID:
             self.showPanelClicked()
@@ -665,6 +681,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
 
         if controlID == self.KEY_LIST_ID:
@@ -782,9 +799,75 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             return
         self.keyListControl.selectItem(li.pos())
 
+    def sidebarSectionKey(self):
+        section = getattr(self, 'section', None)
+        return getattr(section, 'key', None)
+
     def searchButtonClicked(self):
         # a pinned item-type view searches the library it belongs to
         self.processCommand(search.dialog(self, section_id=realSection(self.section).key))
+
+    def updateSortIcon(self):
+        """The sort button's direction, for the uno theme's two buttons: a button's texture won't read a property."""
+        self.setProperty('sort.icon', self.sortDesc and 'desc' or 'asc')
+
+    def setKeyListItems(self, items):
+        """The letter scrubber's letters for this fill, and script.plex.sort.alpha, which shows it in the uno theme:
+        only a fill that gave it letters does."""
+        self.keyListControl.reset()
+        if items:
+            self.keyListControl.addItems(items)
+        util.setGlobalProperty('sort.alpha', items and '1' or '')
+
+    def sectionTabModes(self):
+        """The tabs this section gets (SECTION_TAB_LABELS' keys): none for a pinned type's view or a virtual one."""
+        if realSection(self.section) is not self.section:
+            return ()
+        kind = self.section.TYPE
+        if kind in ('movie', 'show'):
+            return 'recommended', 'library', 'collections', 'categories'
+        if kind == 'artist':
+            return 'recommended', 'library', 'collections'
+        if kind == 'photo':
+            return 'recommended', 'library'
+        return ()
+
+    def setupSectionTabs(self):
+        """In onFirstInit(): the uno theme's tabs, where the template has them, the one showing marked (current)."""
+        from . import windowutils
+        if not windowutils.hasControl(self, self.TAB_LIST_ID):
+            return
+        modes = self.sectionTabModes()
+        self.setBoolProperty('hide.section_tabs', not modes)
+        if not modes:
+            return
+        active = 'collections' if ITEM_TYPE == 'collection' else 'library'
+        items = []
+        for mode in modes:
+            mli = kodigui.ManagedListItem(T(*self.SECTION_TAB_LABELS[mode]))
+            mli.setProperty('item', '1')
+            mli.setProperty('content.mode', mode)
+            mli.setBoolProperty('current', mode == active)
+            items.append(mli)
+        self.tabList = kodigui.ManagedControlList(self, self.TAB_LIST_ID, 5)
+        self.tabList.reset()
+        self.tabList.addItems(items)
+        self.tabList.selectItem(modes.index(active))
+
+    def sectionTabClicked(self):
+        mli = self.tabList and self.tabList.getSelectedItem()
+        if not mli:
+            return
+        mode = mli.getProperty('content.mode')
+        if mode == 'recommended':
+            # Home, on this section: its hubs, in place
+            self.goHome(self.section.key)
+        elif mode == 'categories':
+            self.browseGenres()
+        elif mode == 'collections':
+            self.switchItemType('collection')
+        elif ITEM_TYPE == 'collection':
+            self.switchItemType(self.section.TYPE)
 
     def browseGenres(self):
         from . import genres as genres_window
@@ -1018,6 +1101,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.browseGenres()
             return
 
+        self.switchItemType(choice)
+
+    def switchItemType(self, choice):
+        """The grid shows the section's items of this type ('collection', 'episode', ...)."""
         if choice == ITEM_TYPE:
             return
 
@@ -1050,6 +1137,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.reset()
         self.updateFilterDisplay()
         util.setGlobalProperty('sort', self.sort)
+        self.updateSortIcon()
 
         if not self.nextWindow(False):
             self.setProperty('media.type', TYPE_PLURAL.get(ITEM_TYPE or self.section.TYPE, self.section.TYPE))
@@ -1160,6 +1248,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.librarySettings.setSetting('sort.desc', self.sortDesc)
 
         util.setGlobalProperty('sort', choice)
+        self.updateSortIcon()
         self.setProperty('sort.display', result['title'])
 
         self.sortShowPanel(choice, True)
@@ -1363,6 +1452,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.librarySettings.setSetting('sort.desc', self.sortDesc)
 
         util.setGlobalProperty('sort', self.sort)
+        self.updateSortIcon()
         self.setProperty('sort.display', SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
 
     def updateFilterDisplay(self):
@@ -1591,7 +1681,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             if not totalSize:
                 self.showPanelControl.reset()
-                self.keyListControl.reset()
+                self.setKeyListItems([])
 
                 if (self.filter or any(self.boolFilters.values())
                         or self.librarySettings.getItemType()):
@@ -1618,7 +1708,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             if not jumpList:
                 self.showPanelControl.reset()
-                self.keyListControl.reset()
+                self.setKeyListItems([])
 
                 if (self.filter or any(self.boolFilters.values())
                         or self.librarySettings.getItemType()):
@@ -1662,8 +1752,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         while backgroundthread.BGThreader.working() and not util.MONITOR.abortRequested():
             util.MONITOR.waitFor()
 
-        if jitems:
-            self.keyListControl.addItems(jitems)
+        self.setKeyListItems(jitems)
 
         self.showPanelControl.selectItem(0)
         self.setFocusId(self.POSTERS_PANEL_ID)
@@ -1799,10 +1888,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             litems.append(mli)
 
         self.showPanelControl.reset()
-        self.keyListControl.reset()
 
         self.showPanelControl.addItems(items)
-        self.keyListControl.addItems(litems)
+        self.setKeyListItems(litems)
 
         if keys:
             util.setGlobalProperty('key', keys[0])
@@ -1885,6 +1973,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         mli.dataSource = obj
                         mli.setProperty('index', str(pos))
                         mli.setLabel(u'{0}\n{1}'.format(obj.parentTitle, obj.title))
+                        # the uno theme's tile: the title, the artist dimmed under it
+                        mli.setProperty('album.title', obj.title)
+                        mli.setProperty('album.artist', obj.parentTitle)
 
                         mli.setThumbnailImage(obj.defaultThumb.asTranscodedImageURL(*thumbDim))
 

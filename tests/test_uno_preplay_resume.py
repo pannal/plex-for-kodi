@@ -1,0 +1,109 @@
+"""
+Pre-play's Resume and Restart, Plex Uno's way (the uno theme): a part-watched video's Play splits into Resume, with the
+time left ("50m left"), and Restart; Resume is focused, Resume plays on from where it stopped and Restart from the start,
+neither asking first. A theme without the two buttons (PM4K's own) keeps Play and its In Progress menu.
+"""
+
+from unittest import mock
+
+from kodienv import ENV
+
+ENV.abort_requested = True
+from lib import util  # noqa: E402
+from lib.windows import preplay  # noqa: E402
+
+from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
+
+
+def video(offset=0, duration=3600000):
+    v = mock.Mock()
+    v.viewOffset.asInt.return_value = offset
+    v.duration.asInt.return_value = duration
+    return v
+
+
+def window(item, resume_buttons=True, from_watchlist=False):
+    w = preplay.PrePlayWindow.__new__(preplay.PrePlayWindow)
+    w.video = item
+    w.fromWatchlist = from_watchlist
+    w.startOver = False
+    w.hasResumeButtons = resume_buttons
+    w._props = {}
+    w.setProperty = lambda key, value: w._props.__setitem__(key, value)
+    w.getProperty = lambda key: w._props.get(key, '')
+    w.setFocusId = mock.Mock()
+    w.getFocusId = mock.Mock(return_value=0)
+    w.waitForVisibility = mock.Mock()
+    return w
+
+
+class ProgressPropertiesTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+
+    def test_a_part_watched_video_shows_resume_with_the_time_left(self):
+        w = window(video(offset=600000))
+        w.setProgressProperties()
+        self.assertEqual(w.getProperty('in.progress'), '1')
+        self.assertEqual(w.getProperty('resume.timeleft'), '50m left')
+
+    def test_long_times_left_in_hours(self):
+        w = window(video(offset=60000, duration=7200000))
+        w.setProgressProperties()
+        self.assertEqual(w.getProperty('resume.timeleft'), '1h59m left')
+
+    def test_unwatched_a_watchlist_item_or_no_duration_keep_play(self):
+        for w in (window(video()), window(video(offset=600000), from_watchlist=True),
+                  window(video(offset=600000, duration=0))):
+            w._props['in.progress'] = '1'  # left over from the previous video
+            w.setProgressProperties()
+            self.assertEqual(w.getProperty('in.progress'), '')
+            self.assertEqual(w.getProperty('resume.timeleft'), '')
+
+
+class ResumeRestartTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+
+    def test_resume_and_restart_play_without_asking(self):
+        for control_id, resume in ((preplay.PrePlayWindow.RESUME_BUTTON_ID, True),
+                                   (preplay.PrePlayWindow.RESTART_BUTTON_ID, False)):
+            w = window(video(offset=600000))
+            w.playVideo = mock.Mock()
+            with self.subTest(control_id):
+                w.onClick(control_id)
+            w.playVideo.assert_called_once_with(resume=resume)
+
+    def test_a_given_choice_skips_the_in_progress_menu(self):
+        util.setSetting('assume_resume', False)
+        w = window(video(offset=600000))
+        with mock.patch.object(preplay.dropdown, 'showDropdown') as menu:
+            self.assertTrue(w.resumeChoice(resume=True))
+            self.assertFalse(w.resumeChoice(resume=False))
+        menu.assert_not_called()
+
+    def test_without_a_choice_the_in_progress_menu_still_asks(self):
+        util.setSetting('assume_resume', False)
+        w = window(video(offset=600000))
+        w.dialogProps = None
+        with mock.patch.object(preplay.dropdown, 'showDropdown', return_value={'key': 'play'}) as menu:
+            self.assertFalse(w.resumeChoice())
+        menu.assert_called_once()
+        with mock.patch.object(preplay.dropdown, 'showDropdown', return_value=None):
+            self.assertIsNone(w.resumeChoice())  # backed out: no playback
+
+
+class FocusTest(KodiTestCase):
+    def test_resume_is_focused_when_the_theme_has_it(self):
+        w = window(video(offset=600000))
+        w._props['in.progress'] = '1'
+        w.focusPlayButton()
+        w.setFocusId.assert_called_with(preplay.PrePlayWindow.RESUME_BUTTON_ID)
+
+    def test_play_stays_focused_without_the_buttons(self):
+        w = window(video(offset=600000), resume_buttons=False)
+        w._props['in.progress'] = '1'
+        w.focusPlayButton()
+        w.setFocusId.assert_called_with(preplay.PrePlayWindow.PLAY_BUTTON_ID)
