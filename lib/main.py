@@ -6,7 +6,6 @@ import atexit
 import threading
 import six
 import sys
-import logging
 import time
 
 try:
@@ -26,13 +25,14 @@ from . import providers
 from . import localmode
 
 from plexnet import plexapp
+from plexnet.util import cleanToken
 from .templating import render_templates
 from .windows import background, userselect, home, windowutils, kodigui, busy
 from . import player
 from . import playback_sync
 from . import backgroundthread
 from . import util
-from .logging import KodiLogProxyHandler
+from .logging import logUrllib3
 from .kodi_util import ADDON_ID
 from .data_cache import dcm
 
@@ -40,6 +40,9 @@ BACKGROUND = None
 quitKodi = False
 restart = False
 skipEnsureLastUsed = False
+# a sign-out this session: exit skips ensure_lastused. Its RunAddon + Action(back) pair isn't synchronised, and after a
+# sign-out and sign-in Kodi is slow enough for the Back to land before the browser opens, leaving it up over black
+signedOut = False
 
 
 if six.PY2:
@@ -49,10 +52,7 @@ else:
 
 
 if util.addonSettings.debugRequests:
-    logger = logging.getLogger("urllib3")
-    logger.addHandler(KodiLogProxyHandler(level=logging.DEBUG,
-                                          log_func=lambda *a, **kw: util.log(*a, prepend_msg="[urllib3]", **kw)))
-    logger.setLevel(logging.DEBUG)
+    logUrllib3(cleanToken)
 
 
 def waitForThreads():
@@ -100,7 +100,7 @@ def realExit():
     elif restart:
         xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
     else:
-        if not skipEnsureLastUsed and util.getSetting('ensure_lastused'):
+        if not skipEnsureLastUsed and not signedOut and util.getSetting('ensure_lastused'):
             updateLastUsedAddon()
 
 
@@ -111,6 +111,8 @@ def pickServerType(focused):
 
 
 def signout():
+    global signedOut
+    signedOut = True
     util.setSetting('auth.token', '')
     # signing out always leaves local mode - staying in it would bounce us straight
     # back into an account-less local session, making the sign-out a visual no-op

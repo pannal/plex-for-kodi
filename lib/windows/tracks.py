@@ -113,7 +113,8 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
         if not ratingKey:
             return
         for mli in self.trackListControl:
-            if mli.dataSource.ratingKey == ratingKey:
+            # a multi-disc album's disc headers have no track behind them
+            if mli.dataSource and mli.dataSource.ratingKey == ratingKey:
                 self.trackListControl.setSelectedItem(mli)
 
     def onAction(self, action):

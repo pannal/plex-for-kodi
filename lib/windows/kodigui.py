@@ -1669,6 +1669,7 @@ class PropertyTimer():
         self._closeWin = None
         self._closed = False
         self._callback = callback
+        self._generation = 0
 
     def _onTimeout(self):
         self._endTime = 0
@@ -1680,12 +1681,13 @@ class PropertyTimer():
         if self._callback:
             self._callback()
 
-    def _wait(self):
-        while not MONITOR.abortRequested() and time.time() < self._endTime:
+    def _wait(self, generation):
+        # only the newest reset's wait may fire: an earlier one stands down
+        while not MONITOR.abortRequested() and time.time() < self._endTime and generation == self._generation:
             xbmc.sleep(100)
         if MONITOR.abortRequested():
             return
-        if self._endTime == 0:
+        if self._endTime == 0 or generation != self._generation:
             return
         self._onTimeout()
 
@@ -1697,7 +1699,8 @@ class PropertyTimer():
 
     def _start(self):
         self.init(self._initValue)
-        self._thread = threading.Thread(target=self._wait)
+        self._generation += 1
+        self._thread = threading.Thread(target=self._wait, args=(self._generation,))
         self._thread.start()
 
     def stop(self, trigger=False):
@@ -1708,6 +1711,9 @@ class PropertyTimer():
     def close(self):
         self._closed = True
         self.stop()
+        # the owning window's: kept, they keep a closed screen alive
+        self._callback = None
+        self._closeWin = None
 
     def init(self, val):
         if val is False:
@@ -1731,8 +1737,9 @@ class PropertyTimer():
         self._closeWin = close_win
         self._reset()
 
-        if self._stopped:
-            self._start()
+        # every reset starts a wait (this used to test the method _stopped, always true), and only the newest may
+        # fire; reusing a running wait would lose a reset landing while it times out
+        self._start()
 
 
 class WindowProperty():
