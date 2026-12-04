@@ -4,6 +4,7 @@ one token refresh Silo asks for (docs/auth-api.md, "Access tokens after a role c
 and 503. Tokens never reach the log.
 """
 
+import threading
 import time
 
 import requests
@@ -79,6 +80,7 @@ class SiloClient:
         self.credentials = credentials
         self.session = session or requests.Session()
         self.timeout = timeout
+        self._refreshLock = threading.Lock()
         self._coolUntil = {}  # (method, path) -> monotonic time: Silo rate-limits per budget, not per client
         self.onProfileLocked = None  # called on 403 profile_verification_required: the profile's PIN session ended
         self.onSessionEnded = None  # called when Silo refuses the session's refresh: signed out there, for one
@@ -86,13 +88,16 @@ class SiloClient:
     def request(self, method, path, params=None, json=None, profile=True, headers=None):
         """The decoded JSON answer, or None for an empty one. Raises a silonet.errors type for every failure. headers:
         more request headers (a watch-together room's X-Room-Token)."""
+        access_token = self.credentials.accessToken
         response = self._send(method, path, params, json, profile, extra=headers)
         if response.status_code == 401:
             name, detail = problemOf(response)
             if not self.credentials.refreshToken:
                 raise SiloAuthError(401, name, detail)
             try:
-                self._refresh()
+                with self._refreshLock:
+                    if self.credentials.accessToken == access_token:
+                        self._refresh()
             except SiloAuthError:
                 # the session itself refused, not just this token: signed out on Silo, the password changed, the
                 # account disabled

@@ -17,14 +17,29 @@ what shows.
 Files go to the add-on's profile, named for their colours, so the same item reuses its file; Kodi loads them like
 any other image (not through its texture cache: the template's image isn't background="true", and setImage() is
 told not to cache). Old ones are pruned once per run.
+
+The dither (masks/panel-dither.png) goes on one of three ways, whichever the box can do (mode()):
+- KODI: Kodi dithers textures itself (System.SupportsTextureDither, the template's dither="true"): its fine ordered
+  dither on this texture as it is.
+- BAKE: Pillow multiplies the dither into one full-size image (bake()), which windows paint once the focus rests
+  (kodigui.BaseWindow.PANEL_REST): a single plain draw, where the diffuse has Kodi multiply two textures over the whole
+  screen on every frame - at 4K too slow for a steady frame rate on boxes like the Mali-G52's.
+- CLASSIC: neither: the template's diffuse, as before.
 """
 from __future__ import absolute_import
 
+import collections
 import hashlib
 import math
 import os
 import struct
+import tempfile
+import threading
+import time
+import weakref
 import zlib
+
+from kodi_six import xbmc
 
 from . import util
 
@@ -44,11 +59,57 @@ VERSION = 3
 PRUNE_ABOVE = 400
 PRUNE_TO = 200
 
+# The ways the dither goes on (mode())
+KODI = 'kodi'
+BAKE = 'bake'
+CLASSIC = 'classic'
+
+# Baked images kept for colours seen again, besides the ones windows show (about 6 MB each, in the temp folder,
+# RAM on CoreELEC)
+BAKE_KEEP = 4
+
 # Pulled towards each corner in this order: (x, y) and its index in the PANEL_CORNERS order the colours
 # arrive in (kodigui.BaseWindow.PANEL_CORNERS: topLeft, topRight, bottomLeft, bottomRight)
 _CORNER_ORDER = ((1.0, 1.0, 3), (0.0, 1.0, 2), (1.0, 0.0, 1), (0.0, 0.0, 0))
 
 _pruned = False
+_mode = None
+
+# bake(): its state, shared by every window's rest timer
+_bakeLock = threading.Lock()
+_baked = collections.OrderedDict()  # colours: image path, oldest first
+_inUse = weakref.WeakKeyDictionary()  # window: the image it shows (showing())
+_ditherImages = None  # the dither as Pillow's 'L' image, and black the same size
+_bakeCount = 0
+_bakeFolderReady = False
+# named per run: Kodi may still hold an earlier run's image under the same name
+_RUN = '{0:x}'.format(int(time.time() * 1000))
+# Bakes go to RAM where the system has it (Linux's /dev/shm): Kodi's Python keeps its temp folder in Kodi's own, on
+# CoreELEC the flash storage, which an image every few seconds would wear
+_RAM_DIR = '/dev/shm'
+
+
+def mode():
+    """How the dither goes on, for this run: KODI, BAKE or CLASSIC (the module's docstring)."""
+    global _mode
+    if _mode is None:
+        if xbmc.getCondVisibility('System.SupportsTextureDither'):
+            _mode = KODI
+        elif _hasPillow():
+            _mode = BAKE
+        else:
+            _mode = CLASSIC
+        util.LOG('Colour panel: dither by {0}', _mode)
+    return _mode
+
+
+def _hasPillow():
+    """Whether Pillow is there to import, without importing it here: that's the first bake's (on a timer thread)."""
+    try:
+        import importlib.util
+        return importlib.util.find_spec('PIL') is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def _rgb(argb):
@@ -61,13 +122,14 @@ def _rgb(argb):
         return None
 
 
-def grid(values):
+def grid(values, lift=True):
     """The panel's colours at the centre of each grid texel, as rows of bytes (R, G, B per texel). values: the 4
     corners' 'AARRGGBB' in PANEL_CORNERS order, '' for a corner without one - left out, as a corner with no colour
-    is transparent in the 4-layer panel."""
+    is transparent in the 4-layer panel. lift: made brighter by the multiplying dither's mean, which darkens them
+    again."""
     corners = [_rgb(v) for v in values]
     pulls = [(cx, cy, corners[i]) for cx, cy, i in _CORNER_ORDER if corners[i] is not None]
-    lift = 1.0 / DITHER_MEAN
+    lift = 1.0 / DITHER_MEAN if lift else 1.0
     rows = []
     for j in range(GRID_HEIGHT):
         # texel centres: Kodi's bilinear stretch puts texel i's value at (i + 0.5) / width of the screen
@@ -107,12 +169,15 @@ def folder():
 def textureFor(values):
     """The texture file for the 4 corners' colours (PANEL_CORNERS order, 'AARRGGBB' or ''), written if it isn't there
     yet - or '' for no colours at all, which clears the panel to the window's own colour, as the 4-layer panel's
-    transparent corners do."""
+    transparent corners do. Lifted for the diffuse's darkening only where the template has it (CLASSIC); for BAKE it
+    stands in, as the panel's mean colour, until the bake is ready."""
     if not any(values):
         return ''
+    lift = mode() == CLASSIC
     # named for the dither's mean too, which the colours are lifted by: a new dither never reuses an old file
     path = os.path.join(folder(), '{0}.png'.format(
-        hashlib.sha1('{0}|{1!r}|{2}'.format(VERSION, DITHER_MEAN, '|'.join(values)).encode('utf-8')).hexdigest()[:20]))
+        hashlib.sha1('{0}|{1!r}|{2}'.format(VERSION, DITHER_MEAN if lift else 1.0,
+                                            '|'.join(values)).encode('utf-8')).hexdigest()[:20]))
     try:
         if os.path.exists(path):
             # used again: kept the longest by the pruning, which goes by age
@@ -124,7 +189,7 @@ def textureFor(values):
         # written aside and moved into place, so Kodi never reads half a file
         tmp = path + '.tmp'
         with open(tmp, 'wb') as fp:
-            fp.write(png(grid(values)))
+            fp.write(png(grid(values, lift)))
         os.replace(tmp, path)
         return path
     except OSError as e:
@@ -149,3 +214,92 @@ def prune():
         util.DEBUG_LOG('Colour panel: pruned {0} old textures', len(paths) - PRUNE_TO)
     except OSError as e:
         util.LOG('Colour panel: pruning failed: {0}', e)
+
+
+def bakeFolder():
+    ram = os.path.isdir(_RAM_DIR) and os.access(_RAM_DIR, os.W_OK)
+    return os.path.join(_RAM_DIR if ram else tempfile.gettempdir(), 'um4k-panel')
+
+
+def bake(values):
+    """The panel for these colours with the dither multiplied in, as one image the size of the dither - the diffuse's
+    look as a single plain draw - or '' for no colours, or if it can't be made. Takes about 0.1 s (the first one of a
+    run 0.3 s, for importing Pillow and loading the dither), so it runs on a window's rest timer, never the UI thread.
+    The last BAKE_KEEP are kept for colours seen again; older ones go, except any a window still shows (showing()),
+    which Kodi loads again from its file when the window comes back."""
+    global _bakeCount
+    if not any(values):
+        return ''
+    with _bakeLock:
+        path = _baked.get(values)
+        if path and os.path.exists(path):
+            _baked[values] = _baked.pop(values)  # the newest now
+            return path
+        try:
+            from PIL import Image
+            dither, black = _dither(Image)
+            small = Image.frombytes('RGB', (GRID_WIDTH, GRID_HEIGHT), b''.join(grid(values)))
+            bilinear = getattr(Image, 'Resampling', Image).BILINEAR
+            out = Image.composite(small.resize(dither.size, bilinear), black, dither)
+            folder_ = _readyBakeFolder()
+            _bakeCount += 1
+            path = os.path.join(folder_, '{0}-{1}.bmp'.format(_RUN, _bakeCount))
+            # BMP: written in a few ms, where even PNG's fastest level takes 0.3 s on these boxes. Written aside and
+            # moved into place, so Kodi never reads half a file.
+            out.save(path + '.tmp', 'BMP')
+            os.replace(path + '.tmp', path)
+        except Exception as e:  # Pillow's own errors are many; any of them just means no bake
+            util.ERROR('Colour panel: no bake for {0}: {1}'.format(values, e), notify=False)
+            return ''
+        _baked[values] = path
+        _forgetOldBakes()
+        return path
+
+
+def showing(window, path):
+    """Which image a window shows now, so bake() never removes it."""
+    with _bakeLock:
+        try:
+            _inUse[window] = path
+        except TypeError:  # not weakly referable: its image may go while it shows it
+            pass
+
+
+def _dither(Image):
+    global _ditherImages
+    if _ditherImages is None:
+        path = os.path.join(util.translatePath(util.ADDON.getAddonInfo('path')), 'resources', 'skins', 'Main',
+                            'media', 'script.plex', 'masks', 'panel-dither.png')
+        dither = Image.open(path).convert('L')
+        dither.load()
+        _ditherImages = (dither, Image.new('RGB', dither.size, 0))
+    return _ditherImages
+
+
+def _readyBakeFolder():
+    """The bake folder, cleared of earlier runs' images the first time."""
+    global _bakeFolderReady
+    path = bakeFolder()
+    if not _bakeFolderReady:
+        if os.path.isdir(path):
+            for name in os.listdir(path):
+                try:
+                    os.remove(os.path.join(path, name))
+                except OSError:
+                    pass
+        else:
+            os.makedirs(path)
+        _bakeFolderReady = True
+    return path
+
+
+def _forgetOldBakes():
+    """All but the newest BAKE_KEEP go, among those no window shows. One a window shows stays listed, so it goes on a
+    later bake, once no window shows it any more."""
+    shown = set(_inUse.values())
+    spare = [values for values, path in _baked.items() if path not in shown]  # oldest first
+    for values in spare[:max(0, len(spare) - BAKE_KEEP)]:
+        try:
+            os.remove(_baked.pop(values))
+        except OSError:
+            pass

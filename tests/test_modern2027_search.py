@@ -5,6 +5,8 @@ PM4K's own template has a row per type): every type's results in their rows' ord
 (art.type) with a line saying what it is. Its type buttons are 911-916, People among them.
 """
 
+from contextlib import nullcontext
+from threading import Lock
 from types import SimpleNamespace
 from unittest import mock
 
@@ -37,6 +39,43 @@ def dialog(section=''):
     win.showHub = mock.Mock(return_value=2100)
     win.historyList = mock.Mock()
     return win
+
+
+class SearchWorkerTest(KodiTestCase):
+    def test_a_query_typed_during_a_fetch_replaces_the_old_results(self):
+        win = dialog()
+        win.isActive = True
+        win._closing = False
+        win.sectionID = None
+        win.resultsThread = None
+        win._resultsLock = Lock()
+        win.edit = mock.Mock()
+        win.edit.getText.return_value = 'Alien'
+        win.propertyContext = lambda key: nullcontext()
+        win.showHubs = mock.Mock()
+        clock = [0.0]
+
+        def wait(seconds):
+            clock[0] += seconds
+            return False
+
+        def fetch(search_query, **kwargs):
+            if search_query == 'Alien':
+                win.edit.getText.return_value = 'Aliens'
+                win.updateResults()
+            return [search_query]
+
+        server = mock.Mock()
+        server.hubs.side_effect = fetch
+        with mock.patch.object(search.plexapp, 'SERVERMANAGER', SimpleNamespace(selectedServer=server)), \
+                mock.patch.object(search.threading, 'Thread') as thread, \
+                mock.patch.object(search.time, 'monotonic', side_effect=lambda: clock[0]), \
+                mock.patch.object(search.util.MONITOR, 'waitForAbort', side_effect=wait):
+            win.updateResults()
+            thread.call_args.kwargs['target']()
+
+        self.assertEqual([call.kwargs['search_query'] for call in server.hubs.call_args_list], ['Alien', 'Aliens'])
+        win.showHubs.assert_called_once_with(['Aliens'])
 
 
 class HasResultsTest(KodiTestCase):

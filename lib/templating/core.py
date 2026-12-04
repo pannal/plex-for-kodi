@@ -138,6 +138,16 @@ class TemplateEngine(object):
         # write final file
         count = 0
         fn = os.path.join(self.target_dir, "script-plex-{}.xml".format(template))
+        if not retry and ensure_file_exists(fn, expected_len):
+            try:
+                existing = xbmcvfs.File(fn)
+                try:
+                    if existing.read() == data:
+                        return True
+                finally:
+                    existing.close()
+            except (OSError, UnicodeError):
+                pass
         f = xbmcvfs.File(fn, "w")
 
         try:

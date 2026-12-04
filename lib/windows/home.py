@@ -710,7 +710,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.hubControls = None
         self.backgroundSet = False
         self.sectionChangeThread = None
-        self.sectionChangeTimeout = 0
+        self.sectionChangeTimeout = None
+        self._sectionChangeLock = threading.Lock()
+        self._heroLogoLock = threading.Lock()
+        self._heroLogoItem = None
+        self._heroLogoRequest = None
+        self._heroLogoThread = None
         self.lastFocusID = None
         self.lastNonOptionsFocusID = None
         self.sectionHubs = {}
@@ -840,7 +845,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self.go_root:
             self.setProperty('hub.focus', '')
             # cancel any pending async section change so the focus call below doesn't trigger a redundant reload
-            self.sectionChangeTimeout = None
+            self.cancelSectionChange()
             # decide whether we need to switch the displayed hubs before overwriting state
             needs_hub_switch = self.lastHubs != home_section.key
             self.lastFocusID = self.SECTION_LIST_ID
@@ -2964,14 +2969,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if offset is not None and offset.asInt():
             remaining = T(33615, '{time} left').format(time=ds.remainingTimeString)
 
+        logo_size = self.CLEAR_LOGO_DIM_EPISODE if small_logo else self.CLEAR_LOGO_DIM
         props = (
             ('title', title),
             ('hero.subtitle', subtitle),
             ('hero.type', ds_type),
             ('hero.small_logo', small_logo and '1' or ''),
             ('hero.no_art', ds_type in self.HERO_NO_ART_TYPES and '1' or ''),
-            ('clear.logo', util.clearLogoFrom(ds, *(self.CLEAR_LOGO_DIM_EPISODE if small_logo
-                                                    else self.CLEAR_LOGO_DIM))),
             ('episode.code', episode_code),
             ('duration', duration and util.durationToShortText(duration.asInt(), noSpaces=True) or ''),
             ('summary', util.summaryForBox(summary)),
@@ -2983,15 +2987,64 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             ('edition', getattr(ds, 'editionTitle', None) or ''),
             ('remainingTime', remaining),
         )
-        written = self._heroWritten
-        if written is None:
-            written = self._heroWritten = {}
-        for key, value in props:
-            if written.get(key) != value:
-                self.setProperty(key, value)
-                written[key] = value
-        # last, once everything under it is written; section changes set it (_sectionReallyChanged())
-        self.setBoolProperty('no_hero_art', False)
+        with self._heroLogoLock:
+            if self._heroWritten is None:
+                self._heroWritten = {}
+            for key, value in props:
+                self._writeHeroProperty(key, value)
+
+            logo = util.clearLogoFrom(ds, *logo_size, cache_only=True)
+            if logo is not None:
+                self._heroLogoItem = None
+                self._heroLogoRequest = None
+                self._writeHeroProperty('clear.logo', logo)
+            elif self._heroLogoItem is not ds:
+                self._heroLogoItem = ds
+                self._heroLogoRequest = (ds, logo_size)
+                self._writeHeroProperty('clear.logo', '')
+
+            # last, once everything under it is written; section changes set it (_sectionReallyChanged())
+            self.setBoolProperty('no_hero_art', False)
+
+            if self._heroLogoRequest is not None and self._heroLogoThread is None:
+                # Library fills wait for the shared worker pool. Logo requests have their own worker.
+                self._heroLogoThread = threading.Thread(
+                    target=self._loadHeroLogo, name='hero-logo', daemon=True
+                )
+                self._heroLogoThread.start()
+
+    def _writeHeroProperty(self, key, value):
+        if self._heroWritten.get(key) != value:
+            self.setProperty(key, value)
+            self._heroWritten[key] = value
+
+    def _loadHeroLogo(self):
+        """Measure one logo at a time and keep only the latest waiting request."""
+        try:
+            while True:
+                with self._heroLogoLock:
+                    if self._closing or self._shuttingDown or util.MONITOR.abortRequested():
+                        return
+                    request = self._heroLogoRequest
+                    if request is None:
+                        self._heroLogoThread = None
+                        return
+
+                item, size = request
+                logo = util.clearLogoFrom(item, *size)
+
+                with self._heroLogoLock:
+                    if self._closing or self._shuttingDown or util.MONITOR.abortRequested():
+                        return
+                    if request is self._heroLogoRequest:
+                        self._writeHeroProperty('clear.logo', logo)
+                        self._heroLogoRequest = None
+                        self._heroLogoThread = None
+                        return
+        finally:
+            with self._heroLogoLock:
+                if self._heroLogoThread is threading.current_thread():
+                    self._heroLogoThread = None
 
     @staticmethod
     def _heroDate(ds, ds_type):
@@ -3235,6 +3288,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     @busy.dialog()
     def serverRefresh(self, section=None):
+        self.cancelSectionChange()
+        with self._heroLogoLock:
+            self._heroLogoRequest = self._heroLogoItem = None
         backgroundthread.BGThreader.reset()
         if self.tasks:
             for task in self.tasks:
@@ -4160,54 +4216,67 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.tasks = [t for t in self.tasks if t]
 
     def sectionChanged(self, force=False):
-        if self._shuttingDown:
+        if self._shuttingDown or self._closing:
             return
 
-        self.sectionChangeTimeout = time.time() + 0.5
+        with self._sectionChangeLock:
+            self.sectionChangeTimeout = time.monotonic() + (0 if force else 0.5)
+            if self.sectionChangeThread is None:
+                self.sectionChangeThread = threading.Thread(
+                    target=self._sectionChanged, name="sectionchanged", daemon=True
+                )
+                self.sectionChangeThread.start()
 
-        # wait 2s at max if we're currently awaiting any hubs to reload
-        # fixme: this can be done in a better way, probably
-        waited = 0
-        while any(self.tasks) and waited < util.MONITOR.waitAmount(2):
-            if waited > 5:
-                self.showBusy(True)
-            util.MONITOR.waitFor()
-            waited += 1
-        self.showBusy(False)
-
-        if force:
+    def cancelSectionChange(self):
+        with self._sectionChangeLock:
             self.sectionChangeTimeout = None
-            self._sectionChanged(immediate=True)
-            return
 
-        if not self.sectionChangeThread or (self.sectionChangeThread and not self.sectionChangeThread.is_alive()):
-            self.sectionChangeThread = threading.Thread(target=self._sectionChanged, name="sectionchanged")
-            self.sectionChangeThread.start()
+    def _sectionChanged(self):
+        started = time.monotonic()
+        busy = False
+        try:
+            while not self._shuttingDown and not self._closing:
+                now = time.monotonic()
+                with self._sectionChangeLock:
+                    deadline = self.sectionChangeTimeout
+                    if deadline is None:
+                        if busy:
+                            self.showBusy(False)
+                        self.sectionChangeThread = None
+                        return
+                    # Allow hub refreshes up to two seconds to finish, without holding up input.
+                    waiting = now - started < 2 and any(self.tasks)
+                    ready = now >= deadline and not waiting
+                    if ready:
+                        item = self.sectionList.getSelectedItem()
+                        self.sectionChangeTimeout = None
 
-    def _sectionChanged(self, immediate=False):
-        if self._shuttingDown:
-            return
+                show_busy = waiting and now - started >= 6 * util.MONITOR.wait_interval
+                if busy != show_busy:
+                    busy = show_busy
+                    self.showBusy(busy)
 
-        if not immediate:
-            if not self.sectionChangeTimeout:
-                return
-            while not util.MONITOR.waitFor():
-                # timing issue
-                if not self.sectionChangeTimeout:
+                if ready:
+                    if item is not None and self.lastSection != item.dataSource:
+                        self._sectionReallyChanged(item.dataSource)
+                    started = time.monotonic()
+                elif util.MONITOR.waitFor():
                     return
-                if time.time() >= self.sectionChangeTimeout:
-                    break
-
-        ds = self.sectionList.getSelectedItem().dataSource
-        if self.lastSection == ds:
-            return
-
-        self._sectionReallyChanged(ds)
+        finally:
+            with self._sectionChangeLock:
+                if self.sectionChangeThread is threading.current_thread():
+                    self.sectionChangeThread = None
+                    if busy:
+                        self.showBusy(False)
 
     def _sectionReallyChanged(self, section):
         with self.lock:
             while self.block_section_change:
-                util.MONITOR.waitFor()
+                if self._shuttingDown or self._closing or util.MONITOR.waitFor():
+                    return
+
+            if self._shuttingDown or self._closing:
+                return
 
             self.setProperty('hub.focus', '')
             if util.addonSettings.dynamicBackgrounds or self.hasHero:
@@ -4221,8 +4290,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.showHubs(section)
 
         # timing issue
-        cur_sel_ds = self.sectionList.getSelectedItem().dataSource
-        if self.lastSection != cur_sel_ds:
+        current = self.sectionList.getSelectedItem()
+        if current is not None and self.lastSection != current.dataSource:
+            cur_sel_ds = current.dataSource
             util.DEBUG_LOG("Section changed in the "
                            "meantime from {} to {}, re-running the section change".format(
                             section.key,
@@ -5196,7 +5266,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if section.type in ('show', 'movie', 'artist', 'photo', 'mixed'):
             self.processCommand(opener.sectionClicked(section))
-            self.sectionChangeTimeout = None
+            self.cancelSectionChange()
         elif section.type in ('playlists',):
             self.processCommand(opener.handleOpen(playlists.PlaylistsWindow))
 
