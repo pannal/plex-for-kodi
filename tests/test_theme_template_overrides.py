@@ -63,6 +63,13 @@ class ThemeTemplateOverridesTest(KodiTestCase):
     def test_templates_only_in_the_theme_are_compiled(self):
         self.assertEqual(self.rendered("modern-2027")["script-plex-c.xml"], "modern-2027-only-c")
 
+    def test_templates_for_lists_what_apply_writes(self):
+        from lib.templating.context import TEMPLATE_CONTEXTS
+
+        engine = make_engine(self.out, template_dir=self.tpl, context=dict(TEMPLATE_CONTEXTS))
+        self.assertEqual(sorted(engine.templates_for("modern-2027")), ["a", "b", "c"])
+        self.assertEqual(sorted(engine.templates_for("modern-colored")), ["a", "b"])
+
     def test_other_themes_still_use_base_templates_only(self):
         out = self.rendered("modern-colored")
         self.assertEqual(out["script-plex-a.xml"], "base-a base-part")

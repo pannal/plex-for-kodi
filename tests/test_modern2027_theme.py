@@ -1,0 +1,105 @@
+"""
+The PM4K theme's templates fit PM4K's windows.
+
+The Modern (2027) theme brings Plex Uno's look as templates in templates/themes/modern-2027/. PM4K's
+Python drives those windows, so each template must still contain every control the
+window class uses, every image it references must ship with the add-on, and string
+lookups must name the running add-on.
+"""
+
+import ast
+import copy
+import glob
+import os
+import re
+import tempfile
+import unittest
+
+from tests import REPO_ROOT
+from tests.base import MEDIA_DIR, make_engine
+
+# ids a window class declares but only compares in onClick() or never uses: the PM4K look may leave these controls out
+MAY_BE_MISSING = {
+    "playlist": {303},  # OPTIONS_BUTTON_ID, only compared in onClick (playlist.py); Plex Uno's look has no Options button
+    "music_current_playlist": {201},  # POSITION_IMAGE_ID, declared but never used
+}
+THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "modern-2027")
+
+
+def window_control_ids():
+    """{template name: control ids its window class uses (*_ID constants, literal getControl/setFocusId ids)}"""
+    found = {}
+    for path in glob.glob(os.path.join(REPO_ROOT, "lib", "windows", "*.py")):
+        with open(path, encoding="utf-8") as fp:
+            tree = ast.parse(fp.read())
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            xml, ids = None, set()
+            for st in node.body:
+                if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
+                    name, value = st.targets[0].id, st.value
+                    if name == "xmlFile" and isinstance(value, ast.Constant):
+                        xml = value.value
+                    elif name.endswith("_ID") and isinstance(value, ast.Constant) and isinstance(value.value, int):
+                        ids.add(value.value)
+            for sub in ast.walk(node):
+                if (
+                    isinstance(sub, ast.Call)
+                    and getattr(sub.func, "attr", "") in ("getControl", "setFocusId")
+                    and sub.args
+                    and isinstance(sub.args[0], ast.Constant)
+                    and isinstance(sub.args[0].value, int)
+                ):
+                    ids.add(sub.args[0].value)
+            if xml and xml.startswith("script-plex-"):
+                found.setdefault(xml[len("script-plex-") : -len(".xml")], set()).update(ids)
+    return found
+
+
+class Modern2027ThemeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from lib.templating.context import TEMPLATE_CONTEXTS
+        from lib.templating.core import prepare_template_data
+
+        cls.engine = make_engine(tempfile.mkdtemp(prefix="um4k-modern-2027-"))
+        theme_dir = cls.engine.theme_dir("modern-2027")
+
+        def compiled(theme, dirs):
+            data = prepare_template_data(theme, copy.deepcopy(TEMPLATE_CONTEXTS))
+            cls.engine.prepare_loader([cls.engine.custom_template_dir] + dirs + [cls.engine.template_dir])
+            names = cls.engine.templates_in(theme_dir) if dirs else cls.engine.TEMPLATES
+            return {n: cls.engine.compile(f"script-plex-{n}.xml.tpl", data) for n in names}
+
+        cls.modern2027 = compiled("modern-2027", [theme_dir])
+        cls.base = compiled("modern-colored", [])
+
+    def test_every_modern2027_window_has_the_controls_its_python_uses(self):
+        missing = {}
+        for name, ids in window_control_ids().items():
+            if name not in self.modern2027 or name not in self.base:
+                continue
+            modern2027_ids = {int(i) for i in re.findall(r'\bid="(\d+)"', self.modern2027[name])}
+            base_ids = {int(i) for i in re.findall(r'\bid="(\d+)"', self.base[name])}
+            gone = sorted(i for i in ids if i in base_ids and i not in modern2027_ids and i not in MAY_BE_MISSING.get(name, ()))
+            if gone:
+                missing[name] = gone
+        self.assertEqual(missing, {})
+
+    def test_every_image_the_modern2027_templates_use_ships(self):
+        refs = set()
+        for xml in self.modern2027.values():
+            refs.update(re.findall(r"script\.plex/[A-Za-z0-9_\-./]+?\.(?:png|jpg|gif)", xml))
+        missing = sorted(r for r in refs if not os.path.exists(os.path.join(MEDIA_DIR, r)))
+        self.assertEqual(missing, [])
+
+    def test_modern2027_templates_name_the_running_addon(self):
+        bad = []
+        for root, _dirs, files in os.walk(THEME_DIR):
+            for name in files:
+                with open(os.path.join(root, name), encoding="utf-8") as fp:
+                    text = fp.read()
+                if "$ADDON[script.plexmod" in text or "addon_data/script.plexmod/" in text:
+                    bad.append(name)
+        self.assertEqual(bad, [])

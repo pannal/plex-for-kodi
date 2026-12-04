@@ -198,6 +198,10 @@ TEMPLATE_CONTEXTS = {
                 }
             }
         },
+        "modern-2027": {
+            # Plex Uno's look: its own templates live in templates/themes/modern-2027/; parameters as modern-colored
+            "INHERIT": "modern-colored",
+        },
         "modern-colored": {
             "INHERIT": "modern",
             "buttons": {
