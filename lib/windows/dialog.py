@@ -67,16 +67,19 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         except:
             util.ERROR()
 
-        if self.roundRobin and action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) and \
+        # Focus is tracked on every move, rounding from one end to the other only with roundRobin: a picker's
+        # description (SettingsPickerDialog) follows lastSelectedItem
+        if action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) and \
                 self.getFocusId() == self.OPTIONS_LIST_ID:
             to_pos = None
             last_index = self.optionsList.size() - 1
 
             if last_index > 0:
-                if action == xbmcgui.ACTION_MOVE_UP and self.lastSelectedItem == 0 and self.optionsList.topHasFocus():
+                if self.roundRobin and action == xbmcgui.ACTION_MOVE_UP and self.lastSelectedItem == 0 \
+                        and self.optionsList.topHasFocus():
                     to_pos = last_index
 
-                elif action == xbmcgui.ACTION_MOVE_DOWN and self.lastSelectedItem == last_index \
+                elif self.roundRobin and action == xbmcgui.ACTION_MOVE_DOWN and self.lastSelectedItem == last_index \
                         and self.optionsList.bottomHasFocus():
                     to_pos = 0
 

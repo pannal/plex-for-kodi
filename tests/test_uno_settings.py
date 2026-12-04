@@ -12,6 +12,7 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
+from kodi_six import xbmcgui  # noqa: E402
 from lib import providers  # noqa: E402
 from lib.windows import dialog, kodigui, settings  # noqa: E402
 
@@ -130,3 +131,27 @@ class DescriptionTest(KodiTestCase):
         height = lines * settings.SettingsPickerDialog.LINE_HEIGHT + 2 * settings.SettingsPickerDialog.PAD
         controls[settings.SettingsPickerDialog.DESC_BACKDROP_ID].setHeight.assert_called_once_with(
             settings.util.vscalei(height))
+
+    def test_it_follows_focus_down_and_up_the_list(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg._closing = False
+        dlg._desc, dlg._descHeight, dlg._descLines = '', None, {}
+        dlg.options = [('a', 'A', False, {'description': 'First.'}), ('b', 'B', False, {'description': 'Second.'})]
+        dlg.nonPlayback, dlg.onContext = True, None
+        dlg.roundRobin = False  # as SettingsPickers opens it
+        dlg.lastSelectedItem = 0
+        focused = [0]
+        dlg.optionsList = mock.Mock()
+        dlg.optionsList.size.return_value = len(dlg.options)
+        dlg.optionsList.control.getSelectedPosition.side_effect = lambda: focused[0]
+        dlg.getFocusId = lambda: dlg.OPTIONS_LIST_ID
+        dlg.props = {}
+        dlg.setProperty = lambda key, value: dlg.props.__setitem__(key, value)
+        dlg.getControl = lambda cid: mock.Mock()
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            focused[0] = 1  # Kodi has moved focus down by the time onAction() runs
+            dlg.onAction(xbmcgui.ACTION_MOVE_DOWN)
+            self.assertEqual(dlg.props['description'], 'Second.')
+            focused[0] = 0
+            dlg.onAction(xbmcgui.ACTION_MOVE_UP)
+            self.assertEqual(dlg.props['description'], 'First.')
