@@ -1,8 +1,9 @@
 """
 Watch together from an item's screen, through PM4K's options button (its dropdown): pre-play offers it for a film or
-episode on a Silo or Jellyfin server, and so does an episode on the Episodes screen; Plex offers none. Choosing it on
-Jellyfin starts a SyncPlay group on the item (syncplay.start_with_item()); on Silo it puts the item up next in the
-party this profile hosts (watch_together.pickItem(), with the file the server chose, or None for Silo to pick).
+episode on a Silo or Jellyfin server, or on Plex with a plex.tv account, and so does an episode on the Episodes screen.
+Choosing it on Jellyfin starts a SyncPlay group on the item (syncplay.start_with_item()); on Silo it puts the item up
+next in the party this profile hosts (watch_together.pickItem(), with the file the server chose, or None for Silo to
+pick); on Plex it hosts a Watch Together room on it (plex_watch_together.hostItem()).
 """
 
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib import syncplay, util, watch_together  # noqa: E402
+from lib import plex_watch_together, syncplay, util, watch_together  # noqa: E402
 from lib.windows import episodes, preplay  # noqa: E402
 
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
@@ -32,7 +33,8 @@ def preplayOptions(item, choice=None):
     w = preplay.PrePlayWindow.__new__(preplay.PrePlayWindow)
     w.video = item
     w.getProperty = mock.Mock(return_value='')
-    with mock.patch.object(preplay.plexapp, 'ACCOUNT', mock.Mock(isAdmin=False)), \
+    account = mock.Mock(isAdmin=False, isSignedIn=True, isOffline=False)
+    with mock.patch.object(preplay.plexapp, 'ACCOUNT', account), \
             mock.patch.object(preplay.dropdown, 'showDropdown', return_value=choice and {'key': choice}) as shown:
         w.optionsButtonClicked()
     return w, [o['key'] for o in shown.call_args[0][0] if o]
@@ -45,7 +47,8 @@ def episodeOptions(item, choice=None, boundary=''):
     mli = SimpleNamespace(dataSource=item, getProperty=lambda name: boundary if name == 'is.boundary' else '')
     w.episodeListControl = mock.Mock()
     w.episodeListControl.getSelectedItem.return_value = mli
-    with mock.patch.object(episodes.plexapp, 'ACCOUNT', mock.Mock(isAdmin=False)), \
+    account = mock.Mock(isAdmin=False, isSignedIn=True, isOffline=False)
+    with mock.patch.object(episodes.plexapp, 'ACCOUNT', account), \
             mock.patch.object(episodes.dropdown, 'showDropdown', return_value=choice and {'key': choice}) as shown:
         w.optionsButtonClicked()
     return w, [o['key'] for o in shown.call_args[0][0] if o]
@@ -56,12 +59,21 @@ class ItemWatchTogetherTest(KodiTestCase):
         super().setUp()
         ensure_plex_interface()
 
-    def test_offered_on_silo_and_jellyfin_not_plex(self):
-        for server_type, offered in (('plex', False), ('silo', True), ('jellyfin', True)):
+    def test_offered_on_every_server_type(self):
+        for server_type in ('plex', 'silo', 'jellyfin'):
             util.setSetting('server_type', server_type)
             with self.subTest(server_type):
-                self.assertEqual('watch_together' in preplayOptions(video())[1], offered)
-                self.assertEqual('watch_together' in episodeOptions(video('episode'))[1], offered)
+                self.assertIn('watch_together', preplayOptions(video())[1])
+                self.assertIn('watch_together', episodeOptions(video('episode'))[1])
+
+    def test_plex_hosts_a_watch_together_room_on_it(self):
+        util.setSetting('server_type', 'plex')
+        for kind, options in (('movie', preplayOptions), ('episode', episodeOptions)):
+            item = video(kind)
+            with self.subTest(kind), mock.patch.object(plex_watch_together, 'hostItem') as host, \
+                    mock.patch.object(watch_together, 'playerFor', return_value='play'):
+                options(item, choice='watch_together')
+            host.assert_called_once_with(item, 'play')
 
     def test_not_for_a_boundary_card_on_episodes(self):
         util.setSetting('server_type', 'jellyfin')
