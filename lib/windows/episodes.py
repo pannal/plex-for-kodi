@@ -1233,6 +1233,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         episode = mli.dataSource
 
+        if kodigui.themeShipsTemplates():
+            # the Modern (2027) theme's media details popup: the screen behind shows the rest
+            info.showMediaDetails(episode, hide_chapter_names=self.noTitles and self.hideSpoilers(episode))
+            return
+
         if episode.index:
             subtitle = u'{0} {1}'.format(T(32303, 'Season').format(episode.parentIndex),
                                          T(32304, 'Episode').format(episode.index))

@@ -11,6 +11,7 @@ from . import busy
 from . import dropdown
 from . import kodigui
 from . import opener
+from . import panel_colors
 from . import windowutils
 
 
@@ -194,11 +195,12 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
             return
         thumb = track.defaultThumb
         self.setProperty('cover.url', (thumb and thumb.asTranscodedImageURL(640, 640)) or self.COVER_FALLBACK)
-        # the colour panel, the whole background here: the track's colours, or a stand-in seeded on its album so a
-        # whole album shares one
+        # the colour panel, the whole background here: the track's album's cover's colours (panel_colors.py: one
+        # request per album, kept), else the track's own, or a stand-in seeded on its album so a whole album shares one
         if util.addonSettings.dynamicBackgrounds:
+            panel_colors.warmCovers([track])
             self._setPanelCorners(util.backgroundPanelCorners(
-                getattr(track, 'ultraBlurColors', None),
+                panel_colors.coloursFor(track),
                 seed=track.get('parentRatingKey') or track.get('ratingKey') or track.get('title')))
 
     def repeatButtonClicked(self):

@@ -20,6 +20,7 @@ from . import dropdown
 from . import kodigui
 from . import opener
 from . import pagination
+from . import panel_colors
 from . import search
 from . import windowutils
 from .mixins.spoilers import SpoilersMixin
@@ -701,7 +702,9 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
         return True
 
     def setPostPlayBackground(self):
-        """The Modern (2027) theme's post-play background: the colour panel from the item that just played."""
+        """The Modern (2027) theme's post-play background: the colour panel from the item that just played - an episode in its
+        season's colours (panel_colors.py), asked for here if not kept yet: postPlay() runs behind its busy dialog."""
+        panel_colors.warm([self.prev])
         self.updatePanelFrom(self.prev)
 
     def fillRoles(self, has_prev=False):

@@ -51,7 +51,7 @@
             <posy>{{ vscale(29) }}</posy>
             <width>1920</width>
             <height>{{ vscale(515) }}</height>
-            <onup>{% if loop.is_first %}noop{% else %}{{ hub_id - 1 }}{% endif %}</onup>
+            {% if loop.is_first %}<onup condition="Control.IsVisible(320)">320</onup><onup>noop</onup>{% else %}<onup>{{ hub_id - 1 }}</onup>{% endif %}
             <ondown>{% if loop.is_last %}noop{% else %}{{ hub_id + 1 }}{% endif %}</ondown>
             <onleft>101</onleft>
             <onright>noop</onright>
@@ -300,7 +300,8 @@
                 <posy>{{ vscale(31) }}</posy>
                 <width>63</width>
                 <height>{{ vscale(63) }}</height>
-                            <onleft>101</onleft>
+                <onleft condition="Control.IsVisible(320)">320</onleft>
+                <onleft>101</onleft>
                 <ondown>50</ondown>
                 <texturefocus>-</texturefocus>
                 <texturenofocus>-</texturenofocus>
@@ -819,4 +820,7 @@
         </focusedlayout>
     </control>
 </control>
+{# A library section's tabs over its rows (HomeWindow.showSectionTabs()): Recommended, these rows, then its grid's
+   own. Down to the rows; the first row's up comes back here. #}
+{% with tab_ondown = 50 %}{% include "includes/section_tabs.xml.tpl" %}{% endwith %}
 {% endblock header %}

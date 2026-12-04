@@ -106,6 +106,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
 
     def onFirstInit(self):
         self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        # no item to take colours from: the Modern (2027) theme's neutral colour panel
+        self.setNeutralPanel()
         self.hubControls = self.hubLists()
         self.historyList = kodigui.ManagedControlList(self, self.HISTORY_LIST_ID, self.MAX_HISTORY_ITEMS + 1)
 

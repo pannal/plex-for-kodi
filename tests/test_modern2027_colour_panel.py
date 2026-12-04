@@ -20,7 +20,7 @@ ENV.abort_requested = True
 from plexnet import audio, video  # noqa: E402
 from lib import panel_texture  # noqa: E402
 from lib import util  # noqa: E402
-from lib.windows import kodigui, windowutils  # noqa: E402
+from lib.windows import kodigui, search, windowutils  # noqa: E402
 
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
 
@@ -80,6 +80,19 @@ class TextureTest(KodiTestCase):
 
     def test_no_colours_no_texture(self):
         self.assertEqual(panel_texture.textureFor(('', '', '', '')), '')
+
+
+class DialogPanelTest(KodiTestCase):
+    def test_a_dialog_paints_the_neutral_panel(self):
+        dlg = search.SearchDialog.__new__(search.SearchDialog)
+        dlg.started = True
+        image = Image()
+        dlg.getControl = lambda cid: image
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(panel_texture, 'textureFor', side_effect=lambda v: 'tex:' + '|'.join(v)):
+            dlg.setNeutralPanel()
+        self.assertEqual(image.images, [('tex:' + '|'.join(dlg.NEUTRAL_PANEL_CORNERS[c] for c in dlg.PANEL_CORNERS),
+                                         False)])
 
 
 class ThemeTest(KodiTestCase):

@@ -87,6 +87,15 @@ class Modern2027ThemeTest(unittest.TestCase):
         cls.modern2027 = compiled("modern-2027", [theme_dir])
         cls.base = compiled("modern-colored", [])
 
+    def test_the_compact_poster_views_are_the_small_poster_grid(self):
+        # Plex Uno has no compact variant: both compact views (ten across) show its small-poster grid
+        for name in ("posters-compact", "posters-small-compact"):
+            self.assertEqual(self.modern2027[name], self.modern2027["posters-small"], name)
+
+    def test_the_big_confirm_box_is_the_confirm_box(self):
+        # sized to its message by OptionsDialog.fitFrame(), up to 12 lines, then it scrolls
+        self.assertEqual(self.modern2027["options_dialog_big"], self.modern2027["options_dialog"])
+
     def test_every_modern2027_window_has_the_controls_its_python_uses(self):
         missing = {}
         for name, ids in window_control_ids().items():
