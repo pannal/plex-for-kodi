@@ -57,7 +57,8 @@ class ChunkRequestTask(backgroundthread.Task):
             util.DEBUG_LOG('404 on playlist: {0}', lambda: repr(self.WINDOW.playlist.title))
 
 
-class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmixin.SignalsMixin):
+class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin,
+                     signalsmixin.SignalsMixin):
     xmlFile = 'script-plex-playlist.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -92,6 +93,7 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
         ChunkRequestTask.WINDOW = self
 
     def onFirstInit(self):
+        self.setupSidebar()  # the uno theme's sidebar, if this template has one
         self.playlistListControl = kodigui.ManagedControlList(self, self.PLAYLIST_LIST_ID, 5)
         self.setProperties()
         player.PLAYER.on('new.video', self.onNewVideo)
@@ -138,7 +140,12 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
 
         kodigui.ControlledWindow.onAction(self, action)
 
+    def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
+
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.PLAYLIST_LIST_ID:
@@ -195,6 +202,10 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
             self.playlistListClicked(resume=False, play=True)
         elif choice['key'] == 'resume':
             self.playlistListClicked(resume=True, play=True)
+
+    def sidebarSectionKey(self):
+        from . import home
+        return home.playlists_section.key
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self))

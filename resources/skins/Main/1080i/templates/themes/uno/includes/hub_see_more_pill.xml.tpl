@@ -54,7 +54,7 @@
         <align>center</align>
         <aligny>center</aligny>
         <textcolor>FFFFFFFF</textcolor>
-        <label>$INFO[ListItem.Label]</label>
+        <label>$ADDON[{{ core.addon_id }} 35093]</label>
     </control>
     {% if focused %}
     <!-- The focus ring, as every tile has one (on request, 2026-10-08), on the poster and square

@@ -12,10 +12,12 @@
     <posy>0</posy>
     <width>300</width>
     <height>1080</height>
-    <defaultcontrol>9001</defaultcontrol>
+    <defaultcontrol>{{ sidebar_list_id|default(9001) }}</defaultcontrol>
 
     <!-- User button at top (overlays avatar area) -->
-    <control type="button" id="202">
+    <!-- The user and server buttons: 9002/9003 (windowutils.SIDEBAR_*), clear of the 201/202 most screens use for
+         Home and Search; Home passes its own 202/201 (sidebar_user_id/sidebar_server_id). -->
+    <control type="button" id="{{ sidebar_user_id|default(9002) }}">
         <posx>8</posx>
         <!-- posy=42, not 30: measured against official Plex, the avatar's center sits at y=74, not the
              62 this (and the avatar group below, which this button overlays) computed to. -->
@@ -28,7 +30,7 @@
         <align>left</align>
         <aligny>center</aligny>
         <onup>noop</onup>
-        <ondown>9001</ondown>
+        {% if sidebar_search_id %}<ondown>{{ sidebar_search_id }}</ondown>{% else %}<ondown>{{ sidebar_list_id|default(9001) }}</ondown>{% endif %}
         <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus>-</texturenofocus>
@@ -37,7 +39,7 @@
     <!-- User avatar area at top (visual overlay, not focusable) -->
     <control type="group">
         <posx>0</posx>
-        <!-- posy=42, not 30: see button 202's own comment above - moves the 44-tall avatar image (itself
+        <!-- posy=42, not 30: see the user button's own comment above - moves the 44-tall avatar image (itself
              at posy=10 within this group) down 12px so its center lands at y=74, matching official
              Plex's own measured avatar position (was y=62). -->
         <posy>{{ vscale(42) }}</posy>
@@ -102,21 +104,77 @@
          from the sidebar or over one that did: the pickers, the sidebar's menu, Settings and Kodi's number pad
          and yes/no box it opens, the card list, the confirm box, the user menu, the file browser. Not Map key to
          home's key capture (settings.SchnorchelDialog): it's DialogNotification.xml, the toasts' window too. -->
-    {% with sidebar_open = "[ControlGroup(9000).HasFocus(0) | [!String.IsEmpty(Window(10000).Property(script.plex.sidebar_focus)) + [Window.IsVisible(script-plex-settings_select_dialog.xml) | Window.IsVisible(script-plex-card_list.xml) | Window.IsVisible(script-plex-options_dialog.xml) | Window.IsVisible(script-plex-user_menu.xml) | Window.IsVisible(script-plex-sidebar_menu.xml) | Window.IsVisible(script-plex-settings_picker.xml) | Window.IsVisible(filebrowser) | Window.IsVisible(numericinput) | Window.IsVisible(yesnodialog)]]]" & sidebar_list = "[Control.HasFocus(9001) | [String.IsEqual(Window(10000).Property(script.plex.sidebar_focus),list) + [Window.IsVisible(script-plex-settings_select_dialog.xml) | Window.IsVisible(script-plex-card_list.xml) | Window.IsVisible(script-plex-options_dialog.xml) | Window.IsVisible(script-plex-user_menu.xml) | Window.IsVisible(script-plex-sidebar_menu.xml) | Window.IsVisible(script-plex-settings_picker.xml) | Window.IsVisible(filebrowser) | Window.IsVisible(numericinput) | Window.IsVisible(yesnodialog)]]]" %}
-    <control type="fixedlist" id="9001">
+    {% with sidebar_open = "[ControlGroup(9000).HasFocus(0) | [!String.IsEmpty(Window(10000).Property(script.plex.sidebar_focus)) + [Window.IsVisible(script-plex-settings_select_dialog.xml) | Window.IsVisible(script-plex-card_list.xml) | Window.IsVisible(script-plex-options_dialog.xml) | Window.IsVisible(script-plex-user_menu.xml) | Window.IsVisible(script-plex-sidebar_menu.xml) | Window.IsVisible(script-plex-settings_picker.xml) | Window.IsVisible(filebrowser) | Window.IsVisible(numericinput) | Window.IsVisible(yesnodialog)]]]" %}
+    {% if sidebar_search_id %}
+    <!-- Search as a button of its own above the list (Home's 203), drawn like the list's rows: Home's section list
+         holds its sections alone. -->
+    <control type="button" id="{{ sidebar_search_id }}">
+        <posx>8</posx>
+        <posy>{{ vscale(132) }}</posy>
+        <width>284</width>
+        <height>{{ vscale(60) }}</height>
+        <font>font10</font>
+        <textcolor>00000000</textcolor>
+        <focusedcolor>00000000</focusedcolor>
+        <onup>{{ sidebar_user_id|default(9002) }}</onup>
+        <ondown>{{ sidebar_list_id|default(9001) }}</ondown>
+        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
+        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturenofocus>-</texturenofocus>
+        <label> </label>
+    </control>
+    <control type="group">
+        <posx>0</posx>
+        <posy>{{ vscale(118) }}</posy>
+        <width>300</width>
+        <height>{{ vscale(88) }}</height>
+        <control type="image">
+            <visible>!Control.HasFocus({{ sidebar_search_id }})</visible>
+            <posx>26</posx>
+            <posy>{{ vscale(30) }}</posy>
+            <width>28</width>
+            <height>{{ vscale(28) }}</height>
+            <texture>script.plex/buttons/search.png</texture>
+            <colordiffuse>99FFFFFF</colordiffuse>
+        </control>
+        <control type="image">
+            <visible>Control.HasFocus({{ sidebar_search_id }})</visible>
+            <posx>26</posx>
+            <posy>{{ vscale(30) }}</posy>
+            <width>28</width>
+            <height>{{ vscale(28) }}</height>
+            <texture>script.plex/buttons/search.png</texture>
+            <colordiffuse>FFE5A00D</colordiffuse>
+        </control>
+        <control type="label">
+            <visible>{{ sidebar_open }}</visible>
+            <posx>68</posx>
+            <posy>0</posy>
+            <width>220</width>
+            <height>{{ vscale(88) }}</height>
+            <font>font10</font>
+            <align>left</align>
+            <aligny>center</aligny>
+            <textcolor>99FFFFFF</textcolor>
+            <label>$ADDON[{{ core.addon_id }} 32431]</label>
+        </control>
+    </control>
+    {% endif %}
+    <control type="fixedlist" id="{{ sidebar_list_id|default(9001) }}">
         <posx>0</posx>
         <!-- posy=118, barely changed from 120: with the 88-tall rows below (was 72), row 1's center
              lands at 118+44=162, matching official Plex's own measured first-icon (search) position.
              The pitch change below does almost all the work here, not this. -->
-        <posy>{{ vscale(118) }}</posy>
+        <posy>{% if sidebar_search_id %}{{ vscale(206) }}{% else %}{{ vscale(118) }}{% endif %}</posy>
         <width>300</width>
         <!-- height=880 (10 items x 88): raised from 792 (9 items) to fit a 10th sidebar entry - the
-             hard ceiling before overlapping the server button (id 201, posy=1009) is 1009-118=891 (this
+             hard ceiling before overlapping the server button (posy=1009) is 1009-118=891 (this
              list's own posy is 118), so 880 leaves 11px of margin, no pitch/icon shrink needed. -->
-        <height>{{ vscale(880) }}</height>
+        <!-- with the Search row a button of its own (sidebar_search_id), the list starts a row lower and holds 9 -->
+        <height>{% if sidebar_search_id %}{{ vscale(792) }}{% else %}{{ vscale(880) }}{% endif %}</height>
         <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
-        <onup>202</onup>
-        <ondown>201</ondown>
+        {% if sidebar_search_id %}<onup>{{ sidebar_search_id }}</onup>{% else %}<onup>{{ sidebar_user_id|default(9002) }}</onup>{% endif %}
+        <ondown>{{ sidebar_server_id|default(9003) }}</ondown>
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
         <focusposition>3</focusposition>
@@ -293,7 +351,7 @@
                 <height>{{ vscale(88) }}</height>
                 <!-- Focus highlight background (only when list itself has focus) -->
                 <control type="image">
-                    <visible>{{ sidebar_list }}</visible>
+                    <visible>{% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>8</posx>
                     <posy>{{ vscale(14) }}</posy>
                     <width>284</width>
@@ -313,7 +371,7 @@
                 </control>
                 <!-- Section icon - orange when focused or active -->
                 <control type="image">
-                    <visible>{{ sidebar_list }} | !String.IsEmpty(ListItem.Property(is.active))</visible>
+                    <visible>{% include "includes/sidebar_list_focused.xml.tpl" %} | !String.IsEmpty(ListItem.Property(is.active))</visible>
                     <posx>26</posx>
                     <posy>{{ vscale(30) }}</posy>
                     <width>28</width>
@@ -323,7 +381,7 @@
                 </control>
                 <!-- Section icon - normal when not focused and not active, dimmer while sidebar is collapsed -->
                 <control type="image">
-                    <visible>[!{{ sidebar_open }} | !String.IsEmpty(ListItem.Property(is.offline))] + !{{ sidebar_list }} + String.IsEmpty(ListItem.Property(is.active))</visible>
+                    <visible>[!{{ sidebar_open }} | !String.IsEmpty(ListItem.Property(is.offline))] + !{% include "includes/sidebar_list_focused.xml.tpl" %} + String.IsEmpty(ListItem.Property(is.active))</visible>
                     <posx>26</posx>
                     <posy>{{ vscale(30) }}</posy>
                     <width>28</width>
@@ -333,7 +391,7 @@
                 </control>
                 <!-- Section icon - normal when not focused and not active, and sidebar is expanded -->
                 <control type="image">
-                    <visible>{{ sidebar_open }} + !{{ sidebar_list }} + String.IsEmpty(ListItem.Property(is.active)) + String.IsEmpty(ListItem.Property(is.offline))</visible>
+                    <visible>{{ sidebar_open }} + !{% include "includes/sidebar_list_focused.xml.tpl" %} + String.IsEmpty(ListItem.Property(is.active)) + String.IsEmpty(ListItem.Property(is.offline))</visible>
                     <posx>26</posx>
                     <posy>{{ vscale(30) }}</posy>
                     <width>28</width>
@@ -365,7 +423,7 @@
                      its server's name. Kodi labels only centre vertically, so each line's box is
                      placed: together they centre on the row like the single line (y=44). -->
                 <control type="label">
-                    <visible>{{ sidebar_open }} + String.IsEmpty(ListItem.Property(server.name)) + {{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + String.IsEmpty(ListItem.Property(server.name)) + {% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>0</posy>
                     <width>220</width>
@@ -378,7 +436,7 @@
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
-                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + {{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + {% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>{{ vscale(19) }}</posy>
                     <width>220</width>
@@ -391,7 +449,7 @@
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
-                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + {{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + {% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>{{ vscale(48) }}</posy>
                     <width>220</width>
@@ -406,7 +464,7 @@
                      Libraries button under the list): Kodi still draws the selected row with this
                      layout then -->
                 <control type="label">
-                    <visible>{{ sidebar_open }} + String.IsEmpty(ListItem.Property(server.name)) + String.IsEmpty(ListItem.Property(is.offline)) + !{{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + String.IsEmpty(ListItem.Property(server.name)) + String.IsEmpty(ListItem.Property(is.offline)) + !{% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>0</posy>
                     <width>220</width>
@@ -418,7 +476,7 @@
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
-                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + String.IsEmpty(ListItem.Property(is.offline)) + !{{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + String.IsEmpty(ListItem.Property(is.offline)) + !{% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>{{ vscale(19) }}</posy>
                     <width>220</width>
@@ -430,7 +488,7 @@
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
-                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + String.IsEmpty(ListItem.Property(is.offline)) + !{{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + String.IsEmpty(ListItem.Property(is.offline)) + !{% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>{{ vscale(48) }}</posy>
                     <width>220</width>
@@ -444,7 +502,7 @@
                 <!-- The same, dimmed: a library whose server isn't answering, or is no longer
                      on the account (ListItem.Property(is.offline)) -->
                 <control type="label">
-                    <visible>{{ sidebar_open }} + String.IsEmpty(ListItem.Property(server.name)) + !String.IsEmpty(ListItem.Property(is.offline)) + !{{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + String.IsEmpty(ListItem.Property(server.name)) + !String.IsEmpty(ListItem.Property(is.offline)) + !{% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>0</posy>
                     <width>220</width>
@@ -457,7 +515,7 @@
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
-                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + !String.IsEmpty(ListItem.Property(is.offline)) + !{{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + !String.IsEmpty(ListItem.Property(is.offline)) + !{% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>{{ vscale(19) }}</posy>
                     <width>220</width>
@@ -470,7 +528,7 @@
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
-                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + !String.IsEmpty(ListItem.Property(is.offline)) + !{{ sidebar_list }}</visible>
+                    <visible>{{ sidebar_open }} + !String.IsEmpty(ListItem.Property(server.name)) + !String.IsEmpty(ListItem.Property(is.offline)) + !{% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
                     <posx>68</posx>
                     <posy>{{ vscale(48) }}</posy>
                     <width>220</width>
@@ -487,7 +545,7 @@
 
     <!-- Server button at bottom of sidebar -->
     {% endwith %}
-    <control type="button" id="201">
+    <control type="button" id="{{ sidebar_server_id|default(9003) }}">
         <posx>8</posx>
         <!-- posy=1009, not 990: measured against official Plex, the bottom gear icon's center sits at
              y=1034, not the 1015 this (and the icon+name overlay group below, which this button
@@ -501,7 +559,7 @@
         <disabledcolor>00000000</disabledcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <onup>9001</onup>
+        <onup>{{ sidebar_list_id|default(9001) }}</onup>
         <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
         <ondown>noop</ondown>
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
@@ -511,7 +569,7 @@
     <!-- Server icon + name overlay -->
     <control type="group">
         <posx>10</posx>
-        <!-- posy=1009, not 990: see button 201's own comment above - moves the icon (itself at posy=10
+        <!-- posy=1009, not 990: see the server button's own comment above - moves the icon (itself at posy=10
              within this group) down 19px so its center lands at y=1034, matching official Plex's own
              measured gear position (was y=1015). -->
         <posy>{{ vscale(1009) }}</posy>
