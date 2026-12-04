@@ -12,11 +12,20 @@ from kodi_six import xbmcgui
 from six.moves import range
 from six.moves import zip
 
+from .. import panel_texture
 from .. import util
 
 from plexnet import plexapp
 
 MONITOR = None
+
+
+def themeShipsTemplates():
+    """Whether the theme in use has templates of its own (templates/themes/<theme>/: the Modern (2027) theme). Only its windows
+    draw the colour panel, so with PM4K's themes no window asks Kodi for that control (Kodi logs every miss)."""
+    theme = util.getSetting('theme', util.DEF_THEME)
+    return os.path.isdir(os.path.join(util.translatePath(util.ADDON.getAddonInfo('path')), 'resources', 'skins', 'Main',
+                                      '1080i', 'templates', 'themes', theme))
 
 
 def forwardSelectDialogAction(action):
@@ -309,6 +318,13 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                  "_closeSignalled")
     supportsAutoPlay = False
 
+    # the Modern (2027) theme's colour panel and hero art (hasPanel()), rebound per window as they're found and painted
+    _hasPanel = None
+    _bgURL = None
+    _panelColors = ('', '', '', '')
+    _panelTexture = ''
+    _absentPanelCopies = frozenset()
+
     def __init__(self, *args, **kwargs):
         BaseFunctions.__init__(self)
         self._closing = False
@@ -370,7 +386,9 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                     self.onReInit()
             else:
                 self.started = True
-                if LAST_BG_URL:
+                # the colour panel, now there's a control to paint; PM4K's background carries over from the last screen
+                self.repaintPanel()
+                if LAST_BG_URL and not self.hasPanel():
                     self.windowSetBackground(LAST_BG_URL)
 
                 if self.__class__.__name__ not in ("HomeWindow", "BackgroundWindow"):
@@ -451,10 +469,123 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
             self.setFocusId(focus)
 
     def updateBackgroundFrom(self, ds):
-        if util.addonSettings.dynamicBackgrounds and ds:
+        if not util.addonSettings.dynamicBackgrounds or ds is None:
+            return
+        if self.hasPanel():
+            # `ds is not None`: a playlist not yet opened is falsy (no items) and still has its panel
+            self.updatePanelFrom(ds)
+            return self.windowSetBackground(self.heroArtFor(ds))
+        if ds:
             return self.windowSetBackground(util.backgroundFromArt(ds.get('art', ds.get('parentArt', ds.get('grandparentArt', None))), width=self.width, height=self.height))
 
+    # the Modern (2027) theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
+    PANEL_TEXTURE_CONTROLS = (2109,)
+    PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
+    # The Modern (2027) theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
+    # right lifted a touch with a faint cool cast (setNeutralPanel())
+    NEUTRAL_PANEL_CORNERS = {'topLeft': 'FF2C2C31', 'topRight': 'FF080808',
+                             'bottomLeft': 'FF080808', 'bottomRight': 'FF222226'}
+    # the hero art: a plain 16:9 transcode, sharp and at full strength; the box crops it in the skin
+    HERO_ART_SIZE = (1280, 720)
+    # Plex's own Various Artists entry - the same guid on every server, unlike its ratingKey
+    VARIOUS_ARTISTS_GUID = 'plex://artist/5d07bbfc403c6402904a5ec9'
+
+    def hasPanel(self):
+        """Whether this window's template draws the colour panel under sharp hero art (the Modern (2027) theme) rather than
+        PM4K's blurred full-screen background. Known once the window has loaded."""
+        if self._hasPanel is None:
+            if not getattr(self, 'started', False):
+                return False
+            self._hasPanel = False
+            if themeShipsTemplates():
+                try:
+                    self.getControl(self.PANEL_TEXTURE_CONTROLS[0])
+                    self._hasPanel = True
+                except RuntimeError:
+                    pass
+        return self._hasPanel
+
+    def heroArtFor(self, ds):
+        """The hero art's URL for ds: the first of its own, its parent's and its grandparent's art, or '' for none.
+        Checked one at a time: PlexObject.get() wraps a missing key's default in a PlexValue, and PlexValue(None)
+        is the truthy string "None"."""
+        art = None
+        for key in ('art', 'parentArt', 'grandparentArt'):
+            candidate = ds.get(key)
+            if candidate:
+                art = candidate
+                break
+        if art and self._borrowsVariousArtistsArt(ds, art):
+            art = None
+        return util.backgroundFromArt(art, width=self.HERO_ART_SIZE[0], height=self.HERO_ART_SIZE[1], blur=0,
+                                      opacity=100) or ''
+
+    def _borrowsVariousArtistsArt(self, ds, art):
+        """Whether art is the Various Artists entry's own background, handed down to one of its albums or tracks: a
+        collage of compilation covers, which reads as noise behind any one album, so those show the panel alone. An
+        album or track without a background of its own gets the artist's in its own art field, so the path's
+        metadata id tells the two apart."""
+        for guid_key, key_key in (('parentGuid', 'parentRatingKey'), ('grandparentGuid', 'grandparentRatingKey')):
+            if ds.get(guid_key) == self.VARIOUS_ARTISTS_GUID:
+                return str(art).startswith('/library/metadata/{0}/'.format(ds.get(key_key)))
+        return False
+
+    def updatePanelFrom(self, ds):
+        """The colour panel from ds alone, for a screen that shows no hero art: the server's corner colours for its
+        art, or a stand-in hashed from the item when it has none."""
+        if util.addonSettings.dynamicBackgrounds and ds is not None:
+            self._setPanelCorners(util.backgroundPanelCorners(getattr(ds, 'ultraBlurColors', None),
+                                                              seed=ds.get('ratingKey') or ds.get('title')))
+
+    def setNeutralPanel(self):
+        """NEUTRAL_PANEL_CORNERS in the colour panel: for a screen with no item to take colours from."""
+        if util.addonSettings.dynamicBackgrounds:
+            self._setPanelCorners(self.NEUTRAL_PANEL_CORNERS)
+
+    def _setPanelCorners(self, corners):
+        """The colour panel for these corner colours: one texture drawn from them (lib/panel_texture.py), which
+        crossfades from the last one by itself (its <fadetime>)."""
+        if getattr(self, 'started', False) and not self.hasPanel():
+            return
+        values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
+        if values == self._panelColors:
+            return
+        self._panelColors = values
+        self._paintPanelTexture(panel_texture.textureFor(values))
+
+    def _paintPanelTexture(self, path=None):
+        """The colour panel's texture straight onto its image with setImage(), not through
+        $INFO[Window.Property(...)]: Kodi resolves that against the topmost modal dialog while one is open, so every
+        dialog would lose the panel. '' clears it, showing the window's own colour. Not through Kodi's texture
+        cache: each set of colours is its own file. path: None repaints the remembered one."""
+        if path is not None:
+            self._panelTexture = path
+        elif not self._panelTexture:
+            return
+        if not self.hasPanel():
+            return  # not loaded yet (repaintPanel() at first init), or PM4K's template
+        for cid in self.PANEL_TEXTURE_CONTROLS:
+            if cid in self._absentPanelCopies:
+                continue
+            try:
+                self.getControl(cid).setImage(self._panelTexture, False)
+            except (RuntimeError, TypeError):
+                self._absentPanelCopies = self._absentPanelCopies | {cid}
+
+    def repaintPanel(self):
+        """The colour panel's texture again, once the window's controls exist."""
+        self._paintPanelTexture()
+
     def windowSetBackground(self, value):
+        if self.hasPanel():
+            # the Modern (2027) theme's hero art: one layer that fades by itself, cleared for an item with no art (the panel
+            # shows), not rewritten with the URL it shows already
+            value = value or ''
+            if self._bgURL != value:
+                self.setProperty('background', value)
+                self._bgURL = value
+            return value
+
         if not util.addonSettings.dbgCrossfade:
             if not value:
                 return

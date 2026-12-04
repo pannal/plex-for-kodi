@@ -10,7 +10,7 @@ from . import search
 from . import windowutils
 
 
-class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
+class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin):
     xmlFile = 'script-plex-genres.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -23,6 +23,8 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
     HOME_BUTTON_ID = 201
     SEARCH_BUTTON_ID = 202
     PLAYER_STATUS_BUTTON_ID = 204
+    # the Modern (2027) theme's tabs row (the library shell's), which this screen doesn't fill yet
+    TAB_LIST_ID = 320
 
     def __init__(self, *args, **kwargs):
         kodigui.ControlledWindow.__init__(self, *args, **kwargs)
@@ -31,6 +33,8 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.exitCommand = None
 
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.hideSectionTabs()
         self.genreListControl = kodigui.ManagedControlList(self, self.GENRE_PANEL_ID, 5)
         self.setProperty('screen.title', u'{0} \u00b7 {1}'.format(
             self.section.title.upper(), T(34102, 'Categories').upper()
@@ -63,11 +67,26 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
     def doClose(self, **kw):
         kodigui.ControlledWindow.doClose(self)
 
+    def sidebarSectionKey(self):
+        return self.section.key
+
+    def hideSectionTabs(self):
+        if windowutils.hasControl(self, self.TAB_LIST_ID):
+            self.setBoolProperty('hide.section_tabs', True)
+
+    def searchButtonClicked(self):
+        self.processCommand(search.dialog(self, section_id=self.section.key))
+
+    def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
+
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.SEARCH_BUTTON_ID:
-            self.processCommand(search.dialog(self, section_id=self.section.key))
+            self.searchButtonClicked()
         elif controlID == self.PLAYER_STATUS_BUTTON_ID:
             self.showAudioPlayer()
         elif controlID == self.GENRE_PANEL_ID:

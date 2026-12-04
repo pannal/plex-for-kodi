@@ -114,6 +114,34 @@ def createLocalPlayQueue(item, children, contentType, options):
     pass
 
 
+def queueSourcePath(path):
+    """A directory path as createRemotePlayQueue() sends it in a queue's uri, a few params renamed to the PQ spec, and
+    so as PMS hands it back in the queue's playQueueSourceURI (PlayQueue.sourcePath)."""
+    if "/search" in path:
+        return path
+
+    convert = {
+        'type': "sourceType",
+        'unwatchedLeaves': "unwatched"
+    }
+    for key in convert:
+        regex = re.compile(r"(?i)([?&])" + key + "=")
+        # r"\1": "\1" is chr(1), which swallowed the ? or & matched and put a control character in its place
+        path = regex.sub(r"\1" + convert[key] + "=", path)
+    return path
+
+
+def sameQueueSource(a, b):
+    """Whether two queue source paths name the same container: an album's /children lists its tracks, so a queue of
+    it is the album's."""
+    if not a or not b:
+        return False
+
+    def strip(p):
+        return p[:-len('/children')] if p.endswith('/children') else p
+    return strip(a) == strip(b)
+
+
 class PlayQueueFactory(object):
     def getContentType(self, item):
         if item.isMusicOrDirectoryItem():
@@ -220,6 +248,18 @@ class PlayQueue(signalsmixin.SignalsMixin):
             self.options.includeRelated = True
         elif self.type == "photo":
             self.setRepeat(True)
+
+    @property
+    def sourcePath(self):
+        """The path this queue was built from, from PMS's playQueueSourceURI: "/library/metadata/31785" for an album,
+        queued as a directory or an item. '' for a playlist's queue or one that hasn't answered yet."""
+        if self.container is None:
+            return ''
+        uri = self.container.get('playQueueSourceURI') or ''
+        for kind in ('/directory/', '/item/'):
+            if kind in uri:
+                return six.moves.urllib.parse.unquote(uri.split(kind, 1)[1])
+        return ''
 
     def get(self, name):
         return getattr(self, name, plexobjects.PlexValue('', parent=self))
@@ -703,16 +743,7 @@ def createRemotePlayQueue(item, contentType, options, args, use_async=True, meth
 
         util.DEBUG_LOG("playQueue path: " + str(path))
 
-        if "/search" not in path:
-            # Convert a few params to the PQ spec
-            convert = {
-                'type': "sourceType",
-                'unwatchedLeaves': "unwatched"
-            }
-
-            for key in convert:
-                regex = re.compile(r"(?i)([?&])" + key + "=")
-                path = regex.sub("\1" + convert[key] + "=", path)
+        path = queueSourcePath(path)
 
         util.DEBUG_LOG("playQueue path: " + str(path))
         uri = uri + itemType + "/" + six.moves.urllib.parse.quote_plus(path)

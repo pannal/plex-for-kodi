@@ -22,6 +22,10 @@ from tests.base import MEDIA_DIR, make_engine
 MAY_BE_MISSING = {
     "playlist": {303},  # OPTIONS_BUTTON_ID, only compared in onClick (playlist.py); Plex Uno's look has no Options button
     "music_current_playlist": {201},  # POSITION_IMAGE_ID, declared but never used
+    # Home (201) and Search (202) in the header: the library shell (library.xml.tpl) has none, the sidebar's own
+    # Home and Search entries doing their job
+    "posters": {201, 202},
+    "genres": {201, 202},
 }
 THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "modern-2027")
 

@@ -66,10 +66,41 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
 
     def onPlayingTrackChanged(self, *args, **kwargs):
         self.lastPlayingRK = util.getGlobalProperty("track.ID")
+        self.updatePlayingHere()
 
     def setup(self):
         self.updateProperties()
+        self.setProperty('album.meta', self.albumMetaLine())
+        self.updatePlayingHere()
         self.fillTracks()
+
+    def updatePlayingHere(self):
+        """playing.here: the music playing comes from this album's own queue. The Modern (2027) theme's rows need it as well as
+        the track's id, so the album's track playing from a playlist isn't marked as playing here."""
+        self.setBoolProperty('playing.here',
+                             player.PLAYER.isPlayingAudioFrom('/library/metadata/{0}'.format(self.album.ratingKey)))
+
+    def albumMetaLine(self):
+        """The Modern (2027) theme's header line: release date ("16 Mar 1998", only the year for 1 January, what the server
+        stores when that's all it knows), then up to six genres."""
+        date = ''
+        try:
+            day = self.album.originallyAvailableAt.asDatetime()
+            if day and (day.month, day.day) == (1, 1):
+                date = str(day.year)
+            elif day:
+                date = u'{0} {1}'.format(day.day, day.strftime('%b %Y'))
+        except (AttributeError, TypeError, ValueError):
+            pass
+        date = date or self.album.year or ''
+        try:
+            genres = []
+            for genre in self.album.genres():
+                if genre.tag not in genres:
+                    genres.append(genre.tag)
+        except Exception:
+            genres = []
+        return u' \u2022 '.join(part for part in [date] + genres[:6] if part)
 
     def doClose(self, **kw):
         player.PLAYER.off('started.audio', self.onPlayingTrackChanged)
@@ -317,6 +348,7 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
     def playButtonClicked(self, shuffle=False):
         pl = playlist.LocalPlaylist(self.album.all(), self.album.getServer())
         pl.startShuffled = shuffle
+        pl.sourcePath = '/library/metadata/{0}'.format(self.album.ratingKey)
         self.openWindow(musicplayer.MusicPlayerWindow, track=pl.current(), playlist=pl)
 
     def trackPanelClicked(self):

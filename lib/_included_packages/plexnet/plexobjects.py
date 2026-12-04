@@ -451,6 +451,13 @@ class PlexObject(Checks):
             return PlexObject(elem, self.initpath, server=self.server)
         return None
 
+    def _findUltraBlurColors(self, data):
+        """The server's per-corner colours for the item's art (<UltraBlurColors>), or None."""
+        elem = data.find('UltraBlurColors')
+        if elem is not None:
+            return elem.attrib
+        return None
+
     def getAbsolutePath(self, attr):
         path = getattr(self, attr, None)
         if path is None:

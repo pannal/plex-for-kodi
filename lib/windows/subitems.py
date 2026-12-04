@@ -7,6 +7,7 @@ from kodi_six import xbmcgui
 from plexnet import playlist, util as pnUtil, plexapp, plexlibrary
 
 from lib import metadata
+from lib import player
 from lib import util
 from lib.util import T
 from lib.language_util import getNativeLanguages
@@ -346,9 +347,10 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
     def onFocus(self, controlID):
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
+        self.setRowFocused(399 < controlID < 500)
 
         if 399 < controlID < 500:
-            self.setProperty('hub.focus', str(controlID - 400))
+            self.setProperty('hub.focus', str(self.hubFocusTier(controlID)))
 
             if controlID == self.RELATED_LIST_ID:
                 self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
@@ -357,6 +359,10 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.setProperty('on.extras', '')
         elif xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + !ControlGroup(300).HasFocus(0)'):
             self.setProperty('on.extras', '1')
+
+    def hubFocusTier(self, controlID):
+        """hub.focus for a row's list: the row's place from the top, which the template's slides key on."""
+        return controlID - 400
 
     def toggleWatched(self, item, state=None, **kw):
         watched = super(ShowWindow, self).toggleWatched(item, state=state, **kw)
@@ -734,21 +740,69 @@ class ArtistWindow(ShowWindow):
     EXTRA_LIST_ID = None
     ROLES_LIST_ID = None
     RELATED_LIST_ID = 401
+    POPULAR_TRACKS_LIST_ID = 402
+
+    # the Modern (2027) theme's rows under Albums, one per album type: (Artist attribute, list id, header property, string)
+    ALBUM_TYPE_ROWS = (
+        ('liveAlbums', 404, 'live_albums.header', 35066, 'Live Albums'),
+        ('compilationAlbums', 405, 'compilation_albums.header', 35067, 'Compilations'),
+        ('singleAlbums', 406, 'single_albums.header', 35068, 'Singles & EPs'),
+        ('soundtrackAlbums', 407, 'soundtrack_albums.header', 35069, 'Soundtracks'),
+        ('demoAlbums', 408, 'demo_albums.header', 35070, 'Demos'),
+        ('remixAlbums', 409, 'remix_albums.header', 35071, 'Remixes'),
+    )
+    # hub.focus by row, top to bottom, in the Modern (2027) theme (its rows' slides key on it): Popular Tracks comes first
+    HUB_FOCUS_TIERS = {402: 1, 400: 2, 404: 3, 405: 4, 406: 5, 407: 6, 408: 7, 409: 8, 401: 9}
+
+    hasTypeRows = False  # the template has Popular Tracks and a row per album type (the Modern (2027) theme)
 
     def backResetRows(self):
         # no Roles or Extras here; the albums are one row among others, not the screen's main selection
-        return {self.SUB_ITEM_LIST_ID: self.subItemListControl,
+        rows = {self.SUB_ITEM_LIST_ID: self.subItemListControl,
                 self.RELATED_LIST_ID: self.relatedListControl}
+        if self.hasTypeRows:
+            rows[self.POPULAR_TRACKS_LIST_ID] = self.popularTracksListControl
+            rows.update(self.albumTypeListControls)
+        return rows
 
     def onFirstInit(self):
         self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
+        self.hasTypeRows = windowutils.hasControl(self, self.POPULAR_TRACKS_LIST_ID)
+        if self.hasTypeRows:
+            self.popularTracksListControl = kodigui.ManagedControlList(self, self.POPULAR_TRACKS_LIST_ID, 5)
+            self.albumTypeListControls = dict((cid, kodigui.ManagedControlList(self, cid, 5))
+                                              for _attr, cid, _header, _string, _default in self.ALBUM_TYPE_ROWS)
+            player.PLAYER.on('started.audio', self.updatePopularPlayingHere)
 
         self.setup()
         self.initialized = True
 
         self.setFocusId(self.PLAY_BUTTON_ID)
+
+    def onReInit(self):
+        ShowWindow.onReInit(self)
+        if self.hasTypeRows:
+            self.updatePopularPlayingHere()
+
+    def doClose(self, **kw):
+        if self.hasTypeRows:
+            player.PLAYER.off('started.audio', self.updatePopularPlayingHere)
+        ShowWindow.doClose(self, **kw)
+
+    def onClick(self, controlID):
+        if self.hasTypeRows:
+            if controlID == self.POPULAR_TRACKS_LIST_ID:
+                return self.popularTrackClicked()
+            if controlID in self.albumTypeListControls:
+                return self.albumListClicked(self.albumTypeListControls[controlID])
+        ShowWindow.onClick(self, controlID)
+
+    def hubFocusTier(self, controlID):
+        if self.hasTypeRows:
+            return self.HUB_FOCUS_TIERS.get(controlID, 0)
+        return ShowWindow.hubFocusTier(self, controlID)
 
     def setup(self):
         self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
@@ -756,27 +810,66 @@ class ArtistWindow(ShowWindow):
         self.updateProperties()
         self.fill()
         self.fillRelated()
+        if self.hasTypeRows:
+            self.fillTypeRows()
+            self.updatePopularPlayingHere()
 
     def playButtonClicked(self, shuffle=False):
         pl = playlist.LocalPlaylist(self.mediaItem.all(), self.mediaItem.getServer(), self.mediaItem)
         pl.startShuffled = shuffle
         self.processCommand(opener.handleOpen(musicplayer.MusicPlayerWindow, track=pl.current(), playlist=pl))
 
+    def popularTrackClicked(self):
+        """Plays the Popular Tracks from the one picked, as a list built from the artist's popular tracks listing."""
+        mli = self.popularTracksListControl.getSelectedItem()
+        if not mli:
+            return
+        pl = playlist.LocalPlaylist(list(self.mediaItem.popularTracks), self.mediaItem.getServer())
+        pl.sourcePath = self.mediaItem.popularTracksKey or ''
+        self.processCommand(opener.handleOpen(musicplayer.MusicPlayerWindow, track=mli.dataSource, playlist=pl))
+
+    def updatePopularPlayingHere(self, *args, **kwargs):
+        """popular.playing.here: the music playing comes from the Popular Tracks. The Modern (2027) theme's rows need it as well
+        as the track's id, so a popular track playing from its album isn't marked as playing here."""
+        self.setBoolProperty('popular.playing.here', player.PLAYER.isPlayingAudioFrom(self.mediaItem.popularTracksKey))
+
+    def albumListClicked(self, control):
+        mli = control.getSelectedItem()
+        if not mli:
+            return
+        tracks.AlbumWindow.open(album=mli.dataSource, parent_list=control)
+        if not mli.dataSource.exists():
+            control.removeItem(mli.pos())
+
     def updateProperties(self):
         self.setProperty('summary', self.mediaItem.summary)
         self.setProperty('thumb', self.mediaItem.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[self.mediaItem.type]['main.thumb']))
         self.setProperty('related.header', T(32960, 'Similar Artists'))
+        if self.hasTypeRows:
+            self.setProperty('popular_tracks.header', T(35065, 'Popular Tracks'))
+            self.setProperty('albums.header', T(35072, 'Albums'))
+            for _attr, _cid, header, string, default in self.ALBUM_TYPE_ROWS:
+                self.setProperty(header, T(string, default))
         self.updateBackgroundFrom(self.mediaItem)
 
     @busy.dialog()
     def fill(self):
-        self.mediaItem.reload(includeRelated=1, includeRelatedCount=20)
+        if self.hasTypeRows:
+            # the other album types get their own rows (fillTypeRows())
+            self.mediaItem.reload(includeRelated=1, includeRelatedCount=20, includePopularLeaves=1)
+            albums = self.mediaItem.albums()
+        else:
+            self.mediaItem.reload(includeRelated=1, includeRelatedCount=20)
+            albums = self.mediaItem.albums() + list(self.mediaItem.otherAlbums)
         self.setProperty('artist.title', self.mediaItem.title)
         genres = u' / '.join([g.tag for g in util.removeDups(self.mediaItem.genres())][:6])
         self.setProperty('artist.genre', genres)
+        self.fillAlbumRow(self.subItemListControl, albums)
+
+    def fillAlbumRow(self, control, albums):
         items = []
         idx = 0
-        for album in sorted(self.mediaItem.albums() + list(self.mediaItem.otherAlbums), key=lambda x: x.year):
+        for album in sorted(albums, key=lambda x: x.year):
             mli = self.createListItem(album)
             if mli:
                 mli.setProperty('index', str(idx))
@@ -785,5 +878,22 @@ class ArtistWindow(ShowWindow):
                 items.append(mli)
                 idx += 1
 
-        self.subItemListControl.reset()
-        self.subItemListControl.addItems(items)
+        control.reset()
+        control.addItems(items)
+
+    def fillTypeRows(self):
+        """The Modern (2027) theme's rows: one per album type, and the Popular Tracks, each with its album under it."""
+        for attr, cid, _header, _string, _default in self.ALBUM_TYPE_ROWS:
+            self.fillAlbumRow(self.albumTypeListControls[cid], getattr(self.mediaItem, attr))
+
+        items = []
+        for idx, track in enumerate(self.mediaItem.popularTracks):
+            mli = kodigui.ManagedListItem(track.title or '', data_source=track)
+            mli.setProperty('index', str(idx))
+            mli.setProperty('track.ID', track.ratingKey)
+            mli.setProperty('track.album', track.parentTitle or '')
+            mli.setProperty('track.duration', util.simplifiedTimeDisplay(track.duration.asInt()))
+            items.append(mli)
+
+        self.popularTracksListControl.reset()
+        self.popularTracksListControl.addItems(items)

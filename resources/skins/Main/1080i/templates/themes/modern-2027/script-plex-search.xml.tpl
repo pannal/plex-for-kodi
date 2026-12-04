@@ -20,26 +20,6 @@
 <!-- No panel of its own (the user, 2026-10-06): the controls sit on the screen's background,
      each key and button on its own tile. -->
 
-<!-- Which servers a search asks (SearchWindow.chooseServers()): the media settings button's icon,
-     on a multi-server account, right of the entry box -->
-<control type="button" id="998">
-    <visible>!String.IsEmpty(Window.Property(search.multi))</visible>
-    <posx>422</posx>
-    <posy>{{ vscale(64) }}</posy>
-    <width>52</width>
-    <height>{{ vscale(52) }}</height>
-    <!-- not Left to the entry box but to the sidebar: a remote has no use for the box (OK on it
-         opens Kodi's own keyboard), and a keyboard's typing focuses it anyway (SafeControlEdit
-         grab_focus) - the user, 2026-10-07. With Kodi's keyboard there are no keys: to the box. -->
-    <onleft condition="String.IsEmpty(Window.Property(hide.kbd))">9000</onleft>
-    <onleft condition="!String.IsEmpty(Window.Property(hide.kbd))">650</onleft>
-    <ondown>1006</ondown>
-    <onright>2100</onright>
-    <font>font12</font>
-    <texturefocus colordiffuse="FFE5A00D">script.plex/modern-2027/buttons/player/modern/settings.png</texturefocus>
-    <texturenofocus colordiffuse="FFFFFFFF">script.plex/modern-2027/buttons/player/modern/settings.png</texturenofocus>
-    <label> </label>
-</control>
 
 <control type="group" id="899">
     <!-- ENTRY: level with the results' first row of art, the servers button to its right. With
@@ -50,25 +30,26 @@
         <posy>{{ vscale(60) }}</posy>
         <width>354</width>
         <height>{{ vscale(60) }}</height>
+        <!-- The entry box takes the keyboard's full width: a search asks the server Home is on (Plex Uno's
+             servers button beside it chooses among several, its multi-server search) -->
         <control type="image" id="652">
             <posx>0</posx>
             <posy>0</posy>
-            <width>354</width>
+            <width>414</width>
             <height>{{ vscale(60) }}</height>
             <texture colordiffuse="FF000000" border="10">script.plex/white-square-rounded.png</texture>
         </control>
         <control type="edit" id="650">
             <posx>0</posx>
             <posy>0</posy>
-            <width>354</width>
+            <width>414</width>
             <height>{{ vscale(60) }}</height>
             <align>left</align>
             <aligny>center</aligny>
             <onleft>9000</onleft>
             <ondown condition="String.IsEmpty(Window.Property(hide.kbd))">1001</ondown>
             <ondown condition="!String.IsEmpty(Window.Property(hide.kbd))">2050</ondown>
-            <onright condition="Control.IsVisible(998)">998</onright>
-            <onright condition="!Control.IsVisible(998)">2100</onright>
+            <onright>2100</onright>
             <!-- Kodi draws the text and its cursor while the field has focus (a keyboard's
                  Left/Right/Home/End move it, and keys go in where it is); otherwise 651 does -->
             <textcolor>00000000</textcolor>
@@ -122,7 +103,6 @@
                     <posy>0</posy>
                     <width>64</width>
                     <height>{{ vscale(64) }}</height>
-                    <onup condition="Control.IsVisible(998)">998</onup>
                     <ondown>1007</ondown>
                     <onright>1002</onright>
                     <onleft>9000</onleft>
@@ -144,7 +124,6 @@
                     <posy>0</posy>
                     <width>64</width>
                     <height>{{ vscale(64) }}</height>
-                    <onup condition="Control.IsVisible(998)">998</onup>
                     <ondown>1008</ondown>
                     <onright>1003</onright>
                     <onleft>1001</onleft>
@@ -166,7 +145,6 @@
                     <posy>0</posy>
                     <width>64</width>
                     <height>{{ vscale(64) }}</height>
-                    <onup condition="Control.IsVisible(998)">998</onup>
                     <ondown>1009</ondown>
                     <onright>1004</onright>
                     <onleft>1002</onleft>
@@ -188,7 +166,6 @@
                     <posy>0</posy>
                     <width>64</width>
                     <height>{{ vscale(64) }}</height>
-                    <onup condition="Control.IsVisible(998)">998</onup>
                     <ondown>1010</ondown>
                     <onright>1005</onright>
                     <onleft>1003</onleft>
@@ -210,7 +187,6 @@
                     <posy>0</posy>
                     <width>64</width>
                     <height>{{ vscale(64) }}</height>
-                    <onup condition="Control.IsVisible(998)">998</onup>
                     <ondown>1011</ondown>
                     <onright>1006</onright>
                     <onleft>1004</onleft>
@@ -232,7 +208,6 @@
                     <posy>0</posy>
                     <width>64</width>
                     <height>{{ vscale(64) }}</height>
-                    <onup condition="Control.IsVisible(998)">998</onup>
                     <ondown>1012</ondown>
                     <onright>2100</onright>
                     <onleft>1005</onleft>
@@ -1435,18 +1410,6 @@
         <textcolor>FFFFFFFF</textcolor>
         <label>$ADDON[{{ core.addon_id }} 32434]</label>
     </control>
-</control>
-<control type="label">
-    <visible>!String.IsEmpty(Window.Property(search.note)) + String.IsEmpty(Window.Property(searching))</visible>
-    <scroll>false</scroll>
-    <posx>1103</posx>
-    <posy>{{ vscale(33) }}</posy>
-    <width>717</width>
-    <height>{{ vscale(60) }}</height>
-    <font>font10</font>
-    <aligny>center</aligny>
-    <textcolor>99FFFFFF</textcolor>
-    <label>$INFO[Window.Property(search.note)]</label>
 </control>
 
 <!-- NO RESULTS: where the grid would be, as a library grid's own empty message is

@@ -16,33 +16,12 @@ PROPERTY = re.compile(r'(?:Window(?:\([^)]*\))?|ListItem|ListItemAbsolute\(\d+\)
                       r'([A-Za-z0-9_.]+)\)')
 
 KNOWN_UNSET = frozenset((
-    'album.artist',
-    'album.meta',
-    'art.type',
-    'cover.url',
-    'has.results',
-    'hide.section_tabs',
     'is.offline',
     'is.skip.children.card',
     'no.hubs',
-    'playing.here',
-    'playlist.meta',
-    'playlist.mixed',
-    'playlist.subtitle',
-    'playlist.thumb.fallback',
-    'popular.playing.here',
-    'popular_tracks.header',
     'restore.item',
-    'row.focused',
     'script.plex.nav_hidden',
-    'script.plex.sort.alpha',
-    'search.multi',
-    'search.note',
     'server.unavailable',
-    'sort.icon',
-    'track.album',
-    'track.artist',
-    'track.title',
 ))
 
 

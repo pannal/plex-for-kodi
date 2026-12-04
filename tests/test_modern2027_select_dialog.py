@@ -46,6 +46,13 @@ def items(w):
 
 
 class Modern2027SelectDialogTest(KodiTestCase):
+    def setUp(self):
+        super(Modern2027SelectDialogTest, self).setUp()
+        # the Modern (2027) theme: only its templates have the frame
+        patcher = mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_the_frame_fits_the_rows(self):
         w, controls = picker([(str(i), str(i)) for i in range(3)])
         w.showOptions()
@@ -62,6 +69,14 @@ class Modern2027SelectDialogTest(KodiTestCase):
         w, _ = picker([('a', 'A')], frame=False)
         w.showOptions()
         w.optionsList.setHeight.assert_not_called()
+
+    def test_pm4ks_themes_never_ask_kodi_for_the_frame(self):
+        # Kodi logs an error for every control a window asks for that its template hasn't
+        w, _ = picker([('a', 'A')], frame=False)
+        w.getControl = mock.Mock(side_effect=RuntimeError('Non-Existent Control 200'))
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=False):
+            w.showOptions()
+        w.getControl.assert_not_called()
 
     def test_menu_nested_and_beside_sidebar_looks(self):
         w, _ = picker([('a', 'A')], menu=True, nested=True, beside_sidebar=True)

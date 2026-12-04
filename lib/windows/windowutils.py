@@ -147,8 +147,17 @@ class SidebarMixin(object):
 
 
 class UtilMixin(GoHomeMixin):
+    _rowFocused = False
+
     def __init__(self):
         self.exitCommand = None
+
+    def setRowFocused(self, focused):
+        """row.focused: focus is down in the screen's rows, which the Modern (2027) theme dims the backdrop behind. Written only
+        when it changes."""
+        if focused != self._rowFocused:
+            self._rowFocused = focused
+            self.setProperty('row.focused', focused and '1' or '')
 
     def openItem(self, obj, **kwargs):
         self.processCommand(opener.open(obj, **kwargs))
