@@ -63,6 +63,7 @@ PRUNE_TO = 200
 KODI = 'kodi'
 BAKE = 'bake'
 CLASSIC = 'classic'
+NONE = 'none'  # no dither at all: Settings > User Interface, Increase responsiveness: no dithering
 
 # Baked images kept for colours seen again, besides the ones windows show (about 6 MB each, in the temp folder,
 # RAM on CoreELEC)
@@ -90,7 +91,10 @@ _RAM_DIR = '/dev/shm'
 
 
 def mode():
-    """How the dither goes on, for this run: KODI, BAKE or CLASSIC (the module's docstring)."""
+    """How the dither goes on, for this run: KODI, BAKE or CLASSIC (the module's docstring); NONE while the user has
+    turned dithering off."""
+    if util.getSetting('ui_no_dither', False):
+        return NONE
     global _mode
     if _mode is None:
         if xbmc.getCondVisibility('System.SupportsTextureDither'):

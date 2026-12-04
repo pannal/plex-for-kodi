@@ -18,6 +18,7 @@
      panel_texture.mode()): Kodi's own fine dither (dither="true", which a Kodi without it ignores), or baked into
      the image Python sets; else, "classic", as the diffuse, which Kodi multiplies the texture by - no layer of its
      own, but two textures over the whole screen on every frame, which at 4K costs some boxes half their frame rate.
+     Settings > User Interface can turn the dither ("none") and the crossfade (core.panel_crossfade) off.
 
      Params:
        panel_cover - the Recommended view's second copy, over its hub rows: id 2119.
@@ -44,6 +45,6 @@
     <posy>0</posy>
     <width>1920</width>
     <height>1080</height>
-    {% if not static %}<fadetime>200</fadetime>{% endif %}
-    {% if core.panel_dither == "classic" %}<texture diffuse="script.plex/masks/panel-dither.png">{{ panel_info|default("") }}</texture>{% else %}<texture dither="true">{{ panel_info|default("") }}</texture>{% endif %}
+    {% if not static and core.panel_crossfade %}<fadetime>200</fadetime>{% endif %}
+    {% if core.panel_dither == "classic" %}<texture diffuse="script.plex/masks/panel-dither.png">{{ panel_info|default("") }}</texture>{% elif core.panel_dither == "none" %}<texture>{{ panel_info|default("") }}</texture>{% else %}<texture dither="true">{{ panel_info|default("") }}</texture>{% endif %}
 </control>
