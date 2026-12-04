@@ -285,7 +285,7 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
             if dialog:
                 dialog.syncRows()
 
-        self._rowSyncTimer = kodigui.PropertyTimer(self._winID, self.ROW_FADE_OUT, 'rows.syncing', '',
+        self._rowSyncTimer = kodigui.PropertyTimer(self, self.ROW_FADE_OUT, 'rows.syncing', '',
                                                    init_value=False, callback=syncRowsLater)
         self.setProperty('queue.label', T(35079, 'Play queue'))
 

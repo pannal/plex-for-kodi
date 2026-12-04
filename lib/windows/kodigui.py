@@ -1836,8 +1836,12 @@ class SafeControlEdit(object):
 
 
 class PropertyTimer():
-    def __init__(self, window_id, timeout, property_, value='', init_value='1', addon_id=None, callback=None):
-        self._winID = window_id
+    def __init__(self, window, timeout, property_, value='', init_value='1', addon_id=None, callback=None):
+        # The owning window object, not a sampled ID: a dialog's first init can
+        # run while another dialog (the playback blackout) is topmost, and that
+        # dialog's ID is retired once it closes. Held weakly, like the callbacks
+        # dropped in close(): a pending wait must not keep a closed screen alive.
+        self._window = weakref.ref(window)
         self._timeout = timeout
         self._property = property_
         self._value = value
@@ -1850,9 +1854,14 @@ class PropertyTimer():
         self._callback = callback
         self._generation = 0
 
+    def _setProperty(self, value):
+        window = self._window()
+        if window is not None:
+            window.setProperty(self._property, value)
+
     def _onTimeout(self):
         self._endTime = 0
-        xbmcgui.Window(self._winID).setProperty(self._property, self._value)
+        self._setProperty(self._value)
         if self._addonID:
             xbmcgui.Window(10000).setProperty('{0}.{1}'.format(self._addonID, self._property), self._value)
         if self._closeWin:
@@ -1900,7 +1909,7 @@ class PropertyTimer():
         elif val is None:
             val = self._initValue
 
-        xbmcgui.Window(self._winID).setProperty(self._property, val)
+        self._setProperty(val)
         if self._addonID:
             xbmcgui.Window(10000).setProperty('{0}.{1}'.format(self._addonID, self._property), val)
 
