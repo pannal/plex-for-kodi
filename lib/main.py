@@ -104,6 +104,12 @@ def realExit():
             updateLastUsedAddon()
 
 
+def pickServerType(focused):
+    """The server picker (first start, or a server type that didn't start), loaded only when it's needed."""
+    from .windows import serverpicker
+    return serverpicker.pick(focused)
+
+
 def signout():
     util.setSetting('auth.token', '')
     # signing out always leaves local mode - staying in it would bounce us straight
@@ -197,7 +203,7 @@ def _main():
     try:
         previousServer = None  # the server Switch server left (Silo, Jellyfin): start-up falls back to it
         while not util.MONITOR.abortRequested():
-            ready = providers.init(providers.activeId() or providers.DEFAULT, previousServer)
+            ready = providers.start(pickServerType, previousServer)
             previousServer = None
             if ready:
                 background.setSplash(False)
@@ -320,6 +326,11 @@ def _main():
                             util.DEBUG_LOG('Main: Switching users...: {}', plexapp.ACCOUNT.ID)
                             plexapp.ACCOUNT.isAuthenticated = False
                             fromSwitch = True
+                        elif isinstance(closeOption, dict) and closeOption.get('server_type'):
+                            # Change server type: a fresh add-on run starts it, so nothing of this one survives
+                            providers.setPending(closeOption['server_type'])
+                            restart = True
+                            return
                         elif closeOption == 'session_ended':
                             # the server ended the session (Silo, Jellyfin): start up again, which signs in
                             break
