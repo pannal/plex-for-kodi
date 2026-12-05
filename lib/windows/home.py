@@ -13,6 +13,7 @@ from kodi_six import xbmcgui
 from plexnet import plexapp, plexlibrary, plexresource
 from six.moves import range
 
+from lib.kodi_util import INSTALLATION_ID
 from lib import backgroundthread
 from lib import player
 from lib import providers
@@ -2501,9 +2502,26 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     pass
                 return self.doUpdate()
 
+    def closeForExternalUpdate(self):
+        if not INSTALLATION_ID or util.getGlobalProperty('replaced.installation') != INSTALLATION_ID:
+            return False
+        if self.closeOption or self._closing or util.MONITOR.abortRequested():
+            return False
+        if xbmc.Player().isPlaying() and not player.PLAYER.bgmPlaying:
+            return False
+        self._shuttingDown = True
+        self.closeOption = 'restart' if util.getGlobalProperty('is_active') else 'update'
+        util.setGlobalProperty('replaced.installation', '')
+        plexapp.util.APP.trigger('close.dialogs')
+        self.doClose()
+        return True
+
     def tick(self):
         if self._shuttingDown:
             util.DEBUG_LOG("Home: Not ticking, shutdown flag set")
+            return
+
+        if self.hasRail and self.closeForExternalUpdate():
             return
 
         if self.movingSection:

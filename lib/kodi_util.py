@@ -1,5 +1,6 @@
 # coding=utf-8
 
+import os
 import sys
 import platform
 
@@ -106,6 +107,16 @@ else:
     translatePath = xbmc.translatePath
 
 
+def installationId():
+    # Kodi replaces the add-on directory on installation, even for a same-version ZIP.
+    try:
+        manifest = os.stat(os.path.join(translatePath(ADDON.getAddonInfo('path')), 'addon.xml'))
+    except OSError:
+        return ''
+    return '{}:{}:{}:{}'.format(ADDON.getAddonInfo('version'), manifest.st_dev, manifest.st_ino, manifest.st_mtime_ns)
+
+
+INSTALLATION_ID = installationId()
 ICON_PATH = translatePath(ADDON.getAddonInfo('icon'))
 
 
