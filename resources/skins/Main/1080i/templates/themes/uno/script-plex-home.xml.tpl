@@ -25,6 +25,8 @@
     <defaultcontrol>400</defaultcontrol>
     <posx>105</posx>
     <posy>{{ vscale(486) }}</posy>
+    <animation effect="slide" end="0,{{ vscale(-90) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.hub.summary))">Conditional</animation>
+    <animation effect="slide" end="0,{{ vscale(-80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
     <width>2085</width>
     {% with n = core.hub_count %}{% with grouplist_height = n * 471 + 600 %}
     <height>{{ vscale(grouplist_height) }}</height>
@@ -122,10 +124,15 @@
     <posx>0</posx>
     <posy>0</posy>
     <width>1920</width>
-    <height>{{ vscale(518) }}</height>
+    <height>{{ vscale(486) }}</height>
+    <animation effect="slide" end="0,{{ vscale(-90) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.hub.summary))">Conditional</animation>
+    <animation effect="slide" end="0,{{ vscale(-80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
     <orientation>vertical</orientation>
     <itemgap>0</itemgap>
     <control type="group">
+        {# Keep the cover art aligned with the background when its clipping edge moves up. #}
+        <animation effect="slide" end="0,{{ vscale(90) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.hub.summary))">Conditional</animation>
+        <animation effect="slide" end="0,{{ vscale(80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
         <posx>0</posx>
         <posy>0</posy>
         <width>1920</width>
@@ -155,6 +162,8 @@
          shows for every focused hub item, whatever its type. -->
     <visible>!String.IsEmpty(Window.Property(title)) + String.IsEmpty(Window.Property(no_hero_art))</visible>
     <posx>52</posx>
+    {# Only sections with tabs need the full header above their hero. #}
+    <animation effect="slide" end="0,{{ vscale(-80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
     <posy>{{ vscale(125) }}</posy>
     <height>{{ vscale(388) }}</height>
     <control type="label">
@@ -283,6 +292,7 @@
     </control>
     {% include "includes/pp_meta_row.xml.tpl" %}
     <control type="textbox">
+        <visible>String.IsEmpty(Window.Property(hide.hub.summary))</visible>
         <posx>61</posx>
         <posy>{{ vscale(239) }}</posy>
         <width>813</width>
@@ -296,15 +306,17 @@
         <label>$INFO[Window.Property(summary)]</label>
     </control>
 </control>
+{% include "includes/home_loading.xml.tpl" %}
 <control type="group">
     <posx>0</posx>
     <posy>0</posy>
     <width>1920</width>
     <height>{{ vscale(125) }}</height>
+    {% include "includes/header_shadow.xml.tpl" %}
     <control type="label">
-        <right>60</right>
+        <right>175</right>
         <posy>{{ vscale(30) }}</posy>
-        <width>200</width>
+        <width>125</width>
         <height>{{ vscale(65) }}</height>
         <font>font12</font>
         <align>right</align>
@@ -312,6 +324,7 @@
         <textcolor>FFFFFFFF</textcolor>
         <label>$INFO[System.Time]</label>
     </control>
+    {% include "includes/header_wordmark.xml.tpl" with wordmark_y=42 %}
     <control type="group">
         <visible>Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))</visible>
         {# 360r matches default.xml.tpl's own header widget - same collapsed-thumbnail/popout design,

@@ -31,7 +31,7 @@
         <aligny>center</aligny>
         <onup>noop</onup>
         {% if sidebar_search_id %}<ondown>{{ sidebar_search_id }}</ondown>{% else %}<ondown>{{ sidebar_list_id|default(9001) }}</ondown>{% endif %}
-        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
+        {% include "includes/sidebar_right.xml.tpl" %}
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>
@@ -118,7 +118,7 @@
         <focusedcolor>00000000</focusedcolor>
         <onup>{{ sidebar_user_id|default(9002) }}</onup>
         <ondown>{{ sidebar_list_id|default(9001) }}</ondown>
-        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
+        {% include "includes/sidebar_right.xml.tpl" %}
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>
@@ -172,7 +172,7 @@
              list's own posy is 118), so 880 leaves 11px of margin, no pitch/icon shrink needed. -->
         <!-- with the Search row a button of its own (sidebar_search_id), the list starts a row lower and holds 9 -->
         <height>{% if sidebar_search_id %}{{ vscale(792) }}{% else %}{{ vscale(880) }}{% endif %}</height>
-        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
+        {% include "includes/sidebar_right.xml.tpl" %}
         {% if sidebar_search_id %}<onup>{{ sidebar_search_id }}</onup>{% else %}<onup>{{ sidebar_user_id|default(9002) }}</onup>{% endif %}
         <ondown>{{ sidebar_server_id|default(9003) }}</ondown>
         <scrolltime>200</scrolltime>
@@ -552,7 +552,7 @@
         <align>center</align>
         <aligny>center</aligny>
         <onup>{{ sidebar_list_id|default(9001) }}</onup>
-        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
+        {% include "includes/sidebar_right.xml.tpl" %}
         <ondown>noop</ondown>
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus>-</texturenofocus>

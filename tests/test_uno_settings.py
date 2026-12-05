@@ -14,7 +14,7 @@ from kodienv import ENV
 ENV.abort_requested = True
 from kodi_six import xbmcgui  # noqa: E402
 from lib import providers  # noqa: E402
-from lib.windows import dialog, kodigui, settings  # noqa: E402
+from lib.windows import dialog, home, kodigui, settings  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 
@@ -82,6 +82,43 @@ class PickersTest(KodiTestCase):
             p.showSection('main')
             self.assertEqual([o[0] for o in picker.call_args[0][1]], [shown])
 
+    def test_default_and_existing_theme_selections(self):
+        option = next(o for o in settings.Settings()['ui'][1] if o and o.ID == 'theme')
+        label = 'Modern (2027)'
+        self.assertEqual((settings.util.DEF_THEME, option.get(), option.valueLabel()), ('uno', 'uno', label))
+        for stored in ('classic', 'modern', 'modern-colored', 'modern-dotted', 'uno'):
+            settings.util.setSetting('theme', stored)
+            selected = next(o for o in settings.Settings()['ui'][1] if o and o.ID == 'theme')
+            self.assertEqual(selected.get(), stored)
+            self.assertEqual(selected.valueLabel() == label, stored == 'uno')
+
+    def test_hide_hub_summaries_is_an_opt_in_gem_layout_setting(self):
+        option = next(o for o in settings.Settings()['ui'][1] if o and o.ID == 'hide_hub_summary')
+        self.assertFalse(option.get())
+        self.assertFalse(option.isThemeRelevant)
+        from plexnet.signalsmixin import SignalsMixin
+        app = SignalsMixin()
+        for theme, rail in [('uno', True), ('classic', False), ('modern', False),
+                            ('modern-colored', False), ('modern-dotted', False)]:
+            settings.util.setSetting('theme', theme)
+            self.assertEqual(option.should_show(), rail)
+            win = home.HomeWindow.__new__(home.HomeWindow)
+            win.hasRail = rail
+            props = {}
+            win.setBoolProperty = props.__setitem__
+            with mock.patch.object(home.plexapp.util, 'APP', app), mock.patch.object(home.plexapp, 'SERVERMANAGER'), \
+                    mock.patch.object(home.player, 'PLAYER'), mock.patch.object(home.util, 'MONITOR'):
+                win.hookSignals()
+                try:
+                    win.updateProperties()
+                    self.assertEqual(props.get('hide.hub.summary'), False if rail else None)
+                    for enabled in (True, False):
+                        option.set(enabled)
+                        self.assertEqual(props.get('hide.hub.summary'), enabled if rail else None)
+                finally:
+                    win.unhookSignals()
+                self.assertFalse(app.has_signal('change:hide_hub_summary', win.updateProperties))
+
     def test_editing(self):
         p = pickers({})
         switch = Setting('s', 'BOOL', False)
@@ -138,12 +175,14 @@ class DescriptionTest(KodiTestCase):
         dlg._desc, dlg._descHeight, dlg._descLines = '', None, {}
         dlg.options = [('a', 'A', False, {'description': 'First.'}), ('b', 'B', False, {'description': 'Second.'})]
         dlg.nonPlayback, dlg.onContext = True, None
-        dlg.roundRobin = False  # as SettingsPickers opens it
+        dlg.roundRobin = True
         dlg.lastSelectedItem = 0
         focused = [0]
         dlg.optionsList = mock.Mock()
         dlg.optionsList.size.return_value = len(dlg.options)
         dlg.optionsList.control.getSelectedPosition.side_effect = lambda: focused[0]
+        dlg.optionsList.topHasFocus.side_effect = lambda: focused[0] == 0
+        dlg.optionsList.bottomHasFocus.side_effect = lambda: focused[0] == len(dlg.options) - 1
         dlg.getFocusId = lambda: dlg.OPTIONS_LIST_ID
         dlg.props = {}
         dlg.setProperty = lambda key, value: dlg.props.__setitem__(key, value)
@@ -155,3 +194,19 @@ class DescriptionTest(KodiTestCase):
             focused[0] = 0
             dlg.onAction(xbmcgui.ACTION_MOVE_UP)
             self.assertEqual(dlg.props['description'], 'First.')
+
+            dlg.onAction(xbmcgui.ACTION_MOVE_UP)
+            dlg.optionsList.setSelectedItemByPos.assert_called_with(1)
+            self.assertEqual(dlg.props['description'], 'Second.')
+            focused[0] = 1
+            dlg.onAction(xbmcgui.ACTION_MOVE_DOWN)
+            dlg.optionsList.setSelectedItemByPos.assert_called_with(0)
+            self.assertEqual(dlg.props['description'], 'First.')
+
+    def test_settings_opens_wrapping_pickers(self):
+        with mock.patch.object(settings.SettingsPickerDialog, 'open') as opened:
+            settings.SettingsPickers.picker('Settings', [('a', 'A'), ('b', 'B')])
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        with mock.patch.object(kodigui.BaseDialog, '__init__'), mock.patch.object(dlg, 'applyLook'):
+            dialog.SelectDialog.__init__(dlg, **opened.call_args.kwargs)
+        self.assertTrue(dlg.roundRobin)

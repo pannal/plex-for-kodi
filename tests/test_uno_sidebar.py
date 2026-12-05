@@ -152,6 +152,16 @@ class HomeSidebarTest(KodiTestCase):
         items = win.sectionList.addItems.call_args.args[0]
         self.assertEqual([item.dataSource for item in items], [home.home_section, MOVIES])
 
+        self.assertEqual(items[0].iconImage, 'script.plex/home/type/home.png')
+
+        win.sectionChanged = mock.Mock()
+        win.setBoolProperty = mock.Mock()
+        win._initialMovingSectionPos = None
+        win.sectionMover(items[1], home.xbmcgui.ACTION_NAV_BACK)
+        restored = win.sectionList.insertItem.call_args.args[1]
+        self.assertEqual(restored.iconImage, items[0].iconImage)
+        self.assertEqual(restored.getProperty('is.home'), '1')
+
 
 class HomeCommandsTest(KodiTestCase):
     def test_home_opens_its_user_menu_and_server_list(self):

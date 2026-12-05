@@ -14,6 +14,7 @@ import os
 import re
 import tempfile
 import unittest
+from xml.etree import ElementTree as ET
 
 from tests import REPO_ROOT
 from tests.base import MEDIA_DIR, make_engine
@@ -30,9 +31,8 @@ MAY_BE_MISSING = {
     "posters-small-compact": {201, 202},
     "squares": {201, 202},
     "listview-square": {201, 202},
-    # OPTIONS_BUTTON_ID (ShowWindow's), only compared in onClick (subitems.py): Plex Uno's artist screen has More (303)
-    # and no Options button
-    "artist": {304},
+    # Modern (2027) opens the artist summary from the hero and omits the separate Info button.
+    "artist": {301},
     "genres": {201, 202},
     # INFO_BUTTON_ID, only compared in onClick/onFocus (subitems.py): Plex Uno's show screen has no Info button, its
     # summary opens instead
@@ -130,7 +130,10 @@ class UnoThemeTest(unittest.TestCase):
                 continue
             uno_ids = {int(i) for i in re.findall(r'\bid="(\d+)"', self.uno[name])}
             base_ids = {int(i) for i in re.findall(r'\bid="(\d+)"', self.base[name])}
-            gone = sorted(i for i in ids if i in base_ids and i not in uno_ids and i not in MAY_BE_MISSING.get(name, ()))
+            optional = set(MAY_BE_MISSING.get(name, ()))
+            if 9001 in uno_ids:  # SidebarMixin handles Home and Search in the rail.
+                optional.update((201, 202))
+            gone = sorted((ids & base_ids) - uno_ids - optional)
             if gone:
                 missing[name] = gone
         self.assertEqual(missing, {})
@@ -138,19 +141,172 @@ class UnoThemeTest(unittest.TestCase):
     def test_the_library_views_move_focus_only_to_their_own_controls(self):
         # Plex Uno's view button is 331; PM4K's library clicks and focuses 304 (PostersWindow.VIEWTYPE_BUTTON_ID).
         # A move to an id the window doesn't have leaves the focus where it is.
-        # Home's server-unavailable notice: the shared sidebar (includes/sidebar.xml.tpl) moves there only while
-        # Home sets server.unavailable
-        elsewhere = {2600}
         dead = {}
         views = ("posters", "posters-small", "posters-compact", "posters-small-compact", "squares", "listview-square")
         for name in views:
             xml = self.uno[name]
             ids = {int(i) for i in re.findall(r'\bid="(\d+)"', xml)}
             targets = {int(t) for t in re.findall(r"<on(?:left|right|up|down)(?: [^>]*)?>\s*(\d+)\s*</on", xml)}
-            gone = sorted(targets - ids - elsewhere)
+            gone = sorted(targets - ids)
             if gone:
                 dead[name] = gone
         self.assertEqual(dead, {})
+
+    def test_detail_headers_and_sidebar_navigation(self):
+        for name, xml in self.uno.items():
+            root = ET.fromstring(xml)
+            rail = root.find(".//control[@id='9001']")
+            if rail is None:
+                continue
+            with self.subTest(window=name):
+                header = root.find(".//control[@id='200']")
+                if header is not None:
+                    self.assertIsNone(header.find(".//control[@id='201']"))
+                    self.assertIsNone(header.find(".//control[@id='202']"))
+                ids = {c.get('id') for c in root.iter('control')}
+                for nav in root.iter():
+                    if nav.tag in ('defaultcontrol', 'onleft', 'onright', 'onup', 'ondown') and (nav.text or '').isdigit():
+                        self.assertIn(nav.text, ids)
+        for name in ('seasons', 'episodes'):
+            root = ET.fromstring(self.uno[name])
+            self.assertIsNotNone(root.find(".//control[@id='200']/control[@type='list'][@id='205']"))
+        self.assertIsNotNone(ET.fromstring(self.base['pre_play']).find(".//control[@id='201']"))
+
+    def test_badges_and_ratings_use_the_rendered_text_width(self):
+        for name in ('pre_play', 'pre_play-wl', 'seasons', 'episodes'):
+            root = ET.fromstring(self.uno[name])
+            with self.subTest(window=name):
+                labels = [c for c in root.iter('control') if 'Property(ratings.' in c.findtext('label', '')]
+                self.assertEqual(len(labels), 6)
+                self.assertTrue(all(c.findtext('width') == 'auto' for c in labels))
+
+    def test_codec_pills_share_the_row_before_scrolling(self):
+        for name, origin, source in [('pre_play', 52, 'Window.Property'),
+                                     ('episodes', 60, 'Container(400).ListItem.Property')]:
+            root = ET.fromstring(self.uno[name])
+            group = next(c for c in root.iter('control') if c.find("control[@id='7800']") is not None)
+            sizes = []
+            for index, row in enumerate(c for c in group.findall('control') if c.find('visible') is not None):
+                width = int(row.findtext('width'))
+                self.assertEqual(origin + int(group.findtext('posx')) + width, 1920 - 85)
+                probe = group.find("control[@id='{}']".format(7800 + index))
+                expected = []
+                if index:
+                    expected.append('Container({}).HasNext'.format(7799 + index))
+                if probe is not None:
+                    expected.append('!Container({}).HasNext'.format(7800 + index))
+                    self.assertLess(int(probe.findtext('posy')), -1080)
+                self.assertEqual(row.findtext('visible'), ' + '.join(expected))
+                for i, (pill, prop) in enumerate(zip(row.findall('control'), ('video.res', 'audio', 'subtitles'))):
+                    background = pill.find(".//control[@type='button']")
+                    marquee = pill.find("control/control[@type='label']")
+                    spacer = pill.find("control[@type='label']")
+                    self.assertIn('{}({})'.format(source, prop), marquee.findtext('label'))
+                    self.assertEqual(background.findtext('label'), marquee.findtext('label'))
+                    self.assertEqual(spacer.findtext('label'), marquee.findtext('label'))
+                    self.assertEqual(marquee.findtext('scroll'), 'true')
+                    self.assertIsNone(pill.find(".//control[@type='fadelabel']"))
+                    padding = 2 * float(background.findtext('textoffsetx'))
+                    limit = int(background.find('width').get('max'))
+                    self.assertEqual(int(marquee.findtext('width')) + padding, limit)
+                    self.assertEqual(padding, int(pill.findtext('control/width')))
+                    if probe is not None:
+                        measure = probe.findall('control')[i]
+                        for tag in ('font', 'textoffsetx', 'label', 'visible'):
+                            self.assertEqual(measure.findtext(tag), background.findtext(tag))
+                        self.assertEqual(measure.find('width').attrib, background.find('width').attrib)
+                sizes.append(limit)
+            self.assertEqual(width, 1722)
+            self.assertLessEqual(max(a - b for a, b in zip(sizes, sizes[1:])), width // 12 + 3)
+            self.assertEqual(sizes[0], width)
+            self.assertEqual(sorted(sizes, reverse=True), sizes)
+            self.assertLessEqual(sizes[-1] * 3 + 2 * int(row.findtext('itemgap')), width)
+
+    def test_more_menu_opens_beside_the_focused_button(self):
+        from unittest import mock
+        from lib.windows import dropdown, episodes, preplay, subitems, tracks
+        from tests.test_item_watch_together import video
+
+        for name, cls in [('pre_play', preplay.PrePlayWindow), ('episodes', episodes.EpisodesWindow),
+                          ('seasons', subitems.ShowWindow), ('artist', subitems.ArtistWindow),
+                          ('album', tracks.AlbumWindow)]:
+            root = ET.fromstring(self.uno[name])
+            parents = {child: parent for parent in root.iter() for child in parent}
+            button = root.find(".//control[@id='{}']".format(cls.OPTIONS_BUTTON_ID))
+            self.assertTrue(button.findtext('texturenofocus').endswith('/more.png'), name)
+            row = parents[button]
+            label = row.find("control[@id='{}0']".format(cls.OPTIONS_BUTTON_ID))
+            x, y = 0, 0
+            c = row
+            while c.tag == 'control':
+                x += int(c.findtext('posx', '0'))
+                y += int(c.findtext('posy', '0'))
+                c = parents[c]
+
+            win = cls.__new__(cls)
+            win.hasResumeButtons = win.hasSeasonTabs = win.hasSummaryButton = True
+            win.mediaItem = win.video = win.show_ = win.album = video('movie')
+            win.season = None
+            win.episodeListControl = mock.Mock()
+            win.episodeListControl.getSelectedItem.return_value = None
+            for slot in (1, 4):
+                with self.subTest(window=name, slot=slot), \
+                        mock.patch.object(dropdown.xbmc, 'getInfoLabel', return_value=str(slot)), \
+                        mock.patch.object(preplay.plexapp, 'ACCOUNT', mock.Mock(isAdmin=False)), \
+                        mock.patch.object(dropdown, 'showDropdown', return_value=None) as menu:
+                    win.optionsButtonClicked()
+                    expected_x = x + (slot + 1) * int(button.findtext('width')) + int(label.findtext('width'))
+                    self.assertEqual(menu.call_args.args[1], (expected_x, y))
+                    self.assertEqual(menu.call_args.kwargs['close_direction'], 'left')
+
+    def test_episode_numbers_fit_the_card_at_native_font_size(self):
+        root = ET.fromstring(self.uno['episodes'])
+        carousel = root.find(".//control[@id='400']")
+        for layout in ('itemlayout', 'focusedlayout'):
+            badge = next(c for c in carousel.find(layout).iter('control')
+                         if c.findtext('visible') == '!String.IsEmpty(ListItem.Property(episode.number))')
+            number = badge.find("control[@type='label']")
+            self.assertEqual(number.findtext('label'), '$INFO[ListItem.Property(episode.number)]')
+            self.assertIsNone(number.find('animation'))
+            self.assertEqual(number.findtext('font'), 'font12')
+            self.assertEqual(int(badge.findtext('posx')) + int(number.findtext('width')), 512)
+            self.assertEqual(number.findtext('height'), badge.findtext("control[@type='image']/height"))
+
+    def test_movie_action_row_lines_up_with_its_focus_highlight(self):
+        for name in ('pre_play', 'pre_play-wl'):
+            root = ET.fromstring(self.uno[name])
+            row = root.find(".//control[@id='300']")
+            self.assertEqual([x.text for x in row.findall('onup')], ['noop'])
+            self.assertIsNone(root.find(".//control[@id='350']"))
+            self.assertEqual(row.findtext('itemgap'), '0')
+            for button in row.findall("control[@type='button']"):
+                self.assertEqual(button.findtext('width'), '70')
+                self.assertEqual(button.findtext('height'), '70')
+                self.assertEqual(button.find('hitrect').attrib, dict(x='5', y='5', w='60', h='60'))
+            play = row.find("control[@id='302']")
+            pill, icon = row.find("control[@id='3020']").findall("control[@type='image']")
+            self.assertEqual(int(play.findtext('width')) + int(icon.findtext('posx')), 0)
+            self.assertEqual(play.findtext('texturenofocus'), icon.findtext('texture'))
+            self.assertEqual(icon.findtext('texture'), 'script.plex/uno/buttons/player/modern/play.png')
+            left = int(row.findtext('posx')) + int(play.findtext('width')) + int(pill.findtext('posx'))
+            summary = next(c for c in root.iter('control') if c.findtext('label') == '$INFO[Window.Property(summary)]')
+            self.assertEqual(left, int(summary.findtext('posx')))
+
+    def test_home_sidebar_right_enters_the_visible_top_hub_after_a_section_change(self):
+        root = ET.fromstring(self.uno['home'])
+        rows = root.find(".//control[@id='50']").findall("control[@type='group']")
+        for control_id in ('101', '201', '202', '203'):
+            nav = root.find(".//control[@id='{}']".format(control_id)).findall('onright')
+            # After a section change hub.focus is empty. Enumerating all visible rows in
+            # display order also covers a hidden/empty first hub. Entering the same section
+            # from a lower row still falls through to Kodi's remembered focus.
+            candidates = [(n.get('condition'), n.text) for n in nav if 'hub.focus' in n.get('condition', '')]
+            self.assertEqual(candidates, [
+                ('!Integer.IsGreater(Window.Property(hub.focus),0) + Control.IsVisible({})'.format(row.get('id')),
+                 row.findtext('defaultcontrol')) for row in rows
+            ])
+            self.assertEqual(nav[-1].text, '50')
+            self.assertTrue(candidates)
 
     def test_every_image_the_uno_templates_use_ships(self):
         refs = set()

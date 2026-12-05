@@ -253,10 +253,16 @@ class WatchlistActionsTest(KodiTestCase):
         win.showPanelControl = Mock()
         win.showPanelControl.getSelectedItem.return_value = mli
         win.doRefill = Mock()
-        with patch.object(library.dropdown, 'showDropdown', return_value={'key': 'remove_from_watchlist'}):
-            self.assertTrue(win.itemOptions())
-        self.removal.assert_called_once_with(self.item.guid, self.item)
-        win.doRefill.assert_called_once()
+        for theme in ('modern-colored', 'uno'):
+            with self.subTest(theme=theme):
+                library.util.setSetting('theme', theme)
+                with patch.object(library.dropdown, 'showDropdown', return_value={'key': 'remove_from_watchlist'}), \
+                        patch.object(library.itemmenu, 'choose', return_value='remove_from_watchlist'):
+                    self.assertTrue(win.itemOptions())
+                self.removal.assert_called_once_with(self.item.guid, self.item)
+                win.doRefill.assert_called_once()
+                self.removal.reset_mock()
+                win.doRefill.reset_mock()
 
     def test_cancelled_show_confirmation_keeps_watch_state_and_watchlist(self):
         for screen in ('home', 'library'):

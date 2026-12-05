@@ -6,7 +6,7 @@
    render default's header via super() and then append the rail outside/after it, mirroring
    why library.xml.tpl's sidebar include sits outside its own group 200. #}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 {% block content %}
@@ -73,20 +73,16 @@
          details block above them - stay exactly where they were; only the details block itself
          actually moved. -->
     <posy>{{ vscale(125) }}</posy>
-    <defaultcontrol>101</defaultcontrol>
+    <defaultcontrol>300</defaultcontrol>
 
     {% block buttons %}
         <control type="grouplist" id="300">
             <animation effect="fade" start="0" end="100" time="200" reversible="true">VisibleChange</animation>
             <visible>!String.IsEmpty(Window.Property(initialized))</visible>
             <defaultcontrol>302</defaultcontrol>
-            <!-- 63, not the old 22: the button icons were re-cropped from an 180x145 padded canvas down
-                 to a tight 80x80 one (see context.py's own comment on the 70x70/itemgap-0 box re-tune),
-                 shrinking the box from 152x121 to 70x70 - old absolute glyph center-x was
-                 52(group 50's own posx)+22+76.4(play.png's opaque center, scaled into the old 152-wide
-                 box)=150.4; the outer offset (52) cancels out of the equation, so the new posx is just
-                 22+76.4-35.44(same glyph center, scaled into the new 70-wide box)=62.96. -->
-            <posx>63</posx>
+            <!-- The focus pill starts 8px inside the icon cell. Align its left edge
+                 with the title and metadata at x=61 within group 50. -->
+            <posx>53</posx>
             <!-- 460, not the old 435 (raised to sit under the (now higher, narrower) summary box like
                  official Plex's own button row does, instead of being anchored a fixed distance above the
                  cast row below - still true, unrelated to the value itself). The button textures used to
@@ -100,18 +96,13 @@
             <posy>{{ vscale(460) }}</posy>
             <width>1000</width>
             <height>{{ vscale(145) }}</height>
-            <!-- 350 (the summary click-target), not straight to 200: keeps that focus stop reachable
-                 from the button row via remote/keyboard, not just mouse/touch - same fix Artist's/
-                 Seasons'/Episodes' own button rows already got. -->
-            <onup condition="!String.IsEmpty(Window.Property(summary))">350</onup>
-            <!-- Fallback is 350's own onup, skipping the stop when there's no summary. -->
-            <onup>200</onup>
+            <onup>noop</onup>
             <ondown>400</ondown>
             <onleft>9000</onleft>
             <!-- Right stops at the last button: a grouplist without an onright of its own links its
                  last control's Right back to its first (Kodi's CGUIControlGroupList::AddControl). -->
             <onright>noop</onright>
-            <itemgap>{{ theme.pre_play.buttongroup.itemgap }}</itemgap>
+            <itemgap>0</itemgap>
             <orientation>horizontal</orientation>
             <scrolltime tween="quadratic" easing="out">200</scrolltime>
             <usecontrolcoords>true</usecontrolcoords>
@@ -127,7 +118,7 @@
                  own button's id, onright the next button in the row - mirroring the neighbours plain
                  usecontrolcoords geometric nav would already resolve to, since none of the real
                  buttons below pass explicit onleft/onright of their own to literally copy. -->
-            {% with attr = theme.pre_play.buttons & hitrect = theme.pre_play.buttons_hitrect & template = "includes/themed_button.xml.tpl" & ol = "includes/episode_button_label.xml.tpl" %}
+            {% with attr = theme.action_row.buttons & hitrect = theme.action_row.hitrect & template = "includes/themed_button.xml.tpl" & ol = "includes/episode_button_label.xml.tpl" %}
                 {% include template with name="info" & id=304 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback))" %}
                 {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="info" &
                     string_id=35059 & label_suffix_info="" &
@@ -245,19 +236,8 @@
             </control>
             {% include "includes/pp_meta_row.xml.tpl" %}
 
-            <!-- Moved from top-right (near the clock) to the left column, directly under the metadata
-                 lines, matching official Plex's own placement. One icon+label pair per rating the
-                 item actually has (populateRatings(), lib/windows/mixins/ratings.py) - not just a
-                 critic/audience pair, since a single item can genuinely carry several same-type
-                 ratings (e.g. IMDb, Rotten Tomatoes, and TMDB audience scores all at once) that used
-                 to silently lose all but one. rating1..rating6 must match RatingsMixin.MAX_RATINGS
-                 exactly (ratings.py) - not templated from that constant, this loop's own range()
-                 has to be kept in sync by hand if it ever changes. Width bumped from the old
-                 fixed-2-slot row's 558 to 708 (matching the meta row/summary box below) since up to
-                 6 pairs need real room - still not a hard guarantee against overflow on an item
-                 with an unusually high rating count, worth an eye on real data. -->
             <control type="grouplist">
-                <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty(Window.Property(rating{{ i }})){% endfor %}</visible>
+                <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty(Window.Property(ratings.{{ i }})){% endfor %}| !String.IsEmpty(Window.Property(rating.stars))</visible>
                 <posx>61</posx>
                 <posy>{{ vscale(219) }}</posy>
                 <width>708</width>
@@ -266,43 +246,30 @@
                 <itemgap>5</itemgap>
                 <orientation>horizontal</orientation>
                 <usecontrolcoords>true</usecontrolcoords>
-                <!-- Each rating is its own icon+label pair-group, not two direct grouplist items -
-                     itemgap above is one uniform value for every direct child, so getting a
-                     tighter icon-to-label gap than the gap between one rating and the next needs
-                     its own smaller, explicit offset inside a wrapper the outer itemgap treats as
-                     a single item. Costs the label's own auto-width sizing (Kodi needs this
-                     group's own <width> up front to stack the *next* pair-group correctly, so the
-                     label gets a fixed width generous enough for any realistic value - "100%" -
-                     instead of shrinking to its actual text). -->
                 {% for i in range(1, 7) %}
-                <control type="group">
-                    <visible>!String.IsEmpty(Window.Property(rating{{ i }}))</visible>
-                    <width>91</width>
+                <control type="grouplist">
+                    <visible>!String.IsEmpty(Window.Property(ratings.{{ i }}))</visible>
+                    <orientation>horizontal</orientation>
+                    <itemgap>7</itemgap>
+                    <width>145</width>
                     <height>{{ vscale(32) }}</height>
-                    <!-- 40, not 56: matches the widest real asset at height=30 exactly (Rotten
-                         Tomatoes' "spilled" badge, 40x30 native) - every other source (imdb/tmdb
-                         48x48, RT's other 5 badges, the "other" fallback) renders narrower than
-                         that at this height, so nothing clips and there's no leftover slack either. -->
                     <control type="image">
                         <posx>0</posx>
                         <posy>1</posy>
                         <width>40</width>
                         <height>{{ vscale(30) }}</height>
-                        <texture fallback="script.plex/ratings/other/image.rating.png">$INFO[Window.Property(rating{{ i }}.image)]</texture>
+                        <texture fallback="script.plex/ratings/other/image.rating.png">$INFO[Window.Property(ratings.{{ i }}.image)]</texture>
                         <aspectratio align="right">keep</aspectratio>
                     </control>
-                    <!-- 44, not 38: 38 clipped the "%" off Rotten Tomatoes values ("73%") - 44 gives
-                         it enough room. -->
                     <control type="label">
-                        <posx>47</posx>
                         <posy>1</posy>
-                        <width>44</width>
+                        <width min="1" max="98">auto</width>
                         <height>{{ vscale(30) }}</height>
                         <font>font8</font>
                         <align>left</align>
                         <aligny>center</aligny>
                         <textcolor>FFD2CCCE</textcolor>
-                        <label>$INFO[Window.Property(rating{{ i }})]</label>
+                        <label>$INFO[Window.Property(ratings.{{ i }})]</label>
                     </control>
                 </control>
                 {% endfor %}
@@ -336,76 +303,12 @@
                     <autoscroll delay="2000" time="2000" repeat="10000">!Control.HasFocus(13)</autoscroll>
                     <label>$INFO[Window.Property(summary)]</label>
                 </control>
-                <!-- Invisible click/focus target laid directly over the summary textbox above -
-                     textboxes have no click or focus of their own in Kodi, so this is a separate
-                     button control sized and positioned to match it exactly, wired to
-                     summaryButtonClicked() (SUMMARY_BUTTON_ID, preplay.py) - same recipe as Artist's/
-                     Seasons'/Episodes' own copy, which this was ported from. Blank label (matches
-                     themed_button.xml.tpl's own convention) so nothing draws over the textbox's real
-                     text. texturenofocus/texturefocus both "-" (explicit none, not just omitted -
-                     Kodi otherwise falls back to its own default button look) - the focus highlight
-                     itself is the separate image below instead, not this control's own texture, so
-                     it can be sized bigger than the actual hit area. No season-tab-style fallback
-                     chain on its own onup (unlike Seasons'/Episodes' copy) - this screen has no
-                     equivalent tab row, just the plain header (200) above. id=350, not 310: that
-                     collided with includes/media_info_pills.xml.tpl's own video-pill background
-                     image (also id 310, live in this same window) - live-reported as "the
-                     background does not extend the full length of the label", since
-                     Control.setWidth() calls meant for that pill
-                     (MediaInfoPillsMixin.resizeMediaInfoPills()) were hitting this button instead. -->
-                <control type="button" id="350">
-                    <!-- No target when there's no summary: an enabled button over empty space is a
-                         focus stop that opens a blank popup. The nav tag routing through it carries
-                         the same condition, so the chain closes up. -->
-                    <visible>!String.IsEmpty(Window.Property(summary))</visible>
-                    <posx>61</posx>
-                    <posy>{{ vscale(277) }}</posy>
-                    <width>813</width>
-                    <height>{{ vscale(90) }}</height>
-                    <onup>200</onup>
-                    <!-- A Discover film with the Watchlist off and no trailer has no button in the row: past it -->
-                    <ondown condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + String.IsEmpty(Window.Property(trailer.button))">400</ondown>
-                    <ondown>300</ondown>
-                    <onleft>9000</onleft>
-                    <label> </label>
-                    <texturenofocus>-</texturenofocus>
-                    <texturefocus>-</texturefocus>
-                </control>
-                <!-- Focus highlight for 350 above, kept as its own image rather than that button's
-                     own texturefocus so it can extend 5px past the button's own hit area on every
-                     side, matching Artist's/Seasons'/Episodes' own copy. -->
-                <control type="image">
-                    <visible>Control.HasFocus(350)</visible>
-                    <posx>56</posx>
-                    <posy>{{ vscale(272) }}</posy>
-                    <width>823</width>
-                    <height>{{ vscale(100) }}</height>
-                    <colordiffuse>33FFFFFF</colordiffuse>
-                    <texture border="10">script.plex/white-square-rounded.png</texture>
-                </control>
             {% endblock %}
-            <!-- The streams block below (audio/subtitle pills, overridden by pre_play-wl.xml.tpl for the
-                 watchlist screen's availability row) stays a single instance rather than duplicating:
-                 Kodi/ibis blocks can only be defined once, so a subclass's override would only ever reach
-                 one of two physical copies. Now laid out horizontally (see includes/media_info_pills.xml.tpl
-                 for how/why the pills themselves are sized - position is the only thing pre_play-specific
-                 left here). posx=994 is 1920 (screen width) minus 85 (the row's target inset from the
-                 screen's right edge, on request - matching episodes' own identical inset now) minus the
-                 row's own 789 width (204 + 295 + 260 + 2*15 PILLS_ITEMGAP in the mixin) minus 52 to
-                 cancel out group 50's own +52 sidebar-clearance shift (52, not the original 60, since
-                 group 50's own posx moved, see that control's own comment). posy=447, not 417: dropped
-                 an explicit 30px on request (three 10px nudges) from the position that put the row's
-                 bottom at absolute y=632, matching official Plex's own measured pill-row position
-                 (614-632) and sitting 59px above the hero-art box's bottom edge (691) - not the old
-                 legacy-vertical-stack-derived 498. The wrapping group's own posy=30
-                 used to be a conditional slide applied only while the poster was hidden, to keep vertical
-                 rhythm with the row above it; now applies unconditionally so this row (and pre_play-wl's
-                 availability row, which shares this same wrapper) sits at the same place regardless of the
-                 poster, matching the button row's own unification above. -->
+            <!-- The streams have their own line between the summary and actions. -->
             <control type="group">
                 <posy>{{ vscale(30) }}</posy>
             {% block streams %}
-                {% include "includes/media_info_pills.xml.tpl" with posx=994 & posy=447 %}
+                {% include "includes/media_info_pills.xml.tpl" with posx=61 & posy=380 & row_width=1722 %}
             {% endblock %}
             </control>
         </control>
@@ -446,9 +349,8 @@
         <width>1920</width>
         <height>{{ vscale(3400) }}</height>
 
-        <!-- the button row empty (a Discover film, the Watchlist off, no trailer): the summary, or the header -->
-        <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + String.IsEmpty(Window.Property(trailer.button)) + !String.IsEmpty(Window.Property(summary))">350</onup>
-        <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + String.IsEmpty(Window.Property(trailer.button))">200</onup>
+        <!-- the button row empty (a Discover film, the Watchlist off, no trailer): the sidebar -->
+        <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + String.IsEmpty(Window.Property(trailer.button))">9000</onup>
         <onup>300</onup>
         <itemgap>5</itemgap>
 
@@ -492,8 +394,7 @@
                      keeps Reviews (stacked right after via grouplist 60's auto-stacking) from
                      inheriting a too-tight gap now that Roles' own content is taller. -->
                 <height>{{ vscale(380) }}</height>
-                <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + String.IsEmpty(Window.Property(trailer.button)) + !String.IsEmpty(Window.Property(summary))">350</onup>
-                <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + String.IsEmpty(Window.Property(trailer.button))">200</onup>
+                <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + String.IsEmpty(Window.Property(trailer.button))">9000</onup>
                 <onup>300</onup>
                 <ondown>401</ondown>
                 <onleft>9000</onleft>

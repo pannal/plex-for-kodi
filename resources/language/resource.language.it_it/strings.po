@@ -3597,8 +3597,8 @@ msgid "Play queue"
 msgstr ""
 
 msgctxt "#35400"
-msgid "Gem"
-msgstr "Gem"
+msgid "Modern (2027)"
+msgstr "Modern (2027)"
 
 msgctxt "#35401"
 msgid "Plex"
@@ -4427,3 +4427,7 @@ msgstr ""
 msgctxt "#35427"
 msgid "Turn off the background's dithering on the Home screen (and the other screens with the colour background) to possibly increase performance, at the expense of visible colour banding (stepped bands instead of smooth gradients) in the background."
 msgstr ""
+
+msgctxt "#35439"
+msgid "On Modern (2027), press Left on the first item to open the sidebar. Hold Left to wrap to the end of the row."
+msgstr "In Modern (2027), premi Sinistra sul primo elemento per aprire la barra laterale. Tieni premuto Sinistra per andare alla fine della riga."

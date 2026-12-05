@@ -11,7 +11,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from lib import util  # noqa: E402
-from lib.windows import kodigui, optionsdialog  # noqa: E402
+from lib.windows import home, kodigui, optionsdialog  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 
@@ -59,6 +59,39 @@ class ConfirmBoxTest(KodiTestCase):
             with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=uno):
                 dlg.onFirstInit()
             self.assertEqual(dlg.fitFrame.called, uno)
+
+
+class HomeExitTest(KodiTestCase):
+    def test_confirm_exit_constructs_the_dialog_with_its_three_buttons(self):
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        shown = []
+
+        def modal(dialog, **kwargs):
+            shown.append((dialog.button0, dialog.button1, dialog.button2))
+            dialog.buttonChoice = 2
+
+        with mock.patch.object(optionsdialog.OptionsDialog, 'setProperty'), \
+                mock.patch.object(optionsdialog.OptionsDialog, 'modal', modal):
+            self.assertEqual(win.confirmExit().button, 2)
+        self.assertEqual(shown, [(util.T(32336, 'Exit'), util.T(32924, 'Minimize'), util.T(32337, 'Cancel'))])
+
+    def test_a_failed_or_already_open_prompt_cannot_exit_home(self):
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.getFocusId = lambda: win.USER_BUTTON_ID
+        win.hasRail = True
+        win._ignoreInput = win._skipNextAction = win._shuttingDown = win.changingServer = False
+        win._goRootHoldUntil = 0
+        win.confirmExit = mock.Mock(side_effect=TypeError('dialog allocation failed'))
+        win.doClose = mock.Mock()
+        with mock.patch.object(home.kodigui.BaseWindow, 'onAction') as default, mock.patch.object(util, 'ERROR') as error:
+            for opened in (True, False):
+                win._checkingForExit = opened
+                win.onAction(home.xbmcgui.ACTION_NAV_BACK)
+            error.assert_called_once()
+            win.confirmExit.assert_called_once()
+            self.assertFalse(win._checkingForExit)
+            win.doClose.assert_not_called()
+            default.assert_not_called()
 
 
 class LinesTest(KodiTestCase):

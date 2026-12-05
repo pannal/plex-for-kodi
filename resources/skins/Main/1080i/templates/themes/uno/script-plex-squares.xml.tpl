@@ -567,7 +567,7 @@
          (button-label-overlay-recipe), and that group is what right-justifies against this
          anchor, so box_right = 1770 + 18 = 1788 and <right> = 1920 - 1788 = 132. -->
     <right>132</right>
-    <!-- 132.5, not 110: re-centres the glyph now the box is theme.library.buttons' 70x70 instead
+    <!-- 132.5, not 110: re-centres the glyph now the box is theme.action_row.buttons' 70x70 instead
          of the old hardcoded 126x100. The button textures stretch into their box with no
          aspectratio, so the glyph's opaque fraction down the box is fixed - Play's own pixels
          reach 0.75 of it either way. Old box: 110 + 0.75*100 = 185 absolute. New box: 185 -
@@ -591,19 +591,19 @@
     <ondown>101</ondown>
     <onleft>210</onleft>
     <onright>151</onright>
-    <itemgap>{{ theme.library.buttongroup.itemgap }}</itemgap>
+    <itemgap>0</itemgap>
     <orientation>horizontal</orientation>
     <scrolltime tween="quadratic" easing="out">200</scrolltime>
     <usecontrolcoords>true</usecontrolcoords>
 
-    {# theme.library.buttons (70x70) and its hitrect, not the hardcoded 126x100/20,20,86,60 this
+    {# theme.action_row.buttons (70x70) and its hitrect, not the hardcoded 126x100/20,20,86,60 this
        used to carry - the same box the poster grid's own Play/Shuffle row uses, and through it
        the same box as Seasons/Episodes/Pre-play. Play and Shuffle also gain the label-on-focus
        pill overlay those rows have (3010/3020), reusing their measured widths since it's the same
        text at the same font. More has never carried one anywhere; View doesn't get one here
        because it's hidden outright in music sections (forcedViewWindow(), library.py) and the
        music grid is what this was asked for. #}
-    {% with attr = theme.library.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.library.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+    {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
         {# No section-level play/shuffle for playlists - each playlist item plays/shuffles
            itself (its own context menu), there's no single "the section" to play here the way
            a movie/show library has. #}

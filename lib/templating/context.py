@@ -201,8 +201,12 @@ TEMPLATE_CONTEXTS = {
             }
         },
         "uno": {
-            # Plex Uno's look: its own templates live in templates/themes/uno/; parameters as modern-colored
             "INHERIT": "modern-colored",
+            # The focus pill redraws the icon one 70px cell to the left.
+            "action_row": {
+                "buttons": {"width": 70, "height": 70, "icon_path": "script.plex/uno/buttons/player/modern/"},
+                "hitrect": {"x": 5, "y": 5, "w": 60, "h": 60},
+            },
         },
         "modern-colored": {
             "INHERIT": "modern",

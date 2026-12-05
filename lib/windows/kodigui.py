@@ -797,6 +797,11 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
     __slots__ = ("_closing", "_winID", "started", "isOpen", "_errored", "_closeSignalled", "dialogProps")
 
+    def __new__(cls, *args, **kwargs):
+        # Kodi allocates the native dialog from its XML arguments. The keyword
+        # options belong to the Python subclass and reach its __init__ separately.
+        return super(BaseDialog, cls).__new__(cls, *args)
+
     def __init__(self, *args, **kwargs):
         BaseFunctions.__init__(self)
         self._closing = False

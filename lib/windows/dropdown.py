@@ -624,6 +624,13 @@ class CardListDialog(DropdownHeaderDialog):
         DropdownHeaderDialog.setChoice(self)
 
 
+def actionRowMenuPosition(left, top):
+    """Place More just beyond its expanded focus pill in the horizontal action row."""
+    slot = int(xbmc.getInfoLabel('Container(300).Position') or 0)
+    # Each visible button occupies 70px. The More label reserves another 79px.
+    return left + (slot + 1) * 70 + 79, util.vscalei(top)
+
+
 def showDropdown(
     options, pos=None,
     pos_is_bottom=False,

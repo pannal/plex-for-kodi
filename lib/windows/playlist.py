@@ -138,6 +138,9 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def onAction(self, action):
         try:
+            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
+                self.showPlayChoices(shuffle=True)
+                return
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 self.doClose()
             elif self.playlist.playlistType == 'video' and action == xbmcgui.ACTION_CONTEXT_MENU:

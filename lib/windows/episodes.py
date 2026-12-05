@@ -917,6 +917,14 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             if controlID == self.LIST_OPTIONS_BUTTON_ID and self.checkOptionsAction(action):
                 return
             elif action == xbmcgui.ACTION_CONTEXT_MENU:
+                if self.hasSeasonTabs and controlID in (self.PLAY_BUTTON_ID, self.RESUME_BUTTON_ID, self.RESTART_BUTTON_ID):
+                    item = self.episodeListControl.getSelectedItem()
+                    if item:
+                        self.showPlayChoices(in_progress=controlID != self.PLAY_BUTTON_ID,
+                                             shuffle=bool(item.getProperty('is.season.card')),
+                                             streams=not item.getProperty('is.boundary'),
+                                             multiple=bool(item.getProperty('media.multiple')))
+                    return
                 if controlID in (self.PLAY_BUTTON_ID, self.PLAY_BUTTON_ID + 1000) and util.getSetting('assume_resume'):
                     self.playButtonClicked(force_resume_menu=True)
                     return
@@ -1116,9 +1124,17 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         # we allow hidden focus on the play button when we're in multiple video files mode. in that case focus the
         # correct play button after the hidden one has been focused
-        if controlID == self.PLAY_BUTTON_ID and xbmc.getCondVisibility(
+        if not self.hasSeasonTabs and controlID == self.PLAY_BUTTON_ID and xbmc.getCondVisibility(
                 '!String.IsEmpty(Container(400).ListItem.Property(media.multiple))'):
             self.setCondFocusId(self.PLAY_BUTTON_ID + 1000)
+            return
+
+        if self.hasSeasonTabs:
+            lower_row = controlID in (self.ROLES_LIST_ID, self.EXTRA_LIST_ID, self.RELATED_LIST_ID)
+            self.setProperty('hub.focus', str(controlID - 400) if lower_row else '0')
+            self.setProperty('on.extras', '1' if lower_row else '')
+            if controlID == self.RELATED_LIST_ID:
+                self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
             return
 
         if 399 < controlID < 500:
@@ -1510,6 +1526,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             pos = (
                 (((viewPos + 1) * 359) - 100),
                 util.vscalei(649) if optsLen < 7 else 649 - util.vscalei(66) * (optsLen - 6))
+        elif self.hasSeasonTabs:
+            pos = dropdown.actionRowMenuPosition(123, 940)
 
         choice = dropdown.showDropdown(options, pos, pos_is_bottom=bottom, close_direction='left',
                                        set_dropdown_prop=False)
@@ -1696,7 +1714,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.setProperty('seasons.header',
                          u'{0} \u2022 {1}'.format(showTitle, T(32942, 'Seasons')))
         self.setProperty('related.header', T(32306, 'Related Shows'))
-        self.genre = self.show_.genres() and self.show_.genres()[0].tag or ''
+        genres = [g.tag for g in self.show_.genres()][:2]
+        self.genre = genres[0] if genres else ''
+        self.shortGenres = u', '.join(genres)
 
     @busy.dialog()
     def updateItems(self, item=None):
@@ -1795,6 +1815,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         mli.setProperty('year', video.year)
         mli.setProperty('content.rating', video.contentRating.split('/', 1)[-1])
         mli.setProperty('genre', self.genre)
+        mli.setProperty('genres.short', self.shortGenres)
         # the show's edition, which Plex gives each episode too: the uno meta row's pill
         mli.setProperty('edition', u'{0}'.format(video.get('editionTitle') or ''))
         self.populateRatings(video, mli, hide_ratings=self.hideSpoilers(video) and self.noRatings)
@@ -1836,6 +1857,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 )
             else:
                 mli.setProperty('audio', sas and sas.getTitle(metadata.apiTranslate) or T(32309, 'None'))
+        else:
+            mli.setProperty('audio', '')
 
         sss = video.selectedSubtitleStream(forced_subtitles_override=
                                            util.getSetting("forced_subtitles_override") and pnUtil.ACCOUNT.subtitlesForced == 0,

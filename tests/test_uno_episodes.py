@@ -67,6 +67,24 @@ class SeasonTabsTest(UnoTestCase, KodiTestCase):
         self.assertEqual([mli.getProperty('current') for mli in tabs], ['', '', '1', ''])
         self.assertIs(tabs.selected, tabs[2])
 
+    def test_vertical_navigation_skips_missing_rows_and_keeps_tabs_in_the_header(self):
+        from tests.test_uno_home_cover import render
+
+        root = render('uno', 'episodes')
+        def targets(cid, direction):
+            return [(nav.get('condition'), nav.text) for nav in root.find(".//control[@id='{}']".format(cid))
+                    .findall(direction)]
+
+        self.assertEqual(targets(205, 'ondown'), [('Control.IsVisible(350)', '350'), (None, '400')])
+        self.assertEqual(targets(400, 'onup')[:2], [('Control.IsVisible(350)', '350'), ('Control.IsVisible(205)', '205')])
+        self.assertEqual(targets(350, 'onup')[0], ('Control.IsVisible(205)', '205'))
+        self.assertEqual(targets(350, 'ondown'), [(None, '400')])
+        self.assertEqual(targets(300, 'ondown'), [('Control.IsVisible(502)', '402'),
+                                                  ('Control.IsVisible(503)', '403'),
+                                                  ('Control.IsVisible(504)', '404'), (None, 'noop')])
+        self.assertIn(('Control.IsVisible(301)', '301'), targets(403, 'onup'))
+        self.assertEqual(targets(205, 'onup'), [(None, 'noop')])
+
     def test_one_season_no_tabs(self):
         win = window()
         win.fillSeasonTabs([win.season])
@@ -97,6 +115,21 @@ class SummaryTest(KodiTestCase):
 
 
 class RowDimTest(KodiTestCase):
+    def test_returning_to_the_episode_header_clears_all_scroll_offsets(self):
+        win = window()
+        win.hasSeasonTabs = True
+        win.relatedListControl = mock.Mock()
+        win.updateBackgroundFrom = mock.Mock()
+        win.setCondFocusId = mock.Mock()
+        with mock.patch.object(episodes.xbmc, 'getCondVisibility', return_value=True):
+            for cid in (402, 403, 404, 301, 400, 350, 205, 9001, 400, 318, 402):
+                with self.subTest(control=cid):
+                    win.onFocus(cid)
+                    lower = cid in (402, 403, 404)
+                    self.assertEqual(win.props['on.extras'], '1' if lower else '')
+                    self.assertEqual(win.props['hub.focus'], str(cid - 400) if lower else '0')
+        win.setCondFocusId.assert_not_called()
+
     def test_dim_below_the_episodes(self):
         win = window()
         win.setPlayButtonState = mock.Mock()

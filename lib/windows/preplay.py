@@ -318,6 +318,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 self.setFocusId(self.lastFocusID)
 
             if action == xbmcgui.ACTION_CONTEXT_MENU:
+                if self.hasResumeButtons and controlID in (self.PLAY_BUTTON_ID, self.RESUME_BUTTON_ID, self.RESTART_BUTTON_ID):
+                    self.showPlayChoices(in_progress=controlID != self.PLAY_BUTTON_ID, streams=True,
+                                         multiple=bool(self.getProperty('media.multiple')))
+                    return
                 if controlID == self.PLAY_BUTTON_ID:
                     self.playVideo(force_resume_menu=True)
                     return
@@ -442,6 +446,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             if controlID == self.RELATED_LIST_ID:
                 self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
 
+        if self.hasResumeButtons and not (399 < controlID < 500):
+            self.setProperty('hub.focus', '0')
+            self.setProperty('on.extras', '')
+            return
+
         if xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + ControlGroup(300).HasFocus(0)'):
             self.setProperty('on.extras', '')
         elif xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + !ControlGroup(300).HasFocus(0)'):
@@ -523,12 +532,16 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
         # if False:
         #     options.append({'key': 'add_to_playlist', 'display': 'Add To Playlist'})
-        posy = 880
-        if not util.getGlobalProperty('hide.resume'):
-            posy += 106
-        if self.getProperty('trailer.button'):
-            posy += 106
-        choice = dropdown.showDropdown(options, (posy, 618), close_direction='left')
+        if self.hasResumeButtons:
+            pos = dropdown.actionRowMenuPosition(105, 585)
+        else:
+            x = 880
+            if not util.getGlobalProperty('hide.resume'):
+                x += 106
+            if self.getProperty('trailer.button'):
+                x += 106
+            pos = (x, 618)
+        choice = dropdown.showDropdown(options, pos, close_direction='left')
         if not choice:
             return
 
@@ -886,6 +899,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
         # fixme: can this ever happen?
         if self.video.type == 'episode':
+            self.setProperty('genres.short', '')
             self.setProperty('content.rating', '')
             self.setProperty('thumb', self.video.defaultThumb.asTranscodedImageURL(*self.THUMB_POSTER_DIM))
             self.setProperty('preview', self.video.thumb.asTranscodedImageURL(*self.PREVIEW_DIM))
@@ -896,8 +910,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.setProperty('title', self.video.defaultTitle)
             self.setProperty('preview', '')
             self.setProperty('thumb', self.video.thumb.asTranscodedImageURL(*self.THUMB_POSTER_DIM))
-            genres = u' / '.join([g.tag for g in self.video.genres()][:3])
-            self.setProperty('info', genres)
+            genres = [g.tag for g in self.video.genres()][:3]
+            self.setProperty('info', u' / '.join(genres))
+            self.setProperty('genres.short', u', '.join(genres[:2]))
             self.setProperty('date', self.video.year)
             if self.fromWatchlist and not self.wl_availability:
                 self.setProperty('wl_server_availability_verbose', util.cleanLeadingZeros(self.video.originallyAvailableAt.asDatetime('%B %d, %Y')))
@@ -956,6 +971,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 )
             else:
                 self.setProperty('audio', sas and sas.getTitle(metadata.apiTranslate) or T(32309, 'None'))
+        else:
+            self.setProperty('audio', '')
 
         sss = self.video.selectedSubtitleStream(
             forced_subtitles_override=util.getSetting("forced_subtitles_override") and pnUtil.ACCOUNT.subtitlesForced == 0,

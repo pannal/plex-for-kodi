@@ -48,6 +48,29 @@ class CoverTemplateTest(KodiTestCase):
     def control(self, cid):
         return next(c for c in self.root.iter('control') if c.get('id') == cid)
 
+    def test_compact_home_and_library_hubs_reclaim_the_summary_height(self):
+        prop = 'String.IsEmpty(Window.Property(hide.hub.summary))'
+        summary = self.control('9100').find("control[@type='textbox']")
+        self.assertEqual(summary.findtext('visible'), prop)
+        self.assertEqual(summary.findtext('label'), '$INFO[Window.Property(summary)]')
+        height = int(summary.findtext('height'))
+        cover = next(c for c in self.root.iter('control') if 'String.IsEmpty(Window.Property(rows.moving))' in fades(c))
+        for control, delta in [(self.control('50'), -height), (cover, -height), (cover.find('control'), height)]:
+            slide = control.find("animation[@condition='!{}']".format(prop))
+            self.assertEqual((slide.get('end'), slide.get('time')), ('0,{}'.format(delta), '0'))
+        for name in ('pre_play', 'episodes'):
+            root = render('uno', name)
+            self.assertNotIn('hide.hub.summary', ET.tostring(root, encoding='unicode'))
+            self.assertTrue(any('Property(summary)' in c.findtext('label', '') for c in root.iter('control')))
+
+    def test_home_without_library_tabs_moves_the_hero_rows_and_cover_together(self):
+        cover = next(c for c in self.root.iter('control') if 'String.IsEmpty(Window.Property(rows.moving))' in fades(c))
+        rows = self.control('50')
+        self.assertEqual(cover.findtext('height'), rows.findtext('posy'))
+        for control, delta in [(self.control('9100'), -80), (rows, -80), (cover, -80), (cover.find('control'), 80)]:
+            slide = control.find("animation[@condition='!String.IsEmpty(Window.Property(hide.section_tabs))']")
+            self.assertEqual((slide.get('end'), slide.get('time')), ('0,{}'.format(delta), '0'))
+
     def test_the_cover_draws_only_while_the_rows_slide(self):
         cover = self.control('2119')
         while cover.get('type') != 'grouplist':
@@ -112,6 +135,19 @@ class SetHubFocusTest(KodiTestCase):
         self.win.setHubFocus('2')
         self.assertEqual((Timer.pending, self.win.props['rows.moving']), ([], ''))
 
+    def test_entering_the_first_visible_row_from_the_rail_never_draws_the_cover(self):
+        self.win.hasRail = True
+        for first in (0, 3):
+            self.win.props.clear()
+            with mock.patch.object(home.xbmc, 'getCondVisibility',
+                                   side_effect=lambda expr: expr == 'Control.IsVisible({})'.format(500 + first)):
+                self.win.setHubFocus(str(first))
+                self.assertEqual(self.win.props, {'hub.focus': str(first)})
+                self.assertFalse(Timer.pending)
+                self.win.setHubFocus(str(first + 1))
+                self.assertEqual(self.win.props['rows.moving'], '1')
+                self.settle()
+
     def test_a_second_move_keeps_the_cover_for_its_own_slide(self):
         self.win.setHubFocus('1')
         first = Timer.pending[0]
@@ -120,3 +156,25 @@ class SetHubFocusTest(KodiTestCase):
         self.assertEqual(self.win.props['rows.moving'], '1')
         self.settle()
         self.assertEqual(self.win.props['rows.moving'], '')
+
+
+class LegacyLayoutTest(KodiTestCase):
+    def test_all_legacy_themes_keep_their_home_settings_and_stream_controls(self):
+        for theme in ('classic', 'modern', 'modern-colored', 'modern-dotted'):
+            with self.subTest(theme=theme):
+                root = render(theme, 'home')
+                self.assertIsNotNone(root.find(".//control[@type='fixedlist'][@id='101']"))
+                self.assertNotIn('hide.hub.summary', ET.tostring(root, encoding='unicode'))
+                self.assertIn('String.IsEmpty(Window.Property(busy)) + !String.IsEmpty(Window.Property(loading.content))',
+                              [v.text for v in root.iter('visible')])
+                self.assertIsNotNone(render(theme, 'settings').find(".//control[@type='list'][@id='100']"))
+                for name, source in [('pre_play', 'Window.Property'), ('episodes', 'Container(400).ListItem.Property')]:
+                    detail = render(theme, name)
+                    self.assertIsNone(detail.find(".//control[@id='7800']"))
+                    for prop in ('audio', 'subtitles'):
+                        label = '$INFO[{}({})]'.format(source, prop)
+                        self.assertTrue(any(c.findtext('label') == label for c in detail.iter('control')))
+        gem = render('uno', 'home')
+        loader = next(c for c in gem.iter('control')
+                      if c.findtext('visible') == '!String.IsEmpty(Window.Property(loading.content))')
+        self.assertEqual(len([s for s in loader.iter('label') if '34020' in s.text or '34021' in s.text]), 2)

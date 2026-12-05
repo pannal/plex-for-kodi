@@ -161,7 +161,7 @@
          (CGUIControlGroupList::AddControl). These are what the end children inherit instead. -->
     <onleft>noop</onleft>
     <onright>noop</onright>
-    <itemgap>{{ theme.music_player.buttongroup.itemgap }}</itemgap>
+    <itemgap>0</itemgap>
     <orientation>horizontal</orientation>
     <scrolltime tween="quadratic" easing="out">200</scrolltime>
     <usecontrolcoords>true</usecontrolcoords>

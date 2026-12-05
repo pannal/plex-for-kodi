@@ -18,7 +18,7 @@
    Shared with the current-playlist window unchanged, apart from the queue button's own onclick
    (see its comment). "onup 100" on repeat/remote-shuffle is that window's queue list; in the
    music player there's no 100 and it falls through to the grouplist's own onup. #}
-{% with attr = theme.music_player.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.music_player.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+{% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
 
 {# REPEAT - cycles off -> all -> one -> off (repeatButtonClicked(), musicplayer.py /
    currentplaylist.py, both for Kodi's own PlayerControl(Repeat) and the remote-queue path).
@@ -57,7 +57,7 @@
             <posy>0</posy>
             <width>{{ attr.width }}</width>
             <height>{{ attr.height|vscale }}</height>
-            <texture{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ theme.assets.buttons.base }}repeat.png</texture>
+            <texture{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ attr.icon_path|default(theme.assets.buttons.base) }}repeat.png</texture>
         </control>
         <control type="image">
             <visible>!Playlist.IsRepeatOne + [Playlist.IsRepeat | !String.IsEmpty(Window.Property(pq.repeat))]</visible>
@@ -65,7 +65,7 @@
             <posy>0</posy>
             <width>{{ attr.width }}</width>
             <height>{{ attr.height|vscale }}</height>
-            <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ theme.assets.buttons.base }}repeat.png</texture>
+            <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ attr.icon_path|default(theme.assets.buttons.base) }}repeat.png</texture>
         </control>
         <control type="image">
             <visible>Playlist.IsRepeatOne</visible>
@@ -73,7 +73,7 @@
             <posy>0</posy>
             <width>{{ attr.width }}</width>
             <height>{{ attr.height|vscale }}</height>
-            <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ theme.assets.buttons.base }}repeat-one.png</texture>
+            <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ attr.icon_path|default(theme.assets.buttons.base) }}repeat-one.png</texture>
         </control>
     </control>
 </control>
@@ -107,10 +107,10 @@
     {# No focus textures of its own - the overlay redraws the focused icon, see themed_button.xml.tpl's
        own overlay param for why drawing it here too made it look bolder. #}
     <texturefocus>-</texturefocus>
-    <texturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ theme.assets.buttons.base }}shuffle.png</texturenofocus>
+    <texturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ attr.icon_path|default(theme.assets.buttons.base) }}shuffle.png</texturenofocus>
     <usealttexture>Playlist.IsRandom</usealttexture>
     <alttexturefocus>-</alttexturefocus>
-    <alttexturenofocus colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ theme.assets.buttons.base }}shuffle.png</alttexturenofocus>
+    <alttexturenofocus colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ attr.icon_path|default(theme.assets.buttons.base) }}shuffle.png</alttexturenofocus>
     <onclick>PlayerControl(RandomOn)</onclick>
     <altclick>PlayerControl(RandomOff)</altclick>
     <label> </label>
@@ -158,7 +158,7 @@
             <posy>0</posy>
             <width>{{ attr.width }}</width>
             <height>{{ attr.height|vscale }}</height>
-            <texture{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ theme.assets.buttons.base }}shuffle.png</texture>
+            <texture{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ attr.icon_path|default(theme.assets.buttons.base) }}shuffle.png</texture>
         </control>
         <control type="image">
             <visible>!String.IsEmpty(Window.Property(pq.shuffled))</visible>
@@ -166,7 +166,7 @@
             <posy>0</posy>
             <width>{{ attr.width }}</width>
             <height>{{ attr.height|vscale }}</height>
-            <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ theme.assets.buttons.base }}shuffle.png</texture>
+            <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ attr.icon_path|default(theme.assets.buttons.base) }}shuffle.png</texture>
         </control>
     </control>
 </control>
@@ -196,8 +196,8 @@
     <width>{{ attr.width }}</width>
     <height>{{ attr.height|vscale }}</height>
     <font>font12</font>
-    <texturefocus colordiffuse="40FFFFFF">{{ theme.assets.buttons.base }}previous.png</texturefocus>
-    <texturenofocus colordiffuse="40FFFFFF">{{ theme.assets.buttons.base }}previous.png</texturenofocus>
+    <texturefocus colordiffuse="40FFFFFF">{{ attr.icon_path|default(theme.assets.buttons.base) }}previous.png</texturefocus>
+    <texturenofocus colordiffuse="40FFFFFF">{{ attr.icon_path|default(theme.assets.buttons.base) }}previous.png</texturenofocus>
     <label> </label>
 </control>
 
@@ -214,10 +214,10 @@
     <height>{{ attr.height|vscale }}</height>
     <font>font12</font>
     <texturefocus>-</texturefocus>
-    <texturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ theme.assets.buttons.base }}pause.png</texturenofocus>
+    <texturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ attr.icon_path|default(theme.assets.buttons.base) }}pause.png</texturenofocus>
     <usealttexture>Player.Paused | Player.Forwarding | Player.Rewinding</usealttexture>
     <alttexturefocus>-</alttexturefocus>
-    <alttexturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ theme.assets.buttons.base }}play.png</alttexturenofocus>
+    <alttexturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ attr.icon_path|default(theme.assets.buttons.base) }}play.png</alttexturenofocus>
     <onclick>PlayerControl(Play)</onclick>
     <label> </label>
 </control>
@@ -239,7 +239,7 @@
     <height>{{ attr.height|vscale }}</height>
     <font>font12</font>
     <texturefocus>-</texturefocus>
-    <texturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ theme.assets.buttons.base }}stop.png</texturenofocus>
+    <texturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ attr.icon_path|default(theme.assets.buttons.base) }}stop.png</texturenofocus>
     <onclick>PlayerControl(Stop)</onclick>
     <label> </label>
 </control>
@@ -262,8 +262,8 @@
     <width>{{ attr.width }}</width>
     <height>{{ attr.height|vscale }}</height>
     <font>font12</font>
-    <texturefocus colordiffuse="40FFFFFF">{{ theme.assets.buttons.base }}next.png</texturefocus>
-    <texturenofocus colordiffuse="40FFFFFF">{{ theme.assets.buttons.base }}next.png</texturenofocus>
+    <texturefocus colordiffuse="40FFFFFF">{{ attr.icon_path|default(theme.assets.buttons.base) }}next.png</texturefocus>
+    <texturenofocus colordiffuse="40FFFFFF">{{ attr.icon_path|default(theme.assets.buttons.base) }}next.png</texturenofocus>
     <label> </label>
 </control>
 
@@ -280,7 +280,7 @@
     <height>{{ attr.height|vscale }}</height>
     <font>font12</font>
     <texturefocus>-</texturefocus>
-    <texturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ theme.assets.buttons.base }}pqueue.png</texturenofocus>
+    <texturenofocus{% if theme.buttons.useNoFocusColor %} colordiffuse="{{ theme.buttons.noFocusColor|default('99FFFFFF') }}"{% endif %}>{{ attr.icon_path|default(theme.assets.buttons.base) }}pqueue.png</texturenofocus>
     <label> </label>
     {% if not music_player %}<onclick>Close</onclick>{% endif %}
 </control>

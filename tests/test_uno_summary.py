@@ -1,7 +1,7 @@
 """
 The uno theme's summaries: the hero's summary box shows the summary cut to fit, and the button over it (350) opens the
 whole of it in a popup (info.SummaryDialog, themes/uno/script-plex-artist_info_dialog.xml.tpl) - on the album,
-playlist, show, artist and pre-play screens. PM4K's own templates have no such button and show the whole summary.
+playlist, show and artist screens. The movie screen shows the scrolling summary directly. PM4K's own templates have no such button and show the whole summary.
 """
 
 from types import SimpleNamespace

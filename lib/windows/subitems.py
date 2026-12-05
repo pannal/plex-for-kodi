@@ -214,8 +214,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         castLabel = T(32419, 'Cast').upper()
         self.setProperty('writers', cast and u'{0}    {1}'.format(castLabel, cast) or '')
 
-        genres = self.mediaItem.genres()
-        self.setProperty('info', genres and (u' / '.join([g.tag for g in genres][:3])) or '')
+        genres = [g.tag for g in self.mediaItem.genres()][:3]
+        self.setProperty('info', u' / '.join(genres))
+        self.setProperty('genres.short', u', '.join(genres[:2]))
         # a show's edition, the uno meta row's pill
         self.setProperty('edition', u'{0}'.format(self.mediaItem.get('editionTitle') or ''))
 
@@ -265,6 +266,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
     def onAction(self, action):
         try:
+            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
+                self.showPlayChoices(shuffle=True)
+                return
             controlID = self.getFocusId()
 
             if not controlID and self.lastFocusID and not action == xbmcgui.ACTION_MOUSE_MOVE:
@@ -389,6 +393,11 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
             if controlID == self.RELATED_LIST_ID:
                 self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
+
+        if self.hasSummaryButton and not (399 < controlID < 500):
+            self.setProperty('hub.focus', '0')
+            self.setProperty('on.extras', '')
+            return
 
         if xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + ControlGroup(300).HasFocus(0)'):
             self.setProperty('on.extras', '')
@@ -672,6 +681,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             optsLen = len(list(filter(None, options)))
             # dropDown handles any overlap with the right window boundary so we don't need to care here
             pos = ((((viewPos + 1) * 218) - 100), 460 if optsLen < 7 else 460 - 66 * (optsLen - 6))
+        elif self.hasSummaryButton:
+            pos = dropdown.actionRowMenuPosition(115, 508)
 
         choice = dropdown.showDropdown(options, pos, close_direction='left')
         if not choice:

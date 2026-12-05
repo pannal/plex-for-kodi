@@ -197,7 +197,8 @@ class AlbumTilesTest(KodiTestCase):
         tile = kodigui.ManagedListItem()
         win.showPanelControl = [tile]
         thumb = mock.Mock(asTranscodedImageURL=lambda *a: '/thumb')
-        album = SimpleNamespace(parentTitle='Band', title='Record', year='1999', summary='', defaultThumb=thumb)
+        album = SimpleNamespace(TYPE='album', parentTitle='Band', title='Record', defaultTitle='Record',
+                                year='1999', summary='', defaultThumb=thumb)
         with mock.patch.object(library, 'ITEM_TYPE', 'album'):
             win._chunkCallback([album], 0)
         self.assertEqual(tile.getProperty('album.title'), 'Record')

@@ -116,15 +116,13 @@ class SidebarMixin(object):
             if section is None:
                 continue
             if section is home.home_section:
-                item = kodigui.ManagedListItem(T(32332, 'Home'), iconImage='script.plex/home/type/home.png',
-                                               data_source=section)
-                item.setProperty('is.home', '1')
+                item = section.createListItem()
             else:
                 kind = 'playlists' if section is home.playlists_section else \
                     'watchlist' if section is home.watchlist_section else getattr(section, 'type', '')
                 icon = 'script.plex/home/type/{0}.png'.format(kind if kind in SIDEBAR_ICONS else 'home')
                 item = kodigui.ManagedListItem(section.title, iconImage=icon, data_source=section)
-            item.setProperty('item', '1')
+                item.setProperty('item', '1')
             if active not in (None, SEARCH_ENTRY) and getattr(section, 'key', None) == active:
                 item.setProperty('is.active', '1')
             items.append(item)
@@ -153,6 +151,23 @@ class SidebarMixin(object):
             self.goHome('@server')
             return True
         return False
+
+    def showPlayChoices(self, *, in_progress=False, shuffle=False, streams=False, multiple=False):
+        if in_progress:
+            choices = [(T(32316, 'Resume'), lambda: self.onClick(self.RESUME_BUTTON_ID)),
+                       (T(32317, 'Play from beginning'), lambda: self.onClick(self.RESTART_BUTTON_ID))]
+        else:
+            choices = [(T(33020, 'Play'), lambda: self.onClick(self.PLAY_BUTTON_ID))]
+        if shuffle:
+            choices.append((T(32935, 'Shuffle'), lambda: self.onClick(self.SHUFFLE_BUTTON_ID)))
+        if multiple:
+            choices.append((T(32450, 'Choose Version'), self.mediaButtonClicked))
+        if streams:
+            choices.append((T(32925, 'Playback Settings'), self.settingsButtonClicked))
+        choice = dropdown.showDropdown([{'key': key, 'display': label} for key, (label, _) in enumerate(choices)],
+                                       header=T(33020, 'Play'), close_direction='none')
+        if choice:
+            choices[choice['key']][1]()
 
     def trackSidebarFocus(self, controlID):
         """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""

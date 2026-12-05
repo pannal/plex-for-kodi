@@ -115,7 +115,7 @@ class HomeTabsTest(KodiTestCase):
 
 class OpenAsCollectionsTest(KodiTestCase):
     def test_the_grid_opens_in_the_type_asked_for(self):
-        films = SimpleNamespace(key='7', TYPE='movie', server=SimpleNamespace(uuid='u'))
+        films = SimpleNamespace(key='7', TYPE='movie', get={}.get, server=SimpleNamespace(uuid='u'))
         with mock.patch.object(opener, 'handleOpen'):
             opener.sectionClicked(films, item_type='collection')
             self.assertEqual(library.ITEM_TYPE, 'collection')

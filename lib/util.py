@@ -52,8 +52,8 @@ SKIN_PLEXTUARY = "skin.plextuary" in xbmc.getSkinDir()
 PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 
-DEF_THEME = "modern-colored"
-THEME_VERSION = 110
+DEF_THEME = "uno"
+THEME_VERSION = 115
 
 UI_INTERVAL = 1 / float(addonSettings.uiWaitRate)
 

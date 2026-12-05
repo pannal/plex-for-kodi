@@ -42,7 +42,7 @@ You can help! Join the translation effort at [POEditor](https://poeditor.com/joi
 https://forums.plex.tv/t/plexmod-for-kodi-18-19-20-21/481208
 
 ## Credits
-UM4K is based on PM4K by pannal and, for its Gem theme and some fixes, on [Plex Uno](https://github.com/FilHarr/plex-for-kodi) by FilHarr. UM4K is not endorsed by FilHarr, so please report UM4K and Gem issues here, not to Plex Uno.
+UM4K is based on PM4K by pannal and, for its default Modern (2027) theme and some fixes, on [Plex Uno](https://github.com/FilHarr/plex-for-kodi) by FilHarr. UM4K is not endorsed by FilHarr, so please report UM4K and Modern (2027) issues here, not to Plex Uno.
 
 ## License
 [LICENSE](https://github.com/plexinc/plex-for-kodi/blob/master/LICENSE.txt)

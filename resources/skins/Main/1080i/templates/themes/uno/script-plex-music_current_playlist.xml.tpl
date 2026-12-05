@@ -143,7 +143,7 @@
     <onup>500</onup>
     <onleft>noop</onleft>
     <onright>100</onright>
-    <itemgap>{{ theme.music_player.buttongroup.itemgap }}</itemgap>
+    <itemgap>0</itemgap>
     <orientation>horizontal</orientation>
     <scrolltime tween="quadratic" easing="out">200</scrolltime>
     <usecontrolcoords>true</usecontrolcoords>

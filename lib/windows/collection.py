@@ -134,6 +134,9 @@ class BoundedGridWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowu
 
     def onAction(self, action):
         try:
+            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
+                self.showPlayChoices(shuffle=True)
+                return
             controlID = self.getFocusId()
             if controlID == self.GRID_ID:
                 if action == xbmcgui.ACTION_CONTEXT_MENU:

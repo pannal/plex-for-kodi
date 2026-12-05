@@ -125,7 +125,8 @@ class WindowXML(Window):
 
 
 class WindowXMLDialog(WindowXML):
-    pass
+    def __new__(cls, *args):
+        return object.__new__(cls)
 
 
 class WindowDialog(Window):
