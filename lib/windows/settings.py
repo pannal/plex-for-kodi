@@ -18,6 +18,7 @@ import lib.cache
 from lib import util
 from lib import genres
 from lib import actions
+from lib import providers
 from lib.util import T
 from . import kodigui
 from . import windowutils
@@ -678,6 +679,7 @@ class Settings(object):
                         ('modern-dotted', T(32986, 'Modern (dotted)')),
                         ('modern-colored', T(32989, 'Modern (colored)')),
                         ('classic', T(32987, 'Classic')),
+                        ('uno', T(35400, 'Gem')),
                         #('custom', T(32988, 'Custom')),
                     ), theme_relevant=True
                 ).description(
@@ -1285,7 +1287,10 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
 
     def showSections(self):
         items = []
+        hidden = providers.active().hiddenSections
         for sectionID in self.settings.SECTION_IDS:
+            if sectionID in hidden:
+                continue
             label = self.settings[sectionID][0]
             item = kodigui.ManagedListItem(label, data_source=sectionID)
             items.append(item)
@@ -1299,8 +1304,9 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
             return self.settingsList.reset()
 
         items = []
+        hidden = providers.active().hiddenSettings
         for setting in settings:
-            if setting is None or not setting.should_show():
+            if setting is None or setting.ID in hidden or not setting.should_show():
                 continue
 
             item = kodigui.ManagedListItem(setting.label, setting.type != 'BOOL' and setting.valueLabel() or '',
