@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.unimod"
-       name="UM4K"
+       name="Pendulum"
        version="2.0.1"
        provider-name="pannal">
     <requires>
@@ -19,9 +19,9 @@
     <extension point="xbmc.ui.screensaver" library="screensaver.py"/>
     <extension point="xbmc.service" library="service.py" />
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">PlexMod for Kodi</summary>
-        <summary lang="es_ES">PlexMod para Kodi</summary>
-        <summary lang="de_DE">PlexMod für Kodi</summary>
+        <summary lang="en_GB">Pendulum for Kodi</summary>
+        <summary lang="es_ES">Pendulum para Kodi</summary>
+        <summary lang="de_DE">Pendulum für Kodi</summary>
         <description lang="en_GB">Unofficial Plex for Kodi add-on. Based in part on Plex Uno by FilHarr, but not endorsed by FilHarr.</description>
         <description lang="es_ES">Complemento no oficial de Plex para Kodi. Basado en parte en Plex Uno de FilHarr, pero sin el respaldo de FilHarr.</description>
         <description lang="de_DE">Inoffizielles Plex für Kodi add-on. Teilweise basierend auf Plex Uno von FilHarr, aber nicht von FilHarr unterstützt.</description>
@@ -52,7 +52,7 @@
 - CoreELEC/p3i: improve skip-marker OSD signalling and playback initialization; skip automatic detection for Direct Streaming and transcoding
         </news>
         <assets>
-            <icon>icon2.png</icon>
+            <icon>pendulum.png</icon>
             <fanart>fanart.png</fanart>
         </assets>
     </extension>
