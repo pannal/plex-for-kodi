@@ -437,6 +437,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
     def onFocus(self, controlID):
         self.trackSidebarFocus(controlID)
+        if self.sidebarList and controlID in (windowutils.SIDEBAR_LIST_ID, windowutils.SIDEBAR_USER_BUTTON_ID,
+                                              windowutils.SIDEBAR_SERVER_BUTTON_ID, windowutils.SIDEBAR_GROUP_ID):
+            return  # Keep the detail row and scroll position while the rail has focus.
         self.lastFocusID = controlID
         self.setRowFocused(399 < controlID < 500)
 

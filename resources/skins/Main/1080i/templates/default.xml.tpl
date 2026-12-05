@@ -177,7 +177,7 @@
                 <info>Player.Progress</info>
             </control>
         </control>
-        {% if theme.action_row %}{% include "includes/header_shadow.xml.tpl" %}{% endif %}
+        {# Clock and server wordmark share the header's background. #}
         <control type="label">
             <right>{% if rail_header %}175{% else %}213{% endif %}</right>
             <posy>{{ vscale(35) }}</posy>

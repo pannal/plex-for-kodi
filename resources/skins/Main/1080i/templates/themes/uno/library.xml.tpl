@@ -35,7 +35,7 @@
         <colordiffuse>C0000000</colordiffuse>
     </control>
     {% endblock %}
-    {% include "includes/header_shadow.xml.tpl" %}
+
     <control type="label">
         <right>175</right>
         <posy>{{ vscale(30) }}</posy>

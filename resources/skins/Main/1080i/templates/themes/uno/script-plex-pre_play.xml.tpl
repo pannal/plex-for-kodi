@@ -19,8 +19,7 @@
          and the header (group 200) no longer slide by the same amount, which is fine: the header
          is 135 tall and default.xml.tpl's header_anim already takes it fully off-screen at -300. -->
     <animation effect="slide" end="0,{{ vscale(-377) }}" time="200" tween="quadratic" easing="out" condition="!String.IsEmpty(Window.Property(on.extras))">Conditional</animation>
-    <!-- Slide right while the sidebar rail is expanded (focused), matching Home/Library -->
-    <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
+
 
     <animation type="Conditional" condition="Integer.IsGreater(Window.Property(hub.focus),0) + Control.IsVisible(500)" reversible="true">
         <!-- 410 = Roles's own footprint (405 + grouplist 60's itemgap 5) - this tier's job is to scroll exactly one row, so every heading lands on y=302. -->

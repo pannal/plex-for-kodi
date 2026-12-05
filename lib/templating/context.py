@@ -200,7 +200,12 @@ TEMPLATE_CONTEXTS = {
                 }
             }
         },
+        "uno-compact": {
+            "INHERIT": "uno",
+            "compact_hubs": True,
+        },
         "uno": {
+            "compact_hubs": False,
             "INHERIT": "modern-colored",
             # The focus pill redraws the icon one 70px cell to the left.
             "action_row": {
@@ -230,3 +235,10 @@ TEMPLATE_CONTEXTS = {
         }
     }
 }
+
+
+def theme_lineage(theme, definitions):
+    """Search a theme first, then its parents, in the same order as context overrides."""
+    while theme:
+        yield theme
+        theme = definitions.get(theme, {}).get("INHERIT")

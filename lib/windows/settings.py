@@ -768,6 +768,7 @@ class Settings(object):
                         ('modern-colored', T(32989, 'Modern (colored)')),
                         ('classic', T(32987, 'Classic')),
                         ('uno', T(35400, 'Modern (2027)')),
+                        ('uno-compact', T(35440, 'Modern (2027) Compact')),
                         #('custom', T(32988, 'Custom')),
                     ), theme_relevant=True
                 ).description(
@@ -818,12 +819,6 @@ class Settings(object):
                     'ui_no_dither', T(35426, 'Increase responsiveness: no dithering'), False, theme_relevant=True
                 ).description(
                     T(35427, '')
-                ),
-                BoolSetting(
-                    'hide_hub_summary', T(35437, 'Hide summaries on Home and library hubs'), False,
-                    show_cb=lambda: util.getSetting('theme', util.DEF_THEME) == 'uno'
-                ).description(
-                    T(35438, 'Move the hub rows up into the space used by the summary.')
                 ),
                 OptionsSetting(
                     'hub_count',
@@ -929,8 +924,8 @@ class Settings(object):
                     'hubs_round_robin', T(33043, ''), False
                 ).description(
                     T(33044, "").format(util.addonSettings.hubsRrMax) + (
-                        " " + T(35439, "On Modern (2027), press Left on the first item to open the sidebar. Hold Left to wrap to the end of the row.")
-                        if util.getSetting("theme", util.DEF_THEME) == "uno" else "")
+                        " " + T(35439, "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar.")
+                        if util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES else "")
                 ),
                 BoolSetting(
                     'hubs_linear', T(34091, 'Linear Hubs'), False
@@ -1868,7 +1863,8 @@ class SettingsPickers(object):
         sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
 
         def onSection(sectionID):
-            self.showSection(sectionID)
+            if self.showSection(sectionID):
+                return None  # Close the section picker before Home recompiles its XML.
             return sections, sectionIDs.index(sectionID)
 
         self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
@@ -1885,7 +1881,10 @@ class SettingsPickers(object):
             return options, next((i for i, o in enumerate(options) if o[0] is setting), 0)
 
         def onSetting(setting):
+            previous_theme = setting.get() if setting.ID == 'theme' else None
             self.editSetting(setting)
+            if setting.ID == 'theme' and setting.get() != previous_theme:
+                return None
             return refreshed(setting)
 
         def onContext(setting):
@@ -1894,7 +1893,8 @@ class SettingsPickers(object):
             self.editString(setting, clear=True)
             return refreshed(setting)
 
-        self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
+        choice = self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
+        return choice is not None and choice.ID == 'theme'
 
     def settingRow(self, setting):
         props = {}

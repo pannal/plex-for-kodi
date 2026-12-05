@@ -66,6 +66,26 @@ class HomeTabsTest(KodiTestCase):
         win.showSectionTabs(section(kind='show', key='8'))
         self.assertIs(win.tabList.selected, win.tabList[0])
 
+    def test_return_to_recommended_focuses_the_tab_without_opening_the_rail_or_grid(self):
+        win = window()
+        films = section()
+        win.lastSection = films
+        win.lastHubs = films.key
+        win.showSectionTabs(films)
+        win.tabList.selectItem(2)
+        item = SimpleNamespace(dataSource=films, pos=lambda: 1)
+        win.sectionList = mock.MagicMock()
+        win.sectionList.__iter__.return_value = [item]
+        win.cancelSectionChange = mock.Mock()
+        win.setHubFocus = mock.Mock()
+        win.setFocusId = mock.Mock()
+        with mock.patch.object(opener, 'sectionClicked') as grid:
+            win.selectRecommended(films.key)
+        win.setFocusId.assert_called_once_with(320)
+        self.assertEqual(win.lastFocusID, 320)
+        self.assertEqual(win.tabList.selected.getProperty('content.mode'), 'recommended')
+        grid.assert_not_called()
+
     def test_none_on_homes_root(self):
         # Home's own section and Playlists, as Home has them: not libraries, so no TYPE
         for virtual in (home.home_section, home.playlists_section):

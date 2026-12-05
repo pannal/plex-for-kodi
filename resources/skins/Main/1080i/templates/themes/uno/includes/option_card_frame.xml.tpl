@@ -76,6 +76,13 @@
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
         <itemlayout height="{{ row_height|vscale }}">
+            <control type="image">
+                <visible>!String.IsEmpty(ListItem.Property(divider))</visible>
+                <posx>16</posx>
+                <width>{{ list_width - 32 }}</width>
+                <height>{{ vscale(2) }}</height>
+                <texture colordiffuse="66FFFFFF">script.plex/white-square.png</texture>
+            </control>
             <control type="group">
                 <visible>String.IsEmpty(ListItem.Property(group))</visible>
                 <control type="image">
@@ -190,6 +197,13 @@
             </control>
         </itemlayout>
         <focusedlayout height="{{ row_height|vscale }}">
+            <control type="image">
+                <visible>!String.IsEmpty(ListItem.Property(divider))</visible>
+                <posx>16</posx>
+                <width>{{ list_width - 32 }}</width>
+                <height>{{ vscale(2) }}</height>
+                <texture colordiffuse="66FFFFFF">script.plex/white-square.png</texture>
+            </control>
             <control type="group">
                 <visible>String.IsEmpty(ListItem.Property(group))</visible>
                 <control type="image">

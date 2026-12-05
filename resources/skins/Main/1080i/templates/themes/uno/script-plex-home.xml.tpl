@@ -1,47 +1,37 @@
 {% extends "default.xml.tpl" %}
-{# The colour panel and its copy in the cover (the header block) read one texture, which HomeWindow sets as a global
-   property (PANEL_TEXTURE_PROPERTY): see includes/background_panel.xml.tpl's panel_info. #}
-{% block background %}
-    {% include "includes/default_background.xml.tpl" with panel_info="$INFO[Window(10000).Property(script.plex.home_panel)]" %}
-{% endblock %}
 {#- Home in the uno theme: Plex Uno's look on PM4K's Home. The sidebar rail stands in for the header row (Home's own
     section list 101 and its server, user and Search buttons 201/202/203, in group 200, which Home's Back treats as
     the header); Uno's tiles (includes/hub_*layout_*); and the hero, the focused hub item's title or logo, meta row
     and summary (HomeWindow.setHeroInfo()), over its art. Uno moves its rows from Python, four slots it refills as you
-    scroll; here they are PM4K's: one row per hub, scrolled by Kodi, the focused one put on the anchor line by the
-    grouplist's own slides (Window.Property(hub.focus)). -#}
+    scroll; here they are PM4K's: one row per hub, scrolled by Kodi, the focused one placed below the hero by
+    the rows' slides (Window.Property(hub.focus)). -#}
+{% block headers %}<defaultcontrol>50</defaultcontrol>{% endblock %}
 {% block content %}
-<!-- One row per hub, each the tallest row's height (Uno's poster row, 446, with its gap of 25): the focused row sits
-     on the anchor line at y=486, under the hero, the next one peeking in below. The slides move the rows up by one
-     row for each visible hub above the focused one - an empty hub's row takes no room. The grouplist is taller than
-     every row together, so it never scrolls by itself. -->
-<control type="grouplist" id="50">
-    <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
-    {% for i in range(core.hub_count) %}{% if not loop.is_last %}
-    <animation type="Conditional" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }}) + Control.IsVisible({{ i + 500 }})" reversible="true">
-        <effect type="slide" end="0,{{ vscale(-471) }}" time="200" tween="sine" easing="inout"/>
-    </animation>
-    {% endif %}{% endfor %}
+<!-- Place each row relative to the hero baseline. A clipping grouplist can't bound children
+     translated by a skin animation: its software clip uses their unanimated origins. -->
+<control type="group" id="50">
     <defaultcontrol>400</defaultcontrol>
     <posx>105</posx>
-    <posy>{{ vscale(486) }}</posy>
-    <animation effect="slide" end="0,{{ vscale(-90) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.hub.summary))">Conditional</animation>
+    {% if theme.compact_hubs %}
+    <posy>{{ vscale(396) }}</posy>
     <animation effect="slide" end="0,{{ vscale(-80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
-    <width>2085</width>
-    {% with n = core.hub_count %}{% with grouplist_height = n * 471 + 600 %}
-    <height>{{ vscale(grouplist_height) }}</height>
-    {% endwith %}{% endwith %}
-    <itemgap>{{ vscale(25) }}</itemgap>
-    <orientation>vertical</orientation>
-    <usecontrolcoords>true</usecontrolcoords>
+    {% else %}
+    <posy>{{ vscale(486) }}</posy>
+    {% endif %}
+    <width>1920</width>
+    <height>{{ vscale(1080) }}</height>
+    <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
     {% for i in range(core.hub_count) %}
     {% with group_id = i + 500 & hub_id = i + 400 %}
     <control type="group" id="{{ group_id }}">
         <visible>Integer.IsGreater(Container({{ hub_id }}).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-        <!-- A row above the focused one is hidden once its slide up is over (the slides' 200 ms): alpha 0, which Kodi
-             doesn't draw, so the cover over the rows needn't be drawn at rest either. Back at once when the focus
-             comes back above it, while the cover (rows.moving, HomeWindow.setHubFocus()) hides it as it slides down. -->
-        <animation effect="fade" start="100" end="0" time="0" delay="200" reversible="false" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }})">Conditional</animation>
+        {# Leave one pitch below the anchor for each preceding nonempty row still on screen.
+           All translations are positive, including intermediate frames on a reversed move. #}
+        {% for previous in range(i) %}
+        <animation effect="slide" end="0,{{ vscale(471) }}" time="200" tween="sine" easing="inout" condition="!Integer.IsGreater(Window.Property(hub.focus),{{ previous }}) + Integer.IsGreater(Container({{ previous + 400 }}).NumItems,0)">Conditional</animation>
+        {% endfor %}
+        <!-- Keep earlier rows reachable by Up without drawing them behind the selected row. -->
+        <animation effect="fade" start="100" end="0" time="0" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }})">Conditional</animation>
         <defaultcontrol>{{ hub_id }}</defaultcontrol>
         <width>1920</width>
         <height>{{ vscale(446) }}</height>
@@ -64,7 +54,8 @@
             <height>{{ vscale(515) }}</height>
             {% if loop.is_first %}<onup condition="Control.IsVisible(320)">320</onup><onup>noop</onup>{% else %}<onup>{{ hub_id - 1 }}</onup>{% endif %}
             <ondown>{% if loop.is_last %}noop{% else %}{{ hub_id + 1 }}{% endif %}</ondown>
-            <onleft>101</onleft>
+            <onleft condition="!String.IsEmpty(Window.Property(wrap.hubs))">noop</onleft>
+            <onleft condition="String.IsEmpty(Window.Property(wrap.hubs))">101</onleft>
             <onright>noop</onright>
             <scrolltime>200</scrolltime>
             <orientation>horizontal</orientation>
@@ -114,41 +105,6 @@
 {% endblock content %}
 
 {% block header %}
-<!-- The cover: the band above the anchor line, the background again over the rows that slid up into it. A grouplist,
-     as it clips to its own height. Drawn only while the rows slide (rows.moving, HomeWindow.setHubFocus()): at rest
-     the rows above the focused one are hidden (group 50's rows), and the band would cost a screen's worth of fill
-     each time the hero redraws. Alpha 0 rather than hidden: Kodi skips drawing it but keeps its images loaded and
-     their textures current, so it shows the same picture as the background the moment it draws again. -->
-<control type="grouplist">
-    <animation effect="fade" start="100" end="0" time="0" condition="String.IsEmpty(Window.Property(rows.moving))">Conditional</animation>
-    <posx>0</posx>
-    <posy>0</posy>
-    <width>1920</width>
-    <height>{{ vscale(486) }}</height>
-    <animation effect="slide" end="0,{{ vscale(-90) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.hub.summary))">Conditional</animation>
-    <animation effect="slide" end="0,{{ vscale(-80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
-    <orientation>vertical</orientation>
-    <itemgap>0</itemgap>
-    <control type="group">
-        {# Keep the cover art aligned with the background when its clipping edge moves up. #}
-        <animation effect="slide" end="0,{{ vscale(90) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.hub.summary))">Conditional</animation>
-        <animation effect="slide" end="0,{{ vscale(80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1920</width>
-        <height>1080</height>
-        <control type="image">
-            <visible>!String.IsEmpty(Window.Property(use_solid_background))</visible>
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>1920</width>
-            <height>1080</height>
-            <texture>script.plex/white-square.png</texture>
-            <colordiffuse>$INFO[Window.Property(background_colour)]</colordiffuse>
-        </control>
-        {% include "includes/default_background.xml.tpl" with panel_cover=True & panel_info="$INFO[Window(10000).Property(script.plex.home_panel)]" %}
-    </control>
-</control>
 <!-- The hero (HomeWindow.HERO_GROUP_ID): the focused hub item's -->
 <control type="group" id="9100">
     <!-- Same slide-with-the-sidebar-rail animation as group 50's hub content (see this file's
@@ -163,7 +119,9 @@
     <visible>!String.IsEmpty(Window.Property(title)) + String.IsEmpty(Window.Property(no_hero_art))</visible>
     <posx>52</posx>
     {# Only sections with tabs need the full header above their hero. #}
+    {% if theme.compact_hubs %}
     <animation effect="slide" end="0,{{ vscale(-80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
+    {% endif %}
     <posy>{{ vscale(125) }}</posy>
     <height>{{ vscale(388) }}</height>
     <control type="label">
@@ -291,8 +249,8 @@
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
     {% include "includes/pp_meta_row.xml.tpl" %}
+    {% if not theme.compact_hubs %}
     <control type="textbox">
-        <visible>String.IsEmpty(Window.Property(hide.hub.summary))</visible>
         <posx>61</posx>
         <posy>{{ vscale(239) }}</posy>
         <width>813</width>
@@ -305,6 +263,7 @@
              text would redraw the screen every frame for as long as Home sits still on the item. -->
         <label>$INFO[Window.Property(summary)]</label>
     </control>
+    {% endif %}
 </control>
 {% include "includes/home_loading.xml.tpl" %}
 <control type="group">
@@ -312,7 +271,7 @@
     <posy>0</posy>
     <width>1920</width>
     <height>{{ vscale(125) }}</height>
-    {% include "includes/header_shadow.xml.tpl" %}
+
     <control type="label">
         <right>175</right>
         <posy>{{ vscale(30) }}</posy>

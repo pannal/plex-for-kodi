@@ -60,6 +60,12 @@ class ThemeTemplateOverridesTest(KodiTestCase):
         self.assertEqual(out["script-plex-a.xml"], "base-a uno-part")
         self.assertEqual(out["script-plex-b.xml"], "uno-b uno-part")
 
+    def test_child_inherits_windows_and_can_override_an_include(self):
+        write(os.path.join(self.tpl, 'themes', 'uno-compact', 'includes', 'part.xml.tpl'), 'compact-part')
+        out = self.rendered('uno-compact')
+        self.assertEqual(out['script-plex-b.xml'], 'uno-b compact-part')
+        self.assertEqual(out['script-plex-c.xml'], 'uno-only-c')
+
     def test_templates_only_in_the_theme_are_compiled(self):
         self.assertEqual(self.rendered("uno")["script-plex-c.xml"], "uno-only-c")
 

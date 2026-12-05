@@ -4657,5 +4657,9 @@ msgid "Turn off the background's dithering on the Home screen (and the other scr
 msgstr ""
 
 msgctxt "#35439"
-msgid "On Modern (2027), press Left on the first item to open the sidebar. Hold Left to wrap to the end of the row."
-msgstr "En Modern (2027), pulsa Izquierda en el primer elemento para abrir la barra lateral. Mantén pulsada Izquierda para ir al final de la fila."
+msgid "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar."
+msgstr "En Modern (2027), pulsa Izquierda en el primer elemento para ir al final de la fila. Pulsa Atrás para abrir la barra lateral."
+
+msgctxt "#35440"
+msgid "Modern (2027) Compact"
+msgstr "Modern (2027) compacto"

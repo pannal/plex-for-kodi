@@ -7,7 +7,7 @@ class RatingsMixin(object):
     MAX_RATINGS = 6
 
     def populateRatings(self, video, ref, hide_ratings=False):
-        gem = util.getSetting('theme', util.DEF_THEME) == 'uno'
+        gem = util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES
         keys = ['rating.stars', 'rating', 'rating.image', 'rating2', 'rating2.image']
         if gem:
             for i in range(1, self.MAX_RATINGS + 1):

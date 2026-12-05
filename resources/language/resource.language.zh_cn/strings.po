@@ -4441,5 +4441,9 @@ msgid "Turn off the background's dithering on the Home screen (and the other scr
 msgstr ""
 
 msgctxt "#35439"
-msgid "On Modern (2027), press Left on the first item to open the sidebar. Hold Left to wrap to the end of the row."
-msgstr "在 Modern (2027) 主题中，在第一项上按左键可打开侧边栏。长按左键可跳到这一行的末尾。"
+msgid "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar."
+msgstr "在 Modern (2027) 主题中，在第一项上按左键可跳到这一行的末尾。按返回键可打开侧边栏。"
+
+msgctxt "#35440"
+msgid "Modern (2027) Compact"
+msgstr "Modern (2027) 紧凑版"

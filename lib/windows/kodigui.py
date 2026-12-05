@@ -51,11 +51,12 @@ def _panelBakeFadedIn(ref, values, baked):
 
 
 def themeShipsTemplates():
-    """Whether the theme in use has templates of its own (templates/themes/<theme>/: the uno theme). Only its windows
-    draw the colour panel, so with PM4K's themes no window asks Kodi for that control (Kodi logs every miss)."""
+    """Whether the active theme or a parent supplies its own window templates."""
+    from ..templating.context import TEMPLATE_CONTEXTS, theme_lineage
     theme = util.getSetting('theme', util.DEF_THEME)
-    return os.path.isdir(os.path.join(util.translatePath(util.ADDON.getAddonInfo('path')), 'resources', 'skins', 'Main',
-                                      '1080i', 'templates', 'themes', theme))
+    root = os.path.join(util.translatePath(util.ADDON.getAddonInfo('path')), 'resources', 'skins', 'Main',
+                        '1080i', 'templates', 'themes')
+    return any(os.path.isdir(os.path.join(root, name)) for name in theme_lineage(theme, TEMPLATE_CONTEXTS['themes']))
 
 
 def forwardSelectDialogAction(action):
@@ -95,18 +96,13 @@ class BaseFunctions(object):
     _hasPanel = None
     _panelColors = ('', '', '', '')
     _panelTexture = ''
-    _absentPanelCopies = frozenset()
     _panelTimer = None
     # The colour panel holds while the focus moves, and changes once the focus has rested this long (seconds)
     PANEL_REST = 0.3
     # The panel's own crossfade, its <fadetime> (includes/background_panel.xml.tpl), in seconds
     PANEL_FADE = 0.2
 
-    # the uno theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
-    PANEL_TEXTURE_CONTROLS = (2109,)
-    # A global property the panel's images read their texture from (the template's panel_info), set instead of each
-    # image: one call changes every copy in the same frame. Empty: setImage() on each of PANEL_TEXTURE_CONTROLS.
-    PANEL_TEXTURE_PROPERTY = ''
+    PANEL_TEXTURE_CONTROL = 2109
     PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
     # The uno theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
     # right lifted a touch with a faint cool cast (setNeutralPanel())
@@ -122,7 +118,7 @@ class BaseFunctions(object):
             self._hasPanel = False
             if themeShipsTemplates():
                 try:
-                    self.getControl(self.PANEL_TEXTURE_CONTROLS[0])
+                    self.getControl(self.PANEL_TEXTURE_CONTROL)
                     self._hasPanel = True
                 except RuntimeError:
                     pass
@@ -217,16 +213,10 @@ class BaseFunctions(object):
             return
         if not self.hasPanel():
             return  # not loaded yet (repaintPanel() at first init), or PM4K's template
-        if self.PANEL_TEXTURE_PROPERTY:
-            util.setGlobalProperty(self.PANEL_TEXTURE_PROPERTY, self._panelTexture)
-            return
-        for cid in self.PANEL_TEXTURE_CONTROLS:
-            if cid in self._absentPanelCopies:
-                continue
-            try:
-                self.getControl(cid).setImage(self._panelTexture, False)
-            except (RuntimeError, TypeError):
-                self._absentPanelCopies = self._absentPanelCopies | {cid}
+        try:
+            self.getControl(self.PANEL_TEXTURE_CONTROL).setImage(self._panelTexture, False)
+        except (RuntimeError, TypeError):
+            pass  # The window may have closed since hasPanel() checked its control.
 
     def repaintPanel(self):
         """The colour panel's texture again, once the window's controls exist."""
@@ -1422,7 +1412,9 @@ class ManagedControlList(object):
         self.removeItem(mli.pos())
 
     def insertItem(self, index, managed_item):
-        pos = self.getSelectedPosition() + 1
+        pos = self.getSelectedPosition()
+        if 0 <= index <= pos:
+            pos += 1
 
         if index >= self.size() or index < 0:
             self.addItem(managed_item)

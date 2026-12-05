@@ -678,11 +678,11 @@
                             {% include "includes/episode_number.xml.tpl" %}
                             <control type="group">
                                 <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
-                                {% include "includes/watched_indicator.xml.tpl" with xoff=432 & uw_size=35 & wbg_w=40 & wbg_h=42 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
+                                {% include "includes/watched_indicator.xml.tpl" with xoff=452 & uw_size=32 & wbg_w=32 & wbg_h=34 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
                             </control>
                             <control type="group">
                                 <!-- Season card's own watched indicator - same include, xoff=326 instead of
-                                     432 to sit flush against the season-name panel's own left edge (its own
+                                     452 to sit flush against the season-name panel's own left edge (its own
                                      posx above) rather than the episode-number badge's, which the season card
                                      doesn't render. -->
                                 <visible>!String.IsEmpty(ListItem.Property(is.season.card))</visible>
@@ -876,7 +876,7 @@
                                 {% include "includes/episode_number.xml.tpl" %}
                                 <control type="group">
                                     <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
-                                    {% include "includes/watched_indicator.xml.tpl" with xoff=432 & uw_size=35 & wbg_w=40 & wbg_h=42 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
+                                    {% include "includes/watched_indicator.xml.tpl" with xoff=452 & uw_size=32 & wbg_w=32 & wbg_h=34 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
                                 </control>
                                 <control type="group">
                                     <!-- Season card's own watched indicator - see itemlayout's own copy of

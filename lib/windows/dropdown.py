@@ -581,8 +581,7 @@ class CardListDialog(DropdownHeaderDialog):
         # before it's shown, so the other list never shows
         self.setProperty('tall', tall and '1' or '')
         # Over an open picker (a sidebar menu's Manage recommended rows) its dim is already behind this: none of its own
-        from .dialog import pickerOpen
-        if pickerOpen():
+        if xbmc.getCondVisibility('Window.IsVisible(script-plex-settings_picker.xml)'):
             self.setProperty('nested', '1')
 
     @property

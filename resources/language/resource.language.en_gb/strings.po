@@ -4854,14 +4854,10 @@ msgctxt "#35436"
 msgid "The plain background's colour, used when dynamic background art is off. Black suits OLED screens. Pick Custom hex code to type any colour as RRGGBB, for example 101820. Needs an addon restart."
 msgstr ""
 
-msgctxt "#35437"
-msgid "Hide summaries on Home and library hubs"
-msgstr ""
-
-msgctxt "#35438"
-msgid "Move the hub rows up into the space used by the summary."
-msgstr ""
-
 msgctxt "#35439"
-msgid "On Modern (2027), press Left on the first item to open the sidebar. Hold Left to wrap to the end of the row."
+msgid "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar."
+msgstr ""
+
+msgctxt "#35440"
+msgid "Modern (2027) Compact"
 msgstr ""

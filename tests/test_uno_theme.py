@@ -268,7 +268,8 @@ class UnoThemeTest(unittest.TestCase):
             number = badge.find("control[@type='label']")
             self.assertEqual(number.findtext('label'), '$INFO[ListItem.Property(episode.number)]')
             self.assertIsNone(number.find('animation'))
-            self.assertEqual(number.findtext('font'), 'font12')
+            self.assertEqual(number.findtext('font'), 'font10')
+            self.assertEqual((number.findtext('width'), number.findtext('height')), ('60', '34'))
             self.assertEqual(int(badge.findtext('posx')) + int(number.findtext('width')), 512)
             self.assertEqual(number.findtext('height'), badge.findtext("control[@type='image']/height"))
 

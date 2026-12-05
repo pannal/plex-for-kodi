@@ -423,6 +423,20 @@ def sectionTabModes(section):
     return ()
 
 
+def fillSectionTabs(tab_list, section, modes, active):
+    items = []
+    for mode in modes:
+        item = kodigui.ManagedListItem(T(*SECTION_TAB_LABELS[mode]), data_source=section)
+        item.setProperty('item', '1')
+        item.setProperty('content.mode', mode)
+        item.setBoolProperty('current', mode == active)
+        items.append(item)
+    tab_list.reset()
+    tab_list.addItems(items)
+    if active in modes:
+        tab_list.selectItem(modes.index(active))
+
+
 class LibrarySettings(object):
     def __init__(self, section_or_server_id, ignoreLibrarySettings=False, item_type=None):
         self.ignoreLibrarySettings = ignoreLibrarySettings
@@ -528,6 +542,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     # Library, this grid; and where the section has them, its collections and its categories (genres)
     TAB_LIST_ID = 320
     SECTION_TAB_LABELS = SECTION_TAB_LABELS
+    fromCategories = False
     tabList = None
     _scrubberKey = None
 
@@ -543,6 +558,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.__init__(self, *args, **kwargs)
         windowutils.UtilMixin.__init__(self)
         self.section = kwargs.get('section')
+        self.fromCategories = kwargs.get('from_categories', False)
         self.filter = kwargs.get('filter_')
         self.subDir = kwargs.get('subDir')
         self.keyItems = {}
@@ -958,17 +974,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if not modes:
             return
         active = 'collections' if ITEM_TYPE == 'collection' else 'library'
-        items = []
-        for mode in modes:
-            mli = kodigui.ManagedListItem(T(*self.SECTION_TAB_LABELS[mode]))
-            mli.setProperty('item', '1')
-            mli.setProperty('content.mode', mode)
-            mli.setBoolProperty('current', mode == active)
-            items.append(mli)
+        if self.fromCategories:
+            active = 'categories'
         self.tabList = kodigui.ManagedControlList(self, self.TAB_LIST_ID, 5)
-        self.tabList.reset()
-        self.tabList.addItems(items)
-        self.tabList.selectItem(modes.index(active))
+        fillSectionTabs(self.tabList, self.section, modes, active)
 
     def sectionTabClicked(self):
         mli = self.tabList and self.tabList.getSelectedItem()
@@ -976,8 +985,12 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             return
         mode = mli.getProperty('content.mode')
         if mode == 'recommended':
-            # Home, on this section: its hubs, in place
-            self.goHome(self.section.key)
+            self.goRecommended(self.section.key)
+        elif self.fromCategories:
+            if mode == 'categories':
+                self.doClose()
+            else:
+                self.closeWithCommand(mode)
         elif mode == 'categories':
             self.browseGenres()
         elif mode == 'collections':
@@ -987,8 +1000,21 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
     def browseGenres(self):
         from . import genres as genres_window
-        self.processCommand(opener.handleOpen(genres_window.GenreBrowserWindow,
-                                              section=realSection(self.section)))
+        previous_type = ITEM_TYPE
+        result = opener.handleOpen(genres_window.GenreBrowserWindow, section=realSection(self.section))
+        if self.tabList is None:
+            self.processCommand(result)
+            return
+        if previous_type and ITEM_TYPE != previous_type:
+            setItemType(previous_type)
+        if result in ('library', 'collections'):
+            target = 'collection' if result == 'collections' else self.section.TYPE
+            if ITEM_TYPE == target:
+                self.setupSectionTabs()
+            else:
+                self.switchItemType(target)
+        else:
+            self.processCommand(result)
 
     def keyClicked(self):
         li = self.keyListControl.getSelectedItem()
@@ -1246,6 +1272,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.updateSortIcon()
 
         if not self.nextWindow(False):
+            if self.tabList:
+                self.setupSectionTabs()
             self.setProperty('media.type', TYPE_PLURAL.get(ITEM_TYPE or self.section.TYPE, self.section.TYPE))
             display = self.sortDisplay()
             if display is None:

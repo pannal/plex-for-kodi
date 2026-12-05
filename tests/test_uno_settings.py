@@ -92,32 +92,11 @@ class PickersTest(KodiTestCase):
             self.assertEqual(selected.get(), stored)
             self.assertEqual(selected.valueLabel() == label, stored == 'uno')
 
-    def test_hide_hub_summaries_is_an_opt_in_gem_layout_setting(self):
-        option = next(o for o in settings.Settings()['ui'][1] if o and o.ID == 'hide_hub_summary')
-        self.assertFalse(option.get())
-        self.assertFalse(option.isThemeRelevant)
-        from plexnet.signalsmixin import SignalsMixin
-        app = SignalsMixin()
-        for theme, rail in [('uno', True), ('classic', False), ('modern', False),
-                            ('modern-colored', False), ('modern-dotted', False)]:
-            settings.util.setSetting('theme', theme)
-            self.assertEqual(option.should_show(), rail)
-            win = home.HomeWindow.__new__(home.HomeWindow)
-            win.hasRail = rail
-            props = {}
-            win.setBoolProperty = props.__setitem__
-            with mock.patch.object(home.plexapp.util, 'APP', app), mock.patch.object(home.plexapp, 'SERVERMANAGER'), \
-                    mock.patch.object(home.player, 'PLAYER'), mock.patch.object(home.util, 'MONITOR'):
-                win.hookSignals()
-                try:
-                    win.updateProperties()
-                    self.assertEqual(props.get('hide.hub.summary'), False if rail else None)
-                    for enabled in (True, False):
-                        option.set(enabled)
-                        self.assertEqual(props.get('hide.hub.summary'), enabled if rail else None)
-                finally:
-                    win.unhookSignals()
-                self.assertFalse(app.has_signal('change:hide_hub_summary', win.updateProperties))
+    def test_compact_is_a_theme_choice(self):
+        settings.util.setSetting('theme', 'uno-compact')
+        options = {o.ID: o for o in settings.Settings()['ui'][1] if o}
+        self.assertNotIn('hide_hub_summary', options)
+        self.assertEqual(options['theme'].valueLabel(), 'Modern (2027) Compact')
 
     def test_editing(self):
         p = pickers({})
@@ -132,6 +111,41 @@ class PickersTest(KodiTestCase):
 
 
 class OpenTest(KodiTestCase):
+    def test_theme_choice_unwinds_pickers_and_requests_xml_recompile(self):
+        from plexnet.signalsmixin import SignalsMixin
+
+        for before, selected in [('uno', 'uno-compact'), ('uno-compact', 'uno'),
+                                 ('uno', 'uno'), ('uno-compact', None)]:
+            with self.subTest(before=before, selected=selected):
+                settings.util.setSetting('theme', before)
+                theme = next(o for o in settings.Settings()['ui'][1] if o and o.ID == 'theme')
+                menus = pickers({'ui': ('UI', [theme])})
+                win = home.HomeWindow.__new__(home.HomeWindow)
+                win.hasRail = True
+                win._applyTheme = win._closing = False
+                win.closeOption = None
+                win.setFocusId = mock.Mock()
+                win.doClose = mock.Mock()
+                signals = SignalsMixin()
+                signals.on('theme_relevant_setting', win.setThemeDirty)
+                changed = selected is not None and selected != before
+
+                def picker(heading, options, on_choice=None, **kwargs):
+                    if on_choice is None:
+                        return selected
+                    key = options[0][0]
+                    result = on_choice(key)
+                    self.assertEqual(result is None, changed)
+                    win.doClose.assert_not_called()
+                    return key if result is None else None
+
+                with mock.patch.object(menus, 'picker', side_effect=picker), \
+                        mock.patch.object(settings.plexnet.util, 'APP', signals), \
+                        mock.patch.object(settings, 'openWindow', side_effect=menus.show):
+                    win.doUserOption('settings')
+                self.assertEqual(win.closeOption, 'recompile' if changed else None)
+                self.assertEqual(win.doClose.call_count, int(changed))
+
     def test_the_uno_themes_pickers(self):
         with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
                 mock.patch.object(settings.SettingsPickers, 'show') as shown, \

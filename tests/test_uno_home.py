@@ -309,93 +309,59 @@ class SidebarScrollTest(KodiTestCase):
         win._sectionReallyChanged.assert_called_once_with('Shows')
 
 
-class HubLeftGestureTest(KodiTestCase):
+class HubWrapNavigationTest(KodiTestCase):
     def setUp(self):
         super().setUp()
-        from lib.windows import windowutils
-        patcher = mock.patch.object(windowutils, '_SIDEBAR_FOCUS', [''])
-        patcher.start()
-        self.addCleanup(patcher.stop)
         self.win = window()
-        self.win.lastFocusID = 401
-        self.win._goRootHoldUntil = 0
-        self.win._shuttingDown = self.win._checkingForExit = self.win.changingServer = self.win.movingSection = False
-        self.win.checkSectionItem = mock.Mock()
         self.win.updateBackgroundFrom = mock.Mock()
         self.win.setFocusId = mock.Mock()
         self.row = mock.MagicMock()
         self.row.__len__.return_value = 4
-        self.row.getSelectedPos.return_value = 0
+        self.row.getSelectedItem.return_value.getProperty.return_value = ''
+        self.row.getManagedItemPosition.return_value = 0
         self.row.dataSource.more.asInt.return_value = 0
-        self.win.hubControls = [[], self.row]
+        self.win.hubControls = [self.row]
+        self.win._lastSelectedItem = (400, 0)
         self.win.tasks = []
         util.setSetting('hubs_round_robin', True)
-        self.now = 10.0
-        patcher = mock.patch.object(home.time, 'monotonic', side_effect=lambda: self.now)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
-    def left(self, held=False):
-        action = Act(home.xbmcgui.ACTION_MOVE_LEFT)
-        action.getButtonCode = lambda: 0xf025 | (home.HomeWindow.LONG_PRESS_MODIFIER if held else 0)
-        return self.win.handleSidebarWrap(101, action)
+    def test_first_home_draw_focuses_content_once(self):
+        win = self.win
+        win.lock = threading.RLock()
+        win._focusHomeOnLoad = True
+        win.hubFocusIndexes = (0,)
+        win._showHubs = mock.Mock()
+        win.markActiveSection = win.showSectionTabs = mock.Mock()
+        win.showHubs(home.home_section)
+        win.showHubs(home.home_section, update=True)
+        win.setFocusId.assert_called_once_with(400)
 
-    def test_native_move_to_sidebar_then_tap_and_double_tap_leave_it_open(self):
-        self.win.onFocus(101)
-        self.assertFalse(self.left())
-        self.now += 0.1
-        self.assertFalse(self.left())
-        self.win.setFocusId.assert_not_called()
-        self.row.selectItem.assert_not_called()
-
-    def test_native_long_press_restores_the_originating_hub_and_selects_its_last_item(self):
-        self.win.onFocus(101)
-        self.assertFalse(self.left())
-        self.now += 0.5
-        self.assertTrue(self.left(held=True))
-        self.win.setFocusId.assert_called_once_with(401)
+    def test_left_at_start_wraps_to_last_item(self):
+        self.win.checkHubItem(400, Act(xbmcgui.ACTION_MOVE_LEFT))
         self.row.selectItem.assert_called_once_with(3)
-        self.assertIsNone(self.win._sidebarWrapOrigin)
 
-    def test_repeat_only_remote_can_hold_and_lazy_hubs_use_the_configured_load_path(self):
+    def test_left_loads_the_end_of_an_unfinished_hub(self):
         self.row.dataSource.more.asInt.return_value = 1
-        self.win.onFocus(101)
-        self.assertFalse(self.left())
-        self.now += 0.4
-        self.assertFalse(self.left())
-        for delay in (0.06, 0.08):
-            self.now += delay
-            self.assertFalse(self.left())
-        self.now += 0.06
         with mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as queue:
-            self.assertTrue(self.left())
-        task = self.win.tasks[0]
-        self.assertIs(task.hub, self.row.dataSource)
-        self.assertEqual(task.reselect_pos, (None, -1))
-        queue.assert_called_once_with(task)
+            self.win.checkHubItem(400, Act(xbmcgui.ACTION_MOVE_LEFT))
+        queue.assert_called_once_with(self.win.tasks[0])
+        self.assertEqual(self.win.tasks[0].reselect_pos, (None, -1))
 
-    def test_no_wrap_after_section_change_another_action_or_a_pause(self):
-        for event in ('changed', 'up', 'delay'):
-            self.win.lastFocusID = 401
-            self.win.onFocus(101)
-            if event == 'changed':
-                self.row.dataSource = mock.Mock()
-            elif event == 'delay':
-                self.now += 2
-            if event == 'up':
-                self.assertFalse(self.win.handleSidebarWrap(101, Act(home.xbmcgui.ACTION_MOVE_UP)))
-            else:
-                self.assertFalse(self.left(held=True))
-            self.assertIsNone(self.win._sidebarWrapOrigin)
+    def test_back_opens_the_rail_from_any_position_with_wrapping_enabled(self):
+        self.row.getSelectedPos.return_value = 2
+        self.win.checkHubItem(400, Act(xbmcgui.ACTION_NAV_BACK))
+        self.win.setFocusId.assert_called_once_with(101)
         self.row.selectItem.assert_not_called()
 
-    def test_a_legacy_theme_or_disabled_setting_does_not_arm_the_gesture(self):
+    def test_legacy_and_disabled_back_still_go_to_the_first_item(self):
         for rail, enabled in ((False, True), (True, False)):
             self.win.hasRail = rail
-            self.win.lastFocusID = 401
             util.setSetting('hubs_round_robin', enabled)
-            self.win.onFocus(101)
-            self.assertIsNone(self.win._sidebarWrapOrigin)
+            self.row.getSelectedPos.return_value = 2
+            self.row.selectItem.reset_mock()
+            self.win.checkHubItem(400, Act(xbmcgui.ACTION_NAV_BACK))
+            self.row.selectItem.assert_called_once_with(0)
+
 
 class TileTest(KodiTestCase):
     def test_uno_tile_properties(self):
@@ -428,6 +394,7 @@ class RailTest(KodiTestCase):
         win.movingSection = None
         win.changingServer = win._checkingForExit = win._shuttingDown = False
         win.hubFocusIndexes = tuple(range(8))
+        win.hubControls = [mock.Mock() for _ in win.hubFocusIndexes]
         win.checkSectionItem = mock.Mock()
         win.onFocus(control_id)
 
@@ -499,13 +466,20 @@ class TemplateTest(KodiTestCase):
         self.assertIsNone(self.control(self.pm4k, 9000))
         self.assertIsNone(self.control(self.pm4k, home.HomeWindow.HERO_GROUP_ID))
 
-    def test_each_rows_slide_counts_a_visible_row_above_the_focused_one(self):
-        rows = self.control(self.uno, 50)
-        conditions = [a.get('condition') for a in rows.findall('animation')
-                      if 'hub.focus' in (a.get('condition') or '')]
-        self.assertEqual(conditions, ['Integer.IsGreater(Window.Property(hub.focus),{0}) + Control.IsVisible({1})'
-                                      .format(i, 500 + i) for i in range(len(conditions))])
-        self.assertEqual(len(conditions), len([c for c in rows if c.tag == 'control']) - 1)
+    def test_each_row_only_moves_down_for_preceding_nonempty_rows_at_or_below_focus(self):
+        rows = self.control(self.uno, 50).findall('control')
+        for i, row in enumerate(rows):
+            slides = row.findall("animation[@effect='slide']")
+            self.assertEqual([a.get('end') for a in slides], ['0,471'] * i)
+            self.assertEqual([a.get('condition') for a in slides], [
+                '!Integer.IsGreater(Window.Property(hub.focus),{}) + Integer.IsGreater(Container({}).NumItems,0)'
+                .format(j, 400 + j) for j in range(i)])
+            fade = row.find("animation[@effect='fade']")
+            self.assertEqual((fade.get('time'), fade.get('end')), ('0', '0'))
+            self.assertEqual(fade.get('condition'), 'Integer.IsGreater(Window.Property(hub.focus),{})'.format(i))
+            nav = row.find("control[@id='{}']".format(400 + i))
+            self.assertEqual(nav.findtext('onup'), '320' if i == 0 else str(399 + i))
+            self.assertEqual(nav.findtext('ondown'), 'noop' if i == len(rows) - 1 else str(401 + i))
 
 
 class WatchlistLoadingTest(KodiTestCase):

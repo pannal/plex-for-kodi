@@ -46,6 +46,11 @@ class GoHomeMixin():
 
         HOME.show()
 
+    def goRecommended(self, section_key):
+        HOME.selectRecommended(section_key)
+        self.closeWithCommand('HOME')
+        HOME.show()
+
     def goHomeRoot(self, *args, **kwargs):
         HOME.go_root = True
         self.closeWithCommand('HOME')
@@ -104,6 +109,7 @@ class SidebarMixin(object):
 
     def buildSidebar(self):
         from . import home
+        self._sidebarRevision = getattr(HOME, 'sidebarRevision', 0)
         active = self.sidebarSectionKey()
         search = kodigui.ManagedListItem(T(32431, 'Search'), iconImage='script.plex/buttons/search.png')
         search.setProperty('is.search', '1')
@@ -172,6 +178,8 @@ class SidebarMixin(object):
     def trackSidebarFocus(self, controlID):
         """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""
         if controlID == SIDEBAR_LIST_ID:
+            if self.sidebarList is not None and self._sidebarRevision != getattr(HOME, 'sidebarRevision', 0):
+                self.buildSidebar()
             setSidebarFocus('list')
         elif controlID in (SIDEBAR_GROUP_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
             setSidebarFocus('other')
