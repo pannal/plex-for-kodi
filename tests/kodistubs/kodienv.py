@@ -244,7 +244,7 @@ class KodiEnv(object):
             "version": self._addon_attr("version", "0.0.0"),
             "path": REPO_ROOT,
             "profile": "special://profile/addon_data/{0}/".format(self._addon_attr("id", "script.plexmod")),
-            "icon": os.path.join(REPO_ROOT, "pendulum.png"),
+            "icon": os.path.join(REPO_ROOT, "pendulum-violet.png"),
             "fanart": os.path.join(REPO_ROOT, "fanart.png"),
             "author": "pannal",
         }
