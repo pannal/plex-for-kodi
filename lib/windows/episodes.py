@@ -612,12 +612,18 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.initialized = True
 
     def selectPlayButton(self):
+        """Where a season opens, once its selected episode has loaded: Play, or the uno theme's episode list (its
+        button row a Down away below it). Never once the user has moved."""
         if self.closing:
             return
 
         if not self.fromWatchlist:
             selected = self.episodeListControl.getSelectedItem()
             if selected:
+                if self.unoButtons:
+                    if not self.hadUserInteraction:
+                        self.setCondFocusId(self.EPISODE_LIST_ID)
+                    return
                 set_focus = self.getPlayButtonID(selected, base=not self.currentItemLoaded
                                                  and self.PLAY_BUTTON_DISABLED_ID or None)
                 if self.getFocusId() == set_focus or self.hadUserInteraction:
