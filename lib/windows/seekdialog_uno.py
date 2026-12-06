@@ -66,7 +66,7 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
 
     # the top of the OSD: up from these closes it (onAction())
     OSD_TOP_IDS = (SeekDialog.SETTINGS_BUTTON_ID, SeekDialog.SUBTITLE_BUTTON_ID, SeekDialog.VS10_BUTTON_ID,
-                   SeekDialog.SKIP_MARKER_BUTTON_ID)
+                   SeekDialog.PREV_BUTTON_ID, SeekDialog.NEXT_BUTTON_ID, SeekDialog.SKIP_MARKER_BUTTON_ID)
 
     BAR_X = 232
     # the bar's mouse area, the template's timeline hitrect: 980-1024 round the 995-1003 bar, short of the buttons
@@ -445,6 +445,9 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
 
 
             if not self._ignoreInput:
+                if controlID in self.ROW_LIST_IDS and action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
+                    self.hideOSD()
+                    return
                 if self.scanAction(action, controlID):
                     return
 
@@ -793,6 +796,8 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
                         # currently seeking without the OSD, apply the seek
                         self._clickAppliedSeekAt = time.time()
                         self.doSeek()
+        elif controlID in (self.PREV_BUTTON_ID, self.NEXT_BUTTON_ID):
+            super(UnoSeekDialog, self).onClick(controlID)
         elif controlID == self.SETTINGS_BUTTON_ID:
             self.handleDialog(self.showSettings)
         elif controlID == self.SUBTITLE_BUTTON_ID:
@@ -1690,6 +1695,10 @@ class UnoSeekDialog(SeekDialog, SpoilersMixin):
         self._queueRowStale = True
 
         pq = self.handler.playlist
+        mode = util.getSetting('video_show_prevnext', 'eponly')
+        transport = mode == 'always' or (mode == 'eponly' and (is_show or pq))
+        self.setBoolProperty('nav.previous', transport and self.handler.hasPrev())
+        self.setBoolProperty('nav.next', transport and self.handler.hasNext())
         if pq:
             self.setProperty('has.playlist', '1')
             self.setProperty('pq.isRemote', pq.isRemote and '1' or '')
