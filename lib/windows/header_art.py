@@ -52,6 +52,20 @@ def _region_ink(values):
     return ink
 
 
+def _clock_crosses_edge(area, width):
+    """A two-tone band can cut through the digits even when both tones pass contrast."""
+    if width < 3:
+        return False
+    luminances = [_luminance(*pixel) for pixel in area]
+    for row in range(width, len(area), width):
+        steps = [b - a for a, b in zip(luminances[row - width:row], luminances[row:row + width])]
+        # A step in the same direction across most of the clock distinguishes
+        # a horizontal border from isolated highlights and detail in the art.
+        if max(sum(d >= 0.25 for d in steps), sum(d <= -0.25 for d in steps)) * 3 >= 2 * width:
+            return True
+    return False
+
+
 def solidInk(rgb):
     if not re.fullmatch('[a-fA-F0-9]{6}', rgb or ''):
         return ''
@@ -90,14 +104,18 @@ def headerInk(data, y_scale=1.0):
         y1 = max(0, min(h - 1, round(top + 42 * y_scale * scale)))
         y2 = min(h, max(y1 + 1, round(top + 85 * y_scale * scale)))
         return [pixels[i:i + 3] for y in range(y1, y2)
-                for i in range(3 * (y * w + x1), 3 * (y * w + x2), 3)]
+                for i in range(3 * (y * w + x1), 3 * (y * w + x2), 3)], x2 - x1
 
-    regions = (region(980, 1105), region(1127, 1220))
+    clock_area, clock_width = region(980, 1105)
+    logo_area, _ = region(1127, 1220)
+    regions = (clock_area, logo_area)
     values = [sorted(_luminance(*rgb) for rgb in area) for area in regions]
     clock, logo = inks = tuple(_region_ink(v) for v in values)
     contrast = [_weak_contrast(v, ink) for v, ink in zip(values, inks)]
     clear = min(contrast) >= 4.5
     if clear and clock == logo:
+        if clock == 'black' and _clock_crosses_edge(clock_area, clock_width):
+            return clock, logo, '66FFFFFF'  # 40% white over the edge and the texture behind the digits
         return clock, logo, ''
 
     # Prefer the lightest wash that gives both pieces of lettering a comfortable

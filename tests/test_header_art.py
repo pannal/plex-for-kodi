@@ -10,6 +10,16 @@ from lib.windows import header_art
 
 
 class HeaderContrastTest(unittest.TestCase):
+    def test_a_light_edge_through_the_clock_is_softened_even_when_black_ink_is_legible(self):
+        def art(border):
+            return b'P6\n96 54\n255\n' + b''.join(
+                bytes([225 if border(x, y) else 150]) * 3 for y in range(54) for x in range(96))
+
+        for border in (lambda x, y: y < 4, lambda x, y: y >= 4):
+            self.assertEqual(header_art.headerInk(art(border)), ('black', 'black', '66FFFFFF'))
+        for border in (lambda x, y: x < 78, lambda x, y: y < 4 and x == 78):
+            self.assertEqual(header_art.headerInk(art(border)), ('black', 'black', ''))
+
     def test_corner_tint_requires_poor_local_contrast_and_protects_the_other_label(self):
         def art(clock, logo):
             def colour(x):
