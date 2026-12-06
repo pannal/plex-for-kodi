@@ -96,6 +96,11 @@ class AnswerTest(DiscoveryTestCase):
 
         self.assertEqual(self.discovery.servers, [])
 
+    def test_an_answer_without_a_port_is_on_the_default_one(self):
+        self.discovery.onSocketEvent(answer(port=None), ('10.0.0.5', 32414))
+
+        self.assertEqual([c.address for c in self.discovery.servers[0].connections], ['http://10.0.0.5:32400'])
+
     def test_reading_a_field(self):
         message = answer()
 
@@ -173,6 +178,16 @@ class RunTest(DiscoveryTestCase):
 
         self.assertEqual(FakeSocket.instances[0].sent, [])
         self.manager.updateFromConnectionType.assert_not_called()
+
+    def test_every_discovery_broadcasts(self):
+        libUtil.setSetting('gdm_discovery', True)
+
+        for _ in range(2):
+            self.discovery.discover()
+            self.discovery.thread.join(5)
+
+        self.assertEqual([len(sock.sent) for sock in FakeSocket.instances], [1, 1])
+        self.assertEqual(self.manager.updateFromConnectionType.call_count, 2)
 
 
 class SwitchTest(DiscoveryTestCase):

@@ -687,3 +687,61 @@ class ManualConnectionsTest(ManagerTestCase):
                 manager.onManualConnectionsResponse(None, response, context)
 
         self.assertEqual(manager.serversByUuid, {})
+
+
+class TranscodeServerTest(ManagerTestCase):
+    """A synced selected server hands transcoding to the best reachable server that can do it."""
+
+    def setUp(self):
+        super().setUp()
+        self.cabin = Server('cabin', synced=True)
+        self.den = Server('den', owned=True)
+        self.friend = Server('friend')
+
+    def chosen(self, transcode_type, *servers):
+        manager = self.manager('', self.cabin, *servers)
+        manager.selectedServer = self.cabin
+        return manager.getTranscodeServer(transcode_type)
+
+    def test_a_server_that_transcodes_that_type(self):
+        self.den.supportsVideoTranscoding = True
+
+        self.assertIs(self.chosen('video', self.den), self.den)
+
+    def test_not_one_that_cant(self):
+        self.assertIs(self.chosen('video', self.den), self.cabin)
+
+    def test_any_type_the_best_reachable_server(self):
+        self.assertIs(self.chosen(None, self.friend, self.den), self.den)
+
+
+class ManualConnectionChangeTest(ManagerTestCase):
+    """Changed manual connections are all cleared; a selected server reached only through one stays selected."""
+
+    def attic(self, listed_elsewhere):
+        attic = Server('attic')
+        attic.activeConnection.sources = MANUAL
+        attic.keepAfterRefresh = listed_elsewhere
+        return attic
+
+    def changed(self, attic):
+        manager = self.manager('', attic)
+        manager.setSelectedServer(attic, force=True)
+        manager.onManualConnectionChange()
+        return manager
+
+    def test_a_server_reached_only_manually_stays_selected(self):
+        attic = self.attic(listed_elsewhere=False)
+        connection = attic.activeConnection
+
+        manager = self.changed(attic)
+
+        self.assertIs(manager.selectedServer, attic)
+        self.assertEqual((attic.activeConnection, attic.connections), (connection, [connection]))
+
+    def test_a_server_still_listed_is_left_as_it_is(self):
+        attic = self.attic(listed_elsewhere=True)
+
+        manager = self.changed(attic)
+
+        self.assertEqual((manager.selectedServer, attic.connections), (attic, []))

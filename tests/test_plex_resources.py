@@ -103,3 +103,15 @@ class ResourceTest(KodiTestCase):
                 ('http://10.0.0.5:32400', True, True, Connection.SOURCE_DISCOVERED),
             ],
         )
+
+    def test_a_lan_address_plex_tv_already_lists_isnt_added_twice(self):
+        alive = SimpleNamespace(is_alive=True, max_rtt=1)
+        with mock.patch.object(pnUtil, 'CHECK_LOCAL', True), mock.patch.dict(
+            plexconnection.LOCALS_SEEN, clear=True
+        ), mock.patch.object(plexconnection, 'ping', return_value=alive):
+            resource = plexresource.PlexResource(device(LOCAL_SECURE, LOCAL_PLAIN))
+
+        self.assertEqual(
+            [(c.address, c.sources) for c in resource.connections],
+            [(LOCAL_SECURE[2], Connection.SOURCE_MYPLEX), (LOCAL_PLAIN[2], Connection.SOURCE_MYPLEX)],
+        )
