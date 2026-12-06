@@ -13,7 +13,6 @@
        name - icon to redraw, must match one of the button PNGs (e.g. "info")
        string_id - the button's localized string ID. Build the lookup here because ibis treats
          quoted include arguments as literal text.
-       show_episode - append the episode number for a season card
        label_suffix_info - optional ListItem property name; when given, appends
          " <bullet> $INFO[Container(400).ListItem.Property(name)]" after label - used for Resume's
          dynamic time-left text, nothing else needs it
@@ -108,6 +107,6 @@
         <align>left</align>
         <aligny>center</aligny>
         <textcolor>FFFFFFFF</textcolor>
-        <label>$ADDON[{{ core.addon_id }} {{ string_id }}]{% if show_episode %} $INFO[Window.Property(play.episode)]{% endif %}{% if label_suffix_info %} &#8226; $INFO[Container(400).ListItem.Property({{ label_suffix_info }})]{% endif %}{% if label_suffix_wprop %} &#8226; $INFO[Window.Property({{ label_suffix_wprop }})]{% endif %}</label>
+        <label>$ADDON[{{ core.addon_id }} {{ string_id }}]{% if label_suffix_info %} &#8226; $INFO[Container(400).ListItem.Property({{ label_suffix_info }})]{% endif %}{% if label_suffix_wprop %} &#8226; $INFO[Window.Property({{ label_suffix_wprop }})]{% endif %}</label>
     </control>
 </control>
