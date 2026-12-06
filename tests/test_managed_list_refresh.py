@@ -131,6 +131,16 @@ class ReplaceItemsTest(KodiTestCase):
         self.assertEqual(self.show(spec()), [])
         self.assertEqual(self.native.selected, 3)
 
+    def test_replacing_a_paging_marker_clears_its_flags_on_the_native_item(self):
+        self.list.addItems([kodigui.ManagedListItem('Loading', properties={'is.end': '1', 'is.updating': '1'})])
+        self.list.replaceItem(0, kodigui.ManagedListItem('Next movie'))
+        tile = self.native.items[0]
+        self.assertEqual(tile.getLabel(), 'Next movie')
+        self.assertFalse(tile.getProperty('is.end'))
+        self.assertFalse(tile.getProperty('is.updating'))
+        self.assertEqual(self.native.writes[0], (0, 'setLabel', 'Next movie'))
+        self.assertEqual(len(self.native.writes), 3)
+
     def test_only_the_fields_that_changed_are_written(self):
         self.shownAndRefreshed(spec(changes={4: {'watched': '1'}}))
         writes = self.show(spec(changes={1: {'progress': 'progress/40.png'}, 2: {'thumb': ''},
