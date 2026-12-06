@@ -5,11 +5,13 @@ Shuffle and one Kodi settings row in place of PM4K's OSD buttons and rows, and i
 subtitles, Subtitle Delay and auto-sync. A seek that paused playback has the restarted stream play.
 """
 
+import os
 import weakref
 from types import SimpleNamespace
 from unittest import mock
 
 from kodienv import ENV
+from PIL import Image, ImageOps
 
 ENV.abort_requested = True
 from plexnet.signalsmixin import SignalsMixin  # noqa: E402
@@ -18,6 +20,20 @@ from lib.util import T  # noqa: E402
 from lib.windows import kodigui, playersettings, seekdialog, seekdialog_uno  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
+
+
+MODERN_BUTTONS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              'resources', 'skins', 'Main', 'media', 'script.plex', 'buttons', 'player', 'modern')
+
+
+class TransportIconsTest(KodiTestCase):
+    def test_previous_is_next_mirrored(self):
+        # the OSD's Previous/Next pair (and the music player's, music_player_buttons.xml.tpl) is one icon facing both
+        # ways, so the two show at the same size and in the same style as the row's other icons
+        with Image.open(os.path.join(MODERN_BUTTONS, 'next.png')) as nxt, \
+                Image.open(os.path.join(MODERN_BUTTONS, 'previous.png')) as prev:
+            self.assertEqual(prev.size, nxt.size)
+            self.assertEqual(prev.convert('RGBA').tobytes(), ImageOps.mirror(nxt.convert('RGBA')).tobytes())
 
 
 class OpenTest(KodiTestCase):
