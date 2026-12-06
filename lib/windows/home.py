@@ -4581,9 +4581,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         self.bottomItem = len(items) - 1
 
-        for x in range(len(items), 8):
-            mli = kodigui.ManagedListItem()
-            items.append(mli)
+        # Only the horizontal section menu uses padding. Each row on the sidebar can receive focus.
+        if not self.hasRail:
+            for _ in range(len(items), 8):
+                items.append(kodigui.ManagedListItem())
 
         self.lastSection = focus_section or home_section
         self.sectionList.reset()

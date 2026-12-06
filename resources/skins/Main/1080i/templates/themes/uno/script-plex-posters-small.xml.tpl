@@ -378,13 +378,13 @@
              overlay itself once it reflows into the list - see episode_button_label.xml.tpl. -->
         {% include template with name="play" & id=301 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback)) + [!String.IsEqual(Window(10000).Property(script.plex.item.type),collection) | String.IsEqual(Window.Property(media),collection)]" %}
         {% include ol with id=3010 & visible="Control.HasFocus(301)" & name="play" &
-            label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+            string_id=33020 & label_suffix_info="" &
             label_width=51 & pill_width=113 & group_width=69 &
             onleft=301 & onright=302
         %}
         {% include template with name="shuffle" & id=302 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback)) + [!String.IsEqual(Window(10000).Property(script.plex.item.type),collection) | String.IsEqual(Window.Property(media),collection)]" %}
         {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
-            label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
+            string_id=32935 & label_suffix_info="" &
             label_width=84 & pill_width=146 & group_width=102 &
             onleft=302 & onright=303
         %}
@@ -397,7 +397,7 @@
         <!-- No onright: 3040 is the last item in this row once visible (nothing follows it to
              route around), same as 304's own bare include above. -->
         {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="view" &
-            label="$ADDON[{{ core.addon_id }} 35063]" & label_suffix_info="" &
+            string_id=35063 & label_suffix_info="" &
             label_width=146 & pill_width=208 & group_width=164 &
             onleft=304
         %}

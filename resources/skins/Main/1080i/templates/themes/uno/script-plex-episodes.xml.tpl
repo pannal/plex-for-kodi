@@ -1109,7 +1109,7 @@
                              not live-confirmed for this specific case though, worth an explicit check. -->
                         {% include template with name="info" & id=304 & overlay=True & visible="!Container(400).ListItem.Property(is.season.card)" %}
                         {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="info" &
-                            label="$ADDON[{{ core.addon_id }} 35059]" & label_suffix_info="" &
+                            string_id=35059 & label_suffix_info="" &
                             label_width=92 & pill_width=154 & group_width=110 &
                             onleft=304 & onright=301
                         %}
@@ -1139,12 +1139,12 @@
                              string and shrinks these three ids to fit. play.episode is a window
                              property, not a ListItem one: it's resolved per season, not per row. -->
                         {% include ol with id=3010 & visible="[Control.HasFocus(301) | Control.HasFocus(306)] + String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="play" &
-                            label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+                            string_id=33020 & label_suffix_info="" &
                             label_width=51 & pill_width=113 & group_width=69 &
                             onleft=301 & onright=303
                         %}
                         {% include ol with id=3016 & visible="[Control.HasFocus(301) | Control.HasFocus(306)] + !String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="play" &
-                            label="$ADDON[{{ core.addon_id }} 33020] $INFO[Window.Property(play.episode)]" & label_suffix_info="" &
+                            string_id=33020 & show_episode=True & label_suffix_info="" &
                             label_width=161 & pill_width=223 & group_width=179 &
                             pill_id=3017 & label_id=3018 &
                             onleft=301 & onright=303
@@ -1159,12 +1159,12 @@
                              a lot of space for the common short case or clip the long one - first-pass
                              estimates below, needs the same precise measurement the other buttons got. -->
                         {% include ol with id=3180 & visible="Control.HasFocus(318) + String.IsEmpty(Container(400).ListItem.Property(is.season.card)) + !String.Contains(Container(400).ListItem.Property(resume.timeleft),h)" & name="resume" &
-                            label="$ADDON[{{ core.addon_id }} 32316]" & label_suffix_info="resume.timeleft" &
+                            string_id=32316 & label_suffix_info="resume.timeleft" &
                             label_width=208 & pill_width=270 & group_width=226 &
                             onleft=318 & onright=303
                         %}
                         {% include ol with id=3183 & visible="Control.HasFocus(318) + String.IsEmpty(Container(400).ListItem.Property(is.season.card)) + String.Contains(Container(400).ListItem.Property(resume.timeleft),h)" & name="resume" &
-                            label="$ADDON[{{ core.addon_id }} 32316]" & label_suffix_info="resume.timeleft" &
+                            string_id=32316 & label_suffix_info="resume.timeleft" &
                             label_width=237 & pill_width=299 & group_width=255 &
                             onleft=318 & onright=303
                         %}
@@ -1177,7 +1177,7 @@
                              at font10; 346 in InterUI.ttf) - the same string ShowWindow's own Resume overlay shows
                              (script-plex-seasons.xml.tpl), where it's now sized to match. -->
                         {% include ol with id=3186 & visible="Control.HasFocus(318) + !String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="resume" &
-                            label="$ADDON[{{ core.addon_id }} 32316] $INFO[Window.Property(play.episode)]" & label_suffix_info="resume.timeleft" &
+                            string_id=32316 & show_episode=True & label_suffix_info="resume.timeleft" &
                             label_width=347 & pill_width=409 & group_width=365 &
                             pill_id=3187 & label_id=3188 &
                             onleft=318 & onright=303
@@ -1190,12 +1190,12 @@
                             visible="!String.IsEmpty(Window.Property(current_item.loaded)) + !String.IsEmpty(Container(400).ListItem.Property(in.progress))"
                         %}
                         {% include ol with id=3190 & visible="Control.HasFocus(319) + String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="restart" &
-                            label="$ADDON[{{ core.addon_id }} 35061]" & label_suffix_info="" &
+                            string_id=35061 & label_suffix_info="" &
                             label_width=82 & pill_width=144 & group_width=100 &
                             onleft=319 & onright=303
                         %}
                         {% include ol with id=3196 & visible="Control.HasFocus(319) + !String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="restart" &
-                            label="$ADDON[{{ core.addon_id }} 35061] $INFO[Window.Property(play.episode)]" & label_suffix_info="" &
+                            string_id=35061 & show_episode=True & label_suffix_info="" &
                             label_width=192 & pill_width=254 & group_width=210 &
                             pill_id=3197 & label_id=3198 &
                             onleft=319 & onright=303
@@ -1206,12 +1206,12 @@
                              Seasons'. -->
                         {% include "includes/wl_add_remove_buttons.xml.tpl" with skip_children_card=True %}
                         {% include ol with id=3080 & visible="Control.HasFocus(308)" & name="watchlist" &
-                            label="$ADDON[{{ core.addon_id }} 35062]" & label_suffix_info="" &
+                            string_id=35062 & label_suffix_info="" &
                             label_width=181 & pill_width=243 & group_width=199 &
                             onleft=308 & onright=303
                         %}
                         {% include ol with id=3090 & visible="Control.HasFocus(309)" & name="watchlisted" &
-                            label="$ADDON[{{ core.addon_id }} 34011]" & label_suffix_info="" &
+                            string_id=34011 & label_suffix_info="" &
                             label_width=255 & pill_width=317 & group_width=273 &
                             onleft=309 & onright=303
                         %}
@@ -1220,7 +1220,7 @@
                              there's no separate Settings button. -->
                         {% include template with name="more" & id=303 & overlay=True %}
                         {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="more" &
-                            label="$ADDON[{{ core.addon_id }} 32307]" & label_suffix_info="" &
+                            string_id=32307 & label_suffix_info="" &
                             label_width=61 & pill_width=123 & group_width=79 &
                             onleft=303 & onright=""
                         %}
@@ -1231,7 +1231,7 @@
                             visible="Container(400).ListItem.Property(is.season.card)"
                         %}
                         {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
-                            label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
+                            string_id=32935 & label_suffix_info="" &
                             label_width=84 & pill_width=146 & group_width=102 &
                             onleft=302 & onright=""
                         %}

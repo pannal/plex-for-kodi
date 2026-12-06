@@ -130,7 +130,7 @@
             {% with attr = theme.pre_play.buttons & hitrect = theme.pre_play.buttons_hitrect & template = "includes/themed_button.xml.tpl" & ol = "includes/episode_button_label.xml.tpl" %}
                 {% include template with name="info" & id=304 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback))" %}
                 {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="info" &
-                    label="$ADDON[{{ core.addon_id }} 35059]" & label_suffix_info="" &
+                    string_id=35059 & label_suffix_info="" &
                     label_width=92 & pill_width=154 & group_width=110 &
                     onleft=304 & onright=302
                 %}
@@ -143,7 +143,7 @@
                      Ids as every button row's: Play 302, Resume 305, Restart 307 (PrePlayWindow, preplay.py). -->
                 {% include template with name="play" & id=302 & overlay=True & visible="String.IsEmpty(Window.Property(unavailable)) + String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(in.progress))" %}
                 {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="play" &
-                    label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+                    string_id=33020 & label_suffix_info="" &
                     label_width=51 & pill_width=113 & group_width=69 &
                     onleft=302 & onright=303
                 %}
@@ -154,36 +154,36 @@
                      without another property. label_suffix_wprop, not label_suffix_info: the time-left
                      text is a window property on this screen (see the block comment above). -->
                 {% include ol with id=3050 & visible="Control.HasFocus(305) + !String.Contains(Window.Property(resume.timeleft),h)" & name="resume" &
-                    label="$ADDON[{{ core.addon_id }} 32316]" & label_suffix_wprop="resume.timeleft" &
+                    string_id=32316 & label_suffix_wprop="resume.timeleft" &
                     label_width=208 & pill_width=270 & group_width=226 &
                     onleft=305 & onright=307
                 %}
                 {% include ol with id=3053 & visible="Control.HasFocus(305) + String.Contains(Window.Property(resume.timeleft),h)" & name="resume" &
-                    label="$ADDON[{{ core.addon_id }} 32316]" & label_suffix_wprop="resume.timeleft" &
+                    string_id=32316 & label_suffix_wprop="resume.timeleft" &
                     label_width=237 & pill_width=299 & group_width=255 &
                     onleft=305 & onright=307
                 %}
                 {% include template with name="restart" & id=307 & overlay=True & visible="String.IsEmpty(Window.Property(unavailable)) + String.IsEmpty(Window.Property(disable_playback)) + !String.IsEmpty(Window.Property(in.progress))" %}
                 {% include ol with id=3070 & visible="Control.HasFocus(307)" & name="restart" &
-                    label="$ADDON[{{ core.addon_id }} 35061]" & label_suffix_info="" &
+                    string_id=35061 & label_suffix_info="" &
                     label_width=82 & pill_width=144 & group_width=100 &
                     onleft=307 & onright=303
                 %}
                 {% include "includes/wl_dynamic_buttons.xml.tpl" %}
                 {% include template with name="trailer" & id=303 & overlay=True & visible="!String.IsEmpty(Window.Property(trailer.button))" %}
                 {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="trailer" &
-                    label="$ADDON[{{ core.addon_id }} 35064]" & label_suffix_info="" &
+                    string_id=35064 & label_suffix_info="" &
                     label_width=145 & pill_width=207 & group_width=163 &
                     onleft=303 & onright=308
                 %}
                 {% include "includes/wl_add_remove_buttons.xml.tpl" %}
                 {% include ol with id=3080 & visible="Control.HasFocus(308)" & name="watchlist" &
-                    label="$ADDON[{{ core.addon_id }} 35062]" & label_suffix_info="" &
+                    string_id=35062 & label_suffix_info="" &
                     label_width=181 & pill_width=243 & group_width=199 &
                     onleft=308 & onright=309
                 %}
                 {% include ol with id=3090 & visible="Control.HasFocus(309)" & name="watchlisted" &
-                    label="$ADDON[{{ core.addon_id }} 34011]" & label_suffix_info="" &
+                    string_id=34011 & label_suffix_info="" &
                     label_width=255 & pill_width=317 & group_width=273 &
                     onleft=309 & onright=306
                 %}
@@ -191,7 +191,7 @@
                      with this screen's own actions at the bottom; there's no separate Settings button. -->
                 {% include template with name="more" & id=306 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback))" %}
                 {% include ol with id=3060 & visible="Control.HasFocus(306)" & name="more" &
-                    label="$ADDON[{{ core.addon_id }} 32307]" & label_suffix_info="" &
+                    string_id=32307 & label_suffix_info="" &
                     label_width=61 & pill_width=123 & group_width=79 &
                     onleft=306 & onright=""
                 %}
