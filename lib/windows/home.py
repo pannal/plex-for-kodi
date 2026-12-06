@@ -4846,11 +4846,18 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     def pathMappingProbeCallback(self):
         with self.lock:
+            changed = False
             for mli in self.sectionList:
                 section = mli.dataSource
                 if section is None:
                     continue
-                mli.setBoolProperty('is.mapped.broken', section.mappingBroken)
+                broken = section.mappingBroken
+                if bool(mli.getProperty('is.mapped.broken')) != broken:
+                    mli.setBoolProperty('is.mapped.broken', broken)
+                    changed = True
+            if changed:
+                # the other screens' sidebars copy these rows (windowutils.SidebarMixin): redrawn on their next focus
+                self.sidebarRevision += 1
 
     def attributeCrossSectionHub(self, hub, section, is_home):
         """Set _displayTitle on a hub shown outside its source section, naming the source.
