@@ -222,7 +222,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                 self.resetPassoutProtection()
                 # user input means someone's actually watching
                 util.MONITOR.tv_standby = False
-                if action in(xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_CONTEXT_MENU):
+                if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_CONTEXT_MENU) and not self.hasPanel():
                     if not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(self.OPTIONS_GROUP_ID)):
                         if not util.addonSettings.fastBack or action == xbmcgui.ACTION_CONTEXT_MENU:
                             self.lastNonOptionsFocusID = self.lastFocusID

@@ -11,6 +11,7 @@
 {% endblock header %}
 {% block content %}
 <control type="group" id="50">
+    <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
     <!-- -377, not -300: this is the base offset for the whole hub-row ladder, and it is the only
          thing that can position the FIRST row - Roles is hub.focus tier 0 (preplay.py sets
          controlID - 400) and the first tier animation below is gated on hub.focus>0, so nothing
@@ -175,15 +176,18 @@
                 {% include ol with id=3090 & visible="Control.HasFocus(309)" & name="watchlisted" &
                     string_id=34011 & label_suffix_info="" &
                     label_width=255 & pill_width=317 & group_width=273 &
-                    onleft=309 & onright=306
+                    onleft=309 & onright_cond="Control.IsVisible(325)" & onright=325 & onright_else=306
                 %}
-                <!-- More: the More settings dialog (moreButtonClicked(), preplay.py) - the media settings
-                     with this screen's own actions at the bottom; there's no separate Settings button. -->
+                {% include template with name="settings" & id=325 & overlay=True & visible="String.IsEmpty(Window.Property(unavailable)) + String.IsEmpty(Window.Property(disable_playback))" %}
+                {% include ol with id=3250 & visible="Control.HasFocus(325)" & name="settings" &
+                    string_id=32925 & label_width=190 & pill_width=252 & group_width=208 & onleft=325 & onright=306
+                %}
+                <!-- Additional movie actions. -->
                 {% include template with name="more" & id=306 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback))" %}
                 {% include ol with id=3060 & visible="Control.HasFocus(306)" & name="more" &
                     string_id=32307 & label_suffix_info="" &
                     label_width=61 & pill_width=123 & group_width=79 &
-                    onleft=306 & onright=""
+                    onleft=306
                 %}
             {% endwith %}
 

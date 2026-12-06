@@ -107,6 +107,20 @@ class UnoSidebarTest(UnoTestCase, KodiTestCase):
         screen.goHome.assert_called_once_with('@server')
         self.assertFalse(screen.sidebarClicked(302))
 
+    def test_up_from_server_selects_the_last_row_and_back_goes_home(self):
+        screen = Screen(section_key='1')
+        screen.setupSidebar()
+        screen.getFocusId = lambda: windowutils.SIDEBAR_LIST_ID
+        select = screen.sidebarList.control.selectItem
+        select.reset_mock()
+        screen.trackSidebarFocus(windowutils.SIDEBAR_SERVER_BUTTON_ID)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
+        select.assert_called_once_with(3)
+        self.assertTrue(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
+        screen.goHomeRoot.assert_called_once()
+        screen.getFocusId = lambda: 302
+        self.assertFalse(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
+
     def test_an_items_library_key(self):
         self.assertEqual(windowutils.librarySectionKey(SimpleNamespace(librarySectionID=7)), '7')
         for item in (None, SimpleNamespace(), SimpleNamespace(librarySectionID='')):

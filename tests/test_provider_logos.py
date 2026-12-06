@@ -131,6 +131,28 @@ class ServerTypeLogoTemplateTest(KodiTestCase):
                     if theme in ('uno', 'uno-compact'):
                         self.assertTrue(any(SERVER_TYPE in c.findtext('texture', '') for c in controls[clock + 1:]))
 
+    def test_adaptive_wordmarks_keep_every_coloured_pixel_on_modern_home(self):
+        for provider in TYPES:
+            mask_path = 'script.plex/uno/masks/{}-wordmark.png'.format(provider)
+            with Image.open(os.path.join(MEDIA_DIR, mask_path)) as mask, \
+                    Image.open(os.path.join(MEDIA_DIR, 'script.plex/home', provider + '.png')) as original:
+                self.assertEqual(mask.size, original.size)
+                for i, (r, g, b, alpha) in enumerate(original.convert('RGBA').getdata()):
+                    if not alpha:
+                        continue
+                    x, y = i % original.width, i // original.width
+                    # The Plex chevron interlocks with its X. The other marks are left of the lettering.
+                    brand = r - b > 50 if provider == 'plex' else x < {'silo': 34, 'jellyfin': 64}[provider]
+                    self.assertEqual(mask.getpixel((x, y)), 255 if brand else 0, (provider, x, y))
+            for theme, windows in self.rendered.items():
+                logos = [c for c in logoImages(windows['home']) if c.find('texture').get('diffuse') == mask_path]
+                if theme in ('uno', 'uno-compact'):
+                    self.assertEqual(len(logos), 1)
+                    self.assertIn('String.IsEqual(Window.Property(wordmark.ink),black)', logos[0].findtext('visible'))
+                    self.assertIn(',{})'.format(provider), logos[0].findtext('visible'))
+                else:
+                    self.assertFalse(logos)
+
     def test_logos_keep_their_shape(self):
         # Silo's and Jellyfin's are not Plex's shape: fit them into its box, don't stretch them
         for theme, windows in self.rendered.items():

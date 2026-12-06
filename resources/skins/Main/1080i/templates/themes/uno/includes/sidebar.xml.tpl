@@ -29,7 +29,7 @@
         <focusedcolor>00000000</focusedcolor>
         <align>left</align>
         <aligny>center</aligny>
-        <onup>noop</onup>
+        <onup>{{ sidebar_server_id|default(9003) }}</onup>
         {% if sidebar_search_id %}<ondown>{{ sidebar_search_id }}</ondown>{% else %}<ondown>{{ sidebar_list_id|default(9001) }}</ondown>{% endif %}
         {% include "includes/sidebar_right.xml.tpl" %}
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
@@ -553,7 +553,7 @@
         <aligny>center</aligny>
         <onup>{{ sidebar_list_id|default(9001) }}</onup>
         {% include "includes/sidebar_right.xml.tpl" %}
-        <ondown>noop</ondown>
+        <ondown>{{ sidebar_user_id|default(9002) }}</ondown>
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>

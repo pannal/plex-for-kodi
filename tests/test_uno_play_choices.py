@@ -25,7 +25,7 @@ class PlayChoicesTest(KodiTestCase):
     def menu(self, win, select=None):
         def choose(rows, **kwargs):
             return next((row for row in rows if row['display'] == select), None)
-        with mock.patch.object(dropdown, 'showDropdown', side_effect=choose) as menu:
+        with mock.patch.object(dropdown, 'showDetailMenu', side_effect=choose) as menu:
             win.onAction(Act(xbmcgui.ACTION_CONTEXT_MENU))
         return [row['display'] for row in menu.call_args.args[0]]
 

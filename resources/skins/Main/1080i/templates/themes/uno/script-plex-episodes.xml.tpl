@@ -197,6 +197,7 @@
             <!-- the edition pill (includes/pp_meta_row.xml.tpl's): a show's edition, which Plex gives its seasons
                  and episodes too -->
             <control type="button">
+                <enable>false</enable>
                 <visible>!String.IsEmpty(Container(400).ListItem.Property(edition)) + String.IsEmpty(Container(400).ListItem.Property(unavailable))</visible>
                 <posx>23</posx>
                 <width>auto</width>
@@ -206,12 +207,14 @@
                 <aligny>top</aligny>
                 <focusedcolor>FFD2CCCE</focusedcolor>
                 <textcolor>FFD2CCCE</textcolor>
+                <disabledcolor>FFD2CCCE</disabledcolor>
                 <textoffsetx>10</textoffsetx>
                 <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturefocus>
                 <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturenofocus>
                 <label>$INFO[Container(400).ListItem.Property(edition)]</label>
             </control>
             <control type="button">
+                <enable>false</enable>
                 <visible>!String.IsEmpty(Container(400).ListItem.Property(remainingTime)) + String.IsEmpty(Container(400).ListItem.Property(unavailable))</visible>
                 <posx>23</posx>
                 <width>auto</width>
@@ -221,12 +224,14 @@
                 <aligny>top</aligny>
                 <focusedcolor>FFE5A00D</focusedcolor>
                 <textcolor>FFE5A00D</textcolor>
+                <disabledcolor>FFE5A00D</disabledcolor>
                 <textoffsetx>10</textoffsetx>
                 <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturefocus>
                 <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturenofocus>
                 <label>$INFO[Container(400).ListItem.Property(remainingTime)]</label>
             </control>
             <control type="button">
+                <enable>false</enable>
                 <visible>!String.IsEmpty(Container(400).ListItem.Property(unavailable))</visible>
                 <posx>0</posx>
                 <width>auto</width>
@@ -236,6 +241,7 @@
                 <aligny>top</aligny>
                 <focusedcolor>FFFFFFFF</focusedcolor>
                 <textcolor>FFFFFFFF</textcolor>
+                <disabledcolor>FFFFFFFF</disabledcolor>
                 <textoffsetx>10</textoffsetx>
                 <texturefocus colordiffuse="FFAC3223" border="8">script.plex/white-square-rounded.png</texturefocus>
                 <texturenofocus colordiffuse="FFAC3223" border="8">script.plex/white-square-rounded.png</texturenofocus>
@@ -304,55 +310,6 @@
             <autoscroll delay="2000" time="2000" repeat="10000">true</autoscroll>
             <label>$INFO[Container(400).ListItem.Property(summary)]</label>
         </control>
-        <!-- Invisible click/focus target laid directly over the summary textbox above - textboxes
-             have no click or focus of their own in Kodi, so this is a separate button control sized
-             and positioned to match it exactly, wired to summaryButtonClicked() (SUMMARY_BUTTON_ID,
-             episodes.py) - same recipe as Artist's/Seasons' own copy (script-plex-artist.xml.tpl/
-             script-plex-seasons.xml.tpl), which this was ported from. Blank label (matches
-             themed_button.xml.tpl's own convention) so nothing draws over the textbox's real text.
-             texturenofocus/texturefocus both "-" (explicit none, not just omitted - Kodi otherwise
-             falls back to its own default button look) - the focus highlight itself is the separate
-             image below instead, not this control's own texture, so it can be sized bigger than the
-             actual hit area. onup carries the 205/200 season-tab fallback the episode carousel
-             (400) used to have directly - that control's own onup now just points here instead, and
-             the season tabs' own ondown was repointed here too, both visiting this control in
-             top-to-bottom order on the way through. id=350, not 310: that collided with
-             includes/media_info_pills.xml.tpl's own video-pill background image (also id 310, live
-             in this same window) - live-reported as "the background does not extend the full length
-             of the label", since Control.setWidth() calls meant for that pill
-             (MediaInfoPillsMixin.resizeMediaInfoPills()) were hitting this button instead. -->
-        <control type="button" id="350">
-            <!-- No target when the focused episode has no summary: an enabled button over empty
-                 space is a focus stop that opens a blank popup. Every nav tag routing through it
-                 carries the same condition, so the chain closes up instead of dead-ending on a
-                 control that isn't there. Keyed off the episode row's own item, not a window
-                 property - this summary changes with the focused episode. -->
-            <visible>!String.IsEmpty(Container(400).ListItem.Property(summary))</visible>
-            <posx>53</posx>
-            <posy>{{ vscale(257) }}</posy>
-            <width>813</width>
-            <height>{{ vscale(90) }}</height>
-            <onup condition="Control.IsVisible(205)">205</onup>
-            <onup>9000</onup>
-            <ondown>400</ondown>
-            <onleft>9000</onleft>
-            <label> </label>
-            <texturenofocus>-</texturenofocus>
-            <texturefocus>-</texturefocus>
-        </control>
-        <!-- Focus highlight for 350 above, kept as its own image rather than that button's own
-             texturefocus so it can extend 5px past the button's own hit area on every side, matching
-             Artist's/Seasons' own copy. -->
-        <control type="image">
-            <visible>Control.HasFocus(350)</visible>
-            <posx>48</posx>
-            <posy>{{ vscale(252) }}</posy>
-            <width>823</width>
-            <height>{{ vscale(100) }}</height>
-            <colordiffuse>33FFFFFF</colordiffuse>
-            <texture border="10">script.plex/white-square-rounded.png</texture>
-        </control>
-
         <!-- The pills have their own line above the episode row, from the hero's left edge to the right inset. -->
         {% include "includes/media_info_pills.xml.tpl" with posx=53 & posy=425 & row_width=1722 & propref="Container(400).ListItem.Property" %}
 
@@ -419,9 +376,6 @@
             <usecontrolcoords>true</usecontrolcoords>
             <orientation>horizontal</orientation>
             <itemgap>0</itemgap>
-            <!-- 350 (the summary click-target), not straight to 205/200 - see the inner
-                 fixedlist's own identical copy of this fix, just below, for the full reasoning. -->
-            <onup condition="Control.IsVisible(350)">350</onup>
             <onup condition="Control.IsVisible(205)">205</onup>
             <onup>9000</onup>
             <!-- Two conditioned tags routing straight to the actual target button, not
@@ -460,12 +414,6 @@
                 <posy>{{ vscale(18) }}</posy>
                 <width>1875</width>
                 <height>{{ vscale(400) }}</height>
-                <!-- 350 (the summary click-target), not straight to 205/200: keeps that focus
-                     stop reachable from the episode row via remote/keyboard, not just mouse/touch -
-                     matching Seasons' own identical fix to its button row. The season-tab row
-                     fallback (205/200) this used to carry directly has moved up onto 350's own
-                     onup instead, one level further up the chain. -->
-                <onup condition="Control.IsVisible(350)">350</onup>
                 <onup condition="Control.IsVisible(205)">205</onup>
                 <onup>9000</onup>
                 <!-- Same fix as this row's own copy above - see its comment. -->
@@ -678,7 +626,7 @@
                             {% include "includes/episode_number.xml.tpl" %}
                             <control type="group">
                                 <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
-                                {% include "includes/watched_indicator.xml.tpl" with xoff=452 & uw_size=32 & wbg_w=32 & wbg_h=34 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
+                                {% include "includes/watched_indicator.xml.tpl" with xoff=464 & uw_size=26 & wbg_w=26 & wbg_h=27 & force_nowbg=True %}
                             </control>
                             <control type="group">
                                 <!-- Season card's own watched indicator - same include, xoff=326 instead of
@@ -876,7 +824,7 @@
                                 {% include "includes/episode_number.xml.tpl" %}
                                 <control type="group">
                                     <visible>String.IsEmpty(ListItem.Property(is.season.card))</visible>
-                                    {% include "includes/watched_indicator.xml.tpl" with xoff=452 & uw_size=32 & wbg_w=32 & wbg_h=34 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
+                                    {% include "includes/watched_indicator.xml.tpl" with xoff=464 & uw_size=26 & wbg_w=26 & wbg_h=27 & force_nowbg=True %}
                                 </control>
                                 <control type="group">
                                     <!-- Season card's own watched indicator - see itemlayout's own copy of
@@ -1030,11 +978,11 @@
                              of a single Play button, on request. The season card takes the same states
                              from its own episode (applySeasonCardPlayState(), episodes.py), its labels
                              naming that episode. -->
-                        {% include template with name="play" & id=301 & overlay=True & onleft=304 & onright=303 &
+                        {% include template with name="play" & id=301 & overlay=True & onleft=304 &
                             enable="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(in.progress))" &
                             visible="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(in.progress))"
                         %}
-                        {% include template with name="play" & id=306 & overlay=True & onleft=304 & onright=303 &
+                        {% include template with name="play" & id=306 & overlay=True & onleft=304 &
                                             visible="String.IsEmpty(Window.Property(current_item.loaded))"
                         %}
                         <!-- Two variants of this label, split on is.season.card: a real episode card
@@ -1051,15 +999,15 @@
                         {% include ol with id=3010 & visible="[Control.HasFocus(301) | Control.HasFocus(306)] + String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="play" &
                             string_id=33020 & label_suffix_info="" &
                             label_width=51 & pill_width=113 & group_width=69 &
-                            onleft=301 & onright=303
+                            onleft=301 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         {% include ol with id=3016 & visible="[Control.HasFocus(301) | Control.HasFocus(306)] + !String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="play" &
                             string_id=33020 & show_episode=True & label_suffix_info="" &
                             label_width=161 & pill_width=223 & group_width=179 &
                             pill_id=3017 & label_id=3018 &
-                            onleft=301 & onright=303
+                            onleft=301 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
-                        {% include template with name="resume" & id=318 & overlay=True & onleft=304 & onright=303 &
+                        {% include template with name="resume" & id=318 & overlay=True & onleft=304 &
                             visible="!String.IsEmpty(Window.Property(current_item.loaded)) + !String.IsEmpty(Container(400).ListItem.Property(in.progress))"
                         %}
                         <!-- Two variants, not one width covering both: remainingTimeToShortText() (util.py)
@@ -1071,12 +1019,12 @@
                         {% include ol with id=3180 & visible="Control.HasFocus(318) + String.IsEmpty(Container(400).ListItem.Property(is.season.card)) + !String.Contains(Container(400).ListItem.Property(resume.timeleft),h)" & name="resume" &
                             string_id=32316 & label_suffix_info="resume.timeleft" &
                             label_width=208 & pill_width=270 & group_width=226 &
-                            onleft=318 & onright=303
+                            onleft=318 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         {% include ol with id=3183 & visible="Control.HasFocus(318) + String.IsEmpty(Container(400).ListItem.Property(is.season.card)) + String.Contains(Container(400).ListItem.Property(resume.timeleft),h)" & name="resume" &
                             string_id=32316 & label_suffix_info="resume.timeleft" &
                             label_width=237 & pill_width=299 & group_width=255 &
-                            onleft=318 & onright=303
+                            onleft=318 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         <!-- One control for the season card, not the short/long pair above: its
                              width is measured and applied at runtime anyway (sizeSeasonCardPlayLabel(),
@@ -1090,25 +1038,25 @@
                             string_id=32316 & show_episode=True & label_suffix_info="resume.timeleft" &
                             label_width=347 & pill_width=409 & group_width=365 &
                             pill_id=3187 & label_id=3188 &
-                            onleft=318 & onright=303
+                            onleft=318 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         <!-- On the season card too, its label naming the episode it restarts (the card
                              doesn't name one, and it's that episode, not the season, that starts over):
                              "Restart S1E4", sized like its Resume (sizeSeasonCardPlayLabel(),
                              episodes.py). Worst case "Restart S12E345" = 188 measured (font10). -->
-                        {% include template with name="restart" & id=319 & overlay=True & onleft=318 & onright=303 &
+                        {% include template with name="restart" & id=319 & overlay=True & onleft=318 &
                             visible="!String.IsEmpty(Window.Property(current_item.loaded)) + !String.IsEmpty(Container(400).ListItem.Property(in.progress))"
                         %}
                         {% include ol with id=3190 & visible="Control.HasFocus(319) + String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="restart" &
                             string_id=35061 & label_suffix_info="" &
                             label_width=82 & pill_width=144 & group_width=100 &
-                            onleft=319 & onright=303
+                            onleft=319 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         {% include ol with id=3196 & visible="Control.HasFocus(319) + !String.IsEmpty(Container(400).ListItem.Property(is.season.card))" & name="restart" &
                             string_id=35061 & show_episode=True & label_suffix_info="" &
                             label_width=192 & pill_width=254 & group_width=210 &
                             pill_id=3197 & label_id=3198 &
-                            onleft=319 & onright=303
+                            onleft=319 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         <!-- Add to / Remove from watchlist (308/309, as on Seasons and Pre-play), a skipChildren
                              show's card only: that show never opens its own screen (opener.showClicked()), where the
@@ -1118,21 +1066,23 @@
                         {% include ol with id=3080 & visible="Control.HasFocus(308)" & name="watchlist" &
                             string_id=35062 & label_suffix_info="" &
                             label_width=181 & pill_width=243 & group_width=199 &
-                            onleft=308 & onright=303
+                            onleft=308 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         {% include ol with id=3090 & visible="Control.HasFocus(309)" & name="watchlisted" &
                             string_id=34011 & label_suffix_info="" &
                             label_width=255 & pill_width=317 & group_width=273 &
-                            onleft=309 & onright=303
+                            onleft=309 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
-                        <!-- More: the More settings dialog (moreButtonClicked(), episodes.py) - the episode's
-                             media settings with its actions at the bottom, or the season card's actions;
-                             there's no separate Settings button. -->
+                        {% include template with name="settings" & id=305 & overlay=True & visible="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(is.season.card)) + String.IsEmpty(Container(400).ListItem.Property(is.boundary))" %}
+                        {% include ol with id=3050 & visible="Control.HasFocus(305)" & name="settings" &
+                            string_id=32925 & label_width=190 & pill_width=252 & group_width=208 & onleft=305 & onright=303
+                        %}
+                        <!-- Additional actions for the selected episode or season card. -->
                         {% include template with name="more" & id=303 & overlay=True %}
                         {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="more" &
                             string_id=32307 & label_suffix_info="" &
                             label_width=61 & pill_width=123 & group_width=79 &
-                            onleft=303 & onright=""
+                            onleft=303 & onright=302
                         %}
                         <!-- Season-card-only, not every episode card (on request) - shuffles the whole
                              season/show (shuffleButtonClicked() - episodes.py), which only makes sense

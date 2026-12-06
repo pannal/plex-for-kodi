@@ -79,6 +79,9 @@ class HomeExitTest(KodiTestCase):
         win = home.HomeWindow.__new__(home.HomeWindow)
         win.getFocusId = lambda: win.USER_BUTTON_ID
         win.hasRail = True
+        win.sectionList = mock.Mock()
+        win.sectionList.getSelectedPos.return_value = 0
+        win.lastSection = home.home_section
         win._ignoreInput = win._skipNextAction = win._shuttingDown = win.changingServer = False
         win._goRootHoldUntil = 0
         win.confirmExit = mock.Mock(side_effect=TypeError('dialog allocation failed'))

@@ -18,9 +18,7 @@
              the same 20 for this type. -->
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
-            <!-- The whole card is hidden for the row's "See more" item (is.more) - see
-                 includes/hub_see_more_pill.xml.tpl, the sibling below that shows in its place. -->
-            <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
+            <visible>String.IsEmpty(ListItem.Property(is.end))</visible>
             <control type="image">
                 <posx>0</posx>
                 <posy>0</posy>
@@ -128,6 +126,5 @@
                 <label>$INFO[ListItem.Label2]</label>
             </control>
         </control>
-        {% include "includes/hub_see_more_pill.xml.tpl" with px=3 & py=98 %}
     </control>
 </itemlayout>

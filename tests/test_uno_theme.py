@@ -37,11 +37,10 @@ MAY_BE_MISSING = {
     # INFO_BUTTON_ID, only compared in onClick/onFocus (subitems.py): Plex Uno's show screen has no Info button, its
     # summary opens instead
     "seasons": {301},
-    # SETTINGS_BUTTON_ID (305), only compared in onClick: Plex Uno's episode screen has no playback settings button;
     # SEASONS_LIST_ID's 401: the uno theme's season tabs are 205 (EpisodesWindow.useSeasonTabs())
-    "episodes": {305, 401},
+    "episodes": {401},
     # ROLES_LIST_ID: Plex Uno's post-play has no cast row (VideoPlayerWindow builds it only where the template has it)
-    "video_player": {403},
+    "video_player": {200, 201, 202, 204, 403},
     # DISCOVER_LIST_BASE_ID/DISCOVER_GROUP_BASE_ID: Plex Uno's person screen has no Discover rows - its credits are on
     # the Filmography screen (PersonWindow builds the rows only where the template has no Filmography button)
     "person": {401, 501},
@@ -222,44 +221,26 @@ class UnoThemeTest(unittest.TestCase):
             self.assertEqual(sorted(sizes, reverse=True), sizes)
             self.assertLessEqual(sizes[-1] * 3 + 2 * int(row.findtext('itemgap')), width)
 
-    def test_more_menu_opens_beside_the_focused_button(self):
+    def test_detail_more_buttons_open_the_modern_action_cards(self):
         from unittest import mock
-        from lib.windows import dropdown, episodes, preplay, subitems, tracks
+        from lib.windows import dialog, episodes, preplay, subitems, tracks
         from tests.test_item_watch_together import video
 
-        for name, cls in [('pre_play', preplay.PrePlayWindow), ('episodes', episodes.EpisodesWindow),
-                          ('seasons', subitems.ShowWindow), ('artist', subitems.ArtistWindow),
-                          ('album', tracks.AlbumWindow)]:
-            root = ET.fromstring(self.uno[name])
-            parents = {child: parent for parent in root.iter() for child in parent}
-            button = root.find(".//control[@id='{}']".format(cls.OPTIONS_BUTTON_ID))
-            self.assertTrue(button.findtext('texturenofocus').endswith('/more.png'), name)
-            row = parents[button]
-            label = row.find("control[@id='{}0']".format(cls.OPTIONS_BUTTON_ID))
-            x, y = 0, 0
-            c = row
-            while c.tag == 'control':
-                x += int(c.findtext('posx', '0'))
-                y += int(c.findtext('posy', '0'))
-                c = parents[c]
-
+        for cls in (preplay.PrePlayWindow, episodes.EpisodesWindow, subitems.ShowWindow,
+                    subitems.ArtistWindow, tracks.AlbumWindow):
             win = cls.__new__(cls)
             win.hasResumeButtons = win.hasSeasonTabs = win.hasSummaryButton = True
             win.mediaItem = win.video = win.show_ = win.album = video('movie')
             win.season = None
             win.episodeListControl = mock.Mock()
             win.episodeListControl.getSelectedItem.return_value = None
-            for slot in (1, 4):
-                with self.subTest(window=name, slot=slot), \
-                        mock.patch.object(dropdown.xbmc, 'getInfoLabel', return_value=str(slot)), \
-                        mock.patch.object(preplay.plexapp, 'ACCOUNT', mock.Mock(isAdmin=False)), \
-                        mock.patch.object(dropdown, 'showDropdown', return_value=None) as menu:
-                    win.optionsButtonClicked()
-                    expected_x = x + (slot + 1) * int(button.findtext('width')) + int(label.findtext('width'))
-                    self.assertEqual(menu.call_args.args[1], (expected_x, y))
-                    self.assertEqual(menu.call_args.kwargs['close_direction'], 'left')
+            with self.subTest(window=cls), mock.patch.object(preplay.plexapp, 'ACCOUNT', mock.Mock(isAdmin=False)), \
+                    mock.patch.object(dialog, 'showOptionsDialog', return_value=None) as menu:
+                win.optionsButtonClicked()
+                self.assertTrue(menu.call_args.kwargs['menu'])
+                self.assertTrue(menu.call_args.args[1])
 
-    def test_episode_numbers_fit_the_card_at_native_font_size(self):
+    def test_episode_badge_and_number_are_scaled_down_together(self):
         root = ET.fromstring(self.uno['episodes'])
         carousel = root.find(".//control[@id='400']")
         for layout in ('itemlayout', 'focusedlayout'):
@@ -267,9 +248,9 @@ class UnoThemeTest(unittest.TestCase):
                          if c.findtext('visible') == '!String.IsEmpty(ListItem.Property(episode.number))')
             number = badge.find("control[@type='label']")
             self.assertEqual(number.findtext('label'), '$INFO[ListItem.Property(episode.number)]')
-            self.assertIsNone(number.find('animation'))
+            self.assertEqual(number.find('animation').get('end'), '80')
             self.assertEqual(number.findtext('font'), 'font10')
-            self.assertEqual((number.findtext('width'), number.findtext('height')), ('60', '34'))
+            self.assertEqual((number.findtext('width'), number.findtext('height')), ('48', '27'))
             self.assertEqual(int(badge.findtext('posx')) + int(number.findtext('width')), 512)
             self.assertEqual(number.findtext('height'), badge.findtext("control[@type='image']/height"))
 

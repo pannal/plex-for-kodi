@@ -75,15 +75,27 @@ class SeasonTabsTest(UnoTestCase, KodiTestCase):
             return [(nav.get('condition'), nav.text) for nav in root.find(".//control[@id='{}']".format(cid))
                     .findall(direction)]
 
-        self.assertEqual(targets(205, 'ondown'), [('Control.IsVisible(350)', '350'), (None, '400')])
-        self.assertEqual(targets(400, 'onup')[:2], [('Control.IsVisible(350)', '350'), ('Control.IsVisible(205)', '205')])
-        self.assertEqual(targets(350, 'onup')[0], ('Control.IsVisible(205)', '205'))
-        self.assertEqual(targets(350, 'ondown'), [(None, '400')])
+        self.assertIsNone(root.find(".//control[@id='350']"))
+        self.assertEqual(targets(205, 'ondown'), [(None, '400')])
+        self.assertEqual(targets(400, 'onup'), [('Control.IsVisible(205)', '205'), (None, '9000')])
         self.assertEqual(targets(300, 'ondown'), [('Control.IsVisible(502)', '402'),
                                                   ('Control.IsVisible(503)', '403'),
                                                   ('Control.IsVisible(504)', '404'), (None, 'noop')])
         self.assertIn(('Control.IsVisible(301)', '301'), targets(403, 'onup'))
         self.assertEqual(targets(205, 'onup'), [(None, 'noop')])
+
+    def test_initial_fill_and_refresh_share_the_tab_model(self):
+        win = window()
+        win.hasSeasonTabs = win.manuallySelectedSeason = True
+        show = mock.Mock()
+        show.seasons.return_value = [season('1'), season('2'), season('3')]
+        win.fillEpisodeSeasons(show)
+        self.assertEqual(win.seasonsListControl.selected.dataSource.ratingKey, '2')
+        win.seasonsListControl.setSelectedItemByPos(3)
+        win.fillEpisodeSeasons(show, update=True, seasons=show.seasons.return_value)
+        self.assertEqual(win.seasonsListControl.selected.dataSource.ratingKey, '3')
+        self.assertEqual(win.seasonsListControl[2].getProperty('current'), '1')
+        show.seasons.assert_called_once_with()
 
     def test_one_season_no_tabs(self):
         win = window()

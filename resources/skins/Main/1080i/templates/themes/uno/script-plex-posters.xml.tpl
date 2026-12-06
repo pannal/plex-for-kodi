@@ -115,7 +115,7 @@
                         </control>
                         {% include "includes/watched_indicator.xml.tpl" with xoff=240 & uw_size=48 & wbg_w=34.4 & wbg_h=34.4 & with_count=True & scale="medium" %}
                         <control type="label">
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(371) }}</posy>
                             <width>240</width>

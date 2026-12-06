@@ -95,6 +95,10 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, window
     def onFocus(self, controlID):
         self.trackSidebarFocus(controlID)
 
+    def onAction(self, action):
+        if not self.backFromSidebar(action):
+            super(GenreBrowserWindow, self).onAction(action)
+
     def onClick(self, controlID):
         if self.sidebarClicked(controlID):
             return

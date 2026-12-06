@@ -128,7 +128,7 @@
                         {% include "includes/watched_indicator.xml.tpl" with xoff=144 & uw_size=38.4 & wbg_w=27.5 & wbg_h=27.5 & count_zoom=32 & with_count=True & scale="small" %}
                         <control type="label">
                             <visible>String.IsEmpty(ListItem.Property(subtitle)) + !String.IsEmpty(ListItem.Property(year))</visible>
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(218) }}</posy>
                             <width>144</width>
@@ -140,7 +140,7 @@
                         </control>
                         <control type="label">
                             <visible>String.IsEmpty(ListItem.Property(subtitle)) + String.IsEmpty(ListItem.Property(year))</visible>
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(218) }}</posy>
                             <width>144</width>
@@ -251,7 +251,7 @@
                             <control type="label">
                                 <visible>String.IsEmpty(ListItem.Property(subtitle)) + !String.IsEmpty(ListItem.Property(year))</visible>
                                 <scroll>true</scroll>
-                                <scrollspeed>15</scrollspeed>
+                                <scrollspeed>35</scrollspeed>
                                 <posx>0</posx>
                                 <posy>{{ vscale(218) }}</posy>
                                 <width>144</width>
@@ -264,7 +264,7 @@
                             <control type="label">
                                 <visible>String.IsEmpty(ListItem.Property(subtitle)) + String.IsEmpty(ListItem.Property(year))</visible>
                                 <scroll>true</scroll>
-                                <scrollspeed>15</scrollspeed>
+                                <scrollspeed>35</scrollspeed>
                                 <posx>0</posx>
                                 <posy>{{ vscale(218) }}</posy>
                                 <width>144</width>
@@ -277,7 +277,7 @@
                             <control type="label">
                                 <visible>!String.IsEmpty(ListItem.Property(subtitle))</visible>
                                 <scroll>true</scroll>
-                                <scrollspeed>15</scrollspeed>
+                                <scrollspeed>35</scrollspeed>
                                 <posx>0</posx>
                                 <posy>{{ vscale(218) }}</posy>
                                 <width>144</width>

@@ -71,7 +71,7 @@
         <onup>noop</onup>
         <ondown>noop</ondown>
         <onleft>noop</onleft>
-        <onright>101</onright>
+        <onright>{% if settings_tree %}noop{% else %}101{% endif %}</onright>
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
@@ -85,6 +85,9 @@
             </control>
             <control type="group">
                 <visible>String.IsEmpty(ListItem.Property(group))</visible>
+                {% if settings_tree %}
+                <animation effect="fade" end="45" time="0" condition="!String.IsEmpty(ListItem.Property(disabled))">Conditional</animation>
+                {% endif %}
                 <control type="image">
                     <posx>0</posx>
                     <posy>{{ vscale(3) }}</posy>
@@ -206,6 +209,9 @@
             </control>
             <control type="group">
                 <visible>String.IsEmpty(ListItem.Property(group))</visible>
+                {% if settings_tree %}
+                <animation effect="fade" end="45" time="0" condition="!String.IsEmpty(ListItem.Property(disabled))">Conditional</animation>
+                {% endif %}
                 <control type="image">
                     <posx>0</posx>
                     <posy>{{ vscale(3) }}</posy>

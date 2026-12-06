@@ -151,6 +151,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     RESTART_BUTTON_ID = 307
     hasResumeButtons = False  # set in onFirstInit() from the template
     TRAILER_BUTTON_ID = 303
+    STREAM_SETTINGS_BUTTON_ID = 325
     SETTINGS_BUTTON_ID = 305
     OPTIONS_BUTTON_ID = 306
     MEDIA_BUTTON_ID = 307
@@ -311,6 +312,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.focusPlayButton()
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
             controlID = self.getFocusId()
 
@@ -422,7 +425,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.showAudioPlayer()
         elif controlID == self.INFO_BUTTON_ID:
             self.infoButtonClicked()
-        elif controlID == self.SETTINGS_BUTTON_ID:
+        elif controlID == self.SETTINGS_BUTTON_ID or (self.hasResumeButtons and controlID == self.STREAM_SETTINGS_BUTTON_ID):
             self.settingsButtonClicked()
         elif controlID == self.TRAILER_BUTTON_ID:
             self.openItem(item=self.trailer)
@@ -536,7 +539,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         # if False:
         #     options.append({'key': 'add_to_playlist', 'display': 'Add To Playlist'})
         if self.hasResumeButtons:
-            pos = dropdown.actionRowMenuPosition(105, 585)
+            choice = dropdown.showDetailMenu(options)
         else:
             x = 880
             if not util.getGlobalProperty('hide.resume'):
@@ -544,7 +547,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             if self.getProperty('trailer.button'):
                 x += 106
             pos = (x, 618)
-        choice = dropdown.showDropdown(options, pos, close_direction='left')
+            choice = dropdown.showDropdown(options, pos, close_direction='left')
         if not choice:
             return
 
@@ -588,7 +591,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             if self.video.mediaChoice and media.id == self.video.mediaChoice.media.id:
                 ind = 'script.plex/home/device/check.png'
             options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
-        choice = dropdown.showDropdown(options, header=T(32450, 'Choose Version'), with_indicator=True)
+        heading = T(32450, 'Choose Version')
+        if self.hasResumeButtons:
+            choice = dropdown.showDetailMenu(options, heading=heading)
+        else:
+            choice = dropdown.showDropdown(options, header=heading, with_indicator=True)
         if not choice:
             return False
 
@@ -884,7 +891,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if not skip_bg:
             self.updateBackgroundFrom(self.video)
         self.setProperty('title', self.video.title)
-        self.setProperty('clear.logo', util.clearLogoFrom(self.video, *self.CLEAR_LOGO_DIM))
+        tall_logo = self.hasResumeButtons
+        logo_size = util.scaleResolution(722, 162) if tall_logo else self.CLEAR_LOGO_DIM
+        self.setProperty('clear.logo', util.clearLogoFrom(self.video, *logo_size, allow_tall=tall_logo))
         self.setProperty('duration', self.video.duration and util.durationToText(self.video.duration.asInt()))
         self.setSummary(self.video.summary.strip().replace('\t', ' '))
         self.setProperty('unwatched', not self.video.isWatched and '1' or '')

@@ -1,8 +1,5 @@
 """
-The uno theme's "See more" grids (Plex Uno's, lib/windows/see_more.py): a Home row's See more pill opens the row's
-every item in a grid of the row's own tile shape, with the grid's own caption lines (lib/windows/grid_labels.py). The
-grid holds a placeholder per item at once and fetches them a chunk at a time around focus. PM4K's themes keep the row's
-end tile loading more in place.
+Home rows page in place. Modern's context menu can also open a grid of the hub's items.
 """
 
 import datetime
@@ -205,17 +202,13 @@ class HubGridTest(UnoTestCase, KodiTestCase):
         self.assertFalse(win.backToFirst())
 
 
-class HomePillTest(KodiTestCase):
-    """Home's See more pill: the grid under the uno theme, more loaded in place under PM4K's."""
-
+class HomePagingTest(KodiTestCase):
     def window(self, rail):
         win = home.HomeWindow.__new__(home.HomeWindow)
         win.hasRail = rail
         row = hub(130, [Item('movie')])
         row.more = Value('1')
-        pill = home.kodigui.ManagedListItem('')
-        pill.setBoolProperty('is.end', True)
-        pill.setBoolProperty('is.more', True)
+        pill = win.createHubEndItem()
         control = mock.Mock()
         control.getSelectedItem.return_value = pill
         control.dataSource = row
@@ -227,19 +220,77 @@ class HomePillTest(KodiTestCase):
 
     def test_uno_opens_the_rows_grid(self):
         win, row = self.window(rail=True)
-        win.openWindow = mock.Mock()
-        win.hubItemClicked(400)
-        cls, kwargs = win.openWindow.call_args[0][0], win.openWindow.call_args[1]
+        win.processCommand = mock.Mock()
+        with mock.patch.object(home.opener, 'handleOpen', return_value='HOME:1') as opened:
+            win.hubItemClicked(400)
+            opened.assert_not_called()
+            win.openSeeMore(row)
+        win.processCommand.assert_called_once_with('HOME:1')
+        cls, kwargs = opened.call_args[0][0], opened.call_args[1]
         self.assertIs(cls, see_more.PosterGridWindow)
         self.assertIs(kwargs['hub'], row)
 
-    def test_uno_doesnt_load_more_on_focus(self):
+    def test_moving_right_prefetches_once_across_the_page_boundary(self):
+        win, _row = self.window(rail=True)
+        control = win.hubControls[0]
+        pill = control.getSelectedItem()
+        tile = home.kodigui.ManagedListItem('Tenth movie')
+        control.items = [tile] * 10 + [pill]
+        control.size.return_value = len(control.items)
+        control.getSelectedPos.return_value = 3
+        control.getViewPosition.return_value = 2
+        win.getProperty = mock.Mock(return_value='poster')
+        control.getSelectedItem.return_value = tile
+        win.cleanTasks = win.updateBackgroundFrom = mock.Mock()
+        win.tasks = []
+        with mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as added:
+            win.checkHubItem(400, home.xbmcgui.ACTION_MOVE_RIGHT)
+            control.getSelectedItem.return_value = pill
+            win.checkHubItem(400, home.xbmcgui.ACTION_MOVE_RIGHT)
+        added.assert_called_once_with(win.tasks[0])
+        control.selectItem.assert_not_called()
+
+    def test_wide_rows_wait_for_their_own_viewport_to_approach_the_page_end(self):
+        win, _row = self.window(rail=True)
+        control = win.hubControls[0]
+        marker = control.getSelectedItem()
+        control.items = [home.kodigui.ManagedListItem('Episode')] * 10 + [marker]
+        win.getProperty = mock.Mock(return_value='ar16x9')
+        win._loadHubPage = mock.Mock()
+        control.getViewPosition.return_value = 1
+        win._prefetchVisibleHub(control, 4)
+        win._loadHubPage.assert_not_called()
+        win._prefetchVisibleHub(control, 5)
+        win._loadHubPage.assert_called_once_with(control, marker)
+
+    def test_appending_restores_the_live_selection_after_kodi_resets_it(self):
+        win, row = self.window(rail=True)
+        control = win.hubControls[0]
+        control.size.return_value = 11
+        control.getSelectedPos.return_value = 8
+        control.addItems.side_effect = lambda _: setattr(control.getSelectedPos, 'return_value', 0)
+        row.more = mock.Mock()
+        row.more.asBool.return_value = True
+        row.is_watchlist = False
+        row.title = 'Movies'
+        win.lastFocusID = 400
+        win.backgroundSet = True
+        win.setProperty = win.updateBackgroundFrom = mock.Mock()
+        win.createListItem = lambda obj, wide: home.kodigui.ManagedListItem(obj.title, data_source=obj)
+        film = SimpleNamespace(type='movie', title='Movie eleven', cachable=False)
+        with mock.patch.object(home.util, 'getSetting', return_value=False), mock.patch.object(
+                home.plexapp.util.INTERFACE, 'getRCBaseKey', return_value='server', create=True):
+            win._showHub(row, hubitems=[film], identifier=row.hubIdentifier, index=0)
+        self.assertIs(control.replaceItem.call_args.args[1].dataSource, film)
+        control.selectItem.assert_called_once_with(8)
+
+    def test_arriving_directly_on_the_loading_tile_also_extends(self):
         win, _row = self.window(rail=True)
         win.cleanTasks = mock.Mock()
         win.tasks = []
         with mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as added:
             win.checkHubItem(400)
-        added.assert_not_called()
+        added.assert_called_once()
 
     def test_pm4k_loads_more_on_focus(self):
         win, _row = self.window(rail=False)

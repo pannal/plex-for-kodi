@@ -68,6 +68,23 @@ class RowsTest(KodiTestCase):
         self.assertEqual(p.settingRow(choice), (choice, ('L', 'Ex'), False, {'more': '1'}))
 
 
+    def test_right_enters_a_category_left_closes_and_disabled_rows_do_not_activate(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg.getFocusId = lambda: dlg.OPTIONS_LIST_ID
+        row = kodigui.ManagedListItem('Category')
+        row.setProperty('more', '1')
+        dlg.optionsList = mock.Mock()
+        dlg.optionsList.getSelectedItem.return_value = row
+        dlg.doClose = mock.Mock()
+        with mock.patch.object(dialog.SelectDialog, 'setChoice') as activate:
+            dlg.onAction(xbmcgui.ACTION_MOVE_RIGHT)
+            activate.assert_called_once_with()
+            row.setProperty('disabled', '1')
+            dlg.onClick(dlg.OPTIONS_LIST_ID)
+            activate.assert_called_once_with()
+        dlg.onAction(xbmcgui.ACTION_MOVE_LEFT)
+        dlg.doClose.assert_called_once_with()
+
 class PickersTest(KodiTestCase):
     def test_the_servers_hidden_sections_and_settings_stay_hidden(self):
         shown = Setting('shown', 'BOOL', False)

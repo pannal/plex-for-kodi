@@ -8,9 +8,7 @@
              peek-above's crop no longer needs a manual per-type posy override here. -->
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
-            <!-- The whole card is hidden for the row's "See more" item (is.more) - see
-                 includes/hub_see_more_pill.xml.tpl, the sibling below that shows in its place. -->
-            <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
+            <visible>String.IsEmpty(ListItem.Property(is.end))</visible>
             <animation effect="zoom" start="100" end="104" time="100" center="120,{{ vscale(180) }}" reversible="false">Focus</animation>
             <animation effect="zoom" start="104" end="100" time="100" center="120,{{ vscale(180) }}" reversible="false">UnFocus</animation>
             <posx>0</posx>
@@ -83,6 +81,5 @@
                 <colordiffuse>FFE9A20D</colordiffuse>
             </control>
         </control>
-        {% include "includes/hub_see_more_pill.xml.tpl" with px=3 & py=158 & focused=True %}
     </control>
 </focusedlayout>

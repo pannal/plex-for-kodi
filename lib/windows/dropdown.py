@@ -623,11 +623,19 @@ class CardListDialog(DropdownHeaderDialog):
         DropdownHeaderDialog.setChoice(self)
 
 
-def actionRowMenuPosition(left, top):
-    """Place More just beyond its expanded focus pill in the horizontal action row."""
-    slot = int(xbmc.getInfoLabel('Container(300).Position') or 0)
-    # Each visible button occupies 70px. The More label reserves another 79px.
-    return left + (slot + 1) * 70 + 79, util.vscalei(top)
+def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None):
+    """Show plain detail actions using the Modern option cards. Keep each action's original payload."""
+    from . import dialog
+    rows = []
+    divider = False
+    for option in options:
+        if option is SEPARATOR:
+            divider = bool(rows)
+            continue
+        rows.append((option, option['display'], bool(option.get('indicator')), {'divider': '1'} if divider else {}))
+        divider = False
+    return dialog.showOptionsDialog(heading or util.T(33021, 'Choose action'), rows, menu=True, trim=False,
+                                    non_playback=non_playback, selected_idx=selected_idx)
 
 
 def showDropdown(

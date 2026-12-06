@@ -602,8 +602,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.reloadItems(items=reload_items, with_progress=True, skip_progress_for=skip_progress_for,
                          set_item_info=True)
         if not self._playbackReturning:
-            self.postpone_simple(self.fillSeasons, self.show_, seasonsFilter=lambda x: len(x) > 1,
-                                 selectSeason=self.season, update=True, do_focus=not self.manuallySelectedSeason)
+            self.postpone_simple(self.fillEpisodeSeasons, self.show_, update=True)
 
     def postSetup(self, select_play_button=True):
         self.checkForHeaderFocus(xbmcgui.ACTION_MOVE_DOWN, initial=True)
@@ -669,7 +668,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         # postpone less important tasks
         self.batch_simple([
-            (self.fillSeasons, (self.show_,), dict(seasonsFilter=lambda x: len(x) > 1, selectSeason=self.season)),
+            (self.fillEpisodeSeasons, (self.show_,), None),
             (self.fillExtras, None, None),
             (self.fillRelated, None, None),
             (self.fillRoles, None, None),
@@ -841,6 +840,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.episode = None
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) and \
                     (self.debouncing or (not self.initialized and not self.currentItemLoaded)):
@@ -1022,22 +1023,34 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.hasSeasonTabs = True
             self.SEASONS_LIST_ID = self.SEASON_TABS_LIST_ID
 
-    def fillSeasonTabs(self, seasons):
+    def fillEpisodeSeasons(self, show, update=False, seasons=None):
+        if self.hasSeasonTabs:
+            if seasons is None:
+                seasons = show.seasons()
+            self.fillSeasonTabs(seasons or [], preserve_selection=update and self.manuallySelectedSeason)
+        else:
+            self.fillSeasons(show, seasonsFilter=lambda rows: len(rows) > 1, selectSeason=self.season,
+                             update=update, do_focus=not update or not self.manuallySelectedSeason, seasons=seasons)
+
+    def fillSeasonTabs(self, seasons, preserve_selection=False):
         """The uno theme's season tabs: Show, then every season, this one marked and selected; none for a show of one
         season."""
         items = []
-        current = None
+        selected = self.seasonsListControl.getSelectedItem() if preserve_selection else None
+        target = getattr(selected.dataSource, 'ratingKey', None) if selected else self.season.ratingKey
+        current = 0
         if len(seasons) > 1:
             items.append(kodigui.ManagedListItem(T(35058, 'Show')))
             for season in seasons:
                 mli = kodigui.ManagedListItem(season.title or '', data_source=season)
-                if season == self.season:
+                if season.ratingKey == self.season.ratingKey:
                     mli.setBoolProperty('current', True)
+                if season.ratingKey == target:
                     current = len(items)
                 items.append(mli)
         self.seasonsListControl.reset()
         self.seasonsListControl.addItems(items)
-        if current is not None:
+        if items:
             self.seasonsListControl.setSelectedItemByPos(current)
 
     def goToShow(self):
@@ -1088,15 +1101,21 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         elif controlID == self.SEARCH_BUTTON_ID:
             self.searchButtonClicked()
         elif controlID == self.SEASONS_LIST_ID:
-            if self.fromWatchlist:
+            if self.fromWatchlist and not self.hasSeasonTabs:
                 return
             mli = self.seasonsListControl.getSelectedItem()
             if not mli:
                 return
-            item = mli.dataSource
-            if item is None:  # the uno theme's Show tab
+            season = mli.dataSource
+            if self.hasSeasonTabs and season is not None and season.ratingKey == self.season.ratingKey:
+                self.setCondFocusId(self.EPISODE_LIST_ID)
+            elif self.fromWatchlist:
+                self.processCommand(opener.open(season if season is not None else self.show_,
+                                                from_watchlist=True, is_watchlisted=self.is_watchlisted,
+                                                directly_from_watchlist=self.directlyFromWatchlist))
+            elif season is None:
                 self.goToShow()
-            elif item != self.season:
+            elif season != self.season:
                 self.openItem(self.seasonsListControl, came_from=self.season.parentRatingKey)
             else:
                 self.setCondFocusId(self.EPISODE_LIST_ID)
@@ -1296,7 +1315,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def settingsButtonClicked(self):
         mli = self.episodeListControl.getSelectedItem()
-        if not mli or mli.getProperty("is.boundary"):
+        if not mli or mli.dataSource is None or mli.getProperty("is.boundary"):
             return
 
         episode = mli.dataSource
@@ -1517,20 +1536,21 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if 'items' in util.getSetting('cache_requests'):
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
-        pos = (500, util.vscalei(620))
-        bottom = False
-        if from_item:
-            viewPos = self.episodeListControl.getViewPosition()
-            optsLen = len(list(filter(None, options)))
-            # dropDown handles any overlap with the right window boundary, so we don't need to care here
-            pos = (
-                (((viewPos + 1) * 359) - 100),
-                util.vscalei(649) if optsLen < 7 else 649 - util.vscalei(66) * (optsLen - 6))
-        elif self.hasSeasonTabs:
-            pos = dropdown.actionRowMenuPosition(123, 940)
+        pos = None
+        if self.hasSeasonTabs:
+            choice = dropdown.showDetailMenu(options)
+        else:
+            pos = (500, util.vscalei(620))
+            if from_item:
+                viewPos = self.episodeListControl.getViewPosition()
+                optsLen = len(list(filter(None, options)))
+                # dropDown handles any overlap with the right window boundary, so we don't need to care here
+                pos = (
+                    (((viewPos + 1) * 359) - 100),
+                    util.vscalei(649) if optsLen < 7 else 649 - util.vscalei(66) * (optsLen - 6))
 
-        choice = dropdown.showDropdown(options, pos, pos_is_bottom=bottom, close_direction='left',
-                                       set_dropdown_prop=False)
+            choice = dropdown.showDropdown(options, pos, close_direction='left',
+                                           set_dropdown_prop=False)
         if not choice:
             return
 
@@ -1567,7 +1587,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                         self.episodesPaginator.leafCount = int(self.season.leafCount) if self.season else 0
                     self.fillEpisodes()
         elif choice['key'] == 'playback_settings':
-            self.playbackSettings(self.show_, pos, bottom)
+            self.playbackSettings(self.show_, pos)
         elif choice['key'] == 'refresh':
             # the season card's: the season's (updateItems() with no item rebuilds the list)
             (episode or self.season or self.show_).refresh()
@@ -1593,7 +1613,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             if ds.mediaChoice and media.id == ds.mediaChoice.media.id:
                 ind = 'script.plex/home/device/check.png'
             options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
-        choice = dropdown.showDropdown(options, header=T(32450, 'Choose Version'), with_indicator=True)
+        heading = T(32450, 'Choose Version')
+        if self.hasSeasonTabs:
+            choice = dropdown.showDetailMenu(options, heading=heading)
+        else:
+            choice = dropdown.showDropdown(options, header=heading, with_indicator=True)
         if not choice:
             return False
 
@@ -1699,7 +1723,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.setProperty('season.thumb', (self.season or self.show_).thumb.asTranscodedImageURL(*self.POSTER_DIM))
         self.setProperty('show.title', showTitle)
         # the heading here is the show's, and the server points an episode's clearLogo at the show anyway
-        self.setProperty('clear.logo', util.clearLogoFrom(self.show_ or self.season, *self.CLEAR_LOGO_DIM))
+        tall_logo = self.hasSeasonTabs
+        logo_size = util.scaleResolution(660, 98) if tall_logo else self.CLEAR_LOGO_DIM
+        self.setProperty('clear.logo', util.clearLogoFrom(self.show_ or self.season, *logo_size, allow_tall=tall_logo))
         self.setProperty('season.title', (self.season or self.show_).title)
 
         if self.season:
@@ -2135,11 +2161,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     def onPlaybackReturnSeasons(self, data):
         seasons = plexobjects.listItems(self.show_.server, str(self.show_.key), libtype='season',
                                         data=data, container=self.show_)
-        if self.hasSeasonTabs:
-            self.fillSeasonTabs(seasons)
-        else:
-            self.fillSeasons(self.show_, seasonsFilter=lambda x: len(x) > 1, selectSeason=self.season,
-                             update=True, do_focus=not self.manuallySelectedSeason, seasons=seasons)
+        self.fillEpisodeSeasons(self.show_, update=True, seasons=seasons)
 
     def getPlayButtonID(self, mli, base=None):
         if self.unoButtons:

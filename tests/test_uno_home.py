@@ -59,7 +59,6 @@ def window(hero=True, rail=True):
     win._noSpoilers = 'off'
     win.noTitles = win.noSummaries = False
     win._heroLogoLock = threading.Lock()
-    win._heroLogoItem = win._heroLogoRequest = win._heroLogoThread = None
     return win
 
 
@@ -106,6 +105,19 @@ class SidebarHomePreviewTest(KodiTestCase):
         self.assertEqual(self.win.props['title'], 'First movie')
         self.assertEqual(self.win.props['background'], 'First movie art')
         self.assertEqual(self.win.props['hub.focus'], '')
+
+    def test_focused_items_cannot_overwrite_the_sampled_header_with_metadata(self):
+        self.win._setHeaderInk(('white', 'black', ''))
+        self.win.setHeroInfo(movie(ultraBlurColors={'topRight': '393b17'}))
+        self.assertEqual(self.win.props['clock.ink'], 'white')
+        self.assertEqual(self.win.props['wordmark.ink'], 'black')
+
+    def test_only_a_changed_header_property_is_written_to_kodi(self):
+        self.win._setHeaderInk(('white', 'black', ''))
+        with mock.patch.object(self.win, 'setProperty') as write:
+            self.win._setHeaderInk(('white', 'black', '52000000'))
+            self.win._setHeaderInk(('white', 'black', '52000000'))
+        write.assert_called_once_with('header.tint', '52000000')
 
     def test_selecting_home_updates_its_hero_before_entering_a_row(self):
         self.assertPreview(self.win.sectionClicked)
@@ -216,38 +228,16 @@ class HeroTest(KodiTestCase):
 
 
 class HeroLogoScrollTest(KodiTestCase):
-    def test_uncached_logo_loads_without_delaying_the_title_or_overwriting_the_next_item(self):
-        from lib.data_cache import dcm
-
-        from .test_clear_logo import FakeLogo, png
-
+    def test_tall_logo_is_ready_on_first_focus_without_a_probe(self):
+        from .test_clear_logo import FakeLogo
         win = window()
-        win._shuttingDown = win._closing = False
         film = movie(clearLogo=FakeLogo('/logo/1'))
-        cache = {}
-
-        def finish_after_focus_moves(*args, **kwargs):
-            win.setHeroInfo(movie(title='Next'))
-            return SimpleNamespace(content=png(64, 16))
-
-        with mock.patch.object(util, 'getSetting', return_value=True), \
-                mock.patch.object(dcm, 'getCacheData', side_effect=lambda _, key, **kw: cache.get(key)), \
-                mock.patch.object(dcm, 'setCacheData', side_effect=lambda _, key, ratio, **kw: cache.update({key: ratio})), \
-                mock.patch.object(util.requests, 'get', side_effect=finish_after_focus_moves) as get, \
-                mock.patch.object(home.threading, 'Thread') as thread:
-            win.setHeroInfo(film)
-            self.assertEqual(('Heat', ''), (win.props['title'], win.props['clear.logo']))
-            get.assert_not_called()
-
-            win.setHeroInfo(film)
-            thread.return_value.start.assert_called_once()
-            thread.call_args.kwargs['target']()
-            self.assertEqual(('Next', ''), (win.props['title'], win.props['clear.logo']))
-
+        with mock.patch.object(util, 'getSetting', return_value=True), mock.patch.object(util.requests, 'get') as get:
             win.setHeroInfo(film)
             self.assertIn('/photo/:/transcode?', win.props['clear.logo'])
-            get.assert_called_once()
-            thread.return_value.start.assert_called_once()
+            win.setHeroInfo(movie(title='Next'))
+            self.assertEqual(('Next', ''), (win.props['title'], win.props['clear.logo']))
+            get.assert_not_called()
 
 
 class SidebarScrollTest(KodiTestCase):
@@ -372,7 +362,7 @@ class TileTest(KodiTestCase):
         folder = Item(type='photodirectory', title='2026')
         self.assertEqual(win.createPhotoListItem(folder).getProperty('is.photo'), '')
         end = win.createHubEndItem()
-        self.assertEqual((end.getProperty('is.end'), end.getProperty('is.more')), ('1', '1'))
+        self.assertEqual((end.getProperty('is.end'), end.getProperty('is.more')), ('1', ''))
 
 
 class RailTest(KodiTestCase):
@@ -394,7 +384,7 @@ class RailTest(KodiTestCase):
         win.movingSection = None
         win.changingServer = win._checkingForExit = win._shuttingDown = False
         win.hubFocusIndexes = tuple(range(8))
-        win.hubControls = [mock.Mock() for _ in win.hubFocusIndexes]
+        win.hubControls = [mock.Mock(items=[]) for _ in win.hubFocusIndexes]
         win.checkSectionItem = mock.Mock()
         win.onFocus(control_id)
 
@@ -475,7 +465,7 @@ class TemplateTest(KodiTestCase):
                 '!Integer.IsGreater(Window.Property(hub.focus),{}) + Integer.IsGreater(Container({}).NumItems,0)'
                 .format(j, 400 + j) for j in range(i)])
             fade = row.find("animation[@effect='fade']")
-            self.assertEqual((fade.get('time'), fade.get('end')), ('0', '0'))
+            self.assertEqual((fade.get('time'), fade.get('end')), ('200', '0'))
             self.assertEqual(fade.get('condition'), 'Integer.IsGreater(Window.Property(hub.focus),{})'.format(i))
             nav = row.find("control[@id='{}']".format(400 + i))
             self.assertEqual(nav.findtext('onup'), '320' if i == 0 else str(399 + i))

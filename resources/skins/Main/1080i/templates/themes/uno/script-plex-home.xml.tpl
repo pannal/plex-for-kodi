@@ -31,7 +31,7 @@
         <animation effect="slide" end="0,{{ vscale(471) }}" time="200" tween="sine" easing="inout" condition="!Integer.IsGreater(Window.Property(hub.focus),{{ previous }}) + Integer.IsGreater(Container({{ previous + 400 }}).NumItems,0)">Conditional</animation>
         {% endfor %}
         <!-- Keep earlier rows reachable by Up without drawing them behind the selected row. -->
-        <animation effect="fade" start="100" end="0" time="0" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }})">Conditional</animation>
+        <animation effect="fade" start="100" end="0" time="200" tween="sine" easing="inout" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }})">Conditional</animation>
         <defaultcontrol>{{ hub_id }}</defaultcontrol>
         <width>1920</width>
         <height>{{ vscale(446) }}</height>
@@ -120,9 +120,11 @@
     <posx>52</posx>
     {# Only sections with tabs need the full header above their hero. #}
     {% if theme.compact_hubs %}
-    <animation effect="slide" end="0,{{ vscale(-80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
+    <animation effect="slide" end="0,{{ vscale(-102) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
     {% endif %}
-    <posy>{{ vscale(125) }}</posy>
+    {# Center the 205-high Compact hero between the tab bar (125) and the hubs (396).
+       Without tabs the same block is centered between the screen edge and the hubs (316). #}
+    <posy>{% if theme.compact_hubs %}{{ vscale(158) }}{% else %}{{ vscale(125) }}{% endif %}</posy>
     <height>{{ vscale(388) }}</height>
     <control type="label">
         <visible>String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(hero.small_logo)) + !String.IsEqual(Window.Property(hero.type),playlist) + !String.IsEqual(Window.Property(hero.type),album) + !String.IsEqual(Window.Property(hero.type),artist)</visible>
@@ -272,18 +274,58 @@
     <width>1920</width>
     <height>{{ vscale(125) }}</height>
 
-    <control type="label">
-        <right>175</right>
-        <posy>{{ vscale(30) }}</posy>
+    {# A solid background can have any colour. The empty or hidden hero uses the dark panel. #}
+    {% with art_visible = "String.IsEmpty(Window.Property(use_solid_background)) + !String.IsEmpty(Window.Property(dynamic_backgrounds)) + !String.IsEmpty(Window.Property(background)) + String.IsEmpty(Window.Property(hero.no_art)) + String.IsEmpty(Window.Property(no_hero_art))" %}
+    <control type="image">
+        <visible>{{ art_visible }} + !String.IsEmpty(Window.Property(header.tint))</visible>
+        <right>0</right><top>0</top><width>520</width><height>{{ vscale(190) }}</height>
+        <texture>script.plex/uno/masks/header-corner.png</texture>
+        <colordiffuse>$INFO[Window.Property(header.tint)]</colordiffuse>
+    </control>
+    {% for dx, dy, ink in ((-1, 0, 'edge'), (1, 0, 'edge'), (0, -1, 'edge'), (0, 1, 'edge'), (0, 0, 'black'), (0, 0, 'white')) %}
+    <control type="label"{% if ink == 'black' %} id="9221"{% elif ink == 'edge' and dx == -1 %} id="9222"{% endif %}>
+        {% if ink == 'edge' %}
+        <visible>[!String.IsEmpty(Window.Property(use_solid_background)) + String.IsEmpty(Window.Property(clock.solid_ink))] | [{{ art_visible }} + String.IsEqual(Window.Property(clock.ink),outline)]</visible>
+        {% elif ink == 'black' %}
+        <visible>[{{ art_visible }} + String.IsEqual(Window.Property(clock.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)</visible>
+        {% else %}
+        <visible>![{{ art_visible }} + String.IsEqual(Window.Property(clock.ink),black)] + !String.IsEqual(Window.Property(clock.solid_ink),black)</visible>
+        {% endif %}
+        <right>{{ 175 - dx }}</right>
+        <posy>{{ vscale(30) + dy }}</posy>
         <width>125</width>
         <height>{{ vscale(65) }}</height>
         <font>font12</font>
         <align>right</align>
         <aligny>center</aligny>
-        <textcolor>FFFFFFFF</textcolor>
+        <textcolor>{% if ink == 'white' %}FFFFFFFF{% else %}FF000000{% endif %}</textcolor>
         <label>$INFO[System.Time]</label>
     </control>
-    {% include "includes/header_wordmark.xml.tpl" with wordmark_y=42 %}
+    {% endfor %}
+    {% for provider in ('plex', 'jellyfin', 'silo') %}
+    <control type="image">
+        <visible>[[{{ art_visible }} + String.IsEqual(Window.Property(wordmark.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)] + String.IsEqual(Window(10000).Property(script.plex.server_type),{{ provider }})</visible>
+        <posx>153r</posx><posy>{{ vscale(42) }}</posy>
+        <width>93</width><height>{{ vscale(43) }}</height>
+        <aspectratio scalediffuse="true">keep</aspectratio>
+        <texture diffuse="script.plex/uno/masks/{{ provider }}-wordmark.png">script.plex/home/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
+    </control>
+    {% endfor %}
+    {% for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (0, 0)) %}
+    <control type="image">
+        {% if dx or dy %}
+        <visible>Control.IsVisible(9222)</visible>
+        <colordiffuse>FF000000</colordiffuse>
+        {% else %}
+        <visible>![[{{ art_visible }} + String.IsEqual(Window.Property(wordmark.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)]</visible>
+        {% endif %}
+        <posx>{{ 153 - dx }}r</posx><posy>{{ vscale(42) + dy }}</posy>
+        <width>93</width><height>{{ vscale(43) }}</height>
+        <aspectratio>keep</aspectratio>
+        <texture>script.plex/home/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
+    </control>
+    {% endfor %}
+    {% endwith %}
     <control type="group">
         <visible>Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))</visible>
         {# 360r matches default.xml.tpl's own header widget - same collapsed-thumbnail/popout design,

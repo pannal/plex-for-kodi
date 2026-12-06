@@ -1,5 +1,7 @@
 from __future__ import absolute_import
 
+from kodi_six import xbmcgui
+
 from lib import util
 from lib.util import T
 from . import dropdown
@@ -91,6 +93,7 @@ class SidebarMixin(object):
     in place: no screen is stacked for it. The user and server buttons open Home's user menu and server list. A screen
     whose template has no sidebar (PM4K's own) does none of this."""
     sidebarList = None
+    _previousSidebarFocus = None
 
     def sidebarSectionKey(self):
         """The key of the section this screen shows, marked active in the sidebar; SEARCH_ENTRY for Search; or None."""
@@ -170,21 +173,32 @@ class SidebarMixin(object):
             choices.append((T(32450, 'Choose Version'), self.mediaButtonClicked))
         if streams:
             choices.append((T(32925, 'Playback Settings'), self.settingsButtonClicked))
-        choice = dropdown.showDropdown([{'key': key, 'display': label} for key, (label, _) in enumerate(choices)],
-                                       header=T(33020, 'Play'), close_direction='none')
+        choice = dropdown.showDetailMenu([{'key': key, 'display': label} for key, (label, _) in enumerate(choices)],
+                                         heading=T(33020, 'Play'))
         if choice:
             choices[choice['key']][1]()
+
+    def backFromSidebar(self, action):
+        if action not in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) or self.sidebarList is None:
+            return False
+        if self.getFocusId() not in (SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
+            return False
+        self.goHomeRoot()
+        return True
 
     def trackSidebarFocus(self, controlID):
         """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""
         if controlID == SIDEBAR_LIST_ID:
             if self.sidebarList is not None and self._sidebarRevision != getattr(HOME, 'sidebarRevision', 0):
                 self.buildSidebar()
+            if self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID and self.sidebarList:
+                self.sidebarList.selectItem(self.sidebarList.size() - 1)
             setSidebarFocus('list')
         elif controlID in (SIDEBAR_GROUP_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
             setSidebarFocus('other')
         else:
             setSidebarFocus('')
+        self._previousSidebarFocus = controlID
 
 
 # The uno theme's button over a screen's summary box, which opens the whole summary (UtilMixin.setupSummary())

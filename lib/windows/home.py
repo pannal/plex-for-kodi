@@ -23,6 +23,7 @@ from lib.util import T
 from . import busy
 from . import dialog
 from . import dropdown
+from . import header_art
 from . import kodigui
 from . import opener
 from . import optionsdialog
@@ -305,8 +306,12 @@ class ExtendHubTask(backgroundthread.Task):
             if self.canceledCallback:
                 self.canceledCallback(self.hub)
         except util.NoDataException:
+            if self.canceledCallback:
+                self.canceledCallback(self.hub)
             util.ERROR("No data - deleted or server disconnected?", notify=True, time_ms=5000)
         except:
+            if self.canceledCallback:
+                self.canceledCallback(self.hub)
             util.DEBUG_LOG('Something went wrong when extending hub: {0}', repr(self.hub.hubIdentifier))
             util.ERROR()
 
@@ -598,8 +603,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     _watchlistTask = None
     sidebarRevision = 0
     _lastSelectedItem = None
+    _previousSidebarFocus = None
     hasRail = False
     hasHero = False
+    _headerArt = None
+    _headerAppearance = (None, None, None)
     _heroWritten = None  # the hero's properties as last written (setHeroInfo())
     # Hero items that get its text but not its art box: a playlist's art is its composite grid, not a backdrop
     HERO_NO_ART_TYPES = ('playlist',)
@@ -769,9 +777,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.sectionChangeTimeout = None
         self._sectionChangeLock = threading.Lock()
         self._heroLogoLock = threading.Lock()
-        self._heroLogoItem = None
-        self._heroLogoRequest = None
-        self._heroLogoThread = None
         self.lastFocusID = None
         self.lastNonOptionsFocusID = None
         self.sectionHubs = {}
@@ -850,6 +855,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         from . import windowutils
         self.hasRail = windowutils.hasControl(self, windowutils.SIDEBAR_GROUP_ID)
         self.hasHero = windowutils.hasControl(self, self.HERO_GROUP_ID)
+        if self.hasHero and not util.useSolidBackground:
+            self._headerArt = header_art.HeaderArtSampler(self._setHeaderInk, util.vscale(1, 5))
+        if self.hasHero and util.useSolidBackground:
+            solid = self.getProperty('background_colour').lower()
+            rgb = solid[4:] if solid.startswith('0xff') else ''
+            self.setProperty('clock.solid_ink', header_art.solidInk(rgb))
         self.sectionList = kodigui.ManagedControlList(self, self.SECTION_LIST_ID, 7)
         self.serverList = kodigui.ManagedControlList(self, self.SERVER_LIST_ID, 10)
         self.userList = kodigui.ManagedControlList(self, self.USER_LIST_ID, 5)
@@ -2604,6 +2615,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.startPathMappingProbe()
 
     def doClose(self, force=True):
+        if self._headerArt is not None:
+            self._headerArt.select(None)
         if self.closeOption != 'recompile':
             # Home closing for another session (sign out, another profile or server, an ended session, exit), not only
             # restarting with its new templates: a watch party, SyncPlay group or Plex room in progress ends for this Kodi
@@ -2795,7 +2808,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         self.setFocusId(self.SERVER_BUTTON_ID)
                         return
 
-                    if controlID == self.SECTION_LIST_ID and self.sectionList.control.getSelectedPosition() > 0:
+                    if self.hasRail and (controlID == self.SECTION_LIST_ID or controlID in self.RAIL_BUTTON_IDS):
+                        if self.sectionList.getSelectedPos() or self.lastSection is not home_section:
+                            self._previousSidebarFocus = None
+                            self.go_root = True
+                            self.onReInit()
+                            return
+                    elif controlID == self.SECTION_LIST_ID and self.sectionList.control.getSelectedPosition() > 0:
                         self.goHome()
                         return
 
@@ -2893,6 +2912,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def onFocus(self, controlID):
         if self.hasRail:
             from . import windowutils
+            if controlID == self.SECTION_LIST_ID and self._previousSidebarFocus == self.SERVER_BUTTON_ID and self.sectionList:
+                self.sectionList.selectItem(self.bottomItem)
+            self._previousSidebarFocus = controlID
             windowutils.setSidebarFocus('list' if controlID == self.SECTION_LIST_ID else
                                         'other' if controlID in self.RAIL_BUTTON_IDS else '')
 
@@ -2912,7 +2934,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if 399 < controlID < 500:
             if self.hasRail:
-                self._lastSelectedItem = (controlID, self.hubControls[controlID - 400].getSelectedPos())
+                control = self.hubControls[controlID - 400]
+                self._lastSelectedItem = (controlID, control.getSelectedPos())
+                self._prefetchVisibleHub(control, self._lastSelectedItem[1])
+                if self._headerArt is not None:
+                    self._prepareHeaderNeighbours(control, self._lastSelectedItem[1])
             self.setHubFocus(str(self.hubFocusIndexes[controlID - 400]))
 
         if self.movingSection:
@@ -2984,7 +3010,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
         mode, section = mli.getProperty('content.mode'), mli.dataSource
         if mode == 'library':
-            self.processCommand(opener.sectionClicked(section))
+            self.processCommand(opener.sectionClicked(section, item_type=section.TYPE))
         elif mode == 'collections':
             self.processCommand(opener.sectionClicked(section, item_type='collection'))
         elif mode == 'categories':
@@ -3002,6 +3028,27 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setHeroInfo(ds)
             return result or True
         return result
+
+    def _setHeaderInk(self, appearance):
+        for key, old, new in zip(('clock.ink', 'wordmark.ink', 'header.tint'), self._headerAppearance, appearance):
+            if old != new:
+                self.setProperty(key, new)
+        self._headerAppearance = appearance
+
+    def _prepareHeaderNeighbours(self, control, pos):
+        if pos is None or not util.addonSettings.dynamicBackgrounds:
+            return
+        items = control.items
+        neighbours = [items[i].dataSource for i in (pos + 1, pos - 1) if 0 <= i < len(items)]
+        self._headerArt.prepare(self.heroArtFor(ds) for ds in neighbours if ds is not None)
+
+    def windowSetBackground(self, value):
+        if self._headerArt is None:
+            return super(HomeWindow, self).windowSetBackground(value)
+        with self._heroLogoLock:
+            result = super(HomeWindow, self).windowSetBackground(value)
+            self._headerArt.select(self._bgURL)
+            return result
 
     def setHeroInfo(self, ds):
         """The hero's window properties for ds. Any hub item can be it, so every field is read defensively: not every
@@ -3067,58 +3114,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             for key, value in props:
                 self._writeHeroProperty(key, value)
 
-            logo = util.clearLogoFrom(ds, *logo_size, cache_only=True)
-            if logo is not None:
-                self._heroLogoItem = None
-                self._heroLogoRequest = None
-                self._writeHeroProperty('clear.logo', logo)
-            elif self._heroLogoItem is not ds:
-                self._heroLogoItem = ds
-                self._heroLogoRequest = (ds, logo_size)
-                self._writeHeroProperty('clear.logo', '')
-
-            # last, once everything under it is written; section changes set it (_sectionReallyChanged())
+            self._writeHeroProperty('clear.logo', util.clearLogoFrom(ds, *logo_size, allow_tall=True))
             self.setBoolProperty('no_hero_art', False)
-
-            if self._heroLogoRequest is not None and self._heroLogoThread is None:
-                # Library fills wait for the shared worker pool. Logo requests have their own worker.
-                self._heroLogoThread = threading.Thread(
-                    target=self._loadHeroLogo, name='hero-logo', daemon=True
-                )
-                self._heroLogoThread.start()
 
     def _writeHeroProperty(self, key, value):
         if self._heroWritten.get(key) != value:
             self.setProperty(key, value)
             self._heroWritten[key] = value
-
-    def _loadHeroLogo(self):
-        """Measure one logo at a time and keep only the latest waiting request."""
-        try:
-            while True:
-                with self._heroLogoLock:
-                    if self._closing or self._shuttingDown or util.MONITOR.abortRequested():
-                        return
-                    request = self._heroLogoRequest
-                    if request is None:
-                        self._heroLogoThread = None
-                        return
-
-                item, size = request
-                logo = util.clearLogoFrom(item, *size)
-
-                with self._heroLogoLock:
-                    if self._closing or self._shuttingDown or util.MONITOR.abortRequested():
-                        return
-                    if request is self._heroLogoRequest:
-                        self._writeHeroProperty('clear.logo', logo)
-                        self._heroLogoRequest = None
-                        self._heroLogoThread = None
-                        return
-        finally:
-            with self._heroLogoLock:
-                if self._heroLogoThread is threading.current_thread():
-                    self._heroLogoThread = None
 
     @staticmethod
     def _heroDate(ds, ds_type):
@@ -3364,8 +3366,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     @busy.dialog()
     def serverRefresh(self, section=None):
         self.cancelSectionChange()
-        with self._heroLogoLock:
-            self._heroLogoRequest = self._heroLogoItem = None
         backgroundthread.BGThreader.reset()
         if self.tasks:
             for task in self.tasks:
@@ -3392,8 +3392,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return True
 
     def seeMoreOpensGrid(self, hub):
-        """Whether a row's end tile is the uno theme's See more pill, which opens the row's every item in a grid
-        (see_more.py): under the uno theme, for a row the server lists (one with a key)."""
+        """Whether the hub's context menu can open a grid of all its items."""
         return self.hasRail and bool(getattr(hub, 'key', None))
 
     def openSeeMore(self, hub):
@@ -3401,17 +3400,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         from . import see_more
         display = self.getHubDisplayType(hub, hub.hubIdentifier)
         section = self.lastSection
-        self.openWindow(see_more.hubGridWindow(display, see_more.grid_labels.baseIdentifier(hub)), hub=hub,
-                        section_id=section.key if section is not None and section is not home_section else None)
+        grid = see_more.hubGridWindow(display, see_more.grid_labels.baseIdentifier(hub))
+        section_id = section.key if section is not None and section is not home_section else None
+        self.processCommand(opener.handleOpen(grid, hub=hub, section_id=section_id))
 
     def hubItemClicked(self, hubControlID, auto_play=False):
         control = self.hubControls[hubControlID - 400]
         mli = control.getSelectedItem()
         if not mli:
-            return
-
-        if mli.getProperty('is.more') and self.seeMoreOpensGrid(control.dataSource):
-            self.openSeeMore(control.dataSource)
             return
 
         if mli.dataSource is None:
@@ -4010,6 +4006,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if 'items' in util.getSetting('cache_requests'):
                 options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
+        if self.seeMoreOpensGrid(hub):
+            options.append({'key': 'see_more', 'display': T(35093, 'See more')})
+
         choice = dropdown.showDropdown(
             options,
             pos=(660, 441),
@@ -4022,6 +4021,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         )
 
         if not choice:
+            return
+
+        elif choice["key"] == "see_more":
+            self.openSeeMore(hub)
             return
 
         elif choice["key"] == "disable_hub":
@@ -4232,6 +4235,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if (util.addonSettings.dynamicBackgrounds or self.hasHero) and is_valid_mli:
             self.updateBackgroundFrom(mli.dataSource)
+            if self._headerArt is not None:
+                self._prepareHeaderNeighbours(control, control.getSelectedPos())
+
+        if self.hasRail and is_valid_mli and action == xbmcgui.ACTION_MOVE_RIGHT:
+            self._prefetchVisibleHub(control, control.getSelectedPos())
 
         if not mli or not mli.getProperty('is.end') or mli.getProperty('is.updating') == '1':
             # round robining
@@ -4254,8 +4262,20 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self._lastSelectedItem = (controlID, mlipos)
             return
 
-        if self.seeMoreOpensGrid(control.dataSource):
-            # the uno theme's See more pill opens the row's grid when selected (hubItemClicked()), not more in place
+        self._loadHubPage(control, mli)
+
+    def _prefetchVisibleHub(self, control, pos):
+        if pos is None or not control.items or not control.items[-1].getProperty('is.end'):
+            return
+        # The Modern row shows seven 272px tiles or four 544px tiles, including the
+        # partial tile at the right. Keep two real tiles in reserve beyond the viewport.
+        slots = 4 if self.getProperty('hub.display.{}'.format(control.controlID)) == 'ar16x9' else 7
+        first = max(0, pos - control.getViewPosition())
+        if first + slots + 2 >= len(control.items) - 1:
+            self._loadHubPage(control, control.items[-1])
+
+    def _loadHubPage(self, control, mli):
+        if not mli.getProperty('is.end') or mli.getProperty('is.updating') == '1':
             return
 
         mli.setBoolProperty('is.updating', True)
@@ -5031,11 +5051,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         return mli
 
     def createHubEndItem(self):
-        """A row's last tile while the server has more: focusing it loads them (checkHubItem()). The uno theme draws
-        it as its See more pill (is.more)."""
+        """The page boundary replaced by the first item of the next page."""
         end = kodigui.ManagedListItem('')
         end.setBoolProperty('is.end', True)
-        end.setBoolProperty('is.more', True)
         return end
 
     def createEpisodeListItem(self, obj, wide=False):
@@ -5186,6 +5204,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         control = self.hubControls[index]
         control.dataSource = hub
 
+        if self.hasRail and hubitems is not None and not hubitems and reselect_pos is None:
+            # An empty final page only retires the loading tile. Keep all previously loaded pages.
+            if control.items and control.items[-1].getProperty('is.end'):
+                pos = control.getSelectedPos()
+                control.removeItem(len(control.items) - 1)
+                if pos is not None and pos < len(control.items):
+                    control.selectItem(pos)
+            return
+
         if not hub.items and not hubitems:
             control.reset()
             if self.lastFocusID == index + 400 and not self._anyItemAction:
@@ -5292,10 +5319,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if hubitems:
             end = control.size() - 1
+            selected = control.getSelectedPos() if self.hasRail and reselect_pos is None else None
             control.replaceItem(end, items[0])
             control.addItems(items[1:])
             if reselect_pos is None:
-                control.selectItem(end)
+                # Kodi resets horizontal containers to the first tile when a page is appended.
+                control.selectItem(end if selected is None else selected)
+                if selected == end and self.lastFocusID == index + 400:
+                    self.updateBackgroundFrom(items[0].dataSource)
         else:
             control.replaceItems(items)
 
@@ -5568,6 +5599,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 items.append(kodigui.ManagedListItem(T(32342, 'Switch User'), data_source='switch'))
             if localmode.isAccountLess():
                 items.append(kodigui.ManagedListItem(T(35042, 'Local users'), data_source='local_users'))
+        if self.hasRail and provider == providers.PLEX:
+            items.append(kodigui.ManagedListItem(T(35311, 'Switch server'), data_source='server_selector'))
         # another server type, on the server picker (kept when there's only one profile: Switch User covers profiles)
         items.append(kodigui.ManagedListItem(T(35406, 'Change server type'), data_source='server_type'))
         items.append(kodigui.ManagedListItem(T(32343, 'Settings'), data_source='settings'))
@@ -5672,6 +5705,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         elif option == 'watch_together':
             watchtogether.openRoom(plexapp.SERVERMANAGER.selectedServer, self)
             return
+        elif option == 'server_selector':
+            self.processCommand('HOME:@server')
         elif option == 'server_type':
             from . import serverpicker
             current = providers.active().id

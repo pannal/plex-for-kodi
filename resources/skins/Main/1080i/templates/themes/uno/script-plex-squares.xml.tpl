@@ -348,7 +348,7 @@
                              lines, for PM4K's own template. -->
                         <control type="label">
                             <visible>String.IsEmpty(ListItem.Property(album.title))</visible>
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(249) }}</posy>
                             <width>240</width>
@@ -361,7 +361,7 @@
                         </control>
                         <control type="label">
                             <visible>!String.IsEmpty(ListItem.Property(album.title))</visible>
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(249) }}</posy>
                             <width>240</width>

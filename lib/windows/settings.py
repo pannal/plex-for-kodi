@@ -1751,6 +1751,7 @@ class SettingsPickerDialog(dialog.SelectDialog):
     """
     xmlFile = 'script-plex-settings_picker.xml'
 
+    _aboutValue = ''
     DESC_BACKDROP_ID = 301
     DESC_SHADOW_ID = 302
     DESC_TEXT_ID = 303
@@ -1784,6 +1785,14 @@ class SettingsPickerDialog(dialog.SelectDialog):
         dialog.SelectDialog.onClosed(self)
 
     def onAction(self, action):
+        if action == xbmcgui.ACTION_MOVE_LEFT:
+            self.doClose()
+            return
+        if action == xbmcgui.ACTION_MOVE_RIGHT and self.getFocusId() == self.OPTIONS_LIST_ID:
+            row = self.optionsList.getSelectedItem()
+            if row and row.getProperty('more'):
+                self.setChoice()
+            return
         if action in (xbmcgui.ACTION_STOP, xbmcgui.ACTION_CONTEXT_MENU):
             if self.onContext and self.getFocusId() == self.OPTIONS_LIST_ID:
                 refreshed = self.onContext(self.options[self.optionsList.getSelectedPosition()][0])
@@ -1794,6 +1803,11 @@ class SettingsPickerDialog(dialog.SelectDialog):
 
         dialog.SelectDialog.onAction(self, action)
         self.fitDescription()
+
+    def setChoice(self):
+        item = self.optionsList.getSelectedItem()
+        if item and not item.getProperty('disabled'):
+            super(SettingsPickerDialog, self).setChoice()
 
     def showOptions(self):
         if not self.optionsList.size():
@@ -1814,7 +1828,12 @@ class SettingsPickerDialog(dialog.SelectDialog):
             return
         pos = self.lastSelectedItem
         option = self.options[pos] if 0 <= pos < len(self.options) else ()
-        desc = len(option) > 3 and option[3].get('description') or ''
+        props = option[3] if len(option) > 3 else {}
+        value = props.get('about.value', '')
+        if value != self._aboutValue:
+            self.setProperty('about.value', value)
+            self._aboutValue = value
+        desc = props.get('description', '')
         if desc == self._desc:
             return
         self._desc = desc
@@ -1896,6 +1915,10 @@ class SettingsPickers(object):
         choice = self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
         return choice is not None and choice.ID == 'theme'
 
+    @staticmethod
+    def unavailable():
+        return {'disabled': '1', 'description': T(35441, 'Unavailable in the current theme.')}
+
     def settingRow(self, setting):
         props = {}
         desc = setting.desc or ''
@@ -1908,10 +1931,15 @@ class SettingsPickers(object):
         if setting.type in ('LIST', 'OPTIONS', 'MULTI'):
             props['more'] = '1'
 
+        if setting.ID in ('video_show_playlist', 'hubs_bifurcation_lines'):
+            props = self.unavailable()
+
         value = ''
         if setting.type != 'BOOL':
             value = setting.valueLabel()
             value = u'{0}'.format(value) if value not in (None, '') else ''
+        if setting.type == 'INFO' and value:
+            props['about.value'] = value
         return (setting, (setting.label, value) if value else setting.label,
                 setting.type == 'BOOL' and bool(setting.get()), props)
 
@@ -1945,7 +1973,14 @@ class SettingsPickers(object):
         """A multiple choice: Select ticks and unticks a value, saved as it's made; Back is done."""
         def options():
             current = setting.get()
-            return [(value, label, value in current) for value, label in setting.options]
+            rows = []
+            for value, label in setting.options:
+                row = (value, label, value in current)
+                if setting.ID == 'player_show_buttons' and value in ('video_show_ffwdrwd', 'video_show_repeat',
+                                                                    'video_show_shuffle'):
+                    row += (self.unavailable(),)
+                rows.append(row)
+            return rows
 
         def onToggle(value):
             values = list(setting.get())

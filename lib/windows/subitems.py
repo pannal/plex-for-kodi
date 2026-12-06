@@ -176,7 +176,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
     def updateProperties(self):
         self.setProperty('title', self.mediaItem.title)
-        self.setProperty('clear.logo', util.clearLogoFrom(self.mediaItem, *self.CLEAR_LOGO_DIM))
+        tall_logo = self.sidebarList is not None
+        logo_size = util.scaleResolution(722, 162) if tall_logo else self.CLEAR_LOGO_DIM
+        self.setProperty('clear.logo', util.clearLogoFrom(self.mediaItem, *logo_size, allow_tall=tall_logo))
         self.setSummary(self.mediaItem.summary)
         self.setProperty('thumb', self.mediaItem.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[self.mediaItem.type]['main.thumb']))
         self.updateBackgroundFrom(self.mediaItem)
@@ -265,6 +267,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.setFocusId(self.PLAY_BUTTON_ID)
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
             if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
                 self.showPlayChoices(shuffle=True)
@@ -675,16 +679,18 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         if 'items' in util.getSetting('cache_requests'):
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
-        pos = (880, 618)
-        if from_item:
-            viewPos = self.subItemListControl.getViewPosition()
-            optsLen = len(list(filter(None, options)))
-            # dropDown handles any overlap with the right window boundary so we don't need to care here
-            pos = ((((viewPos + 1) * 218) - 100), 460 if optsLen < 7 else 460 - 66 * (optsLen - 6))
-        elif self.hasSummaryButton:
-            pos = dropdown.actionRowMenuPosition(115, 508)
+        pos = None
+        if self.hasSummaryButton:
+            choice = dropdown.showDetailMenu(options)
+        else:
+            pos = (880, 618)
+            if from_item:
+                viewPos = self.subItemListControl.getViewPosition()
+                optsLen = len(list(filter(None, options)))
+                # dropDown handles any overlap with the right window boundary so we don't need to care here
+                pos = ((((viewPos + 1) * 218) - 100), 460 if optsLen < 7 else 460 - 66 * (optsLen - 6))
 
-        choice = dropdown.showDropdown(options, pos, close_direction='left')
+            choice = dropdown.showDropdown(options, pos, close_direction='left')
         if not choice:
             return
 
@@ -701,7 +707,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                                                       came_from=self.mediaItem.ratingKey)
                                 )
         elif choice['key'] == 'playback_settings':
-            self.playbackSettings(self.mediaItem, pos, False)
+            self.playbackSettings(self.mediaItem, pos)
         elif choice['key'] == 'delete':
             if self.delete(item):
                 # cheap way of requesting a home hub refresh because of major deletion

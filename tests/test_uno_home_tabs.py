@@ -125,7 +125,7 @@ class HomeTabsTest(KodiTestCase):
             self.click(win, 'recommended')
             win.processCommand.assert_not_called()
             self.click(win, 'library')
-            grid.assert_called_with(films)
+            grid.assert_called_with(films, item_type=films.TYPE)
             self.click(win, 'collections')
             grid.assert_called_with(films, item_type='collection')
             self.click(win, 'categories')

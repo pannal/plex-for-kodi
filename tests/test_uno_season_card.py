@@ -257,4 +257,6 @@ class TemplateTest(KodiTestCase):
             root = ElementTree.fromstring(fp.read())
         ids = set(c.get('id') for c in root.iter('control'))
         self.assertTrue({'318', '319', '301', '306'} <= ids)
-        self.assertFalse({'305', '307'} & ids)
+        self.assertIn('305', ids)
+        self.assertIn('is.season.card', root.find(".//control[@id='305']/visible").text)
+        self.assertNotIn('307', ids)

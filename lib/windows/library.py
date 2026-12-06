@@ -565,6 +565,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.firstOfKeyItems = {}
         self.tasks = backgroundthread.Tasks()
         self.backgroundSet = False
+        self._viewPosition = None
         self.showPanelControl = None
         self.keyListControl = None
         self.lastItem = None
@@ -616,12 +617,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         else:
             self.CHUNK_SIZE = util.addonSettings.libraryChunkSize
 
-        key = self.section.key
-        if not key.isdigit():
-            key = self.section.getLibrarySectionId()
-        viewtype = util.getSetting('viewtype.{0}.{1}'.format(self.section.server.uuid, key))
-
         views = viewsFor(self.section)
+        viewtype = savedViewType(self.section)
         self.setWindows(views.get('all'))
         self.setDefault(views.get(viewtype))
 
@@ -647,11 +644,24 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if self.showPanelControl and not self.refill:
             self.showPanelControl.newControl(self)
             self.keyListControl.newControl(self)
-            self.showPanelControl.selectItem(0)
+            if self._viewPosition is None:
+                self.showPanelControl.selectItem(0)
             self.setFocusId(self.VIEWTYPE_BUTTON_ID)
             self.setBoolProperty("initialized", True)
         else:
             self.doRefill()
+
+        if self._viewPosition is not None:
+            pos = self._viewPosition
+            self._viewPosition = None
+            if self.showPanelControl.size():
+                pos = min(pos, self.showPanelControl.size() - 1)
+                self.showPanelControl.selectItem(pos)
+                self.requestChunk(pos)
+                item = self.showPanelControl.getListItem(pos)
+                if item.dataSource:
+                    self.updateBackgroundFrom(item.dataSource)
+                self.setFocusId(self.VIEWTYPE_BUTTON_ID)
 
     def doRefill(self):
         # The previous panel's ListItems are about to be freed and replaced; bump the
@@ -683,12 +693,16 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
         self.setTitle()
         self.setBoolProperty("initialized", True)
-        if self.fill() is False:
-            self.setFocusId(self.HOME_BUTTON_ID)
-            return
-        self.refill = False
-        if self.getProperty('no.content') or self.getProperty('no.content.filtered'):
-            self.setFocusId(self.HOME_BUTTON_ID)
+        result = self.fill()
+        if result is not False:
+            self.refill = False
+        if result is False or self.getProperty('no.content') or self.getProperty('no.content.filtered'):
+            if self.sidebarList is not None:
+                self.setBoolProperty('content.filling', False)
+                target = self.TAB_LIST_ID if self.tabList is not None and self.tabList.size() else windowutils.SIDEBAR_LIST_ID
+                self.setFocusId(target)
+            else:
+                self.setFocusId(self.HOME_BUTTON_ID)
         else:
             self.setFocusId(self.POSTERS_PANEL_ID)
 
@@ -702,6 +716,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             player.PLAYER.stopAndWait(fade=util.addonSettings.themeMusicFade, deferred=True)
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
             if self.dragging:
                 if not action == xbmcgui.ACTION_MOUSE_DRAG:
@@ -972,6 +988,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         modes = self.sectionTabModes()
         self.setBoolProperty('hide.section_tabs', not modes)
         if not modes:
+            self.tabList = None
             return
         active = 'collections' if ITEM_TYPE == 'collection' else 'library'
         if self.fromCategories:
@@ -1258,7 +1275,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 self.showPanelControl.reset()
             except:
                 util.DEBUG_LOG("Couldn't reset showPanelControl on view change")
-            self.showPanelControl = None  # TODO: Need to do some check here I think
+            self.showPanelControl = None
 
         self.librarySettings.setItemType(choice)
 
@@ -1272,6 +1289,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.updateSortIcon()
 
         if not self.nextWindow(False):
+            if self.sidebarList is not None:
+                self.setupSectionTabs()
+                self.doRefill()
+                return
             if self.tabList:
                 self.setupSectionTabs()
             self.setProperty('media.type', TYPE_PLURAL.get(ITEM_TYPE or self.section.TYPE, self.section.TYPE))
@@ -1398,6 +1419,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.sortShowPanel(choice, True)
 
     def viewTypeButtonClicked(self):
+        if self.sidebarList is not None:
+            self._viewPosition = self.showPanelControl.getSelectedPos() or 0
         for task in self.tasks:
             if task.isValid():
                 task.cancel()
@@ -1408,10 +1431,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.showPanelControl.invalidate()
             win = self.nextWindow()
 
-        key = self.section.key
-        if not key.isdigit():
-            key = self.section.getLibrarySectionId()
-        util.setSetting('viewtype.{0}.{1}'.format(self.section.server.uuid, key), win.VIEWTYPE)
+        util.setSetting(viewSettingKey(self.section), win.VIEWTYPE)
 
     def sortShowPanel(self, choice, force_refresh=False):
         if force_refresh or self.showPanelControl.size() == 0:
@@ -1869,6 +1889,23 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                                    T(35050, 'Plex is temporarily limiting Watchlist requests. Try again in {} seconds.').format(error.retry_after))
             return False
 
+    def showEmptyGrid(self, request_failed=False):
+        if self.sidebarList is not None:
+            self.setProperty('items.count', '0')
+        self._cancelGridTasks()
+        self.showPanelControl.reset()
+        self.setKeyListItems([])
+
+        item_type = self.librarySettings.getItemType()
+        if self.sidebarList is not None and item_type == self.section.TYPE:
+            item_type = None
+        if self.filter or any(self.boolFilters.values()) or item_type:
+            self.setBoolProperty('no.content.filtered', True)
+        else:
+            self.setBoolProperty('no.content', True)
+            if not request_failed:
+                self.sectionFoundEmpty(True)
+
     @busy.dialog()
     def _fillShows(self):
         self.setBoolProperty('no.content', False)
@@ -1891,8 +1928,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
         # boolean filters (hdr/dovi/unwatched/inProgress/...) flow through as a dict
         bool_filters = self.boolFilters
-
-        if self.sort != 'titleSort' or ITEM_TYPE in ('folder', 'episode') or self.subDir \
+        collections_tab = self.tabList is not None and ITEM_TYPE == 'collection'
+        if collections_tab or self.sort != 'titleSort' or ITEM_TYPE in ('folder', 'episode') or self.subDir \
             or self.section.TYPE in ("collection", "movies_shows"):
             if ITEM_TYPE == 'folder':
                 sectionAll = self.section.folder(0, 0, self.subDir)
@@ -1903,17 +1940,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             totalSize = sectionAll.totalSize.asInt()
 
             if not totalSize:
-                self._cancelGridTasks()
-                self.showPanelControl.reset()
-                self.setKeyListItems([])
-
-                if (self.filter or any(self.boolFilters.values())
-                        or self.librarySettings.getItemType()):
-                    self.setBoolProperty('no.content.filtered', True)
-                else:
-                    self.setBoolProperty('no.content', True)
-                    self.sectionFoundEmpty(True)
-
+                self.showEmptyGrid()
                 return
             else:
                 self.sectionFoundEmpty(False)
@@ -1937,19 +1964,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                                              type_=jl_type, bool_filters=bool_filters)
 
             if not jumpList:
-                self._cancelGridTasks()
-                self.showPanelControl.reset()
-                self.setKeyListItems([])
-
-                if (self.filter or any(self.boolFilters.values())
-                        or self.librarySettings.getItemType()):
-                    self.setBoolProperty('no.content.filtered', True)
-                else:
-                    self.setBoolProperty('no.content', True)
-                    if jumpList is not None:
-                        # None is a failed request: it says nothing about the library
-                        self.sectionFoundEmpty(True)
-
+                self.showEmptyGrid(request_failed=jumpList is None)
                 if jumpList is None:
                     util.messageDialog("Error", "There was an error.")
 
@@ -2447,6 +2462,11 @@ VIEWS_POSTER = {
     'all': (PostersWindow, PostersCompactWindow, PostersSmallWindow, PostersSmallCompactWindow, ListView16x9Window)
 }
 
+# The two compact poster templates render the small grid in Modern. Resolve saved
+# preferences for those templates, and cycle through each distinct layout once.
+MODERN_POSTER_VIEWS = dict(VIEWS_POSTER, panel3=PostersSmallWindow, panel4=PostersSmallWindow,
+                           all=(PostersWindow, PostersSmallWindow, ListView16x9Window))
+
 VIEWS_SQUARE = {
     'panel': SquaresWindow,
     'list': ListViewSquareWindow,
@@ -2486,6 +2506,23 @@ VIEWS_SQUARE_MUSIC = {
 THUMB_WIDE_DIM = util.scaleResolution(512, 288)
 
 
+def viewSettingKey(section, legacy=False):
+    key = section.key if section.key.isdigit() else section.getLibrarySectionId()
+    base = 'viewtype.{0}.{1}'.format(section.server.uuid, key)
+    if not legacy and util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES:
+        return base + '.modern2027'
+    return base
+
+
+def savedViewType(section):
+    key = viewSettingKey(section)
+    value = util.getSetting(key)
+    old_key = viewSettingKey(section, legacy=True)
+    if not value and key != old_key:
+        return util.getSetting(old_key)
+    return value
+
+
 def viewsFor(section):
     """The section's views: under the uno theme an Other Videos section's 16:9 grid alone and a music section's
     track list; PM4K's otherwise."""
@@ -2494,6 +2531,8 @@ def viewsFor(section):
             return VIEWS_AR16X9
         if section.TYPE == 'artist':
             return VIEWS_SQUARE_MUSIC
+        if section.TYPE not in ('photo', 'photodirectory'):
+            return MODERN_POSTER_VIEWS
     if section.TYPE in ('artist', 'photo', 'photodirectory'):
         return VIEWS_SQUARE
     return VIEWS_POSTER

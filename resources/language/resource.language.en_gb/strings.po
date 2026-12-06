@@ -4861,3 +4861,7 @@ msgstr ""
 msgctxt "#35440"
 msgid "Modern (2027) Compact"
 msgstr ""
+
+msgctxt "#35441"
+msgid "Unavailable in the current theme."
+msgstr ""

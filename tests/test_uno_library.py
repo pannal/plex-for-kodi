@@ -137,6 +137,38 @@ class TabsTest(UnoTestCase, KodiTestCase):
     def tabs(self, win):
         return [(m.getProperty('content.mode'), m.getProperty('current')) for m in win.tabList.items]
 
+    def test_empty_collections_keep_the_section_tabs_reachable(self):
+        win = window()
+        win.section.type = 'movie'
+        win.section.all = mock.Mock(return_value=SimpleNamespace(totalSize=library.plexobjects.PlexValue(0)))
+        win.section.jumpList = mock.Mock()
+        win.sort = 'titleSort'
+        win.subDir = win.filter = None
+        win.boolFilters = {}
+        win._listGeneration = 0
+        win.POSTERS_PANEL_ID = 101
+        win.sidebarList = mock.Mock()
+        win.librarySettings = mock.Mock()
+        win.librarySettings.getItemType.return_value = 'collection'
+        win.getFilterOpts = win.getSortOpts = lambda: None
+        win.sortDisplay = lambda: 'Title'
+        win._cancelGridTasks = win.setTitle = win.updateFilterDisplay = mock.Mock()
+        win.sectionFoundEmpty = mock.Mock()
+        win.setFocusId = mock.Mock()
+        win.fill = win._fillShows
+
+        with mock.patch.object(library, 'ITEM_TYPE', 'collection'), mock.patch.object(library.busy.BusyWindow, 'create'):
+            win.setupSectionTabs()
+            with mock.patch.object(kodigui, 'ManagedControlList'):
+                win.doRefill()
+            self.assertEqual(win.props['no.content.filtered'], '1')
+            self.assertEqual(win.props['content.filling'], '')
+            win.setFocusId.assert_called_once_with(win.TAB_LIST_ID)
+            win.section.jumpList.assert_not_called()
+            win.sectionFoundEmpty.assert_not_called()
+            self.click(win, 'library')
+            win.switchItemType.assert_called_once_with('movie')
+
     def test_each_kind_of_library_gets_its_tabs(self):
         for kind, modes in (('movie', ['recommended', 'library', 'collections', 'categories']),
                             ('show', ['recommended', 'library', 'collections', 'categories']),
