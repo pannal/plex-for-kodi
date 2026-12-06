@@ -1,9 +1,12 @@
 """
 Post-play in the uno theme (themes/uno/script-plex-video_player.xml.tpl): its related tiles' second line (the year,
 and a film's runtime), no cast row (PM4K's own template has one, at 403), and the colour panel alone behind it, from
-the item that just played - no hero art on this screen.
+the item that just played - no hero art on this screen. While auto-play is pending, the seconds left follow the heading.
 """
 
+import os
+import tempfile
+import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 from unittest import mock
 
@@ -13,7 +16,7 @@ ENV.abort_requested = True
 from lib import util  # noqa: E402
 from lib.windows import kodigui, videoplayer  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, make_engine  # noqa: E402
 
 BULLET = u' \u2022 '
 
@@ -75,3 +78,19 @@ class PanelTest(KodiTestCase):
         win.updatePanelFrom = mock.Mock()
         win.setPostPlayBackground()
         win.updatePanelFrom.assert_called_once_with(win.prev)
+
+
+class PlayingNextHeadingTest(KodiTestCase):
+    """The "Playing Next" heading while auto-play is pending: the seconds left, counting down, not the ring's frame."""
+
+    def heading(self, theme):
+        with tempfile.TemporaryDirectory(prefix='um4k-post-play-') as target:
+            engine = make_engine(target)
+            engine.apply(theme, lambda at, steps, message: None)
+            root = ET.parse(os.path.join(target, 'script-plex-video_player.xml')).getroot()
+        (label,) = [el.text for el in root.iter('label') if el.text and ' 32439]' in el.text]
+        return label.split(']', 1)[1]
+
+    def test_the_seconds_left_after_the_heading(self):
+        for theme in util.MODERN_2027_THEMES:
+            self.assertEqual(self.heading(theme), '$INFO[Window.Property(countdown.seconds),' + BULLET + ',s]', theme)
