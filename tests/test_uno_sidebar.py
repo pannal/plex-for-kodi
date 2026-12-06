@@ -47,9 +47,17 @@ class Screen(windowutils.SidebarMixin):
         return self._section_key
 
 
+def row(section, **props):
+    """One of Home's section rows, with the properties Home's showSections() gave it."""
+    mli = home.kodigui.ManagedListItem(getattr(section, 'title', ''), data_source=section)
+    for key, value in props.items():
+        mli.setProperty(key, value)
+    return mli
+
+
 def homeWindow():
     props = {'user.name': 'Jordan', 'user.avatar': 'http://avatar', 'server.name': 'NAS', 'server.icon': 'x.png'}
-    return SimpleNamespace(sectionList=[SimpleNamespace(dataSource=s) for s in (home.home_section, MOVIES, SHOWS)],
+    return SimpleNamespace(sectionList=[row(s) for s in (home.home_section, MOVIES, SHOWS)],
                            getProperty=lambda key: props.get(key, ''))
 
 
@@ -76,6 +84,17 @@ class UnoSidebarTest(UnoTestCase, KodiTestCase):
         self.assertEqual([i.getProperty('is.active') for i in items], ['', '', '', '1'])
         self.assertEqual(items[0].getProperty('is.search'), '1')
         self.assertEqual(items[1].getProperty('is.home'), '1')
+
+    def test_path_mapped_libraries_show_homes_dots(self):
+        # Home's rows carry the dots (showSections(): mapped, and the share down); this sidebar shows the same ones
+        rows = [row(home.home_section), row(MOVIES, **{'is.mapped': '1'}),
+                row(SHOWS, **{'is.mapped': '1', 'is.mapped.broken': '1'})]
+        with mock.patch.object(windowutils.HOME, 'sectionList', rows):
+            screen = Screen()
+            screen.setupSidebar()
+        items = self.items(screen)
+        self.assertEqual([i.getProperty('is.mapped') for i in items], ['', '', '1', '1'])
+        self.assertEqual([i.getProperty('is.mapped.broken') for i in items], ['', '', '', '1'])
 
     def test_the_user_and_server_come_from_home(self):
         screen = Screen()
@@ -137,6 +156,25 @@ class UnoSidebarTest(UnoTestCase, KodiTestCase):
 
 
 class HomeSidebarTest(KodiTestCase):
+    def test_a_share_going_down_or_back_up_redraws_the_other_screens_sidebars(self):
+        section = SimpleNamespace(title='Movies', mappingBroken=True)
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.lock = threading.RLock()
+        win.sectionList = [row(home.home_section), row(section)]
+        revision = win.sidebarRevision
+
+        win.pathMappingProbeCallback()
+        self.assertEqual(win.sectionList[1].getProperty('is.mapped.broken'), '1')
+        self.assertEqual(win.sidebarRevision, revision + 1)
+
+        win.pathMappingProbeCallback()  # unchanged: nothing to redraw
+        self.assertEqual(win.sidebarRevision, revision + 1)
+
+        section.mappingBroken = False
+        win.pathMappingProbeCallback()
+        self.assertEqual(win.sectionList[1].getProperty('is.mapped.broken'), '')
+        self.assertEqual(win.sidebarRevision, revision + 2)
+
     def test_last_sidebar_cursor_position_is_a_visible_row(self):
         target = self.mktemp()
         engine = make_engine(target)

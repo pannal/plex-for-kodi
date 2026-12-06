@@ -132,6 +132,9 @@ class SidebarMixin(object):
                 icon = 'script.plex/home/type/{0}.png'.format(kind if kind in SIDEBAR_ICONS else 'home')
                 item = kodigui.ManagedListItem(section.title, iconImage=icon, data_source=section)
                 item.setProperty('item', '1')
+                # Home's path-mapping dots (home.py showSections() and its share probe): mapped, and the share down
+                for key in ('is.mapped', 'is.mapped.broken'):
+                    item.setProperty(key, mli.getProperty(key))
             if active not in (None, SEARCH_ENTRY) and getattr(section, 'key', None) == active:
                 item.setProperty('is.active', '1')
             items.append(item)
