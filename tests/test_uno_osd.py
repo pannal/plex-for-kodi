@@ -192,3 +192,19 @@ class SeekPlaysOnTest(KodiTestCase):
         handler = self.handler(False)
         handler.seek(60000)
         self.assertTrue(handler.player.pauseAfterPlaybackStarted)
+
+class QueueBackTest(KodiTestCase):
+    def test_back_from_the_queue_closes_the_overlay_before_playback_can_stop(self):
+        from lib.windows import seekdialog_uno
+        from kodi_six import xbmcgui
+        win = seekdialog_uno.UnoSeekDialog.__new__(seekdialog_uno.UnoSeekDialog)
+        win.getFocusId = lambda: win.QUEUE_LIST_ID
+        win._focusArrived = None
+        win._ignoreInput = False
+        win.resetTimeout = mock.Mock()
+        win.hideOSD = mock.Mock()
+        win.stop = mock.Mock()
+        with mock.patch.object(seekdialog_uno.kodigui, 'forwardSelectDialogAction', return_value=False):
+            win.onAction(xbmcgui.ACTION_NAV_BACK)
+        win.hideOSD.assert_called_once_with()
+        win.stop.assert_not_called()

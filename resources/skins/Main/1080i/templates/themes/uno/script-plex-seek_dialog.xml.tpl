@@ -694,6 +694,38 @@
              it was sized to it - which is why a plain resize (not just a square fix) is what actually
              matches these icons' real, already-correct convention elsewhere, rather than an arbitrary
              new number. -->
+        {% for cid, icon, prop, left, right in ((404, "previous", "nav.previous", "noop", 409), (409, "next", "nav.next", 404, 403)) %}
+        <control type="group">
+            <visible>!String.IsEmpty(Window.Property({{ prop }}))</visible>
+            <width>70</width>
+            <height>{{ vscale(70) }}</height>
+            <!-- the background: Pre-play's/Seasons'/Episodes' focused-button pill (episode_button_label.xml.tpl),
+                 brighter (30%, not 20%) -->
+            <control type="image">
+                <posx>8</posx>
+                <posy>{{ vscale(10) }}</posy>
+                <width>54</width>
+                <height>{{ vscale(51) }}</height>
+                <texture colordiffuse="4DFFFFFF" border="10">script.plex/white-square-rounded.png</texture>
+            </control>
+            <control type="button" id="{{ cid }}">
+                <visible>!String.IsEmpty(Window.Property({{ prop }}))</visible>
+                <hitrect x="5" y="5" w="60" h="60" />
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>70</width>
+                <height>{{ vscale(70) }}</height>
+                <font>font12</font>
+                <onup>791</onup>
+                <ondown>100</ondown>
+                <onleft>{{ left }}</onleft>
+                <onright>{{ right }}</onright>
+                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ theme.assets.buttons.base }}{{ icon }}{{ theme.assets.buttons.focusSuffix }}.png</texturefocus>
+                <texturenofocus colordiffuse="CCE9E6E7">{{ theme.assets.buttons.base }}{{ icon }}.png</texturenofocus>
+                <label> </label>
+            </control>
+        </control>
+        {% endfor %}
         <control type="group">
             <width>70</width>
             <height>{{ vscale(70) }}</height>
@@ -715,7 +747,7 @@
                 <font>font12</font>
                 <onup>791</onup>
                 <ondown>100</ondown>
-                <onleft>noop</onleft>
+                <onleft>409</onleft>
                 <onright>412</onright>
                 <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ theme.assets.buttons.base }}settings{{ theme.assets.buttons.focusSuffix }}.png</texturefocus>
                 <texturenofocus colordiffuse="CCE9E6E7">{{ theme.assets.buttons.base }}settings.png</texturenofocus>
