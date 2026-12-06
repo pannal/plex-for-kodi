@@ -8,7 +8,7 @@
              peek-above's crop no longer needs a manual per-type posy override here. -->
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
-            <visible>String.IsEmpty(ListItem.Property(is.end))</visible>
+            <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
             <animation effect="zoom" start="100" end="104" time="100" center="120,{{ vscale(180) }}" reversible="false">Focus</animation>
             <animation effect="zoom" start="104" end="100" time="100" center="120,{{ vscale(180) }}" reversible="false">UnFocus</animation>
             <posx>0</posx>

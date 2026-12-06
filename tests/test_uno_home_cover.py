@@ -22,7 +22,7 @@ def render(theme, name):
 
 
 class HubViewportTest(KodiTestCase):
-    def test_paging_marker_draws_nothing_in_all_home_tile_shapes(self):
+    def test_reserved_tiles_render_cards_in_all_home_tile_shapes(self):
         for theme in ('uno', 'uno-compact'):
             row = render(theme, 'home').find(".//control[@id='400']")
             layouts = row.findall('itemlayout') + row.findall('focusedlayout')
@@ -31,7 +31,8 @@ class HubViewportTest(KodiTestCase):
                 with self.subTest(theme=theme, layout=layout.tag, condition=layout.get('condition')):
                     cards = layout.findall('control/control')
                     self.assertEqual(len(cards), 1)
-                    self.assertEqual(cards[0].findtext('visible'), 'String.IsEmpty(ListItem.Property(is.end))')
+                    self.assertEqual(cards[0].findtext('visible'), 'String.IsEmpty(ListItem.Property(is.end)) | '
+                                     '!String.IsEmpty(ListItem.Property(is.placeholder))')
 
     def test_clock_outline_is_only_used_for_unknown_contrast(self):
         for theme in ('uno', 'uno-compact'):

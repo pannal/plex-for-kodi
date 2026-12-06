@@ -444,13 +444,17 @@ class TemplateTest(KodiTestCase):
                            home.HomeWindow.USER_BUTTON_ID, home.HomeWindow.SEARCH_BUTTON_ID):
             self.assertIsNotNone(self.control(header, control_id), control_id)
 
-    def test_nothing_in_the_hero_moves_by_itself(self):
-        # A textbox that autoscrolls, or a label that scrolls its overflow, redraws the screen every frame for as long
-        # as Home sits still on an item with a long text.
+    def test_only_overflowing_hero_titles_and_subtitles_can_scroll(self):
         hero = self.control(self.uno, home.HomeWindow.HERO_GROUP_ID)
-        self.assertEqual([c.get('type') for c in hero.iter('control') if c.find('autoscroll') is not None], [])
-        self.assertEqual([c.findtext('label') for c in hero.iter('control')
-                          if (c.findtext('scroll') or '').strip().lower() == 'true'], [])
+        self.assertFalse(any(c.find('autoscroll') is not None for c in hero.iter('control')))
+        titles = {'$INFO[Window.Property(title)]', '$INFO[Window.Property(hero.subtitle)]'}
+        for c in hero.iter('control'):
+            if c.findtext('label') in titles:
+                self.assertEqual(c.findtext('width'), '1120')
+                self.assertEqual(c.findtext('scroll'), 'true')
+                self.assertIsNone(c.find('wrapmultiline'))
+            else:
+                self.assertNotEqual(c.findtext('scroll'), 'true')
 
     def test_pm4ks_home_has_neither(self):
         self.assertIsNone(self.control(self.pm4k, 9000))

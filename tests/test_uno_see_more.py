@@ -212,6 +212,7 @@ class HomePagingTest(KodiTestCase):
         control = mock.Mock()
         control.getSelectedItem.return_value = pill
         control.dataSource = row
+        control.items = [pill]
         win.hubControls = [control]
         win.lastSection = home.home_section
         win._anyItemAction = False
@@ -266,6 +267,7 @@ class HomePagingTest(KodiTestCase):
     def test_appending_restores_the_live_selection_after_kodi_resets_it(self):
         win, row = self.window(rail=True)
         control = win.hubControls[0]
+        control.items = [home.kodigui.ManagedListItem('Movie') for _ in range(10)] + control.items
         control.size.return_value = 11
         control.getSelectedPos.return_value = 8
         control.addItems.side_effect = lambda _: setattr(control.getSelectedPos, 'return_value', 0)
@@ -281,8 +283,69 @@ class HomePagingTest(KodiTestCase):
         with mock.patch.object(home.util, 'getSetting', return_value=False), mock.patch.object(
                 home.plexapp.util.INTERFACE, 'getRCBaseKey', return_value='server', create=True):
             win._showHub(row, hubitems=[film], identifier=row.hubIdentifier, index=0)
+        self.assertEqual(control.replaceItem.call_args.args[0], 10)
         self.assertIs(control.replaceItem.call_args.args[1].dataSource, film)
         control.selectItem.assert_called_once_with(8)
+
+    def test_slow_page_reserves_a_bounded_tail_and_keeps_focus_as_it_fills(self):
+        from tests.test_managed_list_refresh import Window
+        win, row = self.window(rail=True)
+        control = home.kodigui.ManagedControlList(Window(), 400, 7)
+        win.hubControls = [control]
+        win.backgroundSet = True
+        win.lastFocusID = 400
+        win.updateBackgroundFrom = mock.Mock()
+        win.setProperty = mock.Mock()
+        win.createListItem = lambda obj, wide: home.kodigui.ManagedListItem(obj.title, data_source=obj)
+        films = [SimpleNamespace(type='movie', title=str(i), cachable=False) for i in range(24)]
+        row.items = films[:10]
+        row.more = mock.Mock()
+        row.more.asBool.return_value = True
+        row.reset = mock.Mock()
+        row.is_watchlist = False
+        with mock.patch.object(home.util, 'getSetting', return_value=False), mock.patch.object(
+                home.plexapp.util.INTERFACE, 'getRCBaseKey', return_value='server', create=True):
+            win._showHub(row, index=0, identifier='movies')
+            self.assertEqual(len(control.items), 20)
+            self.assertTrue(all(tile.getProperty('is.placeholder') for tile in control.items[10:]))
+            control.selectItem(15)
+            row._totalSize = 24
+            win._showHub(row, hubitems=films[10:20], index=0, identifier='movies')
+            self.assertEqual(len(control.items), 24)
+            self.assertIs(control.getSelectedItem().dataSource, films[15])
+            win.updateBackgroundFrom.assert_called_once_with(films[15])
+            self.assertEqual(win._loadedHubSize(control), 20)
+            control.selectItem(23)
+            row.more.asBool.return_value = False
+            win._showHub(row, hubitems=films[20:22], index=0, identifier='movies')
+            self.assertEqual(len(control.items), 22)
+            self.assertIs(control.getSelectedItem().dataSource, films[21])
+            self.assertEqual(win._loadedHubSize(control), 22)
+        self.assertFalse(row.server.asked)
+
+    def test_all_placeholders_share_one_request_and_an_empty_reply_restores_real_focus(self):
+        from tests.test_managed_list_refresh import Window
+        win, row = self.window(rail=True)
+        control = home.kodigui.ManagedControlList(Window(), 400, 7)
+        movie = object()
+        row.items = [movie]
+        control.dataSource = row
+        control.addItems([home.kodigui.ManagedListItem('Movie', data_source=movie)] +
+                         [win.createHubEndItem() for _ in range(3)])
+        win.hubControls = [control]
+        win.tasks = []
+        win.cleanTasks = mock.Mock()
+        win.updateBackgroundFrom = mock.Mock()
+        win.lastFocusID = 400
+        with mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as added:
+            for pos in (1, 2, 3):
+                control.selectItem(pos)
+                win.checkHubItem(400)
+            added.assert_called_once()
+        win._showHub(row, hubitems=[], index=0, identifier='movies')
+        self.assertEqual(len(control.items), 1)
+        self.assertIs(control.getSelectedItem().dataSource, movie)
+        win.updateBackgroundFrom.assert_called_once_with(movie)
 
     def test_arriving_directly_on_the_loading_tile_also_extends(self):
         win, _row = self.window(rail=True)

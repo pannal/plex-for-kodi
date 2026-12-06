@@ -14,7 +14,7 @@
         <!-- Always top-anchored - see hub_itemlayout_poster.xml.tpl's own matching comment. -->
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
-            <visible>String.IsEmpty(ListItem.Property(is.end))</visible>
+            <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
             <!-- 259,147 = the art's centre in this group's own frame (3 inset + 512/2, 3 + 288/2)
                  - the episode screen's own zoom centre. -->
             <animation effect="zoom" start="100" end="104" time="100" center="259,{{ vscale(147) }}" reversible="false">Focus</animation>

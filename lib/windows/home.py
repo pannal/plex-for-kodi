@@ -283,6 +283,8 @@ class ExtendHubTask(backgroundthread.Task):
 
         if not plexapp.SERVERMANAGER.selectedServer:
             # Could happen during sign-out for instance
+            if self.canceledCallback:
+                self.canceledCallback(self.hub)
             return
 
         try:
@@ -4262,7 +4264,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self._lastSelectedItem = (controlID, mlipos)
             return
 
-        self._loadHubPage(control, mli)
+        self._loadHubPage(control, control.items[-1] if self.hasRail else mli)
 
     def _prefetchVisibleHub(self, control, pos):
         if pos is None or not control.items or not control.items[-1].getProperty('is.end'):
@@ -4271,8 +4273,27 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # partial tile at the right. Keep two real tiles in reserve beyond the viewport.
         slots = 4 if self.getProperty('hub.display.{}'.format(control.controlID)) == 'ar16x9' else 7
         first = max(0, pos - control.getViewPosition())
-        if first + slots + 2 >= len(control.items) - 1:
+        if first + slots + 2 >= self._loadedHubSize(control):
             self._loadHubPage(control, control.items[-1])
+
+    @staticmethod
+    def _loadedHubSize(control):
+        size = len(control.items)
+        while size and control.items[size - 1].getProperty('is.end'):
+            size -= 1
+        return size
+
+    @staticmethod
+    def _hubReserve(hub, page, loaded):
+        # Hub.totalSize may issue a synchronous request. Only use information
+        # already returned with the hub or the current page.
+        container = getattr(page[0], 'container', None) if page else None
+        total = getattr(container, 'totalSize', None) or hub.__dict__.get('_totalSize')
+        try:
+            total = int(total)
+        except (ValueError, TypeError):
+            return HUB_PAGE_SIZE
+        return min(HUB_PAGE_SIZE, total - loaded) if total > loaded else 1
 
     def _loadHubPage(self, control, mli):
         if not mli.getProperty('is.end') or mli.getProperty('is.updating') == '1':
@@ -5205,12 +5226,16 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         control.dataSource = hub
 
         if self.hasRail and hubitems is not None and not hubitems and reselect_pos is None:
-            # An empty final page only retires the loading tile. Keep all previously loaded pages.
-            if control.items and control.items[-1].getProperty('is.end'):
+            # Retire the entire reserve, including a focused card past the actual end.
+            end = self._loadedHubSize(control)
+            if end < len(control.items):
                 pos = control.getSelectedPos()
-                control.removeItem(len(control.items) - 1)
-                if pos is not None and pos < len(control.items):
-                    control.selectItem(pos)
+                for idx in range(len(control.items) - 1, end - 1, -1):
+                    control.removeItem(idx)
+                if end and pos is not None:
+                    control.selectItem(min(pos, end - 1))
+                    if pos >= end and self.lastFocusID == index + 400:
+                        self.updateBackgroundFrom(control[end - 1].dataSource)
             return
 
         if not hub.items and not hubitems:
@@ -5314,21 +5339,45 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
 
         more = hub.more.asBool()
-        if more:
-            items.append(self.createHubEndItem())
-
-        if hubitems:
+        end = self._loadedHubSize(control) if hubitems and self.hasRail else 0
+        if hubitems and not self.hasRail:
             end = control.size() - 1
-            selected = control.getSelectedPos() if self.hasRail and reselect_pos is None else None
+        loaded = end + len(items)
+        if more:
+            if self.hasRail:
+                for _ in range(self._hubReserve(hub, hubitems or hub.items, loaded)):
+                    tile = self.createHubEndItem()
+                    tile.setBoolProperty('is.placeholder', True)
+                    items.append(tile)
+            else:
+                items.append(self.createHubEndItem())
+
+        if not hubitems:
+            control.replaceItems(items)
+        elif not self.hasRail:
             control.replaceItem(end, items[0])
             control.addItems(items[1:])
             if reselect_pos is None:
-                # Kodi resets horizontal containers to the first tile when a page is appended.
-                control.selectItem(end if selected is None else selected)
-                if selected == end and self.lastFocusID == index + 400:
-                    self.updateBackgroundFrom(items[0].dataSource)
+                control.selectItem(end)
         else:
-            control.replaceItems(items)
+            # Fill the reserved native slots in place, then grow or trim the tail.
+            selected = control.getSelectedPos()
+            previous = control.size()
+            overlap = min(previous - end, len(items))
+            for n in range(overlap):
+                control.replaceItem(end + n, items[n])
+            if overlap < len(items):
+                control.addItems(items[overlap:])
+            for idx in range(previous - 1, end + len(items) - 1, -1):
+                control.removeItem(idx)
+            if reselect_pos is None and (end or items):
+                pos = min(end if selected is None else selected, end + len(items) - 1)
+                control.selectItem(pos)
+                if pos >= end and self.lastFocusID == index + 400:
+                    if pos < loaded:
+                        self.updateBackgroundFrom(items[pos - end].dataSource)
+                    elif more:
+                        self._loadHubPage(control, control.items[-1])
 
         # hub reselect logic after updating a hub
         if use_reselect_pos:
@@ -5336,9 +5385,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
             # round-robin
             if pos == -1:
-                last_pos = control.size() - 1
-                if hub.more:
-                    last_pos -= 1
+                last_pos = max(0, loaded - 1)
 
                 control.selectItem(last_pos)
                 self._lastSelectedItem = (index + 400, last_pos)
@@ -5371,11 +5418,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         self.backgroundSet = True
                     return
 
-            if cur_pos == pos:
+            if cur_pos == pos and pos < loaded:
                 util.DEBUG_LOG("Hub {}: Position was already correct ({})", identifier, pos)
                 return
 
-            if pos < control.size() - (more and 1 or 0):
+            if pos < loaded:
                 # we didn't find the ratingKey, try the position first, if it's smaller than our list size
                 util.DEBUG_LOG("Hub {}: Reselect: We didn't find {} in list, or no item given. "
                                "Reselecting position {}", identifier, rk, pos)
@@ -5387,7 +5434,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     # re-extend the hub to its original size so we can reselect the ratingKey/position
                     # calculate how many pages we need to re-arrive at the last selected position
                     # fixme: someone check for an off-by-one please
-                    size = max(math.ceil((pos + 2 - control.size()) / HUB_PAGE_SIZE), 1) * HUB_PAGE_SIZE
+                    size = max(math.ceil((pos + 1 - loaded) / HUB_PAGE_SIZE), 1) * HUB_PAGE_SIZE
                     util.DEBUG_LOG("Hub {}: Reselect: Hub position for {} out of bounds ({}), "
                                    "expanding hub ", identifier, rk, pos)
                     task = ExtendHubTask().setup(control.dataSource, self.extendHubCallback,

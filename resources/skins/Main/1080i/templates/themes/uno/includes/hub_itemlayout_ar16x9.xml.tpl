@@ -20,7 +20,7 @@
              ROW_CONTENT_HEIGHT (library.py) is derived from it. -->
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
-            <visible>String.IsEmpty(ListItem.Property(is.end))</visible>
+            <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
             <control type="image">
                 <posx>0</posx>
                 <posy>0</posy>

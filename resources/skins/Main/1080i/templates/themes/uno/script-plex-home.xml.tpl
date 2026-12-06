@@ -130,53 +130,43 @@
         <visible>String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(hero.small_logo)) + !String.IsEqual(Window.Property(hero.type),playlist) + !String.IsEqual(Window.Property(hero.type),album) + !String.IsEqual(Window.Property(hero.type),artist)</visible>
         <posx>61</posx>
         <posy>0</posy>
-        <width>722</width>
+        <width>1120</width>
         <height>{{ vscale(162) }}</height>
         <font>font45_title</font>
         <align>left</align>
         <aligny>center</aligny>
-        <!-- The clearlogo box exactly (722x162 at the same origin), title text centred in it and
-             wrapped rather than scrolled - up to two lines of 45px fit (on request, 2026-09-20).
-             center is the only vertical alignment a Kodi label honours; "bottom" is silently top,
-             which is why the old 616x109/aligny=bottom box drew its text at the top edge. -->
-        <wrapmultiline>true</wrapmultiline>
         <textcolor>FFFFFFFF</textcolor>
+        <scroll>true</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
-    <!-- Artist heading (on request, 2026-09-20): the Artist screen's own title control
-         (script-plex-artist.xml.tpl) - font45_title, top-anchored 708x61 box at y=107 - but white
-         rather than that screen's FFD2CCCE (on request, 2026-09-30). Artists never have a
-         clearlogo, so this is their only heading. -->
     <control type="label">
         <visible>String.IsEqual(Window.Property(hero.type),artist)</visible>
         <posx>61</posx>
         <posy>{{ vscale(107) }}</posy>
-        <width>708</width>
+        <width>1120</width>
         <height>{{ vscale(61) }}</height>
         <font>font45_title</font>
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFFFFFFF</textcolor>
+        <scroll>true</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
-    <!-- Playlist heading (on request, 2026-09-20): the episode screen's own no-clearlogo title
-         control (script-plex-episodes.xml.tpl - font45_title in a 61-tall bottom-anchored box,
-         660 wide), landing at the same absolute bottom edge (125+48+61 = 234) as that screen's
-         and as the font45 fallback above. Playlists never have a clearlogo, so this is their
-         only heading; the items/runtime line below it sits where the episode title would. -->
-    {% for hero_type, heading_width in (('playlist', 660), ('album', 900)) %}
-    {# Albums (on request, 2026-09-30) take the same heading, 900 wide, with the album artist as
-       the second line below it. #}
+    {% for hero_type in ('playlist', 'album') %}
     <control type="label">
         <visible>String.IsEqual(Window.Property(hero.type),{{ hero_type }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(48) }}</posy>
-        <width>{{ heading_width }}</width>
+        <width>1120</width>
         <height>{{ vscale(61) }}</height>
         <font>font45_title</font>
         <align>left</align>
         <aligny>bottom</aligny>
         <textcolor>FFFFFFFF</textcolor>
+        <scroll>true</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
     {% endfor %}
@@ -187,12 +177,14 @@
         <visible>String.IsEmpty(Window.Property(clear.logo)) + !String.IsEmpty(Window.Property(hero.small_logo))</visible>
         <posx>61</posx>
         <posy>{{ vscale(48) }}</posy>
-        <width>660</width>
+        <width>1120</width>
         <height>{{ vscale(61) }}</height>
         <font>font45_title</font>
         <align>left</align>
         <aligny>bottom</aligny>
         <textcolor>FFFFFFFF</textcolor>
+        <scroll>true</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
     <control type="image">
@@ -227,12 +219,14 @@
         <visible>!String.IsEmpty(Window.Property(hero.small_logo))</visible>
         <posx>61</posx>
         <posy>{{ vscale(117) }}</posy>
-        <width>660</width>
+        <width>1120</width>
         <height>{{ vscale(51) }}</height>
         <font>font32_title</font>
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFD2CCCE</textcolor>
+        <scroll>true</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
     <!-- Playlist/album copy of the line above: same slot and colour, font30_title instead of
@@ -242,12 +236,14 @@
         <visible>String.IsEqual(Window.Property(hero.type),playlist) | String.IsEqual(Window.Property(hero.type),album)</visible>
         <posx>61</posx>
         <posy>{{ vscale(117) }}</posy>
-        <width>660</width>
+        <width>1120</width>
         <height>{{ vscale(51) }}</height>
         <font>font30_title</font>
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFD2CCCE</textcolor>
+        <scroll>true</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
     {% include "includes/pp_meta_row.xml.tpl" %}

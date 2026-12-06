@@ -18,7 +18,7 @@
              the same 20 for this type. -->
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
-            <visible>String.IsEmpty(ListItem.Property(is.end))</visible>
+            <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
             <control type="image">
                 <posx>0</posx>
                 <posy>0</posy>
