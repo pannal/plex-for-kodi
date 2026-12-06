@@ -1,9 +1,9 @@
 """
 Moving along a Home row (lib/windows/home.py, checkHubItem()): Back jumps to the row's first item; the focused item
-sets the hero; reaching the end tile loads the next page into the row, except under the uno theme, where it's the
-See more tile that opens the row's grid; and with "Hubs round-robin" on, pressing on past either end wraps around -
-right past a fully loaded row's last item to its first, left past the first to its last (loading the rest of the row
-first, when the server has more). Rows are real ManagedControlLists over a stand-in for Kodi's list control.
+sets the hero; reaching the end tile loads the next page into the row (infinite scroll, under every theme); and with
+"Hubs round-robin" on, pressing on past either end wraps around - right past a fully loaded row's last item to its
+first, left past the first to its last (loading the rest of the row first, when the server has more). Rows are real
+ManagedControlLists over a stand-in for Kodi's list control.
 """
 
 from types import SimpleNamespace
@@ -99,13 +99,14 @@ class LoadingMoreTest(NavigationTestCase):
 
         self.assertEqual(self.extended(), [])
 
-    def test_under_the_uno_theme_it_is_see_more_instead(self):
+    def test_under_the_uno_theme_it_loads_the_next_page_too(self):
         self.win.hasRail = True
-        self.row(3, more=True)
+        control = self.row(3, more=True)
 
         self.on(3, RIGHT)
 
-        self.assertEqual(self.extended(), [])
+        self.assertEqual(self.extended(), [(control.dataSource, None)])
+        self.assertEqual(control[3].getProperty('is.updating'), '1')
 
     def test_a_row_the_server_lists_no_key_for_still_loads_more(self):
         self.win.hasRail = True

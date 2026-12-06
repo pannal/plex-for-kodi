@@ -1,11 +1,11 @@
 """
-Drawing Home's rows (lib/windows/home.py, showHubs() and _showHub()): a section's rows fill the row slots in order -
-a hidden row or one with nothing in it takes no slot - each slot named and given its tile shape, with the See more
-tile while the server has more; a section with nothing to show says so. Rows past their refresh interval, deferred or
-for a pinned view are fetched in the background instead; a section whose fetch failed shows no content. Fetched rows
-are sorted and drawn when their section is on screen; a reloaded or extended row is redrawn in its slot, and the
-item that had focus is found again by its key, by its place, or by loading more of the row. Rows are real
-ManagedControlLists over a stand-in for Kodi's list control.
+Drawing Home's rows (lib/windows/home.py, showHubs() and _showHub()): a section's rows fill the row slots in order - a
+hidden row or one with nothing in it takes no slot - each slot named and given its tile shape, with an end tile that
+loads the next page while the server has more; a section with nothing to show says so. Rows past their refresh
+interval, deferred or for a pinned view are fetched in the background instead; a section whose fetch failed shows no
+content. Fetched rows are sorted and drawn when their section is on screen; a reloaded or extended row is redrawn in
+its slot, and the item that had focus is found again by its key, by its place, or by loading more of the row. Rows are
+real ManagedControlLists over a stand-in for Kodi's list control.
 """
 
 import time
@@ -30,7 +30,7 @@ class DrawTest(RowsTestCase):
         p = self.win.props
         self.assertEqual([c.dataSource for c in self.win.hubControls], [recent, more, None])
         self.assertEqual((self.labels(0), self.labels(1)[:1], self.labels(2)), (['Film 1', 'Film 2'], ['Film 3'], []))
-        self.assertEqual(self.win.hubControls[1][1].getProperty('is.more'), '1')
+        self.assertEqual(self.win.hubControls[1][1].getProperty('is.end'), '1')
         self.assertEqual(
             [p['hub.400'], p['hub.401'], p['hub.display.400'], p['hub.display.401'], p['hub.display.402']],
             ['Recently Added', 'New Music', 'poster', 'square', ''],
