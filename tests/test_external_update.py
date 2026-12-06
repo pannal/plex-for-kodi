@@ -44,10 +44,12 @@ class ExternalUpdateTest(KodiTestCase):
             with self.subTest(foreground=foreground), mock.patch.object(home, 'INSTALLATION_ID', 'old'), \
                     mock.patch.object(home.xbmc, 'Player') as player, mock.patch.object(home.player, 'PLAYER') as addon_player, \
                     mock.patch.object(util.MONITOR, 'abortRequested', return_value=False), \
-                    mock.patch.object(home.plexapp.util.APP, 'trigger') as trigger:
+                    mock.patch.object(home.plexapp.util.APP, 'trigger') as trigger, \
+                    mock.patch.object(home.kodigui.BaseFunctions, 'lastWinID', 13001):
                 win = home.HomeWindow.__new__(home.HomeWindow)
                 win._closing = win._shuttingDown = False
                 win.closeOption = None
+                win._winID = 13001
                 win.doClose = mock.Mock()
                 util.setGlobalProperty('replaced.installation', 'old')
                 util.setGlobalProperty('is_active', '1' if foreground else '')
@@ -61,6 +63,27 @@ class ExternalUpdateTest(KodiTestCase):
                 trigger.assert_called_once_with('close.dialogs')
                 self.assertFalse(win.closeForExternalUpdate())
                 win.doClose.assert_called_once_with()
+
+    def test_waits_while_another_screen_is_open_over_home(self):
+        with mock.patch.object(home, 'INSTALLATION_ID', 'old'), mock.patch.object(home.xbmc, 'Player') as player, \
+                mock.patch.object(util.MONITOR, 'abortRequested', return_value=False), \
+                mock.patch.object(home.plexapp.util.APP, 'trigger') as trigger:
+            win = home.HomeWindow.__new__(home.HomeWindow)
+            win._closing = win._shuttingDown = False
+            win.closeOption = None
+            win._winID = 13001
+            win.doClose = mock.Mock()
+            player.return_value.isPlaying.return_value = False
+            util.setGlobalProperty('replaced.installation', 'old')
+            util.setGlobalProperty('is_active', '1')
+            with mock.patch.object(home.kodigui.BaseFunctions, 'lastWinID', 13002):
+                self.assertFalse(win.closeForExternalUpdate())
+            win.doClose.assert_not_called()
+            trigger.assert_not_called()
+            self.assertEqual(util.getGlobalProperty('replaced.installation'), 'old')
+            with mock.patch.object(home.kodigui.BaseFunctions, 'lastWinID', 13001):
+                self.assertTrue(win.closeForExternalUpdate())
+            win.doClose.assert_called_once_with()
 
     def test_new_session_ignores_old_signal_and_legacy_home_keeps_its_tick_behavior(self):
         win = home.HomeWindow.__new__(home.HomeWindow)

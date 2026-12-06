@@ -2505,6 +2505,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def closeForExternalUpdate(self):
         if not INSTALLATION_ID or util.getGlobalProperty('replaced.installation') != INSTALLATION_ID:
             return False
+        # Only while Home is the session's current window: a screen opened over it would be closed under the user.
+        # The signal stays set, so the restart happens once they are back on Home.
+        if not self.is_active:
+            return False
         if self.closeOption or self._closing or util.MONITOR.abortRequested():
             return False
         if xbmc.Player().isPlaying() and not player.PLAYER.bgmPlaying:
