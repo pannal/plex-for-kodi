@@ -568,8 +568,10 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
         self.timeout = None
         self.setProperty('countdown', '')
+        self.setProperty('countdown.seconds', '')
 
     def countdown(self):
+        shown = None
         while self.timeout and not util.MONITOR.waitForAbort(0.1):
             if util.MONITOR.tv_standby:
                 util.DEBUG_LOG('Post-play timer canceled: TV in standby')
@@ -579,6 +581,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
             if self.timeout and now > self.timeout:
                 self.timeout = None
                 self.setProperty('countdown', '')
+                self.setProperty('countdown.seconds', '')
                 util.DEBUG_LOG('Post-play timer finished')
                 # This works. The direct method caused the OSD to be broken, possibly because it was triggered from another thread?
                 # That was the only real difference I could see between the direct method and the user actually clicking the button.
@@ -589,7 +592,15 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
             elif self.timeout is not None:
                 cd = min(abs(util.addonSettings.postplayTimeout - 1), int((self.timeout or now) - now))
                 base = 15 / float(util.addonSettings.postplayTimeout - 1)
+                # the classic theme's progress ring: its frame, 0-15, rising as the time runs out
                 self.setProperty('countdown', str(15 - int(math.ceil(base*cd))))
+                # the uno theme's "Playing Next" heading: the seconds left, counting down. Written only when it changes,
+                # and never as 0 (a timer cancelled meanwhile reads as no time left)
+                left = (self.timeout or now) - now
+                seconds = str(math.ceil(left))
+                if left > 0 and seconds != shown:
+                    shown = seconds
+                    self.setProperty('countdown.seconds', seconds)
 
     def getHubs(self):
         try:

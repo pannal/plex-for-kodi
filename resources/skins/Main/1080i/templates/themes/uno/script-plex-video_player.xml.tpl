@@ -195,8 +195,9 @@
                         <aligny>center</aligny>
                         <textcolor>FFD2CCCE</textcolor>
                         <shadowcolor>66000000</shadowcolor>
-                        {# countdown ("Playing next • in 12s") runs on after the heading while auto-play is pending #}
-                        <label>$ADDON[{{ core.addon_id }} 32439]$INFO[Window.Property(countdown), &#8226; ]</label>
+                        {# the seconds left ("Playing Next • 12s") run on after the heading while auto-play is pending;
+                           Window.Property(countdown) is the classic theme's ring frame (0-15, rising), not seconds #}
+                        <label>$ADDON[{{ core.addon_id }} 32439]$INFO[Window.Property(countdown.seconds), &#8226; ,s]</label>
                     </control>
                     <control type="group">
                         <posx>601</posx>
