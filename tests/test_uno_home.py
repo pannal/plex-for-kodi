@@ -228,6 +228,32 @@ class HeroTest(KodiTestCase):
 
 
 class HeroLogoScrollTest(KodiTestCase):
+    def test_neighbours_prepare_the_same_movie_and_show_logo_sizes_as_the_hero(self):
+        win = window()
+        win._heroTextures = mock.Mock()
+        win._headerArt = mock.Mock()
+        previous, current, upcoming = movie(), movie(), episode()
+        tiles = SimpleNamespace(items=[SimpleNamespace(dataSource=ds) for ds in (previous, current, upcoming, None)])
+        win.heroArtFor = lambda ds: 'art/' + ds.type
+        with mock.patch.object(util.addonSettings, 'dynamicBackgrounds', True), mock.patch.object(
+                util, 'clearLogoFrom', side_effect=lambda ds, *args, **kw: 'logo/' + ds.type) as logos:
+            win._prepareHeaderNeighbours(tiles, 1)
+        win._heroTextures.prepare.assert_called_once_with(['art/episode', 'logo/episode', 'art/movie', 'logo/movie'])
+        self.assertEqual(logos.call_args_list, [mock.call(upcoming, *win.CLEAR_LOGO_DIM_EPISODE, allow_tall=True),
+                                                mock.call(previous, *win.CLEAR_LOGO_DIM, allow_tall=True)])
+
+    def test_panel_starts_with_an_ordinary_focus_change_and_waits_during_fast_navigation(self):
+        win = window()
+        win._heroTextures = mock.Mock()
+        with mock.patch.object(home.time, 'monotonic', side_effect=[2, 2.05, 2.6]), mock.patch.object(
+                kodigui.BaseWindow, '_restPanel') as rest:
+            for values in ('one', 'two', 'three'):
+                win._restPanel(values, 0.3)
+            self.assertEqual(rest.call_args_list, [mock.call('one', 0), mock.call('two', 0.3), mock.call('three', 0)])
+            win._heroTextures = None
+            win._restPanel('old theme', 0.3)
+            rest.assert_called_with('old theme', 0.3)
+
     def test_tall_logo_is_ready_on_first_focus_without_a_probe(self):
         from .test_clear_logo import FakeLogo
         win = window()

@@ -3,9 +3,11 @@ from collections import OrderedDict
 import re
 import statistics
 import threading
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+import time
+from urllib.parse import quote, parse_qsl, urlencode, urlsplit, urlunsplit
 
 import requests
+import xbmcvfs
 
 
 def _linear(channel):
@@ -227,3 +229,66 @@ class HeaderArtSampler:
                         self.cache.popitem(last=False)
                 if url == self.current:
                     self._publish(ink)
+
+
+class HeroTexturePrefetch:
+    """Warm the two neighbouring tiles in Kodi's disk cache, once the row rests."""
+
+    REST = 0.15
+
+    def __init__(self):
+        self.condition = threading.Condition()
+        self.pending = []
+        self.prepared = OrderedDict()
+        self.inflight = None
+        self.running = False
+        self.closed = False
+        self.deadline = 0
+
+    def prepare(self, textures):
+        with self.condition:
+            if self.closed:
+                return
+            pending = [url for url in dict.fromkeys(textures) if url and url.startswith(('http://', 'https://'))
+                       and url != self.inflight and url not in self.prepared]
+            if pending == self.pending:
+                return
+            self.pending = pending
+            self.deadline = time.monotonic() + self.REST
+            self.condition.notify()
+            if pending and not self.running:
+                self.running = True
+                threading.Thread(target=self._run, name='Home hero textures', daemon=True).start()
+
+    def close(self):
+        with self.condition:
+            self.closed = True
+            self.pending.clear()
+            self.condition.notify()
+
+    def _run(self):
+        while True:
+            with self.condition:
+                if not self.pending:
+                    self.running = False
+                    return
+                remaining = self.deadline - time.monotonic()
+                if remaining > 0:
+                    self.condition.wait(remaining)
+                    continue
+                self.inflight = url = self.pending.pop(0)
+            try:
+                # Opening Kodi's image VFS populates its normal texture cache. No image bytes enter Python.
+                handle = xbmcvfs.File('image://{}/'.format(quote(url, safe='')))
+                try:
+                    ready = handle.size() > 0
+                finally:
+                    handle.close()
+            except (RuntimeError, OSError):
+                ready = False
+            with self.condition:
+                self.inflight = None
+                if ready:
+                    self.prepared[url] = True
+                    if len(self.prepared) > 128:
+                        self.prepared.popitem(last=False)

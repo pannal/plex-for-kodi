@@ -634,6 +634,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     hasRail = False
     hasHero = False
     _headerArt = None
+    _heroTextures = None
+    _lastPanelChange = 0.0
     _headerAppearance = (None, None, None)
     _heroWritten = None  # the hero's properties as last written (setHeroInfo())
     # Hero items that get its text but not its art box: a playlist's art is its composite grid, not a backdrop
@@ -883,6 +885,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.hasRail = windowutils.hasControl(self, windowutils.SIDEBAR_GROUP_ID)
         self.hasHero = windowutils.hasControl(self, self.HERO_GROUP_ID)
         if self.hasHero and not util.useSolidBackground:
+            self._heroTextures = header_art.HeroTexturePrefetch()
             self._headerArt = header_art.HeaderArtSampler(self._setHeaderInk, util.vscale(1, 5))
         if self.hasHero and util.useSolidBackground:
             solid = self.getProperty('background_colour').lower()
@@ -2646,6 +2649,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.startPathMappingProbe()
 
     def doClose(self, force=True):
+        if self._heroTextures is not None:
+            self._heroTextures.close()
         if self._headerArt is not None:
             self._headerArt.select(None)
         if self.closeOption != 'recompile':
@@ -3071,7 +3076,28 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
         items = control.items
         neighbours = [items[i].dataSource for i in (pos + 1, pos - 1) if 0 <= i < len(items)]
-        self._headerArt.prepare(self.heroArtFor(ds) for ds in neighbours if ds is not None)
+        artwork = [(self.heroArtFor(ds), ds) for ds in neighbours if ds is not None]
+        self._headerArt.prepare(art for art, _ in artwork)
+        if self._heroTextures is not None:
+            textures = []
+            for art, ds in artwork:
+                if getattr(ds, 'type', '') not in self.HERO_NO_ART_TYPES:
+                    textures.append(art)
+                textures.append(self._heroLogoFor(ds))
+            self._heroTextures.prepare(textures)
+
+    def _heroLogoFor(self, ds):
+        small = getattr(ds, 'type', '') in ('episode', 'season')
+        size = self.CLEAR_LOGO_DIM_EPISODE if small else self.CLEAR_LOGO_DIM
+        return util.clearLogoFrom(ds, *size, allow_tall=True)
+
+    def _restPanel(self, values, delay):
+        if self._heroTextures is not None and delay:
+            now = time.monotonic()
+            if now - self._lastPanelChange >= delay:
+                delay = 0
+            self._lastPanelChange = now
+        super(HomeWindow, self)._restPanel(values, delay)
 
     def windowSetBackground(self, value):
         if self._headerArt is None:
@@ -3121,7 +3147,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if offset is not None and offset.asInt():
             remaining = T(33615, '{time} left').format(time=ds.remainingTimeString)
 
-        logo_size = self.CLEAR_LOGO_DIM_EPISODE if small_logo else self.CLEAR_LOGO_DIM
         props = (
             ('title', title),
             ('hero.subtitle', subtitle),
@@ -3145,7 +3170,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             for key, value in props:
                 self._writeHeroProperty(key, value)
 
-            self._writeHeroProperty('clear.logo', util.clearLogoFrom(ds, *logo_size, allow_tall=True))
+            self._writeHeroProperty('clear.logo', self._heroLogoFor(ds))
             self.setBoolProperty('no_hero_art', False)
 
     def _writeHeroProperty(self, key, value):

@@ -117,3 +117,34 @@ class HeaderContrastTest(unittest.TestCase):
             release.set()
             self.assertTrue(finished.wait(3))
         self.assertEqual(writes, [('white', 'white', ''), ('black', 'black', '')])
+
+
+class HeroTexturePrefetchTest(unittest.TestCase):
+    def test_focus_changes_replace_pending_work_and_successful_urls_are_not_reopened(self):
+        cache = header_art.HeroTexturePrefetch()
+        cache.REST = 0
+        with mock.patch.object(header_art.threading, 'Thread') as thread, mock.patch.object(
+                header_art.xbmcvfs, 'File') as opened:
+            opened.return_value.size.return_value = 10
+            cache.prepare(['http://old'])
+            cache.prepare(['http://art/a?size=2', 'http://logo', 'http://logo', ''])
+            thread.assert_called_once()
+            cache._run()
+            self.assertEqual(opened.call_args_list, [mock.call('image://http%3A%2F%2Fart%2Fa%3Fsize%3D2/'),
+                                                      mock.call('image://http%3A%2F%2Flogo/')])
+            self.assertEqual(opened.return_value.close.call_count, 2)
+            cache.prepare(['http://logo'])
+            cache.close()
+            cache.prepare(['http://late'])
+            thread.assert_called_once()
+
+    def test_failed_texture_can_be_prepared_again(self):
+        cache = header_art.HeroTexturePrefetch()
+        cache.REST = 0
+        with mock.patch.object(header_art.threading, 'Thread'), mock.patch.object(header_art.xbmcvfs, 'File') as opened:
+            opened.return_value.size.side_effect = [0, 5]
+            for _ in range(2):
+                cache.prepare(['https://art'])
+                cache._run()
+            self.assertEqual(opened.call_count, 2)
+            self.assertIn('https://art', cache.prepared)
