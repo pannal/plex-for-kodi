@@ -206,6 +206,8 @@ TEMPLATE_CONTEXTS = {
         },
         "uno": {
             "compact_hubs": False,
+            # Seconds without input after which the hero's long titles stop scrolling (script-plex-home.xml.tpl).
+            "hero_scroll_rest": 20,
             "INHERIT": "modern-colored",
             # The focus pill redraws the icon one 70px cell to the left.
             "action_row": {

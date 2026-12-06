@@ -126,8 +126,12 @@
        Without tabs the same block is centered between the screen edge and the hubs (316). #}
     <posy>{% if theme.compact_hubs %}{{ vscale(158) }}{% else %}{{ vscale(125) }}{% endif %}</posy>
     <height>{{ vscale(388) }}</height>
+    {# A scrolling label keeps Kodi redrawing at 60 FPS while it scrolls, and some builds never stop it:
+       each line scrolls only until the remote rests (theme.hero_scroll_rest seconds), then a still, cut-off copy
+       takes over. #}
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(hero.small_logo)) + !String.IsEqual(Window.Property(hero.type),playlist) + !String.IsEqual(Window.Property(hero.type),album) + !String.IsEqual(Window.Property(hero.type),artist)</visible>
+        <visible>[String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(hero.small_logo)) + !String.IsEqual(Window.Property(hero.type),playlist) + !String.IsEqual(Window.Property(hero.type),album) + !String.IsEqual(Window.Property(hero.type),artist)] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>0</posy>
         <width>1120</width>
@@ -136,12 +140,14 @@
         <align>left</align>
         <aligny>center</aligny>
         <textcolor>FFFFFFFF</textcolor>
-        <scroll>true</scroll>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
         <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
+    {% endfor %}
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEqual(Window.Property(hero.type),artist)</visible>
+        <visible>[String.IsEqual(Window.Property(hero.type),artist)] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(107) }}</posy>
         <width>1120</width>
@@ -150,31 +156,15 @@
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFFFFFFF</textcolor>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
-        <label>$INFO[Window.Property(title)]</label>
-    </control>
-    {% for hero_type in ('playlist', 'album') %}
-    <control type="label">
-        <visible>String.IsEqual(Window.Property(hero.type),{{ hero_type }})</visible>
-        <posx>61</posx>
-        <posy>{{ vscale(48) }}</posy>
-        <width>1120</width>
-        <height>{{ vscale(61) }}</height>
-        <font>font45_title</font>
-        <align>left</align>
-        <aligny>bottom</aligny>
-        <textcolor>FFFFFFFF</textcolor>
-        <scroll>true</scroll>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
         <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
     {% endfor %}
-    <!-- No-clearlogo episode/season heading: the show's name in the playlist heading's slot, with
-         hero.subtitle (episode title / season name) on the line below - the Episodes screen's own
-         no-logo fallback (script-plex-episodes.xml.tpl), which shows both. -->
+    {% for hero_type in ('playlist', 'album') %}
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEmpty(Window.Property(clear.logo)) + !String.IsEmpty(Window.Property(hero.small_logo))</visible>
+        <visible>[String.IsEqual(Window.Property(hero.type),{{ hero_type }})] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(48) }}</posy>
         <width>1120</width>
@@ -183,10 +173,31 @@
         <align>left</align>
         <aligny>bottom</aligny>
         <textcolor>FFFFFFFF</textcolor>
-        <scroll>true</scroll>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
         <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
+    {% endfor %}
+    {% endfor %}
+    <!-- No-clearlogo episode/season heading: the show's name in the playlist heading's slot, with
+         hero.subtitle (episode title / season name) on the line below - the Episodes screen's own
+         no-logo fallback (script-plex-episodes.xml.tpl), which shows both. -->
+    {% for scrolling in (True, False) %}
+    <control type="label">
+        <visible>[String.IsEmpty(Window.Property(clear.logo)) + !String.IsEmpty(Window.Property(hero.small_logo))] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
+        <posx>61</posx>
+        <posy>{{ vscale(48) }}</posy>
+        <width>1120</width>
+        <height>{{ vscale(61) }}</height>
+        <font>font45_title</font>
+        <align>left</align>
+        <aligny>bottom</aligny>
+        <textcolor>FFFFFFFF</textcolor>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
+        <scrollspeed>35</scrollspeed>
+        <label>$INFO[Window.Property(title)]</label>
+    </control>
+    {% endfor %}
     <control type="image">
         <visible>!String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(hero.small_logo))</visible>
         <posx>61</posx>
@@ -214,9 +225,10 @@
          gap + 6px explicit drop), font32_title (bold variant, 32px - see this session's font-size
          math for the box budget - ~1.3x box-to-font ratio matching font10/height=vscale(30)
          elsewhere in this row) sized to that box. -->
+    {% for scrolling in (True, False) %}
     <control type="label">
         <!-- With or without the logo: the no-logo heading above sits over this same line. -->
-        <visible>!String.IsEmpty(Window.Property(hero.small_logo))</visible>
+        <visible>[!String.IsEmpty(Window.Property(hero.small_logo))] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(117) }}</posy>
         <width>1120</width>
@@ -225,15 +237,17 @@
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFD2CCCE</textcolor>
-        <scroll>true</scroll>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
         <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
+    {% endfor %}
     <!-- Playlist/album copy of the line above: same slot and colour, font30_title instead of
          font32_title (on request) - a separate control only because a font can't be switched per
          item. -->
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEqual(Window.Property(hero.type),playlist) | String.IsEqual(Window.Property(hero.type),album)</visible>
+        <visible>[String.IsEqual(Window.Property(hero.type),playlist) | String.IsEqual(Window.Property(hero.type),album)] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(117) }}</posy>
         <width>1120</width>
@@ -242,10 +256,11 @@
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFD2CCCE</textcolor>
-        <scroll>true</scroll>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
         <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
+    {% endfor %}
     {% include "includes/pp_meta_row.xml.tpl" %}
     {% if not theme.compact_hubs %}
     <control type="textbox">

@@ -470,17 +470,29 @@ class TemplateTest(KodiTestCase):
                            home.HomeWindow.USER_BUTTON_ID, home.HomeWindow.SEARCH_BUTTON_ID):
             self.assertIsNotNone(self.control(header, control_id), control_id)
 
-    def test_only_overflowing_hero_titles_and_subtitles_can_scroll(self):
+    def test_hero_titles_and_subtitles_scroll_only_until_the_remote_rests(self):
+        # A scrolling label redraws the screen at 60 FPS for as long as it scrolls (about 5x Kodi's main-thread CPU
+        # at rest on the test box), and some Kodi builds never stop it. So each overflowing line has a still twin
+        # (cut off) that takes over once there has been no input for 20 s.
         hero = self.control(self.uno, home.HomeWindow.HERO_GROUP_ID)
         self.assertFalse(any(c.find('autoscroll') is not None for c in hero.iter('control')))
         titles = {'$INFO[Window.Property(title)]', '$INFO[Window.Property(hero.subtitle)]'}
+        lines = {}
         for c in hero.iter('control'):
-            if c.findtext('label') in titles:
-                self.assertEqual(c.findtext('width'), '1120')
-                self.assertEqual(c.findtext('scroll'), 'true')
-                self.assertIsNone(c.find('wrapmultiline'))
-            else:
+            if c.findtext('label') not in titles:
                 self.assertNotEqual(c.findtext('scroll'), 'true')
+                continue
+            self.assertEqual(c.findtext('width'), '1120')
+            self.assertIsNone(c.find('wrapmultiline'))
+            scrolls = c.findtext('scroll') == 'true'
+            shown, _, rest = c.findtext('visible').rpartition(' + ')
+            self.assertEqual(rest, '!System.IdleTime(20)' if scrolls else 'System.IdleTime(20)')
+            self.assertTrue(shown.startswith('[') and shown.endswith(']'), shown)
+            key = (c.findtext('label'), shown, c.findtext('font'), c.findtext('posy'))
+            lines.setdefault(key, []).append(scrolls)
+        self.assertEqual(len(lines), 7)
+        for key, kinds in lines.items():
+            self.assertEqual(sorted(kinds), [False, True], key)
 
     def test_pm4ks_home_has_neither(self):
         self.assertIsNone(self.control(self.pm4k, 9000))
