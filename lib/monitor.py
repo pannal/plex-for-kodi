@@ -76,29 +76,33 @@ class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
         if sender == ADDON_ID and method.endswith('RESTORE'):
             from .windows import kodigui, windowutils
 
-            def exit_mainloop():
-                LOG("Addon never properly started, can't reactivate; stopping and restarting")
-                try:
-                    windowutils.HOME.doClose()
-                except:
-                    xbmc.executebuiltin('StopScript({})'.format(ADDON_ID))
-                    xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
-
-            if not kodigui.BaseFunctions.lastWinID:
-                LOG("No lastWinID, restarting")
-                exit_mainloop()
-                return
-            if kodigui.BaseFunctions.lastWinID > 13000:
+            target = kodigui.BaseFunctions.lastWinID
+            gem = getSetting('theme', kodigui.util.DEF_THEME) in kodigui.util.MODERN_2027_THEMES
+            if gem and not target:
+                return  # The first window is still opening.
+            if target and target > 13000:
+                if gem:
+                    xml = xbmc.getInfoLabel('Window({}).Property(xmlfile)'.format(target))
+                    if xml.endswith('script-plex-background.xml'):
+                        home = windowutils.HOME
+                        if not home or not home.finishedInit or home._closing or not home._winID or home._winID == target:
+                            return
+                        target = home._winID
+                    if target == kodigui.xbmcgui.getCurrentWindowId():
+                        return
                 from lib.util import reInitAddon
-                LOG("Trying to re-activate addon via window ID: {}".format(kodigui.BaseFunctions.lastWinID))
+                LOG("Re-activating addon via window ID: {}".format(target))
                 reInitAddon()
                 _setGlobalProperty('is_active', '1')
-                xbmc.executebuiltin('ReplaceWindow({0})'.format(kodigui.BaseFunctions.lastWinID))
-                return
+                xbmc.executebuiltin('ReplaceWindow({})'.format(target))
             else:
-                LOG("LastWinID was: %s, restarting" % kodigui.BaseFunctions.lastWinID)
-                exit_mainloop()
-                return
+                LOG("Last window ID was {}, restarting".format(target))
+                try:
+                    windowutils.HOME.doClose()
+                except Exception:
+                    xbmc.executebuiltin('StopScript({})'.format(ADDON_ID))
+                    xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
+            return
 
         elif sender == "xbmc" and method == "System.OnSleep":
             self.device_sleeping = True

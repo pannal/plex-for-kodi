@@ -1,5 +1,7 @@
 from __future__ import absolute_import
 
+from kodi_six import xbmcgui
+
 from lib import util
 from lib.util import T
 from . import dropdown
@@ -46,6 +48,11 @@ class GoHomeMixin():
 
         HOME.show()
 
+    def goRecommended(self, section_key):
+        HOME.selectRecommended(section_key)
+        self.closeWithCommand('HOME')
+        HOME.show()
+
     def goHomeRoot(self, *args, **kwargs):
         HOME.go_root = True
         self.closeWithCommand('HOME')
@@ -86,6 +93,7 @@ class SidebarMixin(object):
     in place: no screen is stacked for it. The user and server buttons open Home's user menu and server list. A screen
     whose template has no sidebar (PM4K's own) does none of this."""
     sidebarList = None
+    _previousSidebarFocus = None
 
     def sidebarSectionKey(self):
         """The key of the section this screen shows, marked active in the sidebar; SEARCH_ENTRY for Search; or None."""
@@ -104,6 +112,7 @@ class SidebarMixin(object):
 
     def buildSidebar(self):
         from . import home
+        self._sidebarRevision = getattr(HOME, 'sidebarRevision', 0)
         active = self.sidebarSectionKey()
         search = kodigui.ManagedListItem(T(32431, 'Search'), iconImage='script.plex/buttons/search.png')
         search.setProperty('is.search', '1')
@@ -116,15 +125,13 @@ class SidebarMixin(object):
             if section is None:
                 continue
             if section is home.home_section:
-                item = kodigui.ManagedListItem(T(32332, 'Home'), iconImage='script.plex/home/type/home.png',
-                                               data_source=section)
-                item.setProperty('is.home', '1')
+                item = section.createListItem()
             else:
                 kind = 'playlists' if section is home.playlists_section else \
                     'watchlist' if section is home.watchlist_section else getattr(section, 'type', '')
                 icon = 'script.plex/home/type/{0}.png'.format(kind if kind in SIDEBAR_ICONS else 'home')
                 item = kodigui.ManagedListItem(section.title, iconImage=icon, data_source=section)
-            item.setProperty('item', '1')
+                item.setProperty('item', '1')
             if active not in (None, SEARCH_ENTRY) and getattr(section, 'key', None) == active:
                 item.setProperty('is.active', '1')
             items.append(item)
@@ -154,14 +161,44 @@ class SidebarMixin(object):
             return True
         return False
 
+    def showPlayChoices(self, *, in_progress=False, shuffle=False, streams=False, multiple=False):
+        if in_progress:
+            choices = [(T(32316, 'Resume'), lambda: self.onClick(self.RESUME_BUTTON_ID)),
+                       (T(32317, 'Play from beginning'), lambda: self.onClick(self.RESTART_BUTTON_ID))]
+        else:
+            choices = [(T(33020, 'Play'), lambda: self.onClick(self.PLAY_BUTTON_ID))]
+        if shuffle:
+            choices.append((T(32935, 'Shuffle'), lambda: self.onClick(self.SHUFFLE_BUTTON_ID)))
+        if multiple:
+            choices.append((T(32450, 'Choose Version'), self.mediaButtonClicked))
+        if streams:
+            choices.append((T(35060, 'Media settings'), self.settingsButtonClicked))
+        choice = dropdown.showDetailMenu([{'key': key, 'display': label} for key, (label, _) in enumerate(choices)],
+                                         heading=T(33020, 'Play'))
+        if choice:
+            choices[choice['key']][1]()
+
+    def backFromSidebar(self, action):
+        if action not in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) or self.sidebarList is None:
+            return False
+        if self.getFocusId() not in (SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
+            return False
+        self.goHomeRoot()
+        return True
+
     def trackSidebarFocus(self, controlID):
         """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""
         if controlID == SIDEBAR_LIST_ID:
+            if self.sidebarList is not None and self._sidebarRevision != getattr(HOME, 'sidebarRevision', 0):
+                self.buildSidebar()
+            if self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID and self.sidebarList:
+                self.sidebarList.selectItem(self.sidebarList.size() - 1)
             setSidebarFocus('list')
         elif controlID in (SIDEBAR_GROUP_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
             setSidebarFocus('other')
         else:
             setSidebarFocus('')
+        self._previousSidebarFocus = controlID
 
 
 # The uno theme's button over a screen's summary box, which opens the whole summary (UtilMixin.setupSummary())

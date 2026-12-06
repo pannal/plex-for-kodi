@@ -35,10 +35,11 @@
         <colordiffuse>C0000000</colordiffuse>
     </control>
     {% endblock %}
+
     <control type="label">
-        <right>60</right>
+        <right>175</right>
         <posy>{{ vscale(30) }}</posy>
-        <width>200</width>
+        <width>125</width>
         <height>{{ vscale(65) }}</height>
         <font>font12</font>
         <align>right</align>
@@ -46,6 +47,7 @@
         <textcolor>FFFFFFFF</textcolor>
         <label>$INFO[System.Time]</label>
     </control>
+    {% include "includes/header_wordmark.xml.tpl" with wordmark_y=42 %}
     {# declared after the time label, same as default.xml.tpl's own copy of this group, so the
        popout below paints over the clock instead of the other way round - was declared before it
        here, which put the clock on top of the popout's own art/track-info card. #}
@@ -289,11 +291,11 @@
 {# The sidebar rail lives outside group 200 deliberately, mirroring script-plex-home.xml.tpl -
    group 200 slides off-screen on scroll (header_animation above), and nothing in the sidebar
    (including the user/server buttons) should move when that happens. #}
-{% block header_sidebar %}{% include "includes/sidebar.xml.tpl" %}{% endblock %}
+{% block header_sidebar %}{% include "includes/sidebar.xml.tpl" with sidebar_has_tabs=True %}{% endblock %}
 
 {% block no_content %}
 <control type="group">
-    <visible>!String.IsEmpty(Window.Property(no.content)) + String.IsEmpty(Window.Property(server.unavailable))</visible>
+    <visible>!String.IsEmpty(Window.Property(no.content))</visible>
     <posx>0</posx>
     <posy>{{ vscale(465) }}</posy>
     {# an empty library #}
@@ -322,7 +324,7 @@
 </control>
 
 <control type="group">
-    <visible>!String.IsEmpty(Window.Property(no.content.filtered)) + String.IsEmpty(Window.Property(server.unavailable))</visible>
+    <visible>!String.IsEmpty(Window.Property(no.content.filtered))</visible>
     <posx>0</posx>
     <posy>{{ vscale(465) }}</posy>
     <control type="label">

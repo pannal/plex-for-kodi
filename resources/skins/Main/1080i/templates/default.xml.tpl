@@ -9,7 +9,11 @@
     {% block header %}
     <control type="group" id="200">
         {% block header_anim %}<animation effect="slide" end="0,{{ vscale(-300) }}" time="200" tween="quadratic" easing="out" condition="!String.IsEmpty(Window.Property(on.extras)) + !ControlGroup(200).HasFocus(0)">Conditional</animation>{% endblock %}
+        {% if rail_header %}
+        <onup>9000</onup>
+        {% else %}
         <defaultcontrol always="true">201</defaultcontrol>
+        {% endif %}
         <posx>0</posx>
         <posy>0</posy>
         <width>1920</width>
@@ -26,6 +30,7 @@
             <colordiffuse>C0000000</colordiffuse>
         </control>
         {% endblock %}
+        {% if not rail_header %}
         <control type="grouplist">
             <posx>60</posx>
             <posy>{{ vscale(47.5) }}</posy>
@@ -72,17 +77,19 @@
                 </control>
             </control>
         </control>
+        {% endif %}
+        {% block header_middle_add %}{% endblock %}
         <control type="group">
             <visible>Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))</visible>
-            <posx>438</posx>
+            <posx>{% if rail_header %}1560{% else %}438{% endif %}</posx>
             <posy>0</posy>
             <control type="button" id="204">
                 <visible>Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))</visible>
                 <posx>-10</posx>
                 <posy>{{ vscale(38) }}</posy>
-                <width>260</width>
+                <width>{% if rail_header %}62{% else %}260{% endif %}</width>
                 <height>{{ vscale(75) }}</height>
-                <onleft>202</onleft>
+                {% block header_audiowidget_onleft %}<onleft>{% if rail_header %}9000{% else %}202{% endif %}</onleft>{% endblock %}
                 <ondown>50</ondown>
                 <font>font12</font>
                 <textcolor>FFFFFFFF</textcolor>
@@ -103,6 +110,7 @@
                 <texture>$INFO[Player.Art(thumb)]</texture>
             </control>
 
+            {% if not rail_header %}
             <control type="group">
                 <visible>!Control.HasFocus(204)</visible>
                 <control type="label">
@@ -154,11 +162,12 @@
                 </control>
             </control>
 
+            {% endif %}
             <control type="progress">
                 <description>Progressbar</description>
                 <posx>0</posx>
                 <posy>{{ vscale(102) }}</posy>
-                <width>240</width>
+                <width>{% if rail_header %}42{% else %}240{% endif %}</width>
                 <height>{{ vscale(1) }}</height>
                 <texturebg colordiffuse="9AFFFFFF">script.plex/white-square-1px.png</texturebg>
                 <lefttexture>-</lefttexture>
@@ -168,10 +177,11 @@
                 <info>Player.Progress</info>
             </control>
         </control>
+        {# Clock and server wordmark share the header's background. #}
         <control type="label">
-            <right>213</right>
+            <right>{% if rail_header %}175{% else %}213{% endif %}</right>
             <posy>{{ vscale(35) }}</posy>
-            <width>200</width>
+            <width>{% if rail_header %}125{% else %}200{% endif %}</width>
             <height>{{ vscale(65) }}</height>
             <font>font12</font>
             <align>right</align>
@@ -179,15 +189,7 @@
             <textcolor>FFFFFFFF</textcolor>
             <label>$INFO[System.Time]</label>
         </control>
-        <control type="image">
-            <posx>153r</posx>
-            <posy>{{ vscale(47.5) }}</posy>
-            <width>93</width>
-            <height>{{ vscale(43) }}</height>
-            <!-- the server type's wordmark (lib/providers.py SKIN_PROPERTY); Silo's and Jellyfin's are not Plex's shape -->
-            <aspectratio>keep</aspectratio>
-            <texture>script.plex/home/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
-        </control>
+        {% include "includes/header_wordmark.xml.tpl" with wordmark_y=47.5 %}
     </control>
 
     <control type="group">

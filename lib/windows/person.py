@@ -275,6 +275,8 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
         pass
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
             controlID = self.getFocusId()
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):

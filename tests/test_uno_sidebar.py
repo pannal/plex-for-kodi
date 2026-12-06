@@ -6,6 +6,7 @@ server list. A screen whose template has no sidebar (PM4K's own) does none of it
 """
 
 import os
+import threading
 import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 from unittest import mock
@@ -106,6 +107,20 @@ class UnoSidebarTest(UnoTestCase, KodiTestCase):
         screen.goHome.assert_called_once_with('@server')
         self.assertFalse(screen.sidebarClicked(302))
 
+    def test_up_from_server_selects_the_last_row_and_back_goes_home(self):
+        screen = Screen(section_key='1')
+        screen.setupSidebar()
+        screen.getFocusId = lambda: windowutils.SIDEBAR_LIST_ID
+        select = screen.sidebarList.control.selectItem
+        select.reset_mock()
+        screen.trackSidebarFocus(windowutils.SIDEBAR_SERVER_BUTTON_ID)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
+        select.assert_called_once_with(3)
+        self.assertTrue(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
+        screen.goHomeRoot.assert_called_once()
+        screen.getFocusId = lambda: 302
+        self.assertFalse(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
+
     def test_an_items_library_key(self):
         self.assertEqual(windowutils.librarySectionKey(SimpleNamespace(librarySectionID=7)), '7')
         for item in (None, SimpleNamespace(), SimpleNamespace(librarySectionID='')):
@@ -151,6 +166,55 @@ class HomeSidebarTest(KodiTestCase):
             win.showSections()
         items = win.sectionList.addItems.call_args.args[0]
         self.assertEqual([item.dataSource for item in items], [home.home_section, MOVIES])
+
+        self.assertEqual(items[0].iconImage, 'script.plex/home/type/home.png')
+
+        win.sectionChanged = mock.Mock()
+        win.setBoolProperty = mock.Mock()
+        win._initialMovingSectionPos = None
+        win.sectionMover(items[1], home.xbmcgui.ACTION_NAV_BACK)
+        restored = win.sectionList.insertItem.call_args.args[1]
+        self.assertEqual(restored.iconImage, items[0].iconImage)
+        self.assertEqual(restored.getProperty('is.home'), '1')
+
+
+    def test_watchlist_arrives_after_home_without_moving_the_cursor(self):
+        from .test_managed_list_refresh import Window
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.hasRail = True
+        win.lock = threading.RLock()
+        win._shuttingDown = win._closing = False
+        win.librarySettings = {'order': ['1', home.WATCHLIST_KEY, '2']}
+        win.anyLibraryHidden = False
+        win.sectionList = home.kodigui.ManagedControlList(Window(), 101, 7)
+        win.setFocusId = mock.Mock()
+        manager = mock.Mock()
+        manager.selectedServer.library.sections.return_value = [MOVIES, SHOWS]
+        manager.selectedServer.playlists.return_value = []
+        manager.selectedServer.hasHubs.return_value = False
+        section = mock.Mock(key=home.WATCHLIST_KEY, title='Watchlist')
+        section.server.DEFER_HUBS = True
+        with mock.patch.object(home.plexapp, 'SERVERMANAGER', manager), \
+                mock.patch.object(home.plexapp, 'ACCOUNT', SimpleNamespace(ID='me', isOffline=False)), \
+                mock.patch.object(home, 'watchlist_section', None), \
+                mock.patch.object(home, 'pmm', SimpleNamespace(mapping={})), \
+                mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as queue, \
+                mock.patch.object(home.WatchlistSectionTask, 'isCanceled', return_value=False), \
+                mock.patch.object(home, 'loadWatchlistSection', return_value=section) as load:
+            win.showSections()
+            stale = queue.call_args.args[0]
+            win.showSections()
+            current = queue.call_args.args[0]
+            load.assert_not_called()
+            self.assertEqual([r.dataSource for r in win.sectionList], [home.home_section, MOVIES, SHOWS])
+            win.sectionList.selectItem(2)
+            stale.run()
+            self.assertIsNone(home.watchlist_section)
+            current.run()
+            self.assertEqual([r.dataSource for r in win.sectionList], [home.home_section, MOVIES, section, SHOWS])
+            self.assertIs(win.sectionList.getSelectedItem().dataSource, SHOWS)
+            self.assertIs(home.watchlist_section, section)
+            self.assertEqual(win.bottomItem, 3)
 
 
 class HomeCommandsTest(KodiTestCase):

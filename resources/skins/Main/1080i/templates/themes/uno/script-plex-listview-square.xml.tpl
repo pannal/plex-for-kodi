@@ -204,6 +204,7 @@
         <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
         <posx>115</posx>
         <posy>{{ vscale(248) }}</posy>
+        {% block listview_art %}
         <control type="group">
             <visible>String.IsEqual(Window.Property(media),photo) | String.IsEqual(Window.Property(media),photodirectory)</visible>
             <control type="image">
@@ -233,6 +234,7 @@
             <texture background="true" fallback="script.plex/uno/thumb_fallbacks/music.png">$INFO[Container(101).ListItem.Thumb]</texture>
             <aspectratio>scale</aspectratio>
         </control>
+        {% endblock listview_art %}
         <control type="group">
             <visible>!String.IsEmpty(Container(101).ListItem.Label2)</visible>
             <control type="label">
@@ -244,6 +246,7 @@
                 <align>left</align>
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
+                <scroll>true</scroll>
                 <label>[B]$INFO[Container(101).ListItem.Label][/B]</label>
             </control>
             <control type="label">
@@ -269,6 +272,7 @@
                 <align>left</align>
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
+                <scroll>true</scroll>
                 <label>[B]$INFO[Container(101).ListItem.Label][/B]</label>
             </control>
         </control>
@@ -406,6 +410,7 @@
                                             <align>left</align>
                                             <aligny>center</aligny>
                                             <textcolor>FFFFFFFF</textcolor>
+                                            <scroll>Control.HasFocus(101)</scroll>
                                             <label>[B]$INFO[ListItem.Label][/B]</label>
                                         </control>
                                         <control type="label">
@@ -418,6 +423,7 @@
                                             <align>left</align>
                                             <aligny>center</aligny>
                                             <textcolor>FFFFFFFF</textcolor>
+                                            <scroll>Control.HasFocus(101)</scroll>
                                             <label>[B]$INFO[ListItem.Label][COLOR FFE5A00D]/[/COLOR][/B]</label>
                                         </control>
                                     </control>
@@ -469,6 +475,7 @@
                                         <align>left</align>
                                         <aligny>center</aligny>
                                         <textcolor>DF000000</textcolor>
+                                        <scroll>Control.HasFocus(101)</scroll>
                                         <label>[B]$INFO[ListItem.Label][/B]</label>
                                     </control>
                                     <control type="label">
@@ -481,6 +488,7 @@
                                         <align>left</align>
                                         <aligny>center</aligny>
                                         <textcolor>FF000000</textcolor>
+                                        <scroll>Control.HasFocus(101)</scroll>
                                         <label>[B]$INFO[ListItem.Label]/[/B]</label>
                                     </control>
                                 </control>
@@ -517,16 +525,16 @@
         <ondown>101</ondown>
         <onleft>210</onleft>
         <onright>151</onright>
-        <itemgap>{{ theme.library.buttongroup.itemgap }}</itemgap>
+        <itemgap>0</itemgap>
         <orientation>horizontal</orientation>
         <scrolltime tween="quadratic" easing="out">200</scrolltime>
         <usecontrolcoords>true</usecontrolcoords>
         <visible>!String.IsEmpty(Window.Property(initialized))</visible>
 
-        {# theme.library.buttons (70x70) and its hitrect, not the hardcoded 126x100 this used to
+        {# theme.action_row.buttons (70x70) and its hitrect, not the hardcoded 126x100 this used to
            carry, plus the label-on-focus pills on Play and Shuffle - the same treatment the grid
            view got, so the two match as you switch between them. #}
-        {% with attr = theme.library.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.library.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+        {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
             {% include template with name="play" & id=301 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback)) + [!String.IsEqual(Window(10000).Property(script.plex.item.type),collection) | String.IsEqual(Window.Property(media),collection)]" %}
             {% include ol with id=3010 & visible="Control.HasFocus(301)" & name="play" &
                 string_id=33020 & label_suffix_info="" &
@@ -539,7 +547,7 @@
             {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
                 string_id=32935 & label_suffix_info="" &
                 label_width=84 & pill_width=146 & group_width=102 &
-                onleft=302 & onright=303 & onright_cond="Control.IsVisible(303)" & onright_else=151
+                onleft=302 & onright=303 & onright_cond="Control.IsVisible(303)" & onright_else=304
             %}
             {# More only where its menu has something in it: "Go to <section>", photodirectory-only
                (optionsButtonClicked(), library.py - no.options is set for every other section type).
@@ -551,7 +559,7 @@
                there is nothing here to toggle. Window.Property(media) is the section type, not the
                item type - the pin covers every item type in the section, so the section-level test is
                the right one. Photos and Playlists keep the button. #}
-            {% include template with name="view" & id=304 & visible="String.IsEmpty(Window.Property(hide.filteroptions)) + !String.IsEqual(Window.Property(media),artist)" %}
+            {% include template with name="view" & id=304 & onright=151 & visible="String.IsEmpty(Window.Property(hide.filteroptions)) + !String.IsEqual(Window.Property(media),artist)" %}
         {% endwith %}
 
     </control>

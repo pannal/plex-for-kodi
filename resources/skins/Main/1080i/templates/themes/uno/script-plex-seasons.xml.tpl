@@ -6,7 +6,7 @@
      override swaps the gating condition to hub.focus>0, matching tier 1 exactly. -->
 {% block header_anim %}<animation effect="slide" end="0,{{ vscale(-300) }}" time="200" tween="quadratic" easing="out" condition="Integer.IsGreater(Window.Property(hub.focus),0) + !ControlGroup(200).HasFocus(0)">Conditional</animation>{% endblock %}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 {% block content %}
@@ -132,13 +132,8 @@
         </control>
         {% include "includes/pp_meta_row.xml.tpl" %}
 
-        <!-- Ratings row: identical to Pre-play's own (script-plex-pre_play.xml.tpl) - one icon+label
-             pair per rating the item actually has (populateRatings(), lib/windows/mixins/ratings.py),
-             not just a critic/audience pair. rating1..rating6 must match RatingsMixin.MAX_RATINGS
-             exactly - not templated from that constant, this loop's own range() has to be kept in
-             sync by hand if it ever changes. -->
         <control type="grouplist">
-            <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty(Window.Property(rating{{ i }})){% endfor %}</visible>
+            <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty(Window.Property(ratings.{{ i }})){% endfor %}| !String.IsEmpty(Window.Property(rating.stars))</visible>
             <posx>61</posx>
             <posy>{{ vscale(219) }}</posy>
             <width>708</width>
@@ -148,28 +143,29 @@
             <orientation>horizontal</orientation>
             <usecontrolcoords>true</usecontrolcoords>
             {% for i in range(1, 7) %}
-            <control type="group">
-                <visible>!String.IsEmpty(Window.Property(rating{{ i }}))</visible>
-                <width>91</width>
+            <control type="grouplist">
+                <visible>!String.IsEmpty(Window.Property(ratings.{{ i }}))</visible>
+                <orientation>horizontal</orientation>
+                <itemgap>7</itemgap>
+                <width>145</width>
                 <height>{{ vscale(32) }}</height>
                 <control type="image">
                     <posx>0</posx>
                     <posy>1</posy>
                     <width>40</width>
                     <height>{{ vscale(30) }}</height>
-                    <texture fallback="script.plex/ratings/other/image.rating.png">$INFO[Window.Property(rating{{ i }}.image)]</texture>
+                    <texture fallback="script.plex/ratings/other/image.rating.png">$INFO[Window.Property(ratings.{{ i }}.image)]</texture>
                     <aspectratio align="right">keep</aspectratio>
                 </control>
                 <control type="label">
-                    <posx>47</posx>
                     <posy>1</posy>
-                    <width>44</width>
+                    <width min="1" max="98">auto</width>
                     <height>{{ vscale(30) }}</height>
                     <font>font8</font>
                     <align>left</align>
                     <aligny>center</aligny>
                     <textcolor>FFD2CCCE</textcolor>
-                    <label>$INFO[Window.Property(rating{{ i }})]</label>
+                    <label>$INFO[Window.Property(ratings.{{ i }})]</label>
                 </control>
             </control>
             {% endfor %}
@@ -302,17 +298,13 @@
                 <!-- Right stops at the last button: a grouplist without an onright of its own links its
                      last control's Right back to its first (Kodi's CGUIControlGroupList::AddControl). -->
                 <onright>noop</onright>
-                <itemgap>{{ theme.seasons.buttongroup.itemgap }}</itemgap>
+                <itemgap>0</itemgap>
                 <orientation>horizontal</orientation>
                 <scrolltime tween="quadratic" easing="out">200</scrolltime>
                 <usecontrolcoords>true</usecontrolcoords>
 
-                {% with attr = theme.seasons.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.seasons.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
-                    <!-- Info dropped entirely (on request) - this row has no per-episode/per-item
-                         detail to show one for, unlike Episodes' own copy. Label-on-focus overlays
-                         for the rest, same mechanism/geometry as Episodes' button row (icon box
-                         size/itemgap match exactly - theme.seasons.buttons in context.py mirrors
-                         theme.episodes.buttons) - shared include, not a seasons-specific copy. -->
+                {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+                    <!-- Show actions share the episode row's icon cells and focus labels. -->
                     <!-- Real buttons below keep their original bare includes (no onleft/onright) -
                          this row never had explicit nav overrides between them the way Episodes'
                          own row does, and the watchlist dynamic-button cluster right after Play
@@ -1251,135 +1243,5 @@
 {% block header_audiowidget_onleft %}<onleft condition="Control.IsVisible(205)">205</onleft><onleft>9000</onleft>{% endblock %}
 
 {% block header_middle_add %}
-<!-- SEASON TABS -->
-<!-- "Show" (pinned, id-less/no dataSource, always the 'current'-underlined tab - see fillSeasonTabs(),
-     subitems.py) followed by every real season, mirroring Episodes' own season-tab row
-     (script-plex-episodes.xml.tpl) one level up: from here each tab actually opens that season's
-     Episodes window (seasonTabClicked(), subitems.py), where the same row reappears with that season's
-     own tab underlined instead. A fixedlist with the focus in the first slot - see its own comment.
-     Not the old center-pinned carousel that file once used: "Show" has to sit at the visible left edge while the row fits, which a
-     center-focus carousel can't guarantee. posx=115 matches the row/label/art baseline shared with the rest of this screen (season row,
-     roles, extras, related - all absolute x=115) and Recommended's own hub rows.
-     width=1425 (115 + 1425 = 1540) fills the rest of the header out to the same right boundary Episodes
-     itself stops at - 20px shy of the audio widget's collapsed hitbox at 1920-360=1560 (see
-     header_audiowidget_onleft above, copied from Episodes' identical override). -->
-<control type="fixedlist" id="205">
-    <!-- One control for every season count. At focusposition=3 a short row (total items <=
-         itemsPerPage, ~7 at this cell width) came out shifted right - Kodi shrinks a fixedlist's
-         cursor range to the item count evenly around focusposition, so item 0 landed in slot 1 or 2
-         instead of flush left - and a plain-list twin (206) took the rows of 6 seasons or fewer.
-         With focusposition=0 (below) the range can only shrink from the right, so a short row
-         renders flush left here too, and the twin is gone. -->
-    <visible>Integer.IsGreater(Container(205).NumItems,0)</visible>
-    <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
-    <posx>115</posx>
-    <posy>0</posy>
-    <width>1425</width>
-    <height>{{ vscale(125) }}</height>
-    <!-- Focus pinned to the first tab slot, the tabs scrolling under it - the same as every row
-         (script-plex-recommended.xml.tpl's hub rows explain the tail). Was 3 (the first four tabs
-         held in place until focus reached the 5th). -->
-    <focusposition>0</focusposition>
-    <!-- movement lets the last tabs spread to the last whole slot instead of scrolling on. At cell
-         width 200, itemsPerPage = (1425 - 200) / 200 + 1 = 7, so movement is capped at 6
-         (itemsPerPage-1-focusposition) - sidebar.xml.tpl's own comment on maxCursor=min(focusposition+
-         movement,itemsPerPage): movement=7 here would put maxCursor at 7, one past the last valid slot
-         (6), pinning an item's cursor outside the clip rect the same way that file warns about. -->
-    <movement>6</movement>
-    <preloaditems>4</preloaditems>
-    <onup>200</onup>
-    <onleft>9000</onleft>
-    <!-- Past the last tab, focus should reach the audio widget (204) same as every other row on this
-         header, not dead-end at noop - previously missing here (Episodes' own copy already had it). -->
-    <onright condition="Control.IsVisible(204)">204</onright>
-    <onright>noop</onright>
-    <!-- 350 (the summary click-target), not straight to 300: visits it in top-to-bottom order on
-         the way down, matching 350's own onup back up to here. -->
-    <ondown condition="!String.IsEmpty(Window.Property(summary))">350</ondown>
-    <!-- Fallback is 350's own ondown, skipping the stop when there's no summary. -->
-    <ondown condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled))">400</ondown>
-    <ondown>300</ondown>
-    <orientation>horizontal</orientation>
-    <!-- ITEM LAYOUT ########################################## -->
-    <!-- 200, not 170: cell widened again on request (7 tabs visible instead of ~8.4). Label 170 (200-30,
-         same 30px total side margin as before) and underline 120 (25px margin each side of the label,
-         unchanged) - both scaled to match, same as the earlier 170/160 tightenings. -->
-    <itemlayout width="200" height="{{ vscale(125) }}">
-        <control type="label">
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>170</width>
-            <height>{{ vscale(125) }}</height>
-            <font>font10</font>
-            <align>center</align>
-            <aligny>center</aligny>
-            <textcolor>80FFFFFF</textcolor>
-            <label>$INFO[ListItem.Label]</label>
-        </control>
-        <control type="image">
-            <visible>!String.IsEmpty(ListItem.Property(current))</visible>
-            <posx>25</posx>
-            <posy>{{ vscale(89) }}</posy>
-            <width>120</width>
-            <height>2</height>
-            <texture>script.plex/white-square.png</texture>
-            <colordiffuse>FFE5A00D</colordiffuse>
-        </control>
-    </itemlayout>
-
-    <!-- FOCUSED LAYOUT ####################################### -->
-    <!-- Split into two Control.HasFocus(205)-gated labels, same reasoning as Episodes' own tab row:
-         without it, whichever item holds the list's internal cursor renders "focused" white even when
-         real window focus sits elsewhere (e.g. the play button). -->
-    <focusedlayout width="200" height="{{ vscale(125) }}">
-        <!-- Focus background, gated the same as the white-text label below (real window focus, not
-             just cursor position) - same 33FFFFFF rounded pill used elsewhere for a focus highlight
-             (e.g. the summary click-target, button-row label overlays). Drawn first so the label/
-             underline render on top of it. -->
-        <control type="image">
-            <visible>Control.HasFocus(205)</visible>
-            <posx>0</posx>
-            <posy>{{ vscale(37) }}</posy>
-            <width>170</width>
-            <height>{{ vscale(50) }}</height>
-            <colordiffuse>33FFFFFF</colordiffuse>
-            <texture border="10">script.plex/white-square-rounded.png</texture>
-        </control>
-        <control type="label">
-            <visible>Control.HasFocus(205)</visible>
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>170</width>
-            <height>{{ vscale(125) }}</height>
-            <font>font10</font>
-            <align>center</align>
-            <aligny>center</aligny>
-            <scroll>true</scroll>
-            <scrollspeed>25</scrollspeed>
-            <textcolor>FFFFFFFF</textcolor>
-            <label>$INFO[ListItem.Label]</label>
-        </control>
-        <control type="label">
-            <visible>!Control.HasFocus(205)</visible>
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>170</width>
-            <height>{{ vscale(125) }}</height>
-            <font>font10</font>
-            <align>center</align>
-            <aligny>center</aligny>
-            <textcolor>80FFFFFF</textcolor>
-            <label>$INFO[ListItem.Label]</label>
-        </control>
-        <control type="image">
-            <visible>!String.IsEmpty(ListItem.Property(current))</visible>
-            <posx>25</posx>
-            <posy>{{ vscale(89) }}</posy>
-            <width>120</width>
-            <height>2</height>
-            <texture>script.plex/white-square.png</texture>
-            <colordiffuse>FFE5A00D</colordiffuse>
-        </control>
-    </focusedlayout>
-</control>
+    {% include "includes/season_tabs.xml.tpl" with episodes=False %}
 {% endblock %}

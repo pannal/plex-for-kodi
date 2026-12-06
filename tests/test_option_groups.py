@@ -119,7 +119,7 @@ class PassingOverTest(KodiTestCase):
 
 
 class WithoutRoundingTest(KodiTestCase):
-    """A picker opened with round_robin=False (the uno theme's Settings) still knows where focus is, and still passes
+    """A picker opened with round_robin=False still knows where focus is, and still passes
     over group rows; it only stops at the ends."""
 
     def unrounded(self, *groups):

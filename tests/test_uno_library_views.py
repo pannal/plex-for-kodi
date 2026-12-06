@@ -32,8 +32,38 @@ class ViewsTest(KodiTestCase):
         self.assertIs(self.views(section('artist')), library.VIEWS_SQUARE_MUSIC)
         self.assertIs(library.VIEWS_SQUARE_MUSIC['list'], library.TrackListWindow)
 
-    def test_films_and_photos_keep_pm4ks(self):
-        self.assertIs(self.views(section('movie')), library.VIEWS_POSTER)
+    def test_modern_cycles_each_distinct_movie_layout_and_reads_old_preferences(self):
+        views = self.views(section('movie'))
+        self.assertEqual(views['all'], (library.PostersWindow, library.PostersSmallWindow, library.ListView16x9Window))
+        for key in ('panel2', 'panel3', 'panel4'):
+            self.assertIs(views[key], library.PostersSmallWindow)
+
+    def test_changing_the_modern_movie_view_preserves_the_legacy_choice(self):
+        sec = SimpleNamespace(key='3', server=SimpleNamespace(uuid='u'))
+        keys = {'viewtype.u.3': 'panel4', 'theme': 'uno'}
+        with mock.patch.object(library.util, 'getSetting', side_effect=keys.get):
+            self.assertEqual(library.savedViewType(sec), 'panel4')
+            keys[library.viewSettingKey(sec)] = 'list'
+            keys['theme'] = 'uno-compact'
+            self.assertEqual(library.savedViewType(sec), 'list')
+            keys['theme'] = 'modern'
+            self.assertEqual(library.savedViewType(sec), 'panel4')
+            self.assertEqual(library.viewSettingKey(sec), 'viewtype.u.3')
+
+    def test_modern_video_list_shows_wide_art_and_scrolls_the_selected_title(self):
+        from .test_uno_home_cover import render
+        for theme in ('uno', 'uno-compact'):
+            with self.subTest(theme=theme):
+                view = render(theme, 'listview-16x9')
+                art = '$INFO[Container(101).ListItem.Property(art)]'
+                self.assertTrue(any(node.text == art for node in view.iter('texture')))
+                detail = [c for c in view.iter('control') if c.findtext('label') == '[B]$INFO[Container(101).ListItem.Label][/B]']
+                self.assertTrue(detail and all(c.findtext('scroll') == 'true' for c in detail))
+                selected = view.find(".//control[@id='101']/focusedlayout")
+                titles = [c for c in selected.iter('control') if 'ListItem.Label]' in c.findtext('label', '')]
+                self.assertTrue(titles and all(c.findtext('scroll') == 'Control.HasFocus(101)' for c in titles))
+
+    def test_photo_views(self):
         self.assertIs(self.views(section('photo')), library.VIEWS_SQUARE)
 
     def test_pm4k_themes_keep_pm4ks(self):

@@ -64,3 +64,35 @@ class SkinReloadTest(KodiTestCase):
             windowutils.restartAfterSkinReload('two')
         self.assertEqual(home.closeOption, 'restart')
         home.doClose.assert_called_once_with()
+
+
+class RestoreThemeTest(KodiTestCase):
+    def restore(self, theme, target, xml='', home=None, current=10000):
+        from lib import monitor, util
+        with mock.patch.object(monitor, 'getSetting', return_value=theme), \
+                mock.patch.object(kodigui.BaseFunctions, 'lastWinID', target), \
+                mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=current), \
+                mock.patch.object(monitor.xbmc, 'getInfoLabel', return_value=xml), \
+                mock.patch.object(windowutils, 'HOME', home), mock.patch.object(util, 'reInitAddon'), \
+                mock.patch.object(monitor.xbmc, 'executebuiltin') as execute:
+            monitor.UtilityMonitor().onNotification(monitor.ADDON_ID, 'Other.RESTORE', '')
+        return [call.args[0] for call in execute.call_args_list]
+
+    def test_gem_duplicate_launch_during_startup_leaves_home_to_open(self):
+        from types import SimpleNamespace
+        home = SimpleNamespace(_winID=13009, _closing=False, finishedInit=False)
+        bg = 'script-plex-background.xml'
+        self.assertEqual(self.restore('uno', None), [])
+        self.assertEqual(self.restore('uno', 13008, bg, home), [])
+        home.finishedInit = True
+        self.assertEqual(self.restore('uno', 13008, bg, home, 13008), ['ReplaceWindow(13009)'])
+        self.assertEqual(self.restore('uno', 13008, bg, home, 13009), [])
+        self.assertEqual(self.restore('uno', 13010, 'script-plex-pre_play.xml', home), ['ReplaceWindow(13010)'])
+
+    def test_other_themes_keep_their_saved_window_and_restart_paths(self):
+        for theme in ('classic', 'modern', 'modern-dotted', 'modern-colored'):
+            with self.subTest(theme=theme):
+                self.assertEqual(self.restore(theme, 13008, 'script-plex-background.xml'), ['ReplaceWindow(13008)'])
+                home = mock.Mock()
+                self.restore(theme, None, home=home)
+                home.doClose.assert_called_once_with()

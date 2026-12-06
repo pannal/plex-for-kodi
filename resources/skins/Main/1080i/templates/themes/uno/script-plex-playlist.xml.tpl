@@ -1,7 +1,7 @@
 {% extends "default.xml.tpl" %}
 {% block headers %}<defaultcontrol>101</defaultcontrol>{% endblock %}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 {% block content %}
@@ -141,12 +141,12 @@
         <!-- Right stops at the last button: a grouplist without an onright of its own links its
              last control's Right back to its first (Kodi's CGUIControlGroupList::AddControl). -->
         <onright>noop</onright>
-        <itemgap>{{ theme.artist.buttongroup.itemgap }}</itemgap>
+        <itemgap>0</itemgap>
         <orientation>horizontal</orientation>
         <scrolltime tween="quadratic" easing="out">200</scrolltime>
         <usecontrolcoords>true</usecontrolcoords>
 
-        {% with attr = theme.artist.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.artist.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+        {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
             {% include template with name="play" & id=301 & overlay=True %}
             {% include ol with id=3010 & visible="Control.HasFocus(301)" & name="play" &
                 string_id=33020 & label_suffix_info="" &

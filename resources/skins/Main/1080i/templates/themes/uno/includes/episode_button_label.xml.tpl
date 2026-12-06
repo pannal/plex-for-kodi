@@ -90,7 +90,7 @@
         <posy>0</posy>
         <width>70</width>
         <height>{{ attr.height|vscale }}</height>
-        <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ theme.assets.buttons.base }}{{ name }}{{ theme.assets.buttons.focusSuffix }}.png</texture>
+        <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ attr.icon_path|default(theme.assets.buttons.base) }}{{ name }}{{ theme.assets.buttons.focusSuffix }}.png</texture>
     </control>
     <control type="label"{% if label_id %} id="{{ label_id }}"{% endif %}>
         <!-- -8, not the icon glyph's own right edge: a 10px gap, on request (was 5px). Measured per
@@ -106,6 +106,7 @@
         <font>font10</font>
         <align>left</align>
         <aligny>center</aligny>
+        <scroll>true</scroll>
         <textcolor>FFFFFFFF</textcolor>
         <label>$ADDON[{{ core.addon_id }} {{ string_id }}]{% if label_suffix_info %} &#8226; $INFO[Container(400).ListItem.Property({{ label_suffix_info }})]{% endif %}{% if label_suffix_wprop %} &#8226; $INFO[Window.Property({{ label_suffix_wprop }})]{% endif %}</label>
     </control>

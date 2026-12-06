@@ -217,6 +217,13 @@ class SidebarMenuDialog(SelectDialog):
     folder browser) opens on top (script-plex-sidebar_menu.xml.tpl)."""
     xmlFile = 'script-plex-sidebar_menu.xml'
 
+    def fitFrame(self, rows):
+        super(SidebarMenuDialog, self).fitFrame(rows)
+        if self.hasFrame:
+            height = util.vscalei(83) + min(rows * self.ROW_HEIGHT, util.vscalei(self.LIST_HEIGHT))
+            self.getControl(self.FRAME_BACKDROP_ID).setHeight(height)
+            self.getControl(self.FRAME_SHADOW_ID).setHeight(height + util.vscalei(80))
+
 
 class UserMenuDialog(SelectDialog):
     """The uno theme's user menu, beside the sidebar (script-plex-user_menu.xml.tpl): the picker's cards in a frame of

@@ -149,16 +149,10 @@ class PrepareTemplateDataTest(KodiTestCase):
                 ctx["indicators"]["START"] = {"INHERIT": style}
                 self.assertIn("show", prepare_template_data("modern", ctx)["indicators"])
 
-    def test_themes_is_consumed_from_the_context(self):
-        """
-        prepare_template_data pops "themes", so the caller's context is spent
-        after one call - which is why render_templates deep-copies it first.
-        """
+    def test_context_can_render_parent_and_child_in_either_order(self):
         ctx = self.context()
-        prepare_template_data("modern", ctx)
-        self.assertNotIn("themes", ctx)
-        with self.assertRaises(KeyError):
-            prepare_template_data("modern", ctx)
+        self.assertTrue(prepare_template_data('uno-compact', ctx)['theme']['compact_hubs'])
+        self.assertFalse(prepare_template_data('uno', ctx)['theme']['compact_hubs'])
 
 
 class FilterTest(KodiTestCase):

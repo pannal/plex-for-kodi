@@ -188,7 +188,10 @@ class TemplateTest(KodiTestCase):
     def test_the_uno_row_has_resume_and_restart(self):
         ids = set(c.get('id') for c in self.root.iter('control'))
         self.assertTrue({'318', '319', '301', '306'} <= ids)
-        self.assertFalse({'305', '307'} & ids)
+        # Media settings (305) on an episode, not on a paging marker; no separate Settings (307)
+        self.assertIn('305', ids)
+        self.assertIn('is.boundary', self.root.find(".//control[@id='305']/visible").text)
+        self.assertNotIn('307', ids)
 
     def test_shuffle_follows_play_on_every_episode(self):
         row = next(c for c in self.root.iter('control') if c.get('id') == '300')

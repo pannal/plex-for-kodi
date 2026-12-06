@@ -128,7 +128,7 @@
                         {% include "includes/watched_indicator.xml.tpl" with xoff=144 & uw_size=38.4 & wbg_w=27.5 & wbg_h=27.5 & count_zoom=32 & with_count=True & scale="small" %}
                         <control type="label">
                             <visible>String.IsEmpty(ListItem.Property(subtitle)) + !String.IsEmpty(ListItem.Property(year))</visible>
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(218) }}</posy>
                             <width>144</width>
@@ -140,7 +140,7 @@
                         </control>
                         <control type="label">
                             <visible>String.IsEmpty(ListItem.Property(subtitle)) + String.IsEmpty(ListItem.Property(year))</visible>
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(218) }}</posy>
                             <width>144</width>
@@ -251,7 +251,7 @@
                             <control type="label">
                                 <visible>String.IsEmpty(ListItem.Property(subtitle)) + !String.IsEmpty(ListItem.Property(year))</visible>
                                 <scroll>true</scroll>
-                                <scrollspeed>15</scrollspeed>
+                                <scrollspeed>35</scrollspeed>
                                 <posx>0</posx>
                                 <posy>{{ vscale(218) }}</posy>
                                 <width>144</width>
@@ -264,7 +264,7 @@
                             <control type="label">
                                 <visible>String.IsEmpty(ListItem.Property(subtitle)) + String.IsEmpty(ListItem.Property(year))</visible>
                                 <scroll>true</scroll>
-                                <scrollspeed>15</scrollspeed>
+                                <scrollspeed>35</scrollspeed>
                                 <posx>0</posx>
                                 <posy>{{ vscale(218) }}</posy>
                                 <width>144</width>
@@ -277,7 +277,7 @@
                             <control type="label">
                                 <visible>!String.IsEmpty(ListItem.Property(subtitle))</visible>
                                 <scroll>true</scroll>
-                                <scrollspeed>15</scrollspeed>
+                                <scrollspeed>35</scrollspeed>
                                 <posx>0</posx>
                                 <posy>{{ vscale(218) }}</posy>
                                 <width>144</width>
@@ -341,7 +341,7 @@
          box_right = 1738+18 = 1756, and <right> = 1920-1756 = 164. -->
     <right>164</right>
     <!-- 132.5, not the old 110: re-centers the icon glyph now that its box shrank from 126x100 to
-         theme.library.buttons' 70x70 (see context.py) - only vertically, since this row is
+         theme.action_row.buttons' 70x70 (see context.py) - only vertically, since this row is
          right-anchored. Same value and same derivation as script-plex-posters.xml.tpl's own
          copy of this row; see that file for the full glyph-fraction math. -->
     <posy>{{ vscale(132.5) }}</posy>
@@ -364,15 +364,15 @@
     <ondown>101</ondown>
     <onleft>210</onleft>
     <onright>151</onright>
-    <itemgap>{{ theme.library.buttongroup.itemgap }}</itemgap>
+    <itemgap>0</itemgap>
     <orientation>horizontal</orientation>
     <scrolltime tween="quadratic" easing="out">200</scrolltime>
     <usecontrolcoords>true</usecontrolcoords>
 
-    {% with attr = theme.library.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.library.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+    {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
         <!-- Play/Shuffle/View get the same label-on-focus pill overlay as the other button rows,
              identical to script-plex-posters.xml.tpl's own copy - same icon box size and itemgap
-             (theme.library.buttons), same strings and measured widths, so the values carry over
+             (theme.action_row.buttons), same strings and measured widths, so the values carry over
              verbatim. More doesn't get one (not asked for). Bare includes for the real buttons;
              only the overlays get explicit nav, so Kodi's usecontrolcoords nav doesn't pick the
              overlay itself once it reflows into the list - see episode_button_label.xml.tpl. -->

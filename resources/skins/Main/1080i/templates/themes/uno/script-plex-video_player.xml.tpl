@@ -2,7 +2,18 @@
 {% block header %}
 <control type="group">
     <visible>!String.IsEmpty(Window.Property(post.play))</visible>
-    {{ super() }}
+    <control type="label">
+        <right>175</right>
+        <posy>{{ vscale(30) }}</posy>
+        <width>125</width>
+        <height>{{ vscale(65) }}</height>
+        <font>font12</font>
+        <align>right</align>
+        <aligny>center</aligny>
+        <textcolor>FFFFFFFF</textcolor>
+        <label>$INFO[System.Time]</label>
+    </control>
+    {% include "includes/header_wordmark.xml.tpl" with wordmark_y=42 %}
 </control>
 {% endblock header %}
 
@@ -163,7 +174,7 @@
                         <posy>{{ vscale(-2) }}</posy>
                         <width>522</width>
                         <height>{{ vscale(298) }}</height>
-                        <onup>200</onup>
+                        <onup>noop</onup>
                         <ondown>400</ondown>
                         <onright>102</onright>
                         <texturefocus>-</texturefocus>
@@ -294,7 +305,7 @@
                             <posy>{{ vscale(-2) }}</posy>
                             <width>522</width>
                             <height>{{ vscale(298) }}</height>
-                            <onup>200</onup>
+                            <onup>noop</onup>
                             <ondown>400</ondown>
                             <onleft>101</onleft>
                             <texturefocus>-</texturefocus>
@@ -360,7 +371,7 @@
             <width>1920</width>
             <height>{{ vscale(1610) }}</height>
 
-            <onup>300</onup>
+            <onup>100</onup>
             <itemgap>0</itemgap>
 
             <control type="group" id="500">

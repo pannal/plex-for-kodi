@@ -151,6 +151,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     RESTART_BUTTON_ID = 307
     hasResumeButtons = False  # set in onFirstInit() from the template
     TRAILER_BUTTON_ID = 303
+    STREAM_SETTINGS_BUTTON_ID = 325
     SETTINGS_BUTTON_ID = 305
     OPTIONS_BUTTON_ID = 306
     MEDIA_BUTTON_ID = 307
@@ -311,6 +312,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.focusPlayButton()
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
             controlID = self.getFocusId()
 
@@ -318,6 +321,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 self.setFocusId(self.lastFocusID)
 
             if action == xbmcgui.ACTION_CONTEXT_MENU:
+                if self.hasResumeButtons and controlID in (self.PLAY_BUTTON_ID, self.RESUME_BUTTON_ID, self.RESTART_BUTTON_ID):
+                    self.showPlayChoices(in_progress=controlID != self.PLAY_BUTTON_ID, streams=True,
+                                         multiple=bool(self.getProperty('media.multiple')))
+                    return
                 if controlID == self.PLAY_BUTTON_ID:
                     self.playVideo(force_resume_menu=True)
                     return
@@ -418,7 +425,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.showAudioPlayer()
         elif controlID == self.INFO_BUTTON_ID:
             self.infoButtonClicked()
-        elif controlID == self.SETTINGS_BUTTON_ID:
+        elif controlID == self.SETTINGS_BUTTON_ID or (self.hasResumeButtons and controlID == self.STREAM_SETTINGS_BUTTON_ID):
             self.settingsButtonClicked()
         elif controlID == self.TRAILER_BUTTON_ID:
             self.openItem(item=self.trailer)
@@ -433,6 +440,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
     def onFocus(self, controlID):
         self.trackSidebarFocus(controlID)
+        if self.sidebarList and controlID in (windowutils.SIDEBAR_LIST_ID, windowutils.SIDEBAR_USER_BUTTON_ID,
+                                              windowutils.SIDEBAR_SERVER_BUTTON_ID, windowutils.SIDEBAR_GROUP_ID):
+            return  # Keep the detail row and scroll position while the rail has focus.
         self.lastFocusID = controlID
         self.setRowFocused(399 < controlID < 500)
 
@@ -441,6 +451,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
             if controlID == self.RELATED_LIST_ID:
                 self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
+
+        if self.hasResumeButtons and not (399 < controlID < 500):
+            self.setProperty('hub.focus', '0')
+            self.setProperty('on.extras', '')
+            return
 
         if xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + ControlGroup(300).HasFocus(0)'):
             self.setProperty('on.extras', '')
@@ -523,12 +538,16 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
         # if False:
         #     options.append({'key': 'add_to_playlist', 'display': 'Add To Playlist'})
-        posy = 880
-        if not util.getGlobalProperty('hide.resume'):
-            posy += 106
-        if self.getProperty('trailer.button'):
-            posy += 106
-        choice = dropdown.showDropdown(options, (posy, 618), close_direction='left')
+        if self.hasResumeButtons:
+            choice = dropdown.showDetailMenu(options)
+        else:
+            x = 880
+            if not util.getGlobalProperty('hide.resume'):
+                x += 106
+            if self.getProperty('trailer.button'):
+                x += 106
+            pos = (x, 618)
+            choice = dropdown.showDropdown(options, pos, close_direction='left')
         if not choice:
             return
 
@@ -572,7 +591,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             if self.video.mediaChoice and media.id == self.video.mediaChoice.media.id:
                 ind = 'script.plex/home/device/check.png'
             options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
-        choice = dropdown.showDropdown(options, header=T(32450, 'Choose Version'), with_indicator=True)
+        heading = T(32450, 'Choose Version')
+        if self.hasResumeButtons:
+            choice = dropdown.showDetailMenu(options, heading=heading)
+        else:
+            choice = dropdown.showDropdown(options, header=heading, with_indicator=True)
         if not choice:
             return False
 
@@ -868,7 +891,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if not skip_bg:
             self.updateBackgroundFrom(self.video)
         self.setProperty('title', self.video.title)
-        self.setProperty('clear.logo', util.clearLogoFrom(self.video, *self.CLEAR_LOGO_DIM))
+        tall_logo = self.hasResumeButtons
+        logo_size = util.scaleResolution(722, 162) if tall_logo else self.CLEAR_LOGO_DIM
+        self.setProperty('clear.logo', util.clearLogoFrom(self.video, *logo_size, allow_tall=tall_logo))
         self.setProperty('duration', self.video.duration and util.durationToText(self.video.duration.asInt()))
         self.setSummary(self.video.summary.strip().replace('\t', ' '))
         self.setProperty('unwatched', not self.video.isWatched and '1' or '')
@@ -886,6 +911,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
         # fixme: can this ever happen?
         if self.video.type == 'episode':
+            self.setProperty('genres.short', '')
             self.setProperty('content.rating', '')
             self.setProperty('thumb', self.video.defaultThumb.asTranscodedImageURL(*self.THUMB_POSTER_DIM))
             self.setProperty('preview', self.video.thumb.asTranscodedImageURL(*self.PREVIEW_DIM))
@@ -896,8 +922,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.setProperty('title', self.video.defaultTitle)
             self.setProperty('preview', '')
             self.setProperty('thumb', self.video.thumb.asTranscodedImageURL(*self.THUMB_POSTER_DIM))
-            genres = u' / '.join([g.tag for g in self.video.genres()][:3])
-            self.setProperty('info', genres)
+            genres = [g.tag for g in self.video.genres()][:3]
+            self.setProperty('info', u' / '.join(genres))
+            self.setProperty('genres.short', u', '.join(genres[:2]))
             self.setProperty('date', self.video.year)
             if self.fromWatchlist and not self.wl_availability:
                 self.setProperty('wl_server_availability_verbose', util.cleanLeadingZeros(self.video.originallyAvailableAt.asDatetime('%B %d, %Y')))
@@ -956,6 +983,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 )
             else:
                 self.setProperty('audio', sas and sas.getTitle(metadata.apiTranslate) or T(32309, 'None'))
+        else:
+            self.setProperty('audio', '')
 
         sss = self.video.selectedSubtitleStream(
             forced_subtitles_override=util.getSetting("forced_subtitles_override") and pnUtil.ACCOUNT.subtitlesForced == 0,

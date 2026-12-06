@@ -53,12 +53,12 @@ def window(hero=True, rail=True):
     win.props = {}
     win.setProperty = lambda key, value: win.props.__setitem__(key, value)
     win.getProperty = lambda key: win.props.get(key, '')
+    win.lastFocusID = None
     win.hasHero = hero
     win.hasRail = rail
     win._noSpoilers = 'off'
     win.noTitles = win.noSummaries = False
     win._heroLogoLock = threading.Lock()
-    win._heroLogoItem = win._heroLogoRequest = win._heroLogoThread = None
     return win
 
 
@@ -76,6 +76,72 @@ def episode(**kw):
                   contentRating=None)
     values.update(kw)
     return Item(**values)
+
+
+class SidebarHomePreviewTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.win = window()
+        self.win.lock = threading.RLock()
+        self.win.lastSection = home.home_section
+        self.win.lastHubs = home.home_section.key
+        self.win.cancelSectionChange = mock.Mock()
+        self.win.sectionList = mock.Mock()
+        self.win.sectionList.getSelectedItem.return_value.dataSource = home.home_section
+        self.win.storeLastBG = mock.Mock()
+        self.win.props.update({'hub.focus': '2', 'title': 'Old movie', 'background': 'Old art'})
+        self.first = movie(title='First movie')
+        self.row = mock.MagicMock()
+        self.row.__getitem__.return_value.dataSource = self.first
+        self.win.hubControls = [[], self.row]
+
+    def assertPreview(self, action):
+        def setArt(item):
+            self.win.setProperty('background', item.title + ' art')
+        with mock.patch.object(kodigui.BaseWindow, 'updateBackgroundFrom', side_effect=setArt), \
+                mock.patch.object(util, 'clearLogoFrom', return_value='first-logo'):
+            action()
+        self.row.selectItem.assert_called_once_with(0)
+        self.assertEqual(self.win.props['title'], 'First movie')
+        self.assertEqual(self.win.props['background'], 'First movie art')
+        self.assertEqual(self.win.props['hub.focus'], '')
+
+    def test_focused_items_cannot_overwrite_the_sampled_header_with_metadata(self):
+        self.win._setHeaderInk(('white', 'black', ''))
+        self.win.setHeroInfo(movie(ultraBlurColors={'topRight': '393b17'}))
+        self.assertEqual(self.win.props['clock.ink'], 'white')
+        self.assertEqual(self.win.props['wordmark.ink'], 'black')
+
+    def test_only_a_changed_header_property_is_written_to_kodi(self):
+        self.win._setHeaderInk(('white', 'black', ''))
+        with mock.patch.object(self.win, 'setProperty') as write:
+            self.win._setHeaderInk(('white', 'black', '52000000'))
+            self.win._setHeaderInk(('white', 'black', '52000000'))
+        write.assert_called_once_with('header.tint', '52000000')
+
+    def test_selecting_home_updates_its_hero_before_entering_a_row(self):
+        self.assertPreview(self.win.sectionClicked)
+
+    def test_highlighting_the_active_home_entry_updates_the_preview(self):
+        self.assertPreview(self.win.checkSectionItem)
+
+    def test_selecting_home_before_its_debounce_finishes_loads_home_rows_first(self):
+        self.win.lastSection = mock.Mock()
+        self.win.hubControls = []
+        self.win.showHubs = lambda section: self.win.hubControls.append(self.row)
+        self.assertPreview(self.win.sectionClicked)
+
+    def test_empty_home_hides_previous_metadata_until_its_rows_arrive(self):
+        self.win.hubControls = [[]]
+        self.win.sectionClicked()
+        self.assertEqual(self.win.props['no_hero_art'], '1')
+        self.assertFalse(self.win.backgroundSet)
+
+    def test_classic_home_click_keeps_its_existing_selection(self):
+        self.win.hasRail = False
+        self.win.sectionClicked()
+        self.row.selectItem.assert_not_called()
+        self.assertEqual(self.win.props['hub.focus'], '2')
 
 
 @mock.patch.object(util, 'clearLogoFrom', lambda item, w, h, **kwargs: 'logo://{0}x{1}'.format(w, h))
@@ -162,41 +228,59 @@ class HeroTest(KodiTestCase):
 
 
 class HeroLogoScrollTest(KodiTestCase):
-    def test_uncached_logo_loads_without_delaying_the_title_or_overwriting_the_next_item(self):
-        from lib.data_cache import dcm
-
-        from .test_clear_logo import FakeLogo, png
-
+    def test_neighbours_prepare_the_same_movie_and_show_logo_sizes_as_the_hero(self):
         win = window()
-        win._shuttingDown = win._closing = False
+        win._heroTextures = mock.Mock()
+        win._headerArt = mock.Mock()
+        previous, current, upcoming = movie(), movie(), episode()
+        tiles = SimpleNamespace(items=[SimpleNamespace(dataSource=ds) for ds in (previous, current, upcoming, None)])
+        win.heroArtFor = lambda ds: 'art/' + ds.type
+        with mock.patch.object(util.addonSettings, 'dynamicBackgrounds', True), mock.patch.object(
+                util, 'clearLogoFrom', side_effect=lambda ds, *args, **kw: 'logo/' + ds.type) as logos:
+            win._prepareHeaderNeighbours(tiles, 1)
+        win._heroTextures.prepare.assert_called_once_with(['art/episode', 'logo/episode', 'art/movie', 'logo/movie'])
+        self.assertEqual(logos.call_args_list, [mock.call(upcoming, *win.CLEAR_LOGO_DIM_EPISODE, allow_tall=True),
+                                                mock.call(previous, *win.CLEAR_LOGO_DIM, allow_tall=True)])
+
+    def test_panel_starts_with_an_ordinary_focus_change_and_waits_during_fast_navigation(self):
+        win = window()
+        win._heroTextures = mock.Mock()
+        with mock.patch.object(home.time, 'monotonic', side_effect=[2, 2.05, 2.6]), mock.patch.object(
+                kodigui.BaseWindow, '_restPanel') as rest:
+            for values in ('one', 'two', 'three'):
+                win._restPanel(values, 0.3)
+            self.assertEqual(rest.call_args_list, [mock.call('one', 0), mock.call('two', 0.3), mock.call('three', 0)])
+            win._heroTextures = None
+            win._restPanel('old theme', 0.3)
+            rest.assert_called_with('old theme', 0.3)
+
+    def test_tall_logo_is_ready_on_first_focus_without_a_probe(self):
+        from .test_clear_logo import FakeLogo
+        win = window()
         film = movie(clearLogo=FakeLogo('/logo/1'))
-        cache = {}
-
-        def finish_after_focus_moves(*args, **kwargs):
-            win.setHeroInfo(movie(title='Next'))
-            return SimpleNamespace(content=png(64, 16))
-
-        with mock.patch.object(util, 'getSetting', return_value=True), \
-                mock.patch.object(dcm, 'getCacheData', side_effect=lambda _, key, **kw: cache.get(key)), \
-                mock.patch.object(dcm, 'setCacheData', side_effect=lambda _, key, ratio, **kw: cache.update({key: ratio})), \
-                mock.patch.object(util.requests, 'get', side_effect=finish_after_focus_moves) as get, \
-                mock.patch.object(home.threading, 'Thread') as thread:
-            win.setHeroInfo(film)
-            self.assertEqual(('Heat', ''), (win.props['title'], win.props['clear.logo']))
-            get.assert_not_called()
-
-            win.setHeroInfo(film)
-            thread.return_value.start.assert_called_once()
-            thread.call_args.kwargs['target']()
-            self.assertEqual(('Next', ''), (win.props['title'], win.props['clear.logo']))
-
+        with mock.patch.object(util, 'getSetting', return_value=True), mock.patch.object(util.requests, 'get') as get:
             win.setHeroInfo(film)
             self.assertIn('/photo/:/transcode?', win.props['clear.logo'])
-            get.assert_called_once()
-            thread.return_value.start.assert_called_once()
+            win.setHeroInfo(movie(title='Next'))
+            self.assertEqual(('Next', ''), (win.props['title'], win.props['clear.logo']))
+            get.assert_not_called()
 
 
 class SidebarScrollTest(KodiTestCase):
+    def test_switching_sections_resets_the_hub_before_drawing_home(self):
+        win = window()
+        win.lock = threading.Lock()
+        win._shuttingDown = win._closing = win.block_section_change = False
+        win.sectionList = mock.Mock()
+        win.sectionList.getSelectedItem.return_value = None
+        displayed = []
+        win.showHubs = lambda section: displayed.append((section.title, win.getProperty('hub.focus')))
+        with mock.patch.object(home.threading, 'Timer'):
+            win.setHubFocus('3')
+            for key, title in [('1', 'Movies'), (None, 'Home')]:
+                win._sectionReallyChanged(SimpleNamespace(key=key, title=title))
+        self.assertEqual(displayed, [('Movies', ''), ('Home', '')])
+
     def test_pending_hubs_do_not_delay_sidebar_input(self):
         win = window()
         win._shuttingDown = win._closing = False
@@ -241,6 +325,60 @@ class SidebarScrollTest(KodiTestCase):
         win._sectionReallyChanged.assert_called_once_with('Shows')
 
 
+class HubWrapNavigationTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.win = window()
+        self.win.updateBackgroundFrom = mock.Mock()
+        self.win.setFocusId = mock.Mock()
+        self.row = mock.MagicMock()
+        self.row.__len__.return_value = 4
+        self.row.getSelectedItem.return_value.getProperty.return_value = ''
+        self.row.getManagedItemPosition.return_value = 0
+        self.row.dataSource.more.asInt.return_value = 0
+        self.win.hubControls = [self.row]
+        self.win._lastSelectedItem = (400, 0)
+        self.win.tasks = []
+        util.setSetting('hubs_round_robin', True)
+
+    def test_first_home_draw_focuses_content_once(self):
+        win = self.win
+        win.lock = threading.RLock()
+        win._focusHomeOnLoad = True
+        win.hubFocusIndexes = (0,)
+        win._showHubs = mock.Mock()
+        win.markActiveSection = win.showSectionTabs = mock.Mock()
+        win.showHubs(home.home_section)
+        win.showHubs(home.home_section, update=True)
+        win.setFocusId.assert_called_once_with(400)
+
+    def test_left_at_start_wraps_to_last_item(self):
+        self.win.checkHubItem(400, Act(xbmcgui.ACTION_MOVE_LEFT))
+        self.row.selectItem.assert_called_once_with(3)
+
+    def test_left_loads_the_end_of_an_unfinished_hub(self):
+        self.row.dataSource.more.asInt.return_value = 1
+        with mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as queue:
+            self.win.checkHubItem(400, Act(xbmcgui.ACTION_MOVE_LEFT))
+        queue.assert_called_once_with(self.win.tasks[0])
+        self.assertEqual(self.win.tasks[0].reselect_pos, (None, -1))
+
+    def test_back_opens_the_rail_from_any_position_with_wrapping_enabled(self):
+        self.row.getSelectedPos.return_value = 2
+        self.win.checkHubItem(400, Act(xbmcgui.ACTION_NAV_BACK))
+        self.win.setFocusId.assert_called_once_with(101)
+        self.row.selectItem.assert_not_called()
+
+    def test_legacy_and_disabled_back_still_go_to_the_first_item(self):
+        for rail, enabled in ((False, True), (True, False)):
+            self.win.hasRail = rail
+            util.setSetting('hubs_round_robin', enabled)
+            self.row.getSelectedPos.return_value = 2
+            self.row.selectItem.reset_mock()
+            self.win.checkHubItem(400, Act(xbmcgui.ACTION_NAV_BACK))
+            self.row.selectItem.assert_called_once_with(0)
+
+
 class TileTest(KodiTestCase):
     def test_uno_tile_properties(self):
         win = window()
@@ -250,7 +388,7 @@ class TileTest(KodiTestCase):
         folder = Item(type='photodirectory', title='2026')
         self.assertEqual(win.createPhotoListItem(folder).getProperty('is.photo'), '')
         end = win.createHubEndItem()
-        self.assertEqual((end.getProperty('is.end'), end.getProperty('is.more')), ('1', '1'))
+        self.assertEqual((end.getProperty('is.end'), end.getProperty('is.more')), ('1', ''))
 
 
 class RailTest(KodiTestCase):
@@ -272,6 +410,7 @@ class RailTest(KodiTestCase):
         win.movingSection = None
         win.changingServer = win._checkingForExit = win._shuttingDown = False
         win.hubFocusIndexes = tuple(range(8))
+        win.hubControls = [mock.Mock(items=[]) for _ in win.hubFocusIndexes]
         win.checkSectionItem = mock.Mock()
         win.onFocus(control_id)
 
@@ -331,22 +470,112 @@ class TemplateTest(KodiTestCase):
                            home.HomeWindow.USER_BUTTON_ID, home.HomeWindow.SEARCH_BUTTON_ID):
             self.assertIsNotNone(self.control(header, control_id), control_id)
 
-    def test_nothing_in_the_hero_moves_by_itself(self):
-        # A textbox that autoscrolls, or a label that scrolls its overflow, redraws the screen every frame for as long
-        # as Home sits still on an item with a long text.
+    def test_hero_titles_and_subtitles_scroll_only_until_the_remote_rests(self):
+        # A scrolling label redraws the screen at 60 FPS for as long as it scrolls (about 5x Kodi's main-thread CPU
+        # at rest on the test box), and some Kodi builds never stop it. So each overflowing line has a still twin
+        # (cut off) that takes over once there has been no input for 20 s.
         hero = self.control(self.uno, home.HomeWindow.HERO_GROUP_ID)
-        self.assertEqual([c.get('type') for c in hero.iter('control') if c.find('autoscroll') is not None], [])
-        self.assertEqual([c.findtext('label') for c in hero.iter('control')
-                          if (c.findtext('scroll') or '').strip().lower() == 'true'], [])
+        self.assertFalse(any(c.find('autoscroll') is not None for c in hero.iter('control')))
+        titles = {'$INFO[Window.Property(title)]', '$INFO[Window.Property(hero.subtitle)]'}
+        lines = {}
+        for c in hero.iter('control'):
+            if c.findtext('label') not in titles:
+                self.assertNotEqual(c.findtext('scroll'), 'true')
+                continue
+            self.assertEqual(c.findtext('width'), '1120')
+            self.assertIsNone(c.find('wrapmultiline'))
+            scrolls = c.findtext('scroll') == 'true'
+            shown, _, rest = c.findtext('visible').rpartition(' + ')
+            self.assertEqual(rest, '!System.IdleTime(20)' if scrolls else 'System.IdleTime(20)')
+            self.assertTrue(shown.startswith('[') and shown.endswith(']'), shown)
+            key = (c.findtext('label'), shown, c.findtext('font'), c.findtext('posy'))
+            lines.setdefault(key, []).append(scrolls)
+        self.assertEqual(len(lines), 7)
+        for key, kinds in lines.items():
+            self.assertEqual(sorted(kinds), [False, True], key)
 
     def test_pm4ks_home_has_neither(self):
         self.assertIsNone(self.control(self.pm4k, 9000))
         self.assertIsNone(self.control(self.pm4k, home.HomeWindow.HERO_GROUP_ID))
 
-    def test_each_rows_slide_counts_a_visible_row_above_the_focused_one(self):
-        rows = self.control(self.uno, 50)
-        conditions = [a.get('condition') for a in rows.findall('animation')
-                      if 'hub.focus' in (a.get('condition') or '')]
-        self.assertEqual(conditions, ['Integer.IsGreater(Window.Property(hub.focus),{0}) + Control.IsVisible({1})'
-                                      .format(i, 500 + i) for i in range(len(conditions))])
-        self.assertEqual(len(conditions), len([c for c in rows if c.tag == 'control']) - 1)
+    def test_each_row_only_moves_down_for_preceding_nonempty_rows_at_or_below_focus(self):
+        rows = self.control(self.uno, 50).findall('control')
+        for i, row in enumerate(rows):
+            slides = row.findall("animation[@effect='slide']")
+            self.assertEqual([a.get('end') for a in slides], ['0,471'] * i)
+            self.assertEqual([a.get('condition') for a in slides], [
+                '!Integer.IsGreater(Window.Property(hub.focus),{}) + Integer.IsGreater(Container({}).NumItems,0)'
+                .format(j, 400 + j) for j in range(i)])
+            fade = row.find("animation[@effect='fade']")
+            self.assertEqual((fade.get('time'), fade.get('end')), ('200', '0'))
+            self.assertEqual(fade.get('condition'), 'Integer.IsGreater(Window.Property(hub.focus),{})'.format(i))
+            nav = row.find("control[@id='{}']".format(400 + i))
+            self.assertEqual(nav.findtext('onup'), '320' if i == 0 else str(399 + i))
+            self.assertEqual(nav.findtext('ondown'), 'noop' if i == len(rows) - 1 else str(401 + i))
+
+
+class WatchlistLoadingTest(KodiTestCase):
+    def test_sidebar_switch_waits_for_the_debounce_with_gem_and_for_hub_work_with_older_themes(self):
+        for rail, expected in ((True, 0.5), (False, 2.0)):
+            win = window(rail=rail)
+            win.lock = win._sectionChangeLock = threading.RLock()
+            win._shuttingDown = win._closing = False
+            win.tasks = [home.backgroundthread.Task()]
+            win.sectionChangeThread = None
+            section = object()
+            win.sectionList = mock.Mock()
+            win.sectionList.getSelectedItem.return_value = SimpleNamespace(dataSource=section)
+            win.lastSection = home.home_section
+            win.sectionChangeTimeout = 0.5
+            now = [0.0]
+            drawn = []
+            win._sectionReallyChanged = lambda s: drawn.append((s, now[0]))
+
+            def advance():
+                now[0] = round(now[0] + 0.1, 1)
+                return now[0] > 3
+
+            with mock.patch.object(home, 'watchlist_section', section), \
+                    mock.patch.object(home.time, 'monotonic', side_effect=lambda: now[0]), \
+                    mock.patch.object(util.MONITOR, 'waitFor', side_effect=advance):
+                win._sectionChanged()
+            self.assertEqual(drawn, [(section, expected)])
+
+    def test_watchlist_stays_loading_through_an_unrelated_response_and_reentry(self):
+        section = SimpleNamespace(key='watchlist', server=SimpleNamespace(DEFER_HUBS=True))
+        win = window()
+        win.lock = threading.RLock()
+        win.sectionHubs = {}
+        win.lastSection = section
+        win.tasks, win.hubControls = [], []
+        win.wantedSections = None
+        win._pendingLibrarySections = 1
+        for method in ('clearHubs', 'showSectionTabs', 'markActiveSection', '_refreshCrossSectionSources'):
+            setattr(win, method, mock.Mock())
+        win.sortHubsByUserOrder = lambda hubs, **kwargs: hubs
+        with mock.patch.object(home, 'watchlist_section', section), mock.patch.object(home.backgroundthread, 'BGThreader') as worker:
+            win.showHubs(section)
+            self.assertEqual(win.getProperty('loading.content'), '1')
+            win.sectionHubsCallback(home.home_section, home.HubsList().init())
+            self.assertEqual(win.getProperty('loading.content'), '1')
+            win.showHubs(section)
+            worker.addTask.assert_called_once()
+            worker.moveToFront.assert_called_once_with(win.tasks[0])
+            result = home.HubsList().init()
+            result.invalid = True
+            win.sectionHubsCallback(section, result)
+            self.assertEqual(win.getProperty('loading.content'), '')
+            self.assertEqual(win.getProperty('no.content'), '1')
+            self.assertEqual(win._pendingLibrarySections, 1)
+
+    def test_legacy_home_callback_keeps_its_loading_and_redraw_behavior(self):
+        win = window(rail=False)
+        win.lock = threading.RLock()
+        win.sectionHubs = {}
+        win.lastSection = SimpleNamespace(key='watchlist')
+        win.showHubs = mock.Mock()
+        win.sortHubsByUserOrder = lambda hubs, **kwargs: hubs
+        win.setBoolProperty('loading.content', True)
+        win.sectionHubsCallback(home.home_section, home.HubsList().init())
+        self.assertEqual(win.getProperty('loading.content'), '')
+        win.showHubs.assert_called_once_with(home.home_section, update=False, reselect_pos_dict=None)

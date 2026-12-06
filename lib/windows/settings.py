@@ -767,7 +767,8 @@ class Settings(object):
                         ('modern-dotted', T(32986, 'Modern (dotted)')),
                         ('modern-colored', T(32989, 'Modern (colored)')),
                         ('classic', T(32987, 'Classic')),
-                        ('uno', T(35400, 'Gem')),
+                        ('uno', T(35400, 'Modern (2027)')),
+                        ('uno-compact', T(35440, 'Modern (2027) Compact')),
                         #('custom', T(32988, 'Custom')),
                     ), theme_relevant=True
                 ).description(
@@ -922,7 +923,9 @@ class Settings(object):
                 BoolSetting(
                     'hubs_round_robin', T(33043, ''), False
                 ).description(
-                    T(33044, "").format(util.addonSettings.hubsRrMax)
+                    T(33044, "").format(util.addonSettings.hubsRrMax) + (
+                        " " + T(35439, "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar.")
+                        if util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES else "")
                 ),
                 BoolSetting(
                     'hubs_linear', T(34091, 'Linear Hubs'), False
@@ -1748,6 +1751,7 @@ class SettingsPickerDialog(dialog.SelectDialog):
     """
     xmlFile = 'script-plex-settings_picker.xml'
 
+    _aboutValue = ''
     DESC_BACKDROP_ID = 301
     DESC_SHADOW_ID = 302
     DESC_TEXT_ID = 303
@@ -1781,6 +1785,14 @@ class SettingsPickerDialog(dialog.SelectDialog):
         dialog.SelectDialog.onClosed(self)
 
     def onAction(self, action):
+        if action == xbmcgui.ACTION_MOVE_LEFT:
+            self.doClose()
+            return
+        if action == xbmcgui.ACTION_MOVE_RIGHT and self.getFocusId() == self.OPTIONS_LIST_ID:
+            row = self.optionsList.getSelectedItem()
+            if row and row.getProperty('more'):
+                self.setChoice()
+            return
         if action in (xbmcgui.ACTION_STOP, xbmcgui.ACTION_CONTEXT_MENU):
             if self.onContext and self.getFocusId() == self.OPTIONS_LIST_ID:
                 refreshed = self.onContext(self.options[self.optionsList.getSelectedPosition()][0])
@@ -1791,6 +1803,11 @@ class SettingsPickerDialog(dialog.SelectDialog):
 
         dialog.SelectDialog.onAction(self, action)
         self.fitDescription()
+
+    def setChoice(self):
+        item = self.optionsList.getSelectedItem()
+        if item and not item.getProperty('disabled'):
+            super(SettingsPickerDialog, self).setChoice()
 
     def showOptions(self):
         if not self.optionsList.size():
@@ -1811,7 +1828,12 @@ class SettingsPickerDialog(dialog.SelectDialog):
             return
         pos = self.lastSelectedItem
         option = self.options[pos] if 0 <= pos < len(self.options) else ()
-        desc = len(option) > 3 and option[3].get('description') or ''
+        props = option[3] if len(option) > 3 else {}
+        value = props.get('about.value', '')
+        if value != self._aboutValue:
+            self.setProperty('about.value', value)
+            self._aboutValue = value
+        desc = props.get('description', '')
         if desc == self._desc:
             return
         self._desc = desc
@@ -1851,9 +1873,8 @@ class SettingsPickers(object):
 
     @staticmethod
     def picker(heading, options, **kwargs):
-        # no wrap round from one end to the other
         return dialog.showOptionsDialog(heading, options, non_playback=True, trim=False, beside_sidebar=True,
-                                        cls=SettingsPickerDialog, round_robin=False, **kwargs)
+                                        cls=SettingsPickerDialog, **kwargs)
 
     def show(self):
         hidden = providers.active().hiddenSections
@@ -1861,7 +1882,8 @@ class SettingsPickers(object):
         sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
 
         def onSection(sectionID):
-            self.showSection(sectionID)
+            if self.showSection(sectionID):
+                return None  # Close the section picker before Home recompiles its XML.
             return sections, sectionIDs.index(sectionID)
 
         self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
@@ -1878,7 +1900,10 @@ class SettingsPickers(object):
             return options, next((i for i, o in enumerate(options) if o[0] is setting), 0)
 
         def onSetting(setting):
+            previous_theme = setting.get() if setting.ID == 'theme' else None
             self.editSetting(setting)
+            if setting.ID == 'theme' and setting.get() != previous_theme:
+                return None
             return refreshed(setting)
 
         def onContext(setting):
@@ -1887,7 +1912,12 @@ class SettingsPickers(object):
             self.editString(setting, clear=True)
             return refreshed(setting)
 
-        self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
+        choice = self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
+        return choice is not None and choice.ID == 'theme'
+
+    @staticmethod
+    def unavailable():
+        return {'disabled': '1', 'description': T(35441, 'Unavailable in the current theme.')}
 
     def settingRow(self, setting):
         props = {}
@@ -1901,10 +1931,15 @@ class SettingsPickers(object):
         if setting.type in ('LIST', 'OPTIONS', 'MULTI'):
             props['more'] = '1'
 
+        if setting.ID in ('video_show_playlist', 'hubs_bifurcation_lines'):
+            props = self.unavailable()
+
         value = ''
         if setting.type != 'BOOL':
             value = setting.valueLabel()
             value = u'{0}'.format(value) if value not in (None, '') else ''
+        if setting.type == 'INFO' and value:
+            props['about.value'] = value
         return (setting, (setting.label, value) if value else setting.label,
                 setting.type == 'BOOL' and bool(setting.get()), props)
 
@@ -1938,7 +1973,14 @@ class SettingsPickers(object):
         """A multiple choice: Select ticks and unticks a value, saved as it's made; Back is done."""
         def options():
             current = setting.get()
-            return [(value, label, value in current) for value, label in setting.options]
+            rows = []
+            for value, label in setting.options:
+                row = (value, label, value in current)
+                if setting.ID == 'player_show_buttons' and value in ('video_show_ffwdrwd', 'video_show_repeat',
+                                                                    'video_show_shuffle'):
+                    row += (self.unavailable(),)
+                rows.append(row)
+            return rows
 
         def onToggle(value):
             values = list(setting.get())

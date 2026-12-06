@@ -7,6 +7,7 @@ from pprint import pformat
 from kodi_six import xbmcvfs, xbmc
 from ibis.context import ContextDict
 from lib.logging import log as LOG, log_error as ERROR
+from .context import theme_lineage
 from .util import deep_update
 from lib import skin_fonts
 from ..util import PROFILE
@@ -31,7 +32,7 @@ def prepare_template_data(thm, context):
     theme_data = {"INHERIT": thm}
 
     # data stack
-    data_stack = build_stack(theme_data, context.pop("themes"))
+    data_stack = build_stack(theme_data, context["themes"])
 
     # build inheritance stack
     while data_stack:
@@ -43,7 +44,7 @@ def prepare_template_data(thm, context):
             data_stack.append(context[ctx])
         else:
             # overrides with inheritance
-            data_stack = build_stack(context[ctx]["START"], context[ctx])
+            data_stack = build_stack(context[ctx]["START"].copy(), context[ctx])
         template_context[ctx] = ContextDict()
         while data_stack:
             deep_update(template_context[ctx], data_stack.pop())
@@ -110,8 +111,7 @@ class TemplateEngine(object):
     def templates_for(self, theme):
         """The windows apply() writes for theme: the base templates plus those only the theme has."""
         templates = list(self.TEMPLATES)
-        theme_dir = self.theme_dir(theme)
-        if theme_dir:
+        for theme_dir in self.theme_dirs(theme):
             templates += [t for t in self.templates_in(theme_dir) if t not in templates]
         return templates
 
@@ -119,6 +119,10 @@ class TemplateEngine(object):
         """A theme's own templates and includes (templates/themes/<theme>/), searched before the base ones."""
         path = os.path.join(self.template_dir, "themes", theme)
         return path if os.path.isdir(path) else None
+
+    def theme_dirs(self, theme):
+        paths = (self.theme_dir(name) for name in theme_lineage(theme, self.context["themes"]))
+        return [path for path in paths if path]
 
     def prepare_loader(self, fns):
         self.loader = ibis.loaders.FileLoader(*fns)
@@ -194,10 +198,9 @@ class TemplateEngine(object):
         return True
 
     def apply(self, theme, update_callback, templates=None):
-        theme_dir = self.theme_dir(theme)
         if templates is None:
             templates = self.templates_for(theme)
-        self.prepare_loader([self.custom_template_dir] + ([theme_dir] if theme_dir else []) + [self.template_dir])
+        self.prepare_loader([self.custom_template_dir] + self.theme_dirs(theme) + [self.template_dir])
         template_context = prepare_template_data(theme, self.context)
         self.debug_log("Final template context: {}".format(pformat(template_context)))
 
