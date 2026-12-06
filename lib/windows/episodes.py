@@ -899,7 +899,6 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                     item = self.episodeListControl.getSelectedItem()
                     if item:
                         self.showPlayChoices(in_progress=controlID != self.PLAY_BUTTON_ID,
-                                             shuffle=bool(item.getProperty('is.season.card')),
                                              streams=not item.getProperty('is.boundary'),
                                              multiple=bool(item.getProperty('media.multiple')))
                     return
