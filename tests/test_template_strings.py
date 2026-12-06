@@ -32,8 +32,8 @@ class TemplateStringsTest(KodiTestCase):
                         self.assertIsNotNone(match, text)
                         self.assertIn(match.group(1), known)
                 if name == 'episodes':
-                    resume = root.find(".//control[@id='3188']/label")
-                    self.assertEqual(resume.text, '$ADDON[script.gemtest 32316] $INFO[Window.Property(play.episode)]'
+                    resume = root.find(".//control[@id='3180']/control[@type='label']/label")
+                    self.assertEqual(resume.text, '$ADDON[script.gemtest 32316]'
                                      ' • $INFO[Container(400).ListItem.Property(resume.timeleft)]')
 
     def test_every_template_string_exists(self):
