@@ -23,7 +23,10 @@ MONITOR = xbmc.Monitor()
 def main(restarting_service=False):
     service_started = getGlobalProperty(ku.SERVICE_STARTED_PROP)
     if service_started and not restarting_service:
-        # Prevent add-on updates from starting a new version of the addon
+        # Kodi restarts the service after installing either a repository update or a ZIP.
+        running = getGlobalProperty('running.installation')
+        if running and ku.INSTALLATION_ID and running != ku.INSTALLATION_ID:
+            setGlobalProperty('replaced.installation', running)
         return
 
     lo.service_log('Started', realm="Service")

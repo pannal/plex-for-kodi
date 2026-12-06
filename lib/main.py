@@ -33,7 +33,7 @@ from . import playback_sync
 from . import backgroundthread
 from . import util
 from .logging import logUrllib3
-from .kodi_util import ADDON_ID
+from .kodi_util import ADDON_ID, INSTALLATION_ID
 from .data_cache import dcm
 
 BACKGROUND = None
@@ -139,6 +139,7 @@ def main(force_render=False):
     global BACKGROUND
 
     try:
+        util.setGlobalProperty('running.installation', INSTALLATION_ID)
         with kodigui.GlobalProperty('rendering'):
             render_templates(force=force_render)
 
@@ -159,6 +160,7 @@ def main(force_render=False):
                 util.LOG("Couldn't start main loop, exiting.")
     finally:
         try:
+            util.setGlobalProperty('running.installation', '')
             util.setGlobalProperty('ignore_spinner', '')
             util.setGlobalProperty('is_active', '')
             util.setGlobalProperty('osd_active', '')
