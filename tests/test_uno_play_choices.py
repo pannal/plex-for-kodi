@@ -33,10 +33,10 @@ class PlayChoicesTest(KodiTestCase):
         for cls in (preplay.PrePlayWindow, episodes.EpisodesWindow):
             with self.subTest(cls=cls):
                 win = self.prepare(cls, cls.PLAY_BUTTON_ID)
-                self.assertEqual(self.menu(win), ['Play', 'Choose Version', 'Playback Settings'])
+                self.assertEqual(self.menu(win), ['Play', 'Choose Version', 'Media settings'])
                 self.menu(win, 'Choose Version')
                 win.mediaButtonClicked.assert_called_once_with()
-                self.menu(win, 'Playback Settings')
+                self.menu(win, 'Media settings')
                 win.settingsButtonClicked.assert_called_once_with()
                 win.onClick.assert_not_called()
 

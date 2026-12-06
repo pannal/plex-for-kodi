@@ -1075,7 +1075,7 @@
                         %}
                         {% include template with name="settings" & id=305 & overlay=True & visible="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(is.season.card)) + String.IsEmpty(Container(400).ListItem.Property(is.boundary))" %}
                         {% include ol with id=3050 & visible="Control.HasFocus(305)" & name="settings" &
-                            string_id=32925 & label_width=190 & pill_width=252 & group_width=208 & onleft=305 & onright=303
+                            string_id=35060 & label_width=190 & pill_width=252 & group_width=208 & onleft=305 & onright=303
                         %}
                         <!-- Additional actions for the selected episode or season card. -->
                         {% include template with name="more" & id=303 & overlay=True %}

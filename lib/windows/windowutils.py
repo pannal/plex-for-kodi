@@ -172,7 +172,7 @@ class SidebarMixin(object):
         if multiple:
             choices.append((T(32450, 'Choose Version'), self.mediaButtonClicked))
         if streams:
-            choices.append((T(32925, 'Playback Settings'), self.settingsButtonClicked))
+            choices.append((T(35060, 'Media settings'), self.settingsButtonClicked))
         choice = dropdown.showDetailMenu([{'key': key, 'display': label} for key, (label, _) in enumerate(choices)],
                                          heading=T(33020, 'Play'))
         if choice:

@@ -180,7 +180,7 @@
                 %}
                 {% include template with name="settings" & id=325 & overlay=True & visible="String.IsEmpty(Window.Property(unavailable)) + String.IsEmpty(Window.Property(disable_playback))" %}
                 {% include ol with id=3250 & visible="Control.HasFocus(325)" & name="settings" &
-                    string_id=32925 & label_width=190 & pill_width=252 & group_width=208 & onleft=325 & onright=306
+                    string_id=35060 & label_width=190 & pill_width=252 & group_width=208 & onleft=325 & onright=306
                 %}
                 <!-- Additional movie actions. -->
                 {% include template with name="more" & id=306 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback))" %}
