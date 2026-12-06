@@ -872,6 +872,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # somehow we need to do this as well.
             xbmc.executebuiltin('Control.SetFocus({0}, {1})'.format(self.SECTION_LIST_ID, 0))
             self.go_root = False
+            # back from playback by the sidebar's Home entry: the on-deck rows are reloaded as on any other return
+            self._refreshDirtyOnDeckHubs()
             # set the hold deadline AT THE END so the 150ms window is measured from when the
             # post-branch event queue starts draining (showHubs can take several hundred ms,
             # which would otherwise blow past the deadline before any stray fires).
@@ -907,16 +909,22 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if self.getFocusId() != self.lastFocusID:
                     self.setFocusId(self.lastFocusID)
 
-        if self._odHubsDirty:
-            self._odHubsDirty = False
-            # If section is stale, do a full section refresh instead of individual
-            # hub updates. Running both causes race conditions and index errors.
-            hubs = self.sectionHubs.get(self.lastSection.key) if self.lastSection else None
-            if hubs is not None and time.time() - hubs.lastUpdated > HUBS_REFRESH_INTERVAL:
-                util.DEBUG_LOG('UpdateOnDeckHubs: Section stale, doing full refresh instead')
-                self.showHubs(self.lastSection, update=True)
-            else:
-                self._updateOnDeckHubs()
+        self._refreshDirtyOnDeckHubs()
+
+    def _refreshDirtyOnDeckHubs(self):
+        """onReInit(): reloads the on-deck rows (Continue Watching, On Deck) that playback or a watched-state change
+        marked dirty (updateOnDeckHubs()), whichever way Home is shown again."""
+        if not self._odHubsDirty:
+            return
+        self._odHubsDirty = False
+        # If section is stale, do a full section refresh instead of individual
+        # hub updates. Running both causes race conditions and index errors.
+        hubs = self.sectionHubs.get(self.lastSection.key) if self.lastSection else None
+        if hubs is not None and time.time() - hubs.lastUpdated > HUBS_REFRESH_INTERVAL:
+            util.DEBUG_LOG('UpdateOnDeckHubs: Section stale, doing full refresh instead')
+            self.showHubs(self.lastSection, update=True)
+        else:
+            self._updateOnDeckHubs()
 
     def checkPlexDirectHosts(self, servers, source="stored", *args, **kwargs):
         while self._checkingPD:
