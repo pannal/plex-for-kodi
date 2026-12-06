@@ -111,7 +111,23 @@ class WatchlistSectionTask(backgroundthread.Task):
             self.callback(self, section)
 
 
+def refreshVisibleHubPages(hubs, depths):
+    """Fetch through the old viewport before publishing a scheduled refresh."""
+    if not depths:
+        return
+    for hub in hubs:
+        limit = depths.get((str(hub.hubIdentifier), str(hub.key)), 0)
+        if limit and limit > len(hub.items or ()) and hub.more.asBool():
+            try:
+                # The shared paging API also covers synthetic collection and playlist rows.
+                hub.items = hub.extend(start=0, size=limit) or []
+            except Exception:
+                util.ERROR("Home refresh could not extend a row through its previous viewport")
+
+
 class SectionHubsTask(backgroundthread.Task):
+    refreshDepths = None
+
     def setup(self, section, callback, section_keys=None, reselect_pos_dict=None):
         self.section = section
         self.callback = callback
@@ -131,6 +147,7 @@ class SectionHubsTask(backgroundthread.Task):
             hubs = HubsList(self.section.server.hubs(self.section.key, count=HUB_PAGE_SIZE,
                                                                       section_ids=self.section_keys)).init()
             hubs.identifier = self.section.key
+            refreshVisibleHubPages(hubs, self.refreshDepths)
             if self.isCanceled():
                 return
             if isinstance(self.section, plexlibrary.LibrarySection) and kodigui.themeShipsTemplates():
@@ -160,6 +177,7 @@ class SectionHubsTask(backgroundthread.Task):
 
 class PinnedTypeHubsTask(backgroundthread.Task):
     """Builds the one hub a pinned item-type view shows: the library's collections."""
+    refreshDepths = None
 
     def setup(self, section, callback, reselect_pos_dict=None):
         self.section = section
@@ -181,6 +199,7 @@ class PinnedTypeHubsTask(backgroundthread.Task):
             hub.set('title', T(32490, 'Collections'))
             hubs = HubsList([hub] if hub.items else []).init()
             hubs.identifier = self.section.key
+            refreshVisibleHubPages(hubs, self.refreshDepths)
             if self.isCanceled():
                 return
             self.callback(self.section, hubs, reselect_pos_dict=self.reselect_pos_dict)
@@ -237,6 +256,8 @@ class PathMappingProbeTask(backgroundthread.Task):
 
 
 class UpdateHubTask(backgroundthread.Task):
+    refreshLimit = HUB_PAGE_SIZE
+
     def setup(self, hub, callback, reselect_pos=None):
         self.hub = hub
         self.callback = callback
@@ -252,7 +273,7 @@ class UpdateHubTask(backgroundthread.Task):
             return
 
         try:
-            self.hub.reload(limit=HUB_PAGE_SIZE)
+            self.hub.reload(limit=self.refreshLimit)
             if self.isCanceled():
                 return
             panel_colors.warm(self.hub.items)
@@ -267,6 +288,8 @@ class UpdateHubTask(backgroundthread.Task):
 
 
 class ExtendHubTask(backgroundthread.Task):
+    start = None
+
     def setup(self, hub, callback, canceledCallback=None, size=HUB_PAGE_SIZE, reselect_pos=None):
         self.hub = hub
         self.callback = callback
@@ -294,7 +317,9 @@ class ExtendHubTask(backgroundthread.Task):
                 if pos == -1:
                     # we need the full hub if we want to round-robin
                     size = util.addonSettings.hubsRrMax
-            start = self.hub.offset.asInt() + self.hub.size.asInt()
+            start = self.start
+            if start is None:
+                start = self.hub.offset.asInt() + self.hub.size.asInt()
             items = self.hub.extend(start=start, size=size)
             if self.isCanceled():
                 if self.canceledCallback:
@@ -2302,6 +2327,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         str_section_key = str(section_key) if section_key is not None else None
         tasks_to_add = []
+        depths = self._hubRefreshDepths() if self.hasRail else None
 
         for source_key in required_sources:
             str_source = str(source_key) if source_key is not None else None
@@ -2328,6 +2354,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 source_hubs.lastUpdated = time.time()
 
             task = SectionHubsTask().setup(section_obj, self.crossSectionHubsCallback, self.wantedSections)
+            task.refreshDepths = depths
             self.tasks.append(task)
             tasks_to_add.append((task, str_source))
 
@@ -2353,10 +2380,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 sorted_hubs.lastUpdated = hubs.lastUpdated
                 sorted_hubs.invalid = hubs.invalid
                 sorted_hubs.libraryEmpty = hubs.libraryEmpty
+                sorted_hubs.identifier = hubs.identifier
 
                 self.sectionHubs[section.key] = sorted_hubs
-            if not self.hasRail:
-                self.setBoolProperty('loading.content', False)
+                if not self.hasRail:
+                    self.setBoolProperty('loading.content', False)
 
                 # Decrement pending cross-section source counter
                 pending = getattr(self, '_pendingCrossSources', 0)
@@ -2393,13 +2421,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     if should_redisplay:
                         if self.lastSection.key is None:
                             # Defer Home drawing until all cross-section sources complete
-                            if self._pendingCrossSources == 0:
+                            if (not getattr(self, '_pendingCrossSources', 0)
+                                    and (not self.hasRail or not getattr(self, '_pendingLibrarySections', 0))):
                                 home_hubs = self.sectionHubs.get(None)
                                 if home_hubs is not None:
                                     self.showHubs(self.lastSection, update=bool(home_hubs))
                             # else: wait for remaining sources
                         else:
-                            self.showHubs(self.lastSection, update=False)
+                            self.showHubs(self.lastSection, update=self.hasRail and self.lastHubs == self.lastSection.key)
         except Exception:
             util.ERROR("Error in crossSectionHubsCallback")
 
@@ -3231,6 +3260,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         tasks = [UpdateHubTask().setup(hub, self.updateHubCallback,
                                        reselect_pos=rp.get(hub.getCleanHubIdentifier(not self.lastSection or self.lastSection.key is None)))
                  for hub in self.updateHubs.values()]
+        if self.hasRail:
+            depths = self._hubRefreshDepths()
+            for task in tasks:
+                task.refreshLimit = depths.get((str(task.hub.hubIdentifier), str(task.hub.key)), HUB_PAGE_SIZE)
         self.tasks += tasks
         backgroundthread.BGThreader.addTasks(tasks)
 
@@ -4301,8 +4334,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         mli.setBoolProperty('is.updating', True)
         self.cleanTasks()
-        task = ExtendHubTask().setup(control.dataSource, self.extendHubCallback,
+        def applyCurrentPage(hub, items, reselect_pos=None):
+            with self.lock:
+                if control.dataSource is hub and control.items and control.items[-1] is mli:
+                    self.extendHubCallback(hub, items, reselect_pos=reselect_pos)
+
+        task = ExtendHubTask().setup(control.dataSource, applyCurrentPage if self.hasRail else self.extendHubCallback,
                                      canceledCallback=lambda hub: mli.setBoolProperty('is.updating', False))
+        if self.hasRail:
+            task.start = self._loadedHubSize(control)
         self.tasks.append(task)
         backgroundthread.BGThreader.addTask(task)
 
@@ -4471,9 +4511,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         self._pendingLibrarySections = pending - 1
 
                     # When all libraries are done and we're on Home with cross-section hubs, draw once
-                    if self._pendingLibrarySections == 0 and on_home and has_cross:
+                    if (self._pendingLibrarySections == 0 and on_home and has_cross
+                            and (not self.hasRail or not getattr(self, '_pendingCrossSources', 0))):
                         if self.sectionHubs.get(None) is not None:
-                            self.showHubs(self.lastSection, update=False)
+                            self.showHubs(self.lastSection, update=self.hasRail and self.lastHubs == self.lastSection.key)
 
     def updateHubCallback(self, hub, items=None, reselect_pos=None):
         with self.lock:
@@ -4806,6 +4847,40 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self._focusHomeOnLoad = False
                 self.focusFirstValidHub()
 
+    @staticmethod
+    def _sameRefreshHub(previous, current):
+        return (previous is not None and current is not None and previous.server is current.server
+                and previous.hubIdentifier == current.hubIdentifier and previous.key == current.key)
+
+    def _hubSelection(self, control):
+        loaded = self._loadedHubSize(control)
+        if loaded:
+            pos = max(0, min(control.getSelectedPos() or 0, loaded - 1))
+            return getattr(control.items[pos].dataSource, 'ratingKey', None), pos
+
+    def _restoreHubSelection(self, control, selection):
+        key, pos = selection
+        loaded = self._loadedHubSize(control)
+        if not loaded:
+            return
+        pos = next((i for i in range(loaded) if key and getattr(control.items[i].dataSource, 'ratingKey', None) == key),
+                   min(pos, loaded - 1))
+        if control.getSelectedPos() != pos:
+            control.selectItem(pos)
+        return pos
+
+    def _hubRefreshDepths(self):
+        depths = {}
+        for control in self.hubControls:
+            hub = control.dataSource
+            if hub is None:
+                continue
+            pos = control.getSelectedPos() or 0
+            limit = min(self._loadedHubSize(control), pos + 7)
+            if limit > HUB_PAGE_SIZE:
+                depths[str(hub.hubIdentifier), str(hub.key)] = limit
+        return depths
+
     def getCurrentHubsPositions(self, section):
         is_home = not section or section.key is None
         rp = {}
@@ -4896,6 +4971,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             else:
                 task = SectionHubsTask().setup(section, self.sectionHubsCallback, self.wantedSections,
                                                reselect_pos_dict=rpd)
+            if update and self.hasRail:
+                task.refreshDepths = self._hubRefreshDepths()
             self.tasks.append(task)
             backgroundthread.BGThreader.addTask(task)
 
@@ -4943,6 +5020,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         hidden_count = 0
         hub_index = 0  # Sequential counter for slot assignment
 
+        focused_hub = focused_selection = None
+        focused_slot = None
+        if self.hasRail and update and self.lastHubs == section.key:
+            focused_slot = (self.getFocusId() or 0) - self.HUB_BASE_ID
+            if 0 <= focused_slot < len(self.hubControls):
+                control = self.hubControls[focused_slot]
+                focused_hub = control.dataSource
+                focused_selection = self._hubSelection(control)
+
         for hub in hubs:
             # Check if we've used all available slots
             if hub_index >= len(self.hubControls):
@@ -4980,7 +5066,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             skip[hub_index] = 1
 
 
-            if self.showHub(hub, is_home=hub_is_home,
+            control = self.hubControls[hub_index]
+            keep_page = (update and self.hasRail and control.dataSource is hub
+                         and self._loadedHubSize(control) > len(hub.items))
+            if keep_page or self.showHub(hub, is_home=hub_is_home,
                             reselect_pos=reselect_pos_dict.get(identifier) if reselect_pos_dict else None,
                             hub_index=hub_index):
                 displayed_count += 1
@@ -5012,6 +5101,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if self.getFocusId() == control.getId():
                     focus = lastSkip
                 control.reset()
+
+            if focused_selection and self.getFocusId() == self.HUB_BASE_ID + focused_slot:
+                for slot in skip:
+                    control = self.hubControls[slot]
+                    if slot != focused_slot and self._sameRefreshHub(focused_hub, control.dataSource):
+                        self._restoreHubSelection(control, focused_selection)
+                        focus = slot
+                        break
 
             if focus is not None:
                 # `focus`/`lastSkip` are 0-based hub indices, NOT Kodi control IDs
@@ -5223,6 +5320,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def _showHub(self, hub, hubitems=None, reselect_pos=None, identifier=None, index=None, with_progress=False,
                  with_art=False, ar16x9=False, text2lines=False, **kwargs):
         control = self.hubControls[index]
+        live_selection = None
+        if self.hasRail and hubitems is None and self._sameRefreshHub(control.dataSource, hub):
+            live_selection = self._hubSelection(control)
         control.dataSource = hub
 
         if self.hasRail and hubitems is not None and not hubitems and reselect_pos is None:
@@ -5280,7 +5380,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         hub_is_watchlist = hub.is_watchlist
 
         for obj in hubitems or hub.items:
-            if not self.backgroundSet and not use_reselect_pos:
+            if not self.backgroundSet and not use_reselect_pos and live_selection is None:
                 if self.updateBackgroundFrom(obj):
                     self.backgroundSet = True
 
@@ -5354,6 +5454,17 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if not hubitems:
             control.replaceItems(items)
+            if live_selection is not None and loaded and not (reselect_pos and reselect_pos[1] == -1):
+                pos = self._restoreHubSelection(control, live_selection)
+                if self.lastFocusID == index + 400:
+                    self._lastSelectedItem = (index + 400, pos)
+                    self.backgroundSet = self.updateBackgroundFrom(items[pos].dataSource)
+                    self._prefetchVisibleHub(control, pos)
+                return
+            if self.hasRail and loaded and (control.getSelectedPos() or 0) >= loaded:
+                control.selectItem(loaded - 1)
+                if self.lastFocusID == index + 400:
+                    self.updateBackgroundFrom(items[loaded - 1].dataSource)
         elif not self.hasRail:
             control.replaceItem(end, items[0])
             control.addItems(items[1:])

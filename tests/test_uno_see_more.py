@@ -323,6 +323,116 @@ class HomePagingTest(KodiTestCase):
             self.assertEqual(win._loadedHubSize(control), 22)
         self.assertFalse(row.server.asked)
 
+    def test_refresh_restores_the_live_movie_after_navigation_and_a_shorter_row(self):
+        from tests.test_managed_list_refresh import Window
+        win, row = self.window(rail=True)
+        control = home.kodigui.ManagedControlList(Window(), 400, 7)
+        win.hubControls = [control]
+        win.backgroundSet = win._anyItemAction = True
+        win.lastFocusID = 400
+        win.updateBackgroundFrom = mock.Mock(return_value=True)
+        win.setProperty = win._prefetchVisibleHub = mock.Mock()
+        win.createListItem = lambda obj, wide: home.kodigui.ManagedListItem(obj.title, data_source=obj)
+        films = [SimpleNamespace(type='movie', title=str(i), ratingKey=str(i), cachable=False) for i in range(30)]
+        row.items = films[:]
+        row.reset = mock.Mock()
+        row.is_watchlist = False
+        row.more = mock.Mock()
+        row.more.asBool.return_value = True
+        with mock.patch.object(home.util, 'getSetting', return_value=False), mock.patch.object(
+                home.plexapp.util.INTERFACE, 'getRCBaseKey', return_value='server', create=True):
+            win._showHub(row, index=0, identifier='movies')
+            control.selectItem(20)
+            depths = win._hubRefreshDepths()
+            fresh = SimpleNamespace(**vars(row))
+            fresh.items = films[:10]
+            fresh.extend = mock.Mock(return_value=films[:27])
+            home.refreshVisibleHubPages([fresh], depths)
+            fresh.extend.assert_called_once_with(start=0, size=27)
+            # The user moves again while the refresh is in flight, then the server inserts a new movie.
+            control.selectItem(21)
+            fresh.items = [films[-1]] + films[:26]
+            win._showHub(fresh, index=0, identifier='movies', reselect_pos=('20', 20))
+            self.assertEqual(control.getSelectedPos(), 22)
+            win.updateBackgroundFrom.assert_called_once_with(films[21])
+            fresh.items = films[:9]
+            win._showHub(fresh, index=0, identifier='movies', reselect_pos=('21', 22))
+            self.assertEqual(control.getSelectedPos(), 8)
+            self.assertIs(control.getSelectedItem().dataSource, films[8])
+            win.updateBackgroundFrom.assert_called_with(films[8])
+
+    def test_refresh_follows_the_focused_hub_when_another_row_moves_ahead_of_it(self):
+        from tests.test_managed_list_refresh import Window
+        win, first = self.window(rail=True)
+        other = hub(3, [Item('movie')], identifier='other')
+        first.items = [SimpleNamespace(ratingKey=k) for k in ('a', 'b', 'c')]
+        for row in (other, first):
+            row.random = ''
+            row.getCleanHubIdentifier = lambda is_home, row=row: row.hubIdentifier
+        controls = [home.kodigui.ManagedControlList(Window(), 400 + n, 7) for n in range(2)]
+        def fill(row, hub_index, **kwargs):
+            control = controls[hub_index]
+            control.dataSource = row
+            control.replaceItems([home.kodigui.ManagedListItem('Film', data_source=obj) for obj in row.items])
+            return True
+        fill(first, 0)
+        fill(other, 1)
+        controls[0].selectItem(2)
+        win.hubControls = controls
+        win.lastHubs = None
+        win.updateHubs = {}
+        section = SimpleNamespace(key=None, type='home', server=SimpleNamespace(DEFER_HUBS=True))
+        hubs = home.HubsList([other, first]).init()
+        hubs.identifier = None
+        win.sectionHubs = {None: hubs}
+        win.getCombinedHubsForSection = lambda _: hubs
+        win.getFocusId = lambda: 400
+        win.isHubHidden = lambda *args: False
+        win.showHub = fill
+        win.getHubDisplayType = lambda *args: 'poster'
+        win.attributeCrossSectionHub = win.storeLastBG = win.setProperty = mock.Mock()
+        win.focusFirstValidHub = mock.Mock()
+        win._showHubs(section, update=True)
+        win.focusFirstValidHub.assert_called_once_with(1)
+        self.assertEqual(controls[1].getSelectedItem().dataSource.ratingKey, 'c')
+
+    def test_home_redraws_once_after_both_library_and_cross_section_results(self):
+        for cross_first in (True, False):
+            with self.subTest(cross_first=cross_first):
+                win, _ = self.window(rail=True)
+                win.lock = threading.RLock()
+                win._pendingLibrarySections = win._pendingCrossSources = 1
+                win.sectionHubs = {None: home.HubsList(['home']).init()}
+                win.lastHubs = None
+                win.lastSection = SimpleNamespace(key=None)
+                win.hubSettings = {}
+                win.hasCrossSectionHubs = lambda key: True
+                win.getRequiredSourceSections = lambda key: ['1']
+                win.sortHubsByUserOrder = lambda hubs, **kwargs: hubs
+                win.showHubs = mock.Mock()
+                results = [(win.crossSectionHubsCallback, '1'), (win.sectionHubsCallback, '2')]
+                if not cross_first:
+                    results.reverse()
+                for callback, key in results:
+                    result = home.HubsList([key]).init()
+                    result.identifier = key
+                    callback(SimpleNamespace(key=key), result)
+                self.assertEqual((win._pendingCrossSources, win._pendingLibrarySections), (0, 0))
+                win.showHubs.assert_called_once_with(win.lastSection, update=True)
+
+    def test_page_requested_before_row_replacement_cannot_write_into_the_new_row(self):
+        win, row = self.window(rail=True)
+        win.lock = threading.RLock()
+        win.tasks = []
+        win.cleanTasks = win.extendHubCallback = mock.Mock()
+        control = win.hubControls[0]
+        with mock.patch.object(home.backgroundthread.BGThreader, 'addTask'):
+            win._loadHubPage(control, control.items[-1])
+        win.extendHubCallback.reset_mock()
+        control.items = [win.createHubEndItem()]
+        win.tasks[0].callback(row, [object()])
+        win.extendHubCallback.assert_not_called()
+
     def test_all_placeholders_share_one_request_and_an_empty_reply_restores_real_focus(self):
         from tests.test_managed_list_refresh import Window
         win, row = self.window(rail=True)
