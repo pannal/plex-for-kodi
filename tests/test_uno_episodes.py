@@ -152,3 +152,32 @@ class RowDimTest(KodiTestCase):
             for cid in (400, 402, 301):
                 win.onFocus(cid)
         self.assertEqual([v for k, v in writes if k == 'row.focused'], ['1', ''])
+
+
+class OpeningFocusTest(KodiTestCase):
+    """Where a season opens (selectPlayButton(), once its selected episode has loaded): the uno theme on the episode
+    list, its button row a Down away below it; PM4K's themes on Play. Once the user has moved, focus stays put."""
+
+    def opened(self, uno, moved=False):
+        win = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+        win.closing = False
+        win.fromWatchlist = False
+        win.unoButtons = uno
+        win.currentItemLoaded = True
+        win.hadUserInteraction = moved
+        win.episodeListControl = mock.Mock(getSelectedItem=lambda: kodigui.ManagedListItem('Episode 1'))
+        win.getFocusId = lambda: 0
+        win.setFocusId = mock.Mock()
+        with mock.patch.object(episodes.kodigui, 'waitForVisibility'), \
+                mock.patch.object(episodes.xbmc, 'getCondVisibility', return_value=True):
+            win.selectPlayButton()
+        return win.setFocusId.call_args_list
+
+    def test_the_uno_theme_opens_on_the_episode_list(self):
+        self.assertEqual(self.opened(uno=True), [mock.call(episodes.EpisodesWindow.EPISODE_LIST_ID)])
+
+    def test_pm4ks_themes_open_on_play(self):
+        self.assertEqual(self.opened(uno=False), [mock.call(episodes.EpisodesWindow.PLAY_BUTTON_ID)])
+
+    def test_once_the_user_has_moved_focus_stays(self):
+        self.assertEqual(self.opened(uno=True, moved=True), [])
