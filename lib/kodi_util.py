@@ -7,6 +7,8 @@ import platform
 from kodi_six import xbmc, xbmcgui, xbmcvfs, xbmcaddon
 
 ADDON = xbmcaddon.Addon()
+# the running add-on's own ID, so a copy installed under another ID starts, stops and reads strings from itself
+ADDON_ID = ADDON.getAddonInfo('id')
 
 _build = None
 # buildversion looks like: XX.X[-TAG] (a+.b+.c+) (.+); there are kodi builds that don't set the build version

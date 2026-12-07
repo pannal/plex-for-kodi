@@ -2,6 +2,7 @@
 from __future__ import absolute_import
 
 import sys
+import time
 import traceback
 import types
 import logging
@@ -12,6 +13,22 @@ from .kodi_util import ADDON, translatePath
 from .addonsettings import addonSettings
 
 _SHUTDOWN = False
+
+# Kodi's own debug logging (System.GetBool(debug.showloginfo)) is asked at most every KODI_DEBUG_RECHECK seconds:
+# each getCondVisibility() waits for the GUI lock (~7.6 ms on a CoreELEC box) and DEBUG_LOG runs dozens of times per
+# screen, while the answer only changes when the user flips the setting.
+KODI_DEBUG_RECHECK = 5.0
+_kodiDebugCheckedAt = 0.0
+_kodiDebug = False
+
+
+def _kodiDebugOn():
+    global _kodiDebugCheckedAt, _kodiDebug
+    now = time.monotonic()
+    if not _kodiDebugCheckedAt or now - _kodiDebugCheckedAt >= KODI_DEBUG_RECHECK:
+        _kodiDebug = bool(xbmc.getCondVisibility('System.GetBool(debug.showloginfo)'))
+        _kodiDebugCheckedAt = now
+    return _kodiDebug
 
 def setShutdown():
     global _SHUTDOWN
@@ -59,7 +76,7 @@ def DEBUG_LOG(msg, *args, **kwargs):
     if _SHUTDOWN:
         return
 
-    if not addonSettings.debug and not xbmc.getCondVisibility('System.GetBool(debug.showloginfo)'):
+    if not addonSettings.debug and not _kodiDebugOn():
         return
 
     return log(msg, *args, **kwargs)
