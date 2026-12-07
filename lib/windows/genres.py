@@ -23,7 +23,7 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, window
     HOME_BUTTON_ID = 201
     SEARCH_BUTTON_ID = 202
     PLAYER_STATUS_BUTTON_ID = 204
-    # the Modern (2027) theme's tabs row (the library shell's), which this screen doesn't fill yet
+    tabList = None
     TAB_LIST_ID = 320
 
     def __init__(self, *args, **kwargs):
@@ -34,14 +34,14 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, window
 
     def onFirstInit(self):
         self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
-        self.hideSectionTabs()
+        self.setupSectionTabs()
         self.genreListControl = kodigui.ManagedControlList(self, self.GENRE_PANEL_ID, 5)
         self.setProperty('screen.title', u'{0} \u00b7 {1}'.format(
             self.section.title.upper(), T(34102, 'Categories').upper()
         ))
         self.fillGenres()
         self.setBoolProperty('initialized', True)
-        self.setFocusId(self.GENRE_PANEL_ID)
+        self.setFocusId(self.TAB_LIST_ID if self.tabList and not self.genreListControl else self.GENRE_PANEL_ID)
 
     def fillGenres(self):
         if self.section.key.startswith('/'):
@@ -70,15 +70,34 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, window
     def sidebarSectionKey(self):
         return self.section.key
 
-    def hideSectionTabs(self):
+    def setupSectionTabs(self):
+        from . import library
         if windowutils.hasControl(self, self.TAB_LIST_ID):
-            self.setBoolProperty('hide.section_tabs', True)
+            modes = library.sectionTabModes(self.section)
+            self.setBoolProperty('hide.section_tabs', not modes)
+            if modes:
+                self.tabList = kodigui.ManagedControlList(self, self.TAB_LIST_ID, 5)
+                library.fillSectionTabs(self.tabList, self.section, modes, 'categories')
+
+    def sectionTabClicked(self):
+        item = self.tabList and self.tabList.getSelectedItem()
+        if item:
+            mode = item.getProperty('content.mode')
+            if mode == 'recommended':
+                self.goRecommended(self.section.key)
+            elif mode in ('library', 'collections'):
+                self.closeWithCommand(mode)
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self, section_id=self.section.key))
 
     def onFocus(self, controlID):
+        windowutils.restoreActiveTabOnLeave(self.tabList, self.TAB_LIST_ID, self._previousSidebarFocus, controlID)
         self.trackSidebarFocus(controlID)
+
+    def onAction(self, action):
+        if not self.backFromSidebar(action):
+            super(GenreBrowserWindow, self).onAction(action)
 
     def onClick(self, controlID):
         if self.sidebarClicked(controlID):
@@ -89,6 +108,8 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, window
             self.searchButtonClicked()
         elif controlID == self.PLAYER_STATUS_BUTTON_ID:
             self.showAudioPlayer()
+        elif controlID == self.TAB_LIST_ID:
+            self.sectionTabClicked()
         elif controlID == self.GENRE_PANEL_ID:
             self.genreClicked()
 
@@ -101,4 +122,11 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, window
         key_str = str(cat.key)
         genre_id = key_str.split('genre=')[-1].split('&')[0] if 'genre=' in key_str else key_str
         filter_ = {'type': 'genre', 'display': T(32379, 'Genre'), 'sub': {'val': genre_id, 'display': str(cat.title)}}
-        self.processCommand(opener.sectionClicked(self.section, filter_=filter_))
+        if not self.tabList:
+            self.processCommand(opener.sectionClicked(self.section, filter_=filter_))
+            return
+        result = opener.sectionClicked(self.section, filter_=filter_, from_categories=True)
+        if result in ('library', 'collections'):
+            self.closeWithCommand(result)
+        else:
+            self.processCommand(result)

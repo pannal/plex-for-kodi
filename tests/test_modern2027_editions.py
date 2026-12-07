@@ -108,11 +108,13 @@ class EpisodeEditionTest(KodiTestCase):
     def test_an_episode_carries_its_shows_edition(self):
         episode = plexItem(video.Episode, 'Video', type='episode', title='Pilot', index='1', parentIndex='1',
                            editionTitle=CUT)
-        win = window(episodes.EpisodesWindow, show_=None, width=1920, height=1080, genre='', noRatings=False)
+        win = window(episodes.EpisodesWindow, show_=None, width=1920, height=1080, genre='Drama',
+                     shortGenres='Drama, Comedy', noRatings=False)
         win.hideSpoilers = lambda item: False
         mli = Props()
         win.setItemInfo(episode, mli)
         self.assertEqual(mli['edition'], CUT)
+        self.assertEqual(mli['genres.short'], 'Drama, Comedy')
 
 
 class RowYearLineTest(KodiTestCase):

@@ -67,10 +67,59 @@ class SeasonTabsTest(Modern2027TestCase, KodiTestCase):
         self.assertEqual([mli.getProperty('current') for mli in tabs], ['', '', '1', ''])
         self.assertIs(tabs.selected, tabs[2])
 
-    def test_one_season_no_tabs(self):
+    def test_vertical_navigation_skips_missing_rows_and_keeps_tabs_in_the_header(self):
+        from tests.test_modern2027_home_cover import render
+
+        root = render('modern-2027', 'episodes')
+        def targets(cid, direction):
+            return [(nav.get('condition'), nav.text) for nav in root.find(".//control[@id='{}']".format(cid))
+                    .findall(direction)]
+
+        self.assertIsNone(root.find(".//control[@id='350']"))
+        self.assertEqual(targets(205, 'ondown'), [(None, '400')])
+        self.assertEqual(targets(400, 'onup'), [('Control.IsVisible(205)', '205'), (None, '9000')])
+        self.assertEqual(targets(300, 'ondown'), [('Control.IsVisible(502)', '402'),
+                                                  ('Control.IsVisible(503)', '403'),
+                                                  ('Control.IsVisible(504)', '404'), (None, 'noop')])
+        self.assertIn(('Control.IsVisible(301)', '301'), targets(403, 'onup'))
+        self.assertEqual(targets(205, 'onup'), [(None, 'noop')])
+
+    def test_initial_fill_and_refresh_share_the_tab_model(self):
         win = window()
-        win.fillSeasonTabs([win.season])
-        self.assertEqual(list(win.seasonsListControl), [])
+        win.hasSeasonTabs = win.manuallySelectedSeason = True
+        show = mock.Mock()
+        show.seasons.return_value = [season('1'), season('2'), season('3')]
+        win.fillEpisodeSeasons(show)
+        self.assertEqual(win.seasonsListControl.selected.dataSource.ratingKey, '2')
+        win.seasonsListControl.setSelectedItemByPos(3)
+        win.fillEpisodeSeasons(show, update=True, seasons=show.seasons.return_value)
+        self.assertEqual(win.seasonsListControl.selected.dataSource.ratingKey, '3')
+        self.assertEqual(win.seasonsListControl[2].getProperty('current'), '1')
+        show.seasons.assert_called_once_with()
+
+    def test_season_pages_include_overflow_directions_and_absolute_click_targets(self):
+        for count in (7, 8, 14, 19):
+            items = [kodigui.ManagedListItem(str(i)) for i in range(count)]
+            items[-1].setBoolProperty('current', True)
+            episodes.windowutils.prepareSeasonTabPages(items)
+            for index, item in enumerate(items):
+                slot = int(item.getProperty('tab.focus'))
+                start = index - slot
+                self.assertEqual(item.getProperty('tab.label.{}'.format(slot)), str(index))
+                self.assertEqual(item.getProperty('tab.index.{}'.format(slot)), str(index))
+                self.assertEqual(bool(item.getProperty('tab.before')), start > 0)
+                self.assertEqual(bool(item.getProperty('tab.after')), start + 7 < count)
+            self.assertEqual(items[-1].getProperty('tab.active'), '6')
+
+    def test_single_season_keeps_show_and_active_season_tabs(self):
+        for parent_key in ('1', 'show'):
+            win = window()
+            win.season = season(parent_key)
+            win.fillSeasonTabs([season('1')])
+            tabs = win.seasonsListControl
+            self.assertEqual([tab.getLabel() for tab in tabs], [T(35058, 'Show'), 'Season 1'])
+            self.assertIs(tabs.selected, tabs[1])
+            self.assertEqual(tabs[1].getProperty('current'), '1')
 
     def test_the_show_tab_opens_the_show(self):
         win = window()
@@ -97,6 +146,35 @@ class SummaryTest(KodiTestCase):
 
 
 class RowDimTest(KodiTestCase):
+    def test_fresh_episode_focus_uses_the_selected_card(self):
+        win = window()
+        win.closing = win.initialized = win.hadUserInteraction = False
+        win.hasSeasonTabs = True
+        win.episodeListControl = mock.Mock()
+        win.setCondFocusId = mock.Mock()
+        win.selectPlayButton()
+        win.setCondFocusId.assert_called_once_with(win.EPISODE_LIST_ID)
+        win.episodeListControl.selectItem.assert_not_called()
+        win.setCondFocusId.reset_mock()
+        win.hadUserInteraction = True
+        win.selectPlayButton()
+        win.setCondFocusId.assert_not_called()
+
+    def test_returning_to_the_episode_header_clears_all_scroll_offsets(self):
+        win = window()
+        win.hasSeasonTabs = True
+        win.relatedListControl = mock.Mock()
+        win.updateBackgroundFrom = mock.Mock()
+        win.setCondFocusId = mock.Mock()
+        with mock.patch.object(episodes.xbmc, 'getCondVisibility', return_value=True):
+            for cid in (402, 403, 404, 301, 400, 350, 205, 9001, 400, 318, 402):
+                with self.subTest(control=cid):
+                    win.onFocus(cid)
+                    lower = cid in (402, 403, 404)
+                    self.assertEqual(win.props['on.extras'], '1' if lower else '')
+                    self.assertEqual(win.props['hub.focus'], str(cid - 400) if lower else '0')
+        win.setCondFocusId.assert_not_called()
+
     def test_dim_below_the_episodes(self):
         win = window()
         win.setPlayButtonState = mock.Mock()
@@ -107,3 +185,32 @@ class RowDimTest(KodiTestCase):
             for cid in (400, 402, 301):
                 win.onFocus(cid)
         self.assertEqual([v for k, v in writes if k == 'row.focused'], ['1', ''])
+
+
+class OpeningFocusTest(KodiTestCase):
+    """Where a season opens (selectPlayButton(), once its selected episode has loaded): the Modern (2027) theme on the episode
+    list, its button row a Down away below it; PM4K's themes on Play. Once the user has moved, focus stays put."""
+
+    def opened(self, modern2027, moved=False):
+        win = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+        win.closing = False
+        win.fromWatchlist = False
+        win.modern2027Buttons = modern2027
+        win.currentItemLoaded = True
+        win.hadUserInteraction = moved
+        win.episodeListControl = mock.Mock(getSelectedItem=lambda: kodigui.ManagedListItem('Episode 1'))
+        win.getFocusId = lambda: 0
+        win.setFocusId = mock.Mock()
+        with mock.patch.object(episodes.kodigui, 'waitForVisibility'), \
+                mock.patch.object(episodes.xbmc, 'getCondVisibility', return_value=True):
+            win.selectPlayButton()
+        return win.setFocusId.call_args_list
+
+    def test_the_modern2027_theme_opens_on_the_episode_list(self):
+        self.assertEqual(self.opened(modern2027=True), [mock.call(episodes.EpisodesWindow.EPISODE_LIST_ID)])
+
+    def test_pm4ks_themes_open_on_play(self):
+        self.assertEqual(self.opened(modern2027=False), [mock.call(episodes.EpisodesWindow.PLAY_BUTTON_ID)])
+
+    def test_once_the_user_has_moved_focus_stays(self):
+        self.assertEqual(self.opened(modern2027=True, moved=True), [])

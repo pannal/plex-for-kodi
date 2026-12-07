@@ -1,45 +1,37 @@
 {% extends "default.xml.tpl" %}
-{# The colour panel and its copy in the cover (the header block) read one texture, which HomeWindow sets as a global
-   property (PANEL_TEXTURE_PROPERTY): see includes/background_panel.xml.tpl's panel_info. #}
-{% block background %}
-    {% include "includes/default_background.xml.tpl" with panel_info="$INFO[Window(10000).Property(script.plex.home_panel)]" %}
-{% endblock %}
 {#- Home in the Modern (2027) theme: Plex Uno's look on PM4K's Home. The sidebar rail stands in for the header row (Home's own
     section list 101 and its server, user and Search buttons 201/202/203, in group 200, which Home's Back treats as
     the header); PM4K's tiles (includes/hub_*layout_*); and the hero, the focused hub item's title or logo, meta row
     and summary (HomeWindow.setHeroInfo()), over its art. PM4K moves its rows from Python, four slots it refills as you
-    scroll; here they are PM4K's: one row per hub, scrolled by Kodi, the focused one put on the anchor line by the
-    grouplist's own slides (Window.Property(hub.focus)). -#}
+    scroll; here they are PM4K's: one row per hub, scrolled by Kodi, the focused one placed below the hero by
+    the rows' slides (Window.Property(hub.focus)). -#}
+{% block headers %}<defaultcontrol>50</defaultcontrol>{% endblock %}
 {% block content %}
-<!-- One row per hub, each the tallest row's height (PM4K's poster row, 446, with its gap of 25): the focused row sits
-     on the anchor line at y=486, under the hero, the next one peeking in below. The slides move the rows up by one
-     row for each visible hub above the focused one - an empty hub's row takes no room. The grouplist is taller than
-     every row together, so it never scrolls by itself. -->
-<control type="grouplist" id="50">
-    <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
-    {% for i in range(core.hub_count) %}{% if not loop.is_last %}
-    <animation type="Conditional" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }}) + Control.IsVisible({{ i + 500 }})" reversible="true">
-        <effect type="slide" end="0,{{ vscale(-471) }}" time="200" tween="sine" easing="inout"/>
-    </animation>
-    {% endif %}{% endfor %}
+<!-- Place each row relative to the hero baseline. A clipping grouplist can't bound children
+     translated by a skin animation: its software clip uses their unanimated origins. -->
+<control type="group" id="50">
     <defaultcontrol>400</defaultcontrol>
     <posx>105</posx>
+    {% if theme.compact_hubs %}
+    <posy>{{ vscale(396) }}</posy>
+    <animation effect="slide" end="0,{{ vscale(-80) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
+    {% else %}
     <posy>{{ vscale(486) }}</posy>
-    <width>2085</width>
-    {% with n = core.hub_count %}{% with grouplist_height = n * 471 + 600 %}
-    <height>{{ vscale(grouplist_height) }}</height>
-    {% endwith %}{% endwith %}
-    <itemgap>{{ vscale(25) }}</itemgap>
-    <orientation>vertical</orientation>
-    <usecontrolcoords>true</usecontrolcoords>
+    {% endif %}
+    <width>1920</width>
+    <height>{{ vscale(1080) }}</height>
+    <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
     {% for i in range(core.hub_count) %}
     {% with group_id = i + 500 & hub_id = i + 400 %}
     <control type="group" id="{{ group_id }}">
         <visible>Integer.IsGreater(Container({{ hub_id }}).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-        <!-- A row above the focused one is hidden once its slide up is over (the slides' 200 ms): alpha 0, which Kodi
-             doesn't draw, so the cover over the rows needn't be drawn at rest either. Back at once when the focus
-             comes back above it, while the cover (rows.moving, HomeWindow.setHubFocus()) hides it as it slides down. -->
-        <animation effect="fade" start="100" end="0" time="0" delay="200" reversible="false" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }})">Conditional</animation>
+        {# Leave one pitch below the anchor for each preceding nonempty row still on screen.
+           All translations are positive, including intermediate frames on a reversed move. #}
+        {% for previous in range(i) %}
+        <animation effect="slide" end="0,{{ vscale(471) }}" time="200" tween="sine" easing="inout" condition="!Integer.IsGreater(Window.Property(hub.focus),{{ previous }}) + Integer.IsGreater(Container({{ previous + 400 }}).NumItems,0)">Conditional</animation>
+        {% endfor %}
+        <!-- Keep earlier rows reachable by Up without drawing them behind the selected row. -->
+        <animation effect="fade" start="100" end="0" time="200" tween="sine" easing="inout" condition="Integer.IsGreater(Window.Property(hub.focus),{{ i }})">Conditional</animation>
         <defaultcontrol>{{ hub_id }}</defaultcontrol>
         <width>1920</width>
         <height>{{ vscale(446) }}</height>
@@ -62,7 +54,8 @@
             <height>{{ vscale(515) }}</height>
             {% if loop.is_first %}<onup condition="Control.IsVisible(320)">320</onup><onup>noop</onup>{% else %}<onup>{{ hub_id - 1 }}</onup>{% endif %}
             <ondown>{% if loop.is_last %}noop{% else %}{{ hub_id + 1 }}{% endif %}</ondown>
-            <onleft>101</onleft>
+            <onleft condition="!String.IsEmpty(Window.Property(wrap.hubs))">noop</onleft>
+            <onleft condition="String.IsEmpty(Window.Property(wrap.hubs))">101</onleft>
             <onright>noop</onright>
             <scrolltime>200</scrolltime>
             <orientation>horizontal</orientation>
@@ -112,36 +105,6 @@
 {% endblock content %}
 
 {% block header %}
-<!-- The cover: the band above the anchor line, the background again over the rows that slid up into it. A grouplist,
-     as it clips to its own height. Drawn only while the rows slide (rows.moving, HomeWindow.setHubFocus()): at rest
-     the rows above the focused one are hidden (group 50's rows), and the band would cost a screen's worth of fill
-     each time the hero redraws. Alpha 0 rather than hidden: Kodi skips drawing it but keeps its images loaded and
-     their textures current, so it shows the same picture as the background the moment it draws again. -->
-<control type="grouplist">
-    <animation effect="fade" start="100" end="0" time="0" condition="String.IsEmpty(Window.Property(rows.moving))">Conditional</animation>
-    <posx>0</posx>
-    <posy>0</posy>
-    <width>1920</width>
-    <height>{{ vscale(518) }}</height>
-    <orientation>vertical</orientation>
-    <itemgap>0</itemgap>
-    <control type="group">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1920</width>
-        <height>1080</height>
-        <control type="image">
-            <visible>!String.IsEmpty(Window.Property(use_solid_background))</visible>
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>1920</width>
-            <height>1080</height>
-            <texture>script.plex/white-square.png</texture>
-            <colordiffuse>$INFO[Window.Property(background_colour)]</colordiffuse>
-        </control>
-        {% include "includes/default_background.xml.tpl" with panel_cover=True & panel_info="$INFO[Window(10000).Property(script.plex.home_panel)]" %}
-    </control>
-</control>
 <!-- The hero (HomeWindow.HERO_GROUP_ID): the focused hub item's -->
 <control type="group" id="9100">
     <!-- Same slide-with-the-sidebar-rail animation as group 50's hub content (see this file's
@@ -155,77 +118,86 @@
          shows for every focused hub item, whatever its type. -->
     <visible>!String.IsEmpty(Window.Property(title)) + String.IsEmpty(Window.Property(no_hero_art))</visible>
     <posx>52</posx>
-    <posy>{{ vscale(125) }}</posy>
+    {# Only sections with tabs need the full header above their hero. #}
+    {% if theme.compact_hubs %}
+    <animation effect="slide" end="0,{{ vscale(-102) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
+    {% endif %}
+    {# Center the 205-high Compact hero between the tab bar (125) and the hubs (396).
+       Without tabs the same block is centered between the screen edge and the hubs (316). #}
+    <posy>{% if theme.compact_hubs %}{{ vscale(158) }}{% else %}{{ vscale(125) }}{% endif %}</posy>
     <height>{{ vscale(388) }}</height>
+    {# A scrolling label keeps Kodi redrawing at 60 FPS while it scrolls, and some builds never stop it:
+       each line scrolls only until the remote rests (theme.hero_scroll_rest seconds), then a still, cut-off copy
+       takes over. #}
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(hero.small_logo)) + !String.IsEqual(Window.Property(hero.type),playlist) + !String.IsEqual(Window.Property(hero.type),album) + !String.IsEqual(Window.Property(hero.type),artist)</visible>
+        <visible>[String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(hero.small_logo)) + !String.IsEqual(Window.Property(hero.type),playlist) + !String.IsEqual(Window.Property(hero.type),album) + !String.IsEqual(Window.Property(hero.type),artist)] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>0</posy>
-        <width>722</width>
+        <width>1120</width>
         <height>{{ vscale(162) }}</height>
         <font>font45_title</font>
         <align>left</align>
         <aligny>center</aligny>
-        <!-- The clearlogo box exactly (722x162 at the same origin), title text centred in it and
-             wrapped rather than scrolled - up to two lines of 45px fit (on request, 2026-09-20).
-             center is the only vertical alignment a Kodi label honours; "bottom" is silently top,
-             which is why the old 616x109/aligny=bottom box drew its text at the top edge. -->
-        <wrapmultiline>true</wrapmultiline>
         <textcolor>FFFFFFFF</textcolor>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
-    <!-- Artist heading (on request, 2026-09-20): the Artist screen's own title control
-         (script-plex-artist.xml.tpl) - font45_title, top-anchored 708x61 box at y=107 - but white
-         rather than that screen's FFD2CCCE (on request, 2026-09-30). Artists never have a
-         clearlogo, so this is their only heading. -->
+    {% endfor %}
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEqual(Window.Property(hero.type),artist)</visible>
+        <visible>[String.IsEqual(Window.Property(hero.type),artist)] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(107) }}</posy>
-        <width>708</width>
+        <width>1120</width>
         <height>{{ vscale(61) }}</height>
         <font>font45_title</font>
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFFFFFFF</textcolor>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
-    <!-- Playlist heading (on request, 2026-09-20): the episode screen's own no-clearlogo title
-         control (script-plex-episodes.xml.tpl - font45_title in a 61-tall bottom-anchored box,
-         660 wide), landing at the same absolute bottom edge (125+48+61 = 234) as that screen's
-         and as the font45 fallback above. Playlists never have a clearlogo, so this is their
-         only heading; the items/runtime line below it sits where the episode title would. -->
-    {% for hero_type, heading_width in (('playlist', 660), ('album', 900)) %}
-    {# Albums (on request, 2026-09-30) take the same heading, 900 wide, with the album artist as
-       the second line below it. #}
+    {% endfor %}
+    {% for hero_type in ('playlist', 'album') %}
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEqual(Window.Property(hero.type),{{ hero_type }})</visible>
+        <visible>[String.IsEqual(Window.Property(hero.type),{{ hero_type }})] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(48) }}</posy>
-        <width>{{ heading_width }}</width>
+        <width>1120</width>
         <height>{{ vscale(61) }}</height>
         <font>font45_title</font>
         <align>left</align>
         <aligny>bottom</aligny>
         <textcolor>FFFFFFFF</textcolor>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
+    {% endfor %}
     {% endfor %}
     <!-- No-clearlogo episode/season heading: the show's name in the playlist heading's slot, with
          hero.subtitle (episode title / season name) on the line below - the Episodes screen's own
          no-logo fallback (script-plex-episodes.xml.tpl), which shows both. -->
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEmpty(Window.Property(clear.logo)) + !String.IsEmpty(Window.Property(hero.small_logo))</visible>
+        <visible>[String.IsEmpty(Window.Property(clear.logo)) + !String.IsEmpty(Window.Property(hero.small_logo))] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(48) }}</posy>
-        <width>660</width>
+        <width>1120</width>
         <height>{{ vscale(61) }}</height>
         <font>font45_title</font>
         <align>left</align>
         <aligny>bottom</aligny>
         <textcolor>FFFFFFFF</textcolor>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(title)]</label>
     </control>
+    {% endfor %}
     <control type="image">
         <visible>!String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(hero.small_logo))</visible>
         <posx>61</posx>
@@ -253,38 +225,47 @@
          gap + 6px explicit drop), font32_title (bold variant, 32px - see this session's font-size
          math for the box budget - ~1.3x box-to-font ratio matching font10/height=vscale(30)
          elsewhere in this row) sized to that box. -->
+    {% for scrolling in (True, False) %}
     <control type="label">
         <!-- With or without the logo: the no-logo heading above sits over this same line. -->
-        <visible>!String.IsEmpty(Window.Property(hero.small_logo))</visible>
+        <visible>[!String.IsEmpty(Window.Property(hero.small_logo))] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(117) }}</posy>
-        <width>660</width>
+        <width>1120</width>
         <height>{{ vscale(51) }}</height>
         <font>font32_title</font>
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFD2CCCE</textcolor>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
+    {% endfor %}
     <!-- Playlist/album copy of the line above: same slot and colour, font30_title instead of
          font32_title (on request) - a separate control only because a font can't be switched per
          item. -->
+    {% for scrolling in (True, False) %}
     <control type="label">
-        <visible>String.IsEqual(Window.Property(hero.type),playlist) | String.IsEqual(Window.Property(hero.type),album)</visible>
+        <visible>[String.IsEqual(Window.Property(hero.type),playlist) | String.IsEqual(Window.Property(hero.type),album)] + {% if scrolling %}!{% endif %}System.IdleTime({{ theme.hero_scroll_rest }})</visible>
         <posx>61</posx>
         <posy>{{ vscale(117) }}</posy>
-        <width>660</width>
+        <width>1120</width>
         <height>{{ vscale(51) }}</height>
         <font>font30_title</font>
         <align>left</align>
         <aligny>top</aligny>
         <textcolor>FFD2CCCE</textcolor>
+        <scroll>{% if scrolling %}true{% else %}false{% endif %}</scroll>
+        <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(hero.subtitle)]</label>
     </control>
+    {% endfor %}
     {% include "includes/pp_meta_row.xml.tpl" %}
+    {% if not theme.compact_hubs %}
     <control type="textbox">
         <posx>61</posx>
-        <posy>{{ vscale(239) }}</posy>
+        <posy>{{ vscale(227) }}</posy>
         <width>813</width>
         <height>{{ vscale(90) }}</height>
         <font>font10</font>
@@ -295,23 +276,66 @@
              text would redraw the screen every frame for as long as Home sits still on the item. -->
         <label>$INFO[Window.Property(summary)]</label>
     </control>
+    {% endif %}
 </control>
+{% include "includes/home_loading.xml.tpl" %}
 <control type="group">
     <posx>0</posx>
     <posy>0</posy>
     <width>1920</width>
     <height>{{ vscale(125) }}</height>
-    <control type="label">
-        <right>60</right>
-        <posy>{{ vscale(30) }}</posy>
-        <width>200</width>
-        <height>{{ vscale(65) }}</height>
-        <font>font12</font>
-        <align>right</align>
-        <aligny>center</aligny>
-        <textcolor>FFFFFFFF</textcolor>
-        <label>$INFO[System.Time]</label>
+
+    {# A solid background can have any colour. The empty or hidden hero uses the dark panel. #}
+    {% with art_visible = "String.IsEmpty(Window.Property(use_solid_background)) + !String.IsEmpty(Window.Property(dynamic_backgrounds)) + !String.IsEmpty(Window.Property(background)) + String.IsEmpty(Window.Property(hero.no_art)) + String.IsEmpty(Window.Property(no_hero_art))" %}
+    <control type="image">
+        <visible>{{ art_visible }} + !String.IsEmpty(Window.Property(header.tint))</visible>
+        <right>0</right><top>0</top><width>520</width><height>{{ vscale(190) }}</height>
+        {# Hold the outgoing texture until the bright frame has begun to recede. #}
+        <animation effect="fade" start="100" end="0" delay="100" time="175">Hidden</animation>
+        <animation effect="fade" start="0" end="100" time="120">Visible</animation>
+        <fadetime>250</fadetime>
+        <texture>script.plex/modern-2027/masks/header-tints/t$INFO[Window.Property(header.tint.texture)].png</texture>
     </control>
+    {% for dx, dy, ink in ((-1, 0, 'edge'), (1, 0, 'edge'), (0, -1, 'edge'), (0, 1, 'edge'), (0, 0, 'black'), (0, 0, 'white')) %}
+    <control type="label"{% if ink == 'black' %} id="9221"{% elif ink == 'edge' and dx == -1 %} id="9222"{% endif %}>
+        {% if ink == 'edge' %}
+        <visible>!String.IsEmpty(Window.Property(use_solid_background)) + String.IsEmpty(Window.Property(clock.solid_ink))</visible>
+        {% elif ink == 'black' %}
+        <visible>[{{ art_visible }} + String.IsEqual(Window.Property(clock.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)</visible>
+        {% else %}
+        <visible>![{{ art_visible }} + String.IsEqual(Window.Property(clock.ink),black)] + !String.IsEqual(Window.Property(clock.solid_ink),black)</visible>
+        {% endif %}
+        {% if ink != 'edge' %}<animation effect="fade" start="0" end="100" time="140" reversible="true">VisibleChange</animation>{% endif %}
+        {% include "includes/clock_fields.xml.tpl" %}
+        <textcolor>{% if ink == 'white' %}FFFFFFFF{% else %}FF000000{% endif %}</textcolor>
+    </control>
+    {% endfor %}
+    {% for provider in ('plex', 'jellyfin', 'silo') %}
+    <control type="image">
+        <visible>[[{{ art_visible }} + String.IsEqual(Window.Property(wordmark.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)] + String.IsEqual(Window(10000).Property(script.plex.server_type),{{ provider }})</visible>
+        <animation effect="fade" start="0" end="100" time="140" reversible="true">VisibleChange</animation>
+        <posx>153r</posx><posy>{{ vscale(42) }}</posy>
+        <width>93</width><height>{{ vscale(43) }}</height>
+        <aspectratio scalediffuse="true">keep</aspectratio>
+        <texture diffuse="script.plex/modern-2027/masks/{{ provider }}-wordmark.png">script.plex/home/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
+    </control>
+    {% endfor %}
+    {% for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (0, 0)) %}
+    <control type="image">
+        {% if dx or dy %}
+        <visible>Control.IsVisible(9222)</visible>
+        <colordiffuse>FF000000</colordiffuse>
+        {% else %}
+        <animation effect="fade" start="0" end="100" time="140" reversible="true">VisibleChange</animation>
+        <visible>![[{{ art_visible }} + String.IsEqual(Window.Property(wordmark.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)]</visible>
+        {% endif %}
+        <posx>{{ 153 - dx }}r</posx><posy>{{ vscale(42) + dy }}</posy>
+        <width>93</width><height>{{ vscale(43) }}</height>
+        <aspectratio>keep</aspectratio>
+        <texture>script.plex/home/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
+    </control>
+    {% endfor %}
+    {% endwith %}
     <control type="group">
         <visible>Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))</visible>
         {# 360r matches default.xml.tpl's own header widget - same collapsed-thumbnail/popout design,

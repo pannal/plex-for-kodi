@@ -1,10 +1,11 @@
 """
 The add-on's Kodi monitor (lib/monitor.py, UtilityMonitor): Kodi's notifications and what they set off. The device
 sleeping runs the "action on sleep" (quit, reboot, CEC standby...) and waking clears it; the TV going to standby (or
-another CEC source taking over) is noted until it comes back; Kodi quitting stops playback and closes Home; Kodi asking
-the add-on to come back to the front re-activates its last window, or restarts the add-on when there's none to go
-back to. The screensaver can stop playback - and then comes straight back on - or send the library back to Home; Home
-itself can be brought back over every other window. Kodi, Home and the player are stand-ins.
+another CEC source taking over) is noted until it comes back; Kodi quitting stops playback and closes Home; Kodi
+asking the add-on to come back to the front re-activates its last window, or restarts the add-on when there's none to
+go back to - except under the Modern (2027) themes while its first window is still opening. The screensaver can stop
+playback - and then comes straight back on - or send the library back to Home; Home itself can be brought back over
+every other window. Kodi, Home and the player are stand-ins.
 """
 
 from types import SimpleNamespace
@@ -23,6 +24,7 @@ from plexnet import plexapp  # noqa: E402
 from .base import KodiTestCase  # noqa: E402
 
 KODI = 'xbmc'
+CLASSIC = 'modern-colored'
 
 
 class MonitorTestCase(KodiTestCase):
@@ -141,8 +143,9 @@ class RestoreTest(MonitorTestCase):
         self.home.doClose.assert_not_called()
 
     def test_nothing_to_go_back_to_restarts_it(self):
-        for last_window in (None, 10000):
-            with self.subTest(last_window=last_window):
+        for theme, last_window in ((CLASSIC, None), (CLASSIC, 10000), (util.DEF_THEME, 10000)):
+            with self.subTest(theme=theme, last_window=last_window):
+                util.setSetting('theme', theme)
                 self.home.doClose.reset_mock()
 
                 reinit = self.restore(last_window)
@@ -150,7 +153,19 @@ class RestoreTest(MonitorTestCase):
                 self.home.doClose.assert_called_once_with()
                 reinit.assert_not_called()
 
+    def test_under_the_modern_2027_themes_a_relaunch_while_it_starts_is_ignored(self):
+        for theme in util.MODERN_2027_THEMES:
+            with self.subTest(theme=theme):
+                util.setSetting('theme', theme)
+
+                reinit = self.restore(None)
+
+                self.home.doClose.assert_not_called()
+                reinit.assert_not_called()
+                self.assertEqual(ENV.builtins, [])
+
     def test_without_home_it_is_stopped_and_run_again(self):
+        util.setSetting('theme', CLASSIC)
         self.home.doClose.side_effect = RuntimeError('never started')
 
         self.restore(None)

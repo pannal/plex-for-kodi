@@ -144,6 +144,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         try:
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 self.isActive = False
+                if self.backFromSidebar(action):
+                    return
             elif action == xbmcgui.ACTION_CONTEXT_MENU and len(self.hubControls) == 1 \
                     and self.getFocusId() == self.hubControls[0].controlID:
                 # the Modern (2027) grid: Open from, for a card with copies or versions (openFrom())

@@ -10,6 +10,7 @@ from lib.util import (DEF_THEME, ADDON, PROFILE, getSetting, translatePath, THEM
                       T, MONITOR, xbmcvfs, addonSettings, DISPLAY_RESOLUTION, NEEDS_SCALING)
 from .context import TEMPLATE_CONTEXTS
 from lib import panel_texture
+from lib import skin_fonts
 from .util import deep_update
 from lib.os_utils import fast_glob
 from lib.windows.busy import ProgressDialog
@@ -51,6 +52,8 @@ def render_templates(theme=None, templates=None, force=False):
     engine.context = context
     engine.debug_log = DEBUG_LOG
     panelDither = panel_texture.mode()
+    engine.font_map, engine.line_heights = skin_fonts.load_active()
+    fontMapKey = skin_fonts.render_key(engine.font_map, engine.line_heights)
 
     def apply():
         LOG("Rendering templates")
@@ -98,7 +101,9 @@ def render_templates(theme=None, templates=None, force=False):
     # a Kodi update can bring its own dither, or Pillow: the Modern (2027) panel's template then draws it another way
     rebuild = (curThemeVer != THEME_VERSION or force or lastSeenRes != DISPLAY_RESOLUTION
                or getSetting('panel_dither', '') != panelDither or addonSettings.alwaysCompileTemplates
-               or getSetting('last_template_theme', theme) != theme)
+               or getSetting('last_template_theme', theme) != theme
+               # another skin or font set: other fonts to stand in for the ones it lacks, other line heights
+               or getSetting('skin_font_map', '{}') != fontMapKey)
     if not rebuild:
         generated = {os.path.basename(path) for path in
                      fast_glob(os.path.join(engine.target_dir, "script-plex-*.xml"))}
@@ -111,6 +116,7 @@ def render_templates(theme=None, templates=None, force=False):
             setSetting('last_resolution', "x".join(list(map(str, DISPLAY_RESOLUTION))))
             setSetting('panel_dither', panelDither)
             setSetting('last_template_theme', theme)
+            setSetting('skin_font_map', fontMapKey)
 
     # lose template cache for performance reasons
     if not addonSettings.cacheTemplates:

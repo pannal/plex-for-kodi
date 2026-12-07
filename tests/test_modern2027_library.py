@@ -34,6 +34,7 @@ def window(kind='movie', tabs=True):
         return controls[control_id]
     win.getControl = getControl
     win.goHome = mock.Mock()
+    win.goRecommended = mock.Mock()
     win.browseGenres = mock.Mock()
     win.switchItemType = mock.Mock()
     return win
@@ -136,6 +137,38 @@ class TabsTest(Modern2027TestCase, KodiTestCase):
     def tabs(self, win):
         return [(m.getProperty('content.mode'), m.getProperty('current')) for m in win.tabList.items]
 
+    def test_empty_collections_keep_the_section_tabs_reachable(self):
+        win = window()
+        win.section.type = 'movie'
+        win.section.all = mock.Mock(return_value=SimpleNamespace(totalSize=library.plexobjects.PlexValue(0)))
+        win.section.jumpList = mock.Mock()
+        win.sort = 'titleSort'
+        win.subDir = win.filter = None
+        win.boolFilters = {}
+        win._listGeneration = 0
+        win.POSTERS_PANEL_ID = 101
+        win.sidebarList = mock.Mock()
+        win.librarySettings = mock.Mock()
+        win.librarySettings.getItemType.return_value = 'collection'
+        win.getFilterOpts = win.getSortOpts = lambda: None
+        win.sortDisplay = lambda: 'Title'
+        win._cancelGridTasks = win.setTitle = win.updateFilterDisplay = mock.Mock()
+        win.sectionFoundEmpty = mock.Mock()
+        win.setFocusId = mock.Mock()
+        win.fill = win._fillShows
+
+        with mock.patch.object(library, 'ITEM_TYPE', 'collection'), mock.patch.object(library.busy.BusyWindow, 'create'):
+            win.setupSectionTabs()
+            with mock.patch.object(kodigui, 'ManagedControlList'):
+                win.doRefill()
+            self.assertEqual(win.props['no.content.filtered'], '1')
+            self.assertEqual(win.props['content.filling'], '')
+            win.setFocusId.assert_called_once_with(win.TAB_LIST_ID)
+            win.section.jumpList.assert_not_called()
+            win.sectionFoundEmpty.assert_not_called()
+            self.click(win, 'library')
+            win.switchItemType.assert_called_once_with('movie')
+
     def test_each_kind_of_library_gets_its_tabs(self):
         for kind, modes in (('movie', ['recommended', 'library', 'collections', 'categories']),
                             ('show', ['recommended', 'library', 'collections', 'categories']),
@@ -173,7 +206,7 @@ class TabsTest(Modern2027TestCase, KodiTestCase):
             win = window()
             win.setupSectionTabs()
             self.click(win, 'recommended')
-            win.goHome.assert_called_once_with('7')
+            win.goRecommended.assert_called_once_with('7')
             self.click(win, 'categories')
             win.browseGenres.assert_called_once_with()
             self.click(win, 'library')
@@ -197,7 +230,8 @@ class AlbumTilesTest(KodiTestCase):
         tile = kodigui.ManagedListItem()
         win.showPanelControl = [tile]
         thumb = mock.Mock(asTranscodedImageURL=lambda *a: '/thumb')
-        album = SimpleNamespace(parentTitle='Band', title='Record', year='1999', summary='', defaultThumb=thumb)
+        album = SimpleNamespace(TYPE='album', parentTitle='Band', title='Record', defaultTitle='Record',
+                                year='1999', summary='', defaultThumb=thumb)
         with mock.patch.object(library, 'ITEM_TYPE', 'album'):
             win._chunkCallback([album], 0)
         self.assertEqual(tile.getProperty('album.title'), 'Record')
@@ -205,28 +239,62 @@ class AlbumTilesTest(KodiTestCase):
         self.assertEqual(tile.getLabel(), 'Band\nRecord')  # PM4K's own templates' two lines
 
 
-class GenresTest(Modern2027TestCase, KodiTestCase):
-    """The genres screen (Categories) in the Modern (2027) theme: the library shell's rail, its section active; no tabs yet."""
+class GenresTest(KodiTestCase):
+    """The genres screen (Categories) in the Modern (2027) theme: the library shell's rail and tabs, with Categories active."""
 
     def window(self):
         win = genres.GenreBrowserWindow.__new__(genres.GenreBrowserWindow)
         win.props = {}
         win.setProperty = lambda key, value: win.props.__setitem__(key, value)
         win.setBoolProperty = lambda key, value: win.setProperty(key, value and '1' or '')
-        win.section = SimpleNamespace(key='7', title='Films')
+        win.section = SimpleNamespace(key='7', title='Films', TYPE='movie')
         win.goHome = mock.Mock()
         win.processCommand = mock.Mock()
         return win
 
-    def test_its_rail_and_no_tabs(self):
+    def test_its_rail_and_categories_tab(self):
         win = self.window()
         self.assertEqual(win.sidebarSectionKey(), '7')
         controls = {windowutils.SIDEBAR_LIST_ID: mock.Mock(), genres.GenreBrowserWindow.TAB_LIST_ID: mock.Mock()}
         win.getControl = lambda control_id: controls[control_id]
-        win.hideSectionTabs()
-        self.assertEqual(win.props['hide.section_tabs'], '1')
+        win.setupSectionTabs()
+        self.assertEqual(win.props['hide.section_tabs'], '')
+        self.assertEqual([m.getProperty('content.mode') for m in win.tabList if m.getProperty('current')], ['categories'])
         win.onClick(windowutils.SIDEBAR_USER_BUTTON_ID)
         win.goHome.assert_called_once_with('@user')
+
+    def test_legacy_categories_open_the_original_grid(self):
+        for theme in ('classic', 'modern', 'modern-colored', 'modern-dotted'):
+            with self.subTest(theme=theme):
+                util.setSetting('theme', theme)
+                win = self.window()
+                win.getControl = mock.Mock()
+                win.setupSectionTabs()
+                win.getControl.assert_not_called()
+                self.assertIsNone(win.tabList)
+                item = SimpleNamespace(dataSource=SimpleNamespace(key='?genre=1', title='Comedy'))
+                win.genreListControl = mock.Mock(getSelectedItem=lambda: item)
+                with mock.patch.object(genres.opener, 'sectionClicked', return_value='') as opened:
+                    win.genreClicked()
+                self.assertEqual(set(opened.call_args.kwargs), {'filter_'})
+
+    def test_filtered_results_use_categories_and_return_tab_choices_to_the_parent(self):
+        win = window()
+        win.fromCategories = True
+        win.closeWithCommand = mock.Mock()
+        win.doClose = mock.Mock()
+        win.setupSectionTabs()
+        self.assertEqual([m.getProperty('content.mode') for m in win.tabList if m.getProperty('current')], ['categories'])
+        for item in win.tabList:
+            mode = item.getProperty('content.mode')
+            with mock.patch.object(type(win.tabList), 'getSelectedItem', return_value=item):
+                win.sectionTabClicked()
+            if mode == 'recommended':
+                win.goRecommended.assert_called_once_with(win.section.key)
+            elif mode == 'categories':
+                win.doClose.assert_called_once_with()
+            else:
+                win.closeWithCommand.assert_called_with(mode)
 
     def test_its_rails_search(self):
         win = self.window()

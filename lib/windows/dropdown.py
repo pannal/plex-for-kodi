@@ -580,8 +580,7 @@ class CardListDialog(DropdownHeaderDialog):
         # before it's shown, so the other list never shows
         self.setProperty('tall', tall and '1' or '')
         # Over an open picker (a sidebar menu's Manage recommended rows) its dim is already behind this: none of its own
-        from .dialog import pickerOpen
-        if pickerOpen():
+        if xbmc.getCondVisibility('Window.IsVisible(script-plex-settings_picker.xml)'):
             self.setProperty('nested', '1')
 
     @property
@@ -621,6 +620,21 @@ class CardListDialog(DropdownHeaderDialog):
         if mli and mli.dataSource is not None:
             mli.dataSource['column'] = self.column
         DropdownHeaderDialog.setChoice(self)
+
+
+def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None):
+    """Show plain detail actions using the Modern option cards. Keep each action's original payload."""
+    from . import dialog
+    rows = []
+    divider = False
+    for option in options:
+        if option is SEPARATOR:
+            divider = bool(rows)
+            continue
+        rows.append((option, option['display'], bool(option.get('indicator')), {'divider': '1'} if divider else {}))
+        divider = False
+    return dialog.showOptionsDialog(heading or util.T(33021, 'Choose action'), rows, menu=True, trim=False,
+                                    non_playback=non_playback, selected_idx=selected_idx)
 
 
 def showDropdown(

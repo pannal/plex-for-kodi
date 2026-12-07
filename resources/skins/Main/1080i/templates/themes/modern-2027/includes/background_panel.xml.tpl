@@ -20,15 +20,7 @@
      own, but two textures over the whole screen on every frame, which at 4K costs some boxes half their frame rate.
      Settings > User Interface can turn the dither ("none") and the crossfade (core.panel_crossfade) off.
 
-     Params:
-       panel_cover - the Recommended view's second copy, over its hub rows: id 2119.
-       panel_info - a texture both of Home's copies read (BaseWindow.PANEL_TEXTURE_PROPERTY) instead of one Python sets
-         on each: set one at a time, the two copies could start their crossfade a frame apart, and the cover's lower
-         edge showed as a line for the length of the fade. A global property, Window(10000)'s, not the window's own:
-         Kodi would resolve that against an open dialog.
-       static - no fade, and the base fill under it: the music screens', where the panel is the whole background and
-         changes with every track. Only they draw the base fill: everywhere else the window clears to the same colour
-         (default.xml.tpl), or, in the Recommended view's cover, its flat image does (default_background.xml.tpl). -->
+     Static music screens also draw the base fill under this texture. -->
 {% if static %}
 <control type="image">
     <posx>0</posx>
@@ -40,11 +32,11 @@
     <colordiffuse>FF111111</colordiffuse>
 </control>
 {% endif %}
-<control type="image" id="{% if panel_cover %}2119{% else %}2109{% endif %}">
+<control type="image" id="2109">
     <posx>0</posx>
     <posy>0</posy>
     <width>1920</width>
     <height>1080</height>
     {% if not static and core.panel_crossfade %}<fadetime>200</fadetime>{% endif %}
-    {% if core.panel_dither == "classic" %}<texture diffuse="script.plex/masks/panel-dither.png">{{ panel_info|default("") }}</texture>{% elif core.panel_dither == "none" %}<texture>{{ panel_info|default("") }}</texture>{% else %}<texture dither="true">{{ panel_info|default("") }}</texture>{% endif %}
+    {% if core.panel_dither == "classic" %}<texture diffuse="script.plex/masks/panel-dither.png"></texture>{% elif core.panel_dither == "none" %}<texture></texture>{% else %}<texture dither="true"></texture>{% endif %}
 </control>

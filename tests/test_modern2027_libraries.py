@@ -159,6 +159,11 @@ class LibraryPickerChoiceTest(KodiTestCase):
 
 
 class LibraryPickerOpenTest(KodiTestCase):
+    def test_library_picker_constructs_with_the_move_column(self):
+        with mock.patch.object(CARD, 'setProperty'):
+            dialog = CARD(CARD.xmlFile, CARD.path, CARD.theme, CARD.res, options=[{'display': 'Movies'}])
+        self.assertEqual(dialog.columns, (CARD.OPEN, CARD.PIN, CARD.MOVE))
+
     def test_closing_unchanged_shows_nothing_new(self):
         win = window([FILMS])
         with mock.patch.object(dropdown, 'showDropdown') as shown:
@@ -231,7 +236,7 @@ class SectionMenuTest(KodiTestCase):
         self.assertIs(shown['cls'], dialog.SidebarMenuDialog)
         self.assertTrue(shown['beside_sidebar'])
         labels = [o[1] for o in shown['options'] if o[0] is not dialog.GROUP]
-        self.assertIn(T(33722, 'Libraries'), labels)
+        self.assertIn(T(33034, 'Library settings'), labels)
         self.assertIn(T(33028, 'Hide library'), labels)
         # Move is the picker's: PM4K's Left/Right mover was made for its horizontal bar
         self.assertNotIn(T(33039, 'Move'), labels)
@@ -247,7 +252,7 @@ class SectionMenuTest(KodiTestCase):
                                    sections=lambda: [FILMS, MUSIC])))):
             shown, pm4k, _ = self.menu(win, Item(dataSource=home.home_section, props={'item': '1'}))
         labels = [o[1] for o in shown['options'] if o[0] is not dialog.GROUP]
-        self.assertEqual(labels[0], T(33722, 'Libraries'))
+        self.assertEqual(labels[0], T(33034, 'Library settings'))
         self.assertNotIn(T(33029, 'Show library: {}').format('Music'), labels)
         self.assertNotIn(T(33040, 'Reset library order'), labels)
 
@@ -260,7 +265,7 @@ class SectionMenuTest(KodiTestCase):
         item = Item(dataSource=films, props={'item': '1'})
         with mock.patch.object(dialog, 'showOptionsDialog') as show:
             show.side_effect = lambda heading, options, **kw: next(o[0] for o in options
-                                                                   if o[1] == T(33722, 'Libraries'))
+                                                                   if o[1] == T(33034, 'Library settings'))
             win.sectionList = Rows([item])
             win.sectionList.getSelectedItem = lambda: item
             win.hubControls = None

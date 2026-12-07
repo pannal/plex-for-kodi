@@ -200,9 +200,20 @@ TEMPLATE_CONTEXTS = {
                 }
             }
         },
+        "modern-2027-compact": {
+            "INHERIT": "modern-2027",
+            "compact_hubs": True,
+        },
         "modern-2027": {
-            # Plex Uno's look: its own templates live in templates/themes/modern-2027/; parameters as modern-colored
+            "compact_hubs": False,
+            # Seconds without input after which the hero's long titles stop scrolling (script-plex-home.xml.tpl).
+            "hero_scroll_rest": 20,
             "INHERIT": "modern-colored",
+            # The focus pill redraws the icon one 70px cell to the left.
+            "action_row": {
+                "buttons": {"width": 70, "height": 70, "icon_path": "script.plex/modern-2027/buttons/player/modern/"},
+                "hitrect": {"x": 5, "y": 5, "w": 60, "h": 60},
+            },
         },
         "modern-colored": {
             "INHERIT": "modern",
@@ -226,3 +237,10 @@ TEMPLATE_CONTEXTS = {
         }
     }
 }
+
+
+def theme_lineage(theme, definitions):
+    """Search a theme first, then its parents, in the same order as context overrides."""
+    while theme:
+        yield theme
+        theme = definitions.get(theme, {}).get("INHERIT")

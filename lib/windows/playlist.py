@@ -137,7 +137,12 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.video_progress[rk] = state
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
+            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
+                self.showPlayChoices(shuffle=True)
+                return
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 self.doClose()
             elif self.playlist.playlistType == 'video' and action == xbmcgui.ACTION_CONTEXT_MENU:
@@ -193,14 +198,13 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             options.append({'key': 'resume', 'display': T(32429, 'Resume from {0}').format(
                     util.timeDisplay(mli.dataSource.viewOffset.asInt()).lstrip('0').lstrip(':'))})
 
-        choice = dropdown.showDropdown(
-            options,
-            pos=(660, 441),
-            close_direction='none',
-            set_dropdown_prop=False,
-            header=T(33021, 'Choose action'),
-            select_index=2 if select_choice == 'resume' else 1 if util.addonSettings.playlistVisitMedia else 0
-        )
+        heading = T(33021, 'Choose action')
+        selected = 2 if select_choice == 'resume' else 1 if util.addonSettings.playlistVisitMedia else 0
+        if self.sidebarList is not None:
+            choice = dropdown.showDetailMenu(options, heading=heading, selected_idx=selected)
+        else:
+            choice = dropdown.showDropdown(options, pos=(660, 441), close_direction='none', set_dropdown_prop=False,
+                                           header=heading, select_index=selected)
 
         if not choice:
             return
@@ -313,7 +317,11 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not options:
             return
 
-        choice = dropdown.showDropdown(options, (440, 1020), close_direction='down', pos_is_bottom=True, close_on_playback_ended=True)
+        if self.sidebarList is not None:
+            choice = dropdown.showDetailMenu(options, non_playback=False)
+        else:
+            choice = dropdown.showDropdown(options, (440, 1020), close_direction='down', pos_is_bottom=True,
+                                           close_on_playback_ended=True)
         if not choice:
             return
 

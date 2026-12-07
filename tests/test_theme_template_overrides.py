@@ -60,6 +60,12 @@ class ThemeTemplateOverridesTest(KodiTestCase):
         self.assertEqual(out["script-plex-a.xml"], "base-a modern-2027-part")
         self.assertEqual(out["script-plex-b.xml"], "modern-2027-b modern-2027-part")
 
+    def test_child_inherits_windows_and_can_override_an_include(self):
+        write(os.path.join(self.tpl, 'themes', 'modern-2027-compact', 'includes', 'part.xml.tpl'), 'compact-part')
+        out = self.rendered('modern-2027-compact')
+        self.assertEqual(out['script-plex-b.xml'], 'modern-2027-b compact-part')
+        self.assertEqual(out['script-plex-c.xml'], 'modern-2027-only-c')
+
     def test_templates_only_in_the_theme_are_compiled(self):
         self.assertEqual(self.rendered("modern-2027")["script-plex-c.xml"], "modern-2027-only-c")
 

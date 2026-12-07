@@ -885,15 +885,8 @@
     </control>
 
     <control type="label">
-        <right>60</right>
-        <posy>{{ vscale(30) }}</posy>
-        <width>200</width>
-        <height>{{ vscale(65) }}</height>
-        <font>font12</font>
-        <align>right</align>
-        <aligny>center</aligny>
+        {% include "includes/clock_fields.xml.tpl" with dx=0 & dy=0 %}
         <textcolor>FFFFFFFF</textcolor>
-        <label>$INFO[System.Time]</label>
     </control>
 </control>
 

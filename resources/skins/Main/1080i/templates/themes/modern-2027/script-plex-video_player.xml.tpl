@@ -2,7 +2,7 @@
 {% block header %}
 <control type="group">
     <visible>!String.IsEmpty(Window.Property(post.play))</visible>
-    {{ super() }}
+    {% include "includes/clock_and_wordmark.xml.tpl" %}
 </control>
 {% endblock header %}
 
@@ -163,7 +163,7 @@
                         <posy>{{ vscale(-2) }}</posy>
                         <width>522</width>
                         <height>{{ vscale(298) }}</height>
-                        <onup>200</onup>
+                        <onup>noop</onup>
                         <ondown>400</ondown>
                         <onright>102</onright>
                         <texturefocus>-</texturefocus>
@@ -184,8 +184,9 @@
                         <aligny>center</aligny>
                         <textcolor>FFD2CCCE</textcolor>
                         <shadowcolor>66000000</shadowcolor>
-                        {# countdown ("Playing next • in 12s") runs on after the heading while auto-play is pending #}
-                        <label>$ADDON[{{ core.addon_id }} 32439]$INFO[Window.Property(countdown), &#8226; ]</label>
+                        {# the seconds left ("Playing Next • 12s") run on after the heading while auto-play is pending;
+                           Window.Property(countdown) is the classic theme's ring frame (0-15, rising), not seconds #}
+                        <label>$ADDON[{{ core.addon_id }} 32439]$INFO[Window.Property(countdown.seconds), &#8226; ,s]</label>
                     </control>
                     <control type="group">
                         <posx>601</posx>
@@ -294,7 +295,7 @@
                             <posy>{{ vscale(-2) }}</posy>
                             <width>522</width>
                             <height>{{ vscale(298) }}</height>
-                            <onup>200</onup>
+                            <onup>noop</onup>
                             <ondown>400</ondown>
                             <onleft>101</onleft>
                             <texturefocus>-</texturefocus>
@@ -360,7 +361,7 @@
             <width>1920</width>
             <height>{{ vscale(1610) }}</height>
 
-            <onup>300</onup>
+            <onup>100</onup>
             <itemgap>0</itemgap>
 
             <control type="group" id="500">

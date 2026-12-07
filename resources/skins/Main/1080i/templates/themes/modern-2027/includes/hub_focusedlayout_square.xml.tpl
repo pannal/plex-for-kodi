@@ -19,9 +19,7 @@
              the same 20 for this type. -->
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
-            <!-- The whole card is hidden for the row's "See more" item (is.more) - see
-                 includes/hub_see_more_pill.xml.tpl, the sibling below that shows in its place. -->
-            <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
+            <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
             <!-- 123 = the art's centre in this group's own frame (3 inset + 240/2). -->
             <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(123) }}" reversible="false">Focus</animation>
             <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(123) }}" reversible="false">UnFocus</animation>
@@ -138,6 +136,5 @@
                 <colordiffuse>FFE9A20D</colordiffuse>
             </control>
         </control>
-        {% include "includes/hub_see_more_pill.xml.tpl" with px=3 & py=98 & focused=True %}
     </control>
 </focusedlayout>

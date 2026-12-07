@@ -42,7 +42,7 @@ You can help! Join the translation effort at [POEditor](https://poeditor.com/joi
 https://forums.plex.tv/t/plexmod-for-kodi-18-19-20-21/481208
 
 ## Credits
-The Modern (2027) theme's design is based on [Plex Uno](https://github.com/FilHarr/plex-for-kodi) by FilHarr, but Modern (2027) is not endorsed by FilHarr, so please report Modern (2027) issues here, not to Plex Uno.
+The default Modern (2027) theme's design and some fixes are based on [Plex Uno](https://github.com/FilHarr/plex-for-kodi) by FilHarr, but Modern (2027) is not endorsed by FilHarr, so please report Modern (2027) issues here, not to Plex Uno.
 
 ## License
 [LICENSE](https://github.com/plexinc/plex-for-kodi/blob/master/LICENSE.txt)

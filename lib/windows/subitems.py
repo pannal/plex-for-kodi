@@ -176,13 +176,17 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
     def updateProperties(self):
         self.setProperty('title', self.mediaItem.title)
-        self.setProperty('clear.logo', util.clearLogoFrom(self.mediaItem, *self.CLEAR_LOGO_DIM))
+        tall_logo = self.sidebarList is not None
+        logo_size = util.scaleResolution(722, 162) if tall_logo else self.CLEAR_LOGO_DIM
+        self.setProperty('clear.logo', util.clearLogoFrom(self.mediaItem, *logo_size, allow_tall=tall_logo))
         self.setSummary(self.mediaItem.summary)
         self.setProperty('thumb', self.mediaItem.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[self.mediaItem.type]['main.thumb']))
         self.updateBackgroundFrom(self.mediaItem)
         self.setProperty('duration', util.durationToText(self.mediaItem.fixedDuration()))
         self.setProperty('info', '')
         self.setProperty('date', self.mediaItem.year)
+        if self.seasonTabsControl is not None:
+            self.setProperty('content.rating', util.classificationLabel(getattr(self.mediaItem, 'contentRating', '')))
         self.setSeasonCount()
         self.setBoolProperty('disable_playback', self.fromWatchlist)
         # Plex's "played" (every episode played): a re-watch in progress keeps the tick
@@ -204,8 +208,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         castLabel = T(32419, 'Cast').upper()
         self.setProperty('writers', cast and u'{0}    {1}'.format(castLabel, cast) or '')
 
-        genres = self.mediaItem.genres()
-        self.setProperty('info', genres and (u' / '.join([g.tag for g in genres][:3])) or '')
+        genres = [g.tag for g in self.mediaItem.genres()][:3]
+        self.setProperty('info', u' / '.join(genres))
+        self.setProperty('genres.short', u', '.join(genres[:2]))
         # a show's edition, the Modern (2027) meta row's pill
         self.setProperty('edition', u'{0}'.format(self.mediaItem.get('editionTitle') or ''))
 
@@ -254,7 +259,12 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.setFocusId(self.PLAY_BUTTON_ID)
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
+            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
+                self.showPlayChoices(shuffle=True)
+                return
             controlID = self.getFocusId()
 
             if not controlID and self.lastFocusID and not action == xbmcgui.ACTION_MOUSE_MOVE:
@@ -370,6 +380,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        windowutils.restoreActiveTabOnLeave(self.seasonTabsControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID)
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
         self.setRowFocused(399 < controlID < 500)
@@ -379,6 +390,11 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
             if controlID == self.RELATED_LIST_ID:
                 self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
+
+        if (self.seasonTabsControl is not None or self.hasSummaryButton) and not (399 < controlID < 500):
+            self.setProperty('hub.focus', '0')
+            self.setProperty('on.extras', '')
+            return
 
         if xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + ControlGroup(300).HasFocus(0)'):
             self.setProperty('on.extras', '')
@@ -504,6 +520,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         items[0].setBoolProperty('current', True)
         items += [kodigui.ManagedListItem(mli.dataSource.title or '', data_source=mli.dataSource)
                   for mli in self.subItemListControl if mli.dataSource]
+        windowutils.prepareSeasonTabPages(items)
         self.seasonTabsControl.reset()
         self.seasonTabsControl.addItems(items)
 
@@ -656,14 +673,18 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         if 'items' in util.getSetting('cache_requests'):
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
-        pos = (880, 618)
-        if from_item:
-            viewPos = self.subItemListControl.getViewPosition()
-            optsLen = len(list(filter(None, options)))
-            # dropDown handles any overlap with the right window boundary so we don't need to care here
-            pos = ((((viewPos + 1) * 218) - 100), 460 if optsLen < 7 else 460 - 66 * (optsLen - 6))
+        pos = None
+        if self.seasonTabsControl is not None or self.hasSummaryButton:
+            choice = dropdown.showDetailMenu(options)
+        else:
+            pos = (880, 618)
+            if from_item:
+                viewPos = self.subItemListControl.getViewPosition()
+                optsLen = len(list(filter(None, options)))
+                # dropDown handles any overlap with the right window boundary so we don't need to care here
+                pos = ((((viewPos + 1) * 218) - 100), 460 if optsLen < 7 else 460 - 66 * (optsLen - 6))
 
-        choice = dropdown.showDropdown(options, pos, close_direction='left')
+            choice = dropdown.showDropdown(options, pos, close_direction='left')
         if not choice:
             return
 
@@ -680,7 +701,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                                                       came_from=self.mediaItem.ratingKey)
                                 )
         elif choice['key'] == 'playback_settings':
-            self.playbackSettings(self.mediaItem, pos, False)
+            self.playbackSettings(self.mediaItem, pos)
         elif choice['key'] == 'delete':
             if self.delete(item):
                 # cheap way of requesting a home hub refresh because of major deletion

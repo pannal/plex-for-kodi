@@ -12,7 +12,7 @@
 {% block background %}{% include "includes/default_background.xml.tpl" with row_dim_condition="Integer.IsGreater(Container(101).CurrentItem,6)" %}{% endblock %}
 {% block header_anim %}<animation effect="slide" end="0,{{ vscale(-125) }}" time="200" tween="quadratic" easing="out" condition="Integer.IsGreater(Container(101).CurrentItem,6) + !ControlGroup(200).HasFocus(0)">Conditional</animation>{% endblock %}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 {% block content %}
@@ -159,21 +159,21 @@
             <!-- Right stops at the last button: a grouplist without an onright of its own links its
                  last control's Right back to its first (Kodi's CGUIControlGroupList::AddControl). -->
             <onright>noop</onright>
-            <itemgap>{{ theme.artist.buttongroup.itemgap }}</itemgap>
+            <itemgap>0</itemgap>
             <orientation>horizontal</orientation>
             <scrolltime tween="quadratic" easing="out">200</scrolltime>
             <usecontrolcoords>true</usecontrolcoords>
 
-            {% with attr = theme.artist.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.artist.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+            {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
                 {% include template with name="play" & id=301 & overlay=True %}
                 {% include ol with id=3010 & visible="Control.HasFocus(301)" & name="play" &
-                    label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+                    string_id=33020 & label_suffix_info="" &
                     label_width=51 & pill_width=113 & group_width=69 &
                     onleft=301 & onright=302
                 %}
                 {% include template with name="shuffle" & id=302 & overlay=True %}
                 {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
-                    label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
+                    string_id=32935 & label_suffix_info="" &
                     label_width=84 & pill_width=146 & group_width=102 &
                     onleft=302
                 %}

@@ -5,6 +5,9 @@ that section (Home swaps its rows in place), Search opens Search, the user and s
 server list. A screen whose template has no sidebar (PM4K's own) does none of it.
 """
 
+import os
+import threading
+import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 from unittest import mock
 
@@ -14,7 +17,7 @@ ENV.abort_requested = True
 from lib import util  # noqa: E402
 from lib.windows import home, windowutils  # noqa: E402
 
-from .base import KodiTestCase, Modern2027TestCase  # noqa: E402
+from .base import KodiTestCase, Modern2027TestCase, make_engine  # noqa: E402
 
 MOVIES = SimpleNamespace(key='1', title='Movies', type='movie')
 SHOWS = SimpleNamespace(key='2', title='TV Shows', type='show')
@@ -44,9 +47,17 @@ class Screen(windowutils.SidebarMixin):
         return self._section_key
 
 
+def row(section, **props):
+    """One of Home's section rows, with the properties Home's showSections() gave it."""
+    mli = home.kodigui.ManagedListItem(getattr(section, 'title', ''), data_source=section)
+    for key, value in props.items():
+        mli.setProperty(key, value)
+    return mli
+
+
 def homeWindow():
     props = {'user.name': 'Jordan', 'user.avatar': 'http://avatar', 'server.name': 'NAS', 'server.icon': 'x.png'}
-    return SimpleNamespace(sectionList=[SimpleNamespace(dataSource=s) for s in (home.home_section, MOVIES, SHOWS)],
+    return SimpleNamespace(sectionList=[row(s) for s in (home.home_section, MOVIES, SHOWS)],
                            getProperty=lambda key: props.get(key, ''))
 
 
@@ -73,6 +84,17 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
         self.assertEqual([i.getProperty('is.active') for i in items], ['', '', '', '1'])
         self.assertEqual(items[0].getProperty('is.search'), '1')
         self.assertEqual(items[1].getProperty('is.home'), '1')
+
+    def test_path_mapped_libraries_show_homes_dots(self):
+        # Home's rows carry the dots (showSections(): mapped, and the share down); this sidebar shows the same ones
+        rows = [row(home.home_section), row(MOVIES, **{'is.mapped': '1'}),
+                row(SHOWS, **{'is.mapped': '1', 'is.mapped.broken': '1'})]
+        with mock.patch.object(windowutils.HOME, 'sectionList', rows):
+            screen = Screen()
+            screen.setupSidebar()
+        items = self.items(screen)
+        self.assertEqual([i.getProperty('is.mapped') for i in items], ['', '', '1', '1'])
+        self.assertEqual([i.getProperty('is.mapped.broken') for i in items], ['', '', '', '1'])
 
     def test_the_user_and_server_come_from_home(self):
         screen = Screen()
@@ -104,6 +126,20 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
         screen.goHome.assert_called_once_with('@server')
         self.assertFalse(screen.sidebarClicked(302))
 
+    def test_up_from_server_selects_the_last_row_and_back_goes_home(self):
+        screen = Screen(section_key='1')
+        screen.setupSidebar()
+        screen.getFocusId = lambda: windowutils.SIDEBAR_LIST_ID
+        select = screen.sidebarList.control.selectItem
+        select.reset_mock()
+        screen.trackSidebarFocus(windowutils.SIDEBAR_SERVER_BUTTON_ID)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
+        select.assert_called_once_with(3)
+        self.assertTrue(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
+        screen.goHomeRoot.assert_called_once()
+        screen.getFocusId = lambda: 302
+        self.assertFalse(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
+
     def test_an_items_library_key(self):
         self.assertEqual(windowutils.librarySectionKey(SimpleNamespace(librarySectionID=7)), '7')
         for item in (None, SimpleNamespace(), SimpleNamespace(librarySectionID='')):
@@ -117,6 +153,111 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
         self.assertEqual(util.getGlobalProperty('sidebar_focus'), 'other')
         screen.trackSidebarFocus(302)
         self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+
+class HomeSidebarTest(KodiTestCase):
+    def test_a_share_going_down_or_back_up_redraws_the_other_screens_sidebars(self):
+        section = SimpleNamespace(title='Movies', mappingBroken=True)
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.lock = threading.RLock()
+        win.sectionList = [row(home.home_section), row(section)]
+        revision = win.sidebarRevision
+
+        win.pathMappingProbeCallback()
+        self.assertEqual(win.sectionList[1].getProperty('is.mapped.broken'), '1')
+        self.assertEqual(win.sidebarRevision, revision + 1)
+
+        win.pathMappingProbeCallback()  # unchanged: nothing to redraw
+        self.assertEqual(win.sidebarRevision, revision + 1)
+
+        section.mappingBroken = False
+        win.pathMappingProbeCallback()
+        self.assertEqual(win.sectionList[1].getProperty('is.mapped.broken'), '')
+        self.assertEqual(win.sidebarRevision, revision + 2)
+
+    def test_last_sidebar_cursor_position_is_a_visible_row(self):
+        target = self.mktemp()
+        engine = make_engine(target)
+        engine.apply('modern-2027', lambda *args: None, templates=['home', 'pre_play'])
+        for window, list_id in [('home', '101'), ('pre_play', '9001')]:
+            with self.subTest(window=window):
+                root = ET.parse(os.path.join(target, 'script-plex-{}.xml'.format(window)))
+                rail = root.find(".//control[@id='{}']".format(list_id))
+                if window == 'home':
+                    self.assertEqual(rail.get('type'), 'list')
+                    self.assertEqual(rail.findtext('posy'), '206')
+                    continue
+                self.assertEqual(rail.get('type'), 'fixedlist')
+                rows = int(rail.findtext('height')) // int(rail.find('itemlayout').get('height'))
+                self.assertEqual(int(rail.findtext('focusposition')) + int(rail.findtext('movement')), rows - 1)
+
+    def test_short_home_sidebar_has_only_selectable_sections(self):
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.hasRail = True
+        win.librarySettings = {}
+        win.anyLibraryHidden = False
+        win.sectionList = mock.Mock()
+        win.setFocusId = mock.Mock()
+        server = mock.Mock()
+        server.library.sections.return_value = [MOVIES]
+        server.playlists.return_value = []
+        server.hasHubs.return_value = False
+        manager = mock.Mock(selectedServer=server)
+        manager.getWatchlistServer.return_value = None
+        with mock.patch.object(home.plexapp, 'SERVERMANAGER', manager), \
+                mock.patch.object(home, 'pmm', SimpleNamespace(mapping={})):
+            win.showSections()
+        items = win.sectionList.addItems.call_args.args[0]
+        self.assertEqual([item.dataSource for item in items], [home.home_section, MOVIES])
+
+        self.assertEqual(items[0].iconImage, 'script.plex/home/type/home.png')
+
+        win.sectionChanged = mock.Mock()
+        win.setBoolProperty = mock.Mock()
+        win._initialMovingSectionPos = None
+        win.sectionMover(items[1], home.xbmcgui.ACTION_NAV_BACK)
+        restored = win.sectionList.insertItem.call_args.args[1]
+        self.assertEqual(restored.iconImage, items[0].iconImage)
+        self.assertEqual(restored.getProperty('is.home'), '1')
+
+
+    def test_watchlist_arrives_after_home_without_moving_the_cursor(self):
+        from .test_managed_list_refresh import Window
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.hasRail = True
+        win.lock = threading.RLock()
+        win._shuttingDown = win._closing = False
+        win.librarySettings = {'order': ['1', home.WATCHLIST_KEY, '2']}
+        win.anyLibraryHidden = False
+        win.sectionList = home.kodigui.ManagedControlList(Window(), 101, 7)
+        win.setFocusId = mock.Mock()
+        manager = mock.Mock()
+        manager.selectedServer.library.sections.return_value = [MOVIES, SHOWS]
+        manager.selectedServer.playlists.return_value = []
+        manager.selectedServer.hasHubs.return_value = False
+        section = mock.Mock(key=home.WATCHLIST_KEY, title='Watchlist')
+        section.server.DEFER_HUBS = True
+        with mock.patch.object(home.plexapp, 'SERVERMANAGER', manager), \
+                mock.patch.object(home.plexapp, 'ACCOUNT', SimpleNamespace(ID='me', isOffline=False)), \
+                mock.patch.object(home, 'watchlist_section', None), \
+                mock.patch.object(home, 'pmm', SimpleNamespace(mapping={})), \
+                mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as queue, \
+                mock.patch.object(home.WatchlistSectionTask, 'isCanceled', return_value=False), \
+                mock.patch.object(home, 'loadWatchlistSection', return_value=section) as load:
+            win.showSections()
+            stale = queue.call_args.args[0]
+            win.showSections()
+            current = queue.call_args.args[0]
+            load.assert_not_called()
+            self.assertEqual([r.dataSource for r in win.sectionList], [home.home_section, MOVIES, SHOWS])
+            win.sectionList.selectItem(2)
+            stale.run()
+            self.assertIsNone(home.watchlist_section)
+            current.run()
+            self.assertEqual([r.dataSource for r in win.sectionList], [home.home_section, MOVIES, section, SHOWS])
+            self.assertIs(win.sectionList.getSelectedItem().dataSource, SHOWS)
+            self.assertIs(home.watchlist_section, section)
+            self.assertEqual(win.bottomItem, 3)
 
 
 class HomeCommandsTest(KodiTestCase):

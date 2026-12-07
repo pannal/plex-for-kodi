@@ -4853,3 +4853,15 @@ msgstr ""
 msgctxt "#35436"
 msgid "The plain background's colour, used when dynamic background art is off. Black suits OLED screens. Pick Custom hex code to type any colour as RRGGBB, for example 101820. Needs an addon restart."
 msgstr ""
+
+msgctxt "#35439"
+msgid "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar."
+msgstr ""
+
+msgctxt "#35440"
+msgid "Modern (2027) Compact"
+msgstr ""
+
+msgctxt "#35441"
+msgid "Unavailable in the current theme."
+msgstr ""
