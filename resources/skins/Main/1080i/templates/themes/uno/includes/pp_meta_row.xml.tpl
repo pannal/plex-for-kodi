@@ -25,7 +25,7 @@
              the shared baseline every includer (Seasons/Pre-play/Recommended) and Episodes' own inline
              copy of this row now use - see script-plex-episodes.xml.tpl's header block comment. -->
         <posx>61</posx>
-        <posy>{{ vscale(175) }}</posy>
+        <posy>{{ row_y|default(175)|vscale }}</posy>
         <width>900</width>
         <height>{{ vscale(32) }}</height>
         <align>left</align>

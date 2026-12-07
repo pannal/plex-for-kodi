@@ -1032,6 +1032,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 if season.ratingKey == target:
                     current = len(items)
                 items.append(mli)
+        windowutils.prepareSeasonTabPages(items)
         self.seasonsListControl.reset()
         self.seasonsListControl.addItems(items)
         if items:

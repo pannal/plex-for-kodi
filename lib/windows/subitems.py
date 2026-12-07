@@ -530,6 +530,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         items[0].setBoolProperty('current', True)
         items += [kodigui.ManagedListItem(mli.dataSource.title or '', data_source=mli.dataSource)
                   for mli in self.subItemListControl if mli.dataSource]
+        windowutils.prepareSeasonTabPages(items)
         self.seasonTabsControl.reset()
         self.seasonTabsControl.addItems(items)
 

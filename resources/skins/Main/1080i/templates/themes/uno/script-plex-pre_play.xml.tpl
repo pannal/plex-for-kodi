@@ -198,18 +198,11 @@
             <posy>0</posy>
             <width>1920</width>
             <height>{{ vscale(600) }}</height>
-            <!-- No more poster-thumbnail fallback: the hero-art box (see default_background.xml.tpl,
-                 anchored top-right at x691-1920/y0-691) covers what the small corner poster used to be
-                 for, and title/clearlogo/meta/rating/summary now have a single fixed position and width
-                 instead of being duplicated at two x-offsets and switched with <visible>. Column runs
-                 x61-619 (width 558) inside this group (absolute x113-671 on screen, group 50 at posx=52)
-                 to clear the hero-art box's left edge (691) with a 20px margin - the extra 1px past the
-                 old x112 lines the column up with Episodes'/Seasons' own shared x=113 baseline (see
-                 script-plex-episodes.xml.tpl's header block comment). -->
+            <!-- Use the open space above the movie metadata for both title treatments. -->
             <control type="label">
                 <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
                 <posx>61</posx>
-                <posy>0</posy>
+                <posy>{{ vscale(-48) }}</posy>
                 <width>722</width>
                 <height>{{ vscale(162) }}</height>
                 <font>font45_title</font>
@@ -229,28 +222,20 @@
             <control type="image">
                 <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
                 <posx>61</posx>
-                <posy>0</posy>
+                <posy>{{ vscale(-48) }}</posy>
                 <width>722</width>
                 <height>{{ vscale(162) }}</height>
-                <aspectratio align="left" aligny="bottom">keep</aspectratio>
+                <aspectratio align="left" aligny="center">keep</aspectratio>
                 <texture background="true">$INFO[Window.Property(clear.logo)]</texture>
             </control>
-            {% include "includes/pp_meta_row.xml.tpl" %}
+            {% include "includes/pp_meta_row.xml.tpl" with row_y=144 %}
 
-            {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 & ratings_id=7850 %}
+            {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=210 & ratings_id=7850 %}
             {% block summary %}
                 <control type="textbox">
                     <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
-                    <!-- 813x90 at posy=239, font10 - matching script-plex-recommended.xml.tpl's own
-                         summary box exactly (bumped from 708x90/posy=233/font12 on request, for
-                         consistency between the two screens). Right edge (112+813=925 on screen) now
-                         reaches further into the hero-art box's left edge (691) than the clearlogo/
-                         clearlogo above (708 wide; the meta row is 900, see pp_meta_row.xml.tpl) - same
-                         mismatch recommended's own version has - but that box is masked to fade to
-                         transparent along its left edge (see default_background.xml.tpl), so text
-                         overlapping that fade zone blends rather than crosses a hard image edge. -->
                     <posx>61</posx>
-                    <posy>{{ vscale(265) }}</posy>
+                    <posy>{{ vscale(270) }}</posy>
                     <width>813</width>
                     <height>{{ vscale(90) }}</height>
                     <font>font10</font>
@@ -570,9 +555,9 @@
                              larger than the card on every side so the ring traces just outside it. -->
                         <control type="image">
                             <visible>Control.HasFocus(401)</visible>
-                            <posx>0</posx>
+                            <posx>3</posx>
                             <posy>0</posy>
-                            <width>511</width>
+                            <width>505</width>
                             <height>{{ vscale(246) }}</height>
                             <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                             <colordiffuse>FFE9A20D</colordiffuse>
@@ -747,8 +732,8 @@
                         <posx>5</posx>
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
-                            <animation effect="zoom" start="100" end="104" time="100" center="259,{{ vscale(147) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="259,{{ vscale(147) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(147) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(147) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -836,9 +821,9 @@
                                  isn't a working combination in this codebase). -->
                             <control type="image">
                                 <visible>Control.HasFocus(402)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>518</width>
+                                <width>512</width>
                                 <height>{{ vscale(294) }}</height>
                                 <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
@@ -1023,8 +1008,8 @@
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
                             <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(183) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -1109,9 +1094,9 @@
                             </control>
                             <control type="image">
                                 <visible>Control.HasFocus(403)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>246</width>
+                                <width>240</width>
                                 <height>{{ vscale(366) }}</height>
                                 <texture>script.plex/masks/ring-mask-poster.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
@@ -1328,8 +1313,8 @@
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
                             <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(183) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -1413,9 +1398,9 @@
                             </control>
                             <control type="image">
                                 <visible>Control.HasFocus(404)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>246</width>
+                                <width>240</width>
                                 <height>{{ vscale(366) }}</height>
                                 <texture>script.plex/masks/ring-mask-poster.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
@@ -1632,8 +1617,8 @@
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
                             <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(183) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -1717,9 +1702,9 @@
                             </control>
                             <control type="image">
                                 <visible>Control.HasFocus(405)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>246</width>
+                                <width>240</width>
                                 <height>{{ vscale(366) }}</height>
                                 <texture>script.plex/masks/ring-mask-poster.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
@@ -1935,8 +1920,8 @@
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
                             <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(183) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -2020,9 +2005,9 @@
                             </control>
                             <control type="image">
                                 <visible>Control.HasFocus(406)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>246</width>
+                                <width>240</width>
                                 <height>{{ vscale(366) }}</height>
                                 <texture>script.plex/masks/ring-mask-poster.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>

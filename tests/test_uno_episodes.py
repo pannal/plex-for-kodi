@@ -97,6 +97,20 @@ class SeasonTabsTest(UnoTestCase, KodiTestCase):
         self.assertEqual(win.seasonsListControl[2].getProperty('current'), '1')
         show.seasons.assert_called_once_with()
 
+    def test_season_pages_include_overflow_directions_and_absolute_click_targets(self):
+        for count in (7, 8, 14, 19):
+            items = [kodigui.ManagedListItem(str(i)) for i in range(count)]
+            items[-1].setBoolProperty('current', True)
+            episodes.windowutils.prepareSeasonTabPages(items)
+            for index, item in enumerate(items):
+                slot = int(item.getProperty('tab.focus'))
+                start = index - slot
+                self.assertEqual(item.getProperty('tab.label.{}'.format(slot)), str(index))
+                self.assertEqual(item.getProperty('tab.index.{}'.format(slot)), str(index))
+                self.assertEqual(bool(item.getProperty('tab.before')), start > 0)
+                self.assertEqual(bool(item.getProperty('tab.after')), start + 7 < count)
+            self.assertEqual(items[-1].getProperty('tab.active'), '6')
+
     def test_one_season_no_tabs(self):
         win = window()
         win.fillSeasonTabs([win.season])

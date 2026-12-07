@@ -66,15 +66,16 @@ class HubViewportTest(KodiTestCase):
                     self.assertEqual(len(buttons), 4 if tab_id == '320' else 7)
                     for i, button in enumerate(buttons):
                         self.assertEqual(button.findtext('width'), 'auto')
-                        self.assertEqual(button.findtext('onclick'), 'SetFocus({},{})'.format(tab_id, i))
+                        target = '$INFO[Container(205).ListItem.Property(tab.index.{})],absolute'.format(i) if tab_id == '205' else str(i)
+                        self.assertEqual(button.findtext('onclick'), 'SetFocus({},{})'.format(tab_id, target))
                         slot = next(c for c in root.iter('control') if button in list(c))
                         layers = slot.find("control[@type='group']").findall('control')
                         self.assertEqual(len(layers), 4)
                         self.assertFalse(any(c.find('visible') is not None for c in layers))
                         self.assertIsNone(layers[0].find('animation'))
-                        self.assertTrue(layers[1].findtext('texturenofocus').endswith('tab-selected.png'))
-                        self.assertTrue(layers[2].findtext('texturenofocus').endswith('tab-hover.png'))
-                        self.assertEqual(layers[3].find('texturenofocus').get('colordiffuse'), 'FFFFCD60')
+                        self.assertTrue(layers[1].findtext('control/texturenofocus').endswith('tab-selected.png'))
+                        self.assertTrue(layers[2].findtext('control/texturenofocus').endswith('tab-hover.png'))
+                        self.assertEqual(layers[3].find('control/texturenofocus').get('colordiffuse'), 'FFFFCD60')
 
     def test_episode_title_summary_and_art_spacing(self):
         for theme in ('uno', 'uno-compact'):
@@ -99,6 +100,35 @@ class HubViewportTest(KodiTestCase):
                     target = root.find(".//control[@id='350']")
                     highlight = next(c for c in root.iter('control') if c.findtext('visible') == 'Control.HasFocus(350)' and c.get('type') == 'image')
                     self.assertEqual(int(target.findtext('posy')) - int(highlight.findtext('posy')), 5)
+
+    def test_movie_logo_and_fallback_share_space_above_metadata(self):
+        for theme in ('uno', 'uno-compact'):
+            for window in ('pre_play', 'pre_play-wl'):
+                root = render(theme, window)
+                logo = next(c for c in root.iter('control') if c.findtext('texture') == '$INFO[Window.Property(clear.logo)]')
+                title = next(c for c in root.iter('control') if c.findtext('visible') == 'String.IsEmpty(Window.Property(clear.logo))'
+                             and c.get('type') == 'label')
+                self.assertEqual(logo.find('aspectratio').get('aligny'), 'center')
+                self.assertEqual((logo.findtext('posy'), title.findtext('posy')), ('-48', '-48'))
+                meta = next(c for c in root.iter('control') if c.get('type') == 'grouplist' and c.findtext('width') == '900'
+                            and c.find('usecontrolcoords') is not None)
+                self.assertEqual(int(meta.findtext('posy')) - int(logo.findtext('posy')) - int(logo.findtext('height')), 30)
+
+    def test_detail_row_focus_keeps_the_leading_artwork_edge(self):
+        for theme in ('uno', 'uno-compact'):
+            for window in ('episodes', 'seasons', 'pre_play', 'artist'):
+                root = render(theme, window)
+                layouts = [layout for row in root.iter('control') if row.get('type') == 'fixedlist'
+                           and 400 <= int(row.get('id', 0)) < 500 for layout in row.findall('focusedlayout')]
+                rings = [control for layout in layouts for control in layout.iter('control')
+                         if any(mask in control.findtext('texture', '') for mask in ('ring-mask-ar16x9', 'ring-mask-poster', 'ring-mask-square', 'role-selected-thin'))]
+                self.assertTrue(rings, (theme, window))
+                for ring in rings:
+                    self.assertEqual(ring.findtext('posx'), '3', (window, ring.findtext('texture')))
+                for layout in layouts:
+                    for animation in layout.iter('animation'):
+                        if animation.get('effect') == 'zoom' and animation.get('end') == '104':
+                            self.assertEqual(animation.get('center').split(',')[0], '3', window)
 
     def test_rows_use_the_hero_baseline_without_a_clipping_parent(self):
         for theme, anchor in [('uno', 486), ('uno-compact', 396)]:

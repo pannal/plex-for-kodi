@@ -187,7 +187,7 @@ class UnoThemeTest(unittest.TestCase):
             root = ET.fromstring(self.uno[name])
             row = next(c for c in root.iter('control') if 'Property(ratings.1)' in c.findtext('visible', '')
                        and 'Property(rating.stars)' in c.findtext('visible', ''))
-            self.assertEqual(row.findtext('posy'), '210' if name == 'episodes' else '224')
+            self.assertEqual(row.findtext('posy'), '224' if name == 'seasons' else '210')
             badge = next(c for c in root.iter('control') if 'Property(content.rating)' in c.findtext('label', ''))
             self.assertEqual(badge.get('type'), 'button')
             self.assertEqual(badge.findtext('enable'), 'false')
@@ -269,7 +269,10 @@ class UnoThemeTest(unittest.TestCase):
             self.assertEqual(number.find('animation').get('end'), '80')
             self.assertEqual(number.findtext('font'), 'font10')
             self.assertEqual((number.findtext('width'), number.findtext('height')), ('48', '27'))
-            self.assertEqual(int(badge.findtext('posx')) + int(number.findtext('width')), 512)
+            self.assertEqual(badge.findtext('posx'), '0')
+            mask = badge.find("control[@type='image']/texture")
+            self.assertEqual(mask.get('flipx'), 'true')
+            self.assertTrue(mask.text.endswith('badge-mask-tr.png'))
             self.assertEqual(number.findtext('height'), badge.findtext("control[@type='image']/height"))
 
     def test_movie_action_row_lines_up_with_its_focus_highlight(self):

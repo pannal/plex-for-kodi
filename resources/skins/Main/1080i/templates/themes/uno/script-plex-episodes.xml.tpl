@@ -377,21 +377,7 @@
                                 <texture>script.plex/masks/ar16x9-mask.png</texture>
                                 <colordiffuse>0A333333</colordiffuse>
                             </control>
-                            <!-- Dims every non-focused thumbnail so the fixed-center item pops; itemlayout only
-                                 renders for items that aren't focused, so no HasFocus condition is needed here.
-                                 colordiffuse tints this same masked draw directly rather than stacking a second
-                                 independently-masked overlay control on top - two separate draws each using
-                                 ar16x9-mask.png's own anti-aliased rounded corners left a thin seam where the
-                                 overlay's edge alpha didn't quite reach 1.0 while the bright art beneath it
-                                 still did, showing as a sliver of full-brightness bleed-through on colorful
-                                 corners. One draw means one edge falloff, so there's nothing left to mismatch.
-                                 FF333333, not FF404040: colordiffuse multiplies this control's own rendered
-                                 color (art * mask), it doesn't composite a second layer over it - alpha must
-                                 stay FF (fully opaque) or the result blends toward whatever's behind the card
-                                 instead of staying solid. RGB 0x33 (20% brightness) raises the dim strength to
-                                 80% on request, up from the 75% (0x40, 25% brightness) it was dropped to on
-                                 an earlier request - see git history for the further-back 90%/0x19 figure
-                                 this was originally derived from. -->
+                            <!-- Tint unfocused episode art in its existing texture draw. -->
                             <control type="image">
                                 <posx>0</posx>
                                 <posy>0</posy>
@@ -399,7 +385,7 @@
                                 <height>{{ vscale(288) }}</height>
                                 <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
                                 <aspectratio scalediffuse="false">scale</aspectratio>
-                                <colordiffuse>FF333333</colordiffuse>
+                                <colordiffuse>FF525252</colordiffuse>
                             </control>
                             <!-- Inset pill, not the old flush-bottom bar: matches Recommended's/Seasons' own
                                  poster progress bar exactly (includes/hub_itemlayout_poster.xml.tpl, itself
@@ -434,7 +420,7 @@
                             </control>
                             {% include "includes/episode_number.xml.tpl" %}
                             <control type="group">
-                                {% include "includes/watched_indicator.xml.tpl" with xoff=464 & uw_size=26 & wbg_w=26 & wbg_h=27 & force_nowbg=True %}
+                                {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=26 & wbg_w=26 & wbg_h=27 %}
                             </control>
 
                             <control type="group">
@@ -481,14 +467,8 @@
                         <posx>5</posx>
                         <posy>{{ vscale(4) }}</posy>
                         <control type="group">
-                            <!-- 259,147 = 3 (border offset, the inner group's own unchanged posx below,
-                                 not this outer group's) + half the new art size (512/2, 288/2) - was
-                                 227.5,130 for the old 445x250 art, same formula. Zoom itself dropped from
-                                 110% to 104%, not just the art size - matches Extras'/Roles' own focus zoom
-                                 exactly, on request, so the focused-state footprint (and the gap it eats
-                                 into neighboring cards) matches those rows too, not just the resting size. -->
-                            <animation effect="zoom" start="100" end="104" time="100" center="259,{{ vscale(147) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="259,{{ vscale(147) }}" reversible="false">UnFocus</animation>
+                            <!-- Grow the card from its leading artwork edge. -->
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(147) }}" reversible="false">Focus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <!-- Neither shadow is gated on Control.HasFocus(400), as the itemlayout's
@@ -547,7 +527,7 @@
                                 </control>
                                 {% include "includes/episode_number.xml.tpl" %}
                                 <control type="group">
-                                    {% include "includes/watched_indicator.xml.tpl" with xoff=464 & uw_size=26 & wbg_w=26 & wbg_h=27 & force_nowbg=True %}
+                                    {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=26 & wbg_w=26 & wbg_h=27 %}
                                 </control>
 
                                 <control type="group">
@@ -587,9 +567,9 @@
                             </control>
                             <control type="image">
                                 <visible>Control.HasFocus(400)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0.5</posy>
-                                <width>518</width>
+                                <width>512</width>
                                 <height>{{ vscale(294) }}</height>
                                 <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
@@ -1011,8 +991,8 @@
                         <posx>5</posx>
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
-                            <animation effect="zoom" start="100" end="104" time="100" center="259,{{ vscale(147) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="259,{{ vscale(147) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(147) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(147) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -1100,9 +1080,9 @@
                                  matches Seasons'/Pre-play's own Extras row exactly. -->
                             <control type="image">
                                 <visible>Control.HasFocus(403)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>518</width>
+                                <width>512</width>
                                 <height>{{ vscale(294) }}</height>
                                 <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
@@ -1284,8 +1264,8 @@
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
                             <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(183) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -1357,9 +1337,9 @@
                             </control>
                             <control type="image">
                                 <visible>Control.HasFocus(404)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>246</width>
+                                <width>240</width>
                                 <height>{{ vscale(366) }}</height>
                                 <texture>script.plex/masks/ring-mask-poster.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
