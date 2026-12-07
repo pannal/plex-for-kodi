@@ -2,6 +2,7 @@
 import math
 
 from lib import util
+from lib.util import T
 from lib.windows import kodigui
 
 
@@ -29,6 +30,10 @@ class SeasonsMixin(object):
             thumbnailImage=obj.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[mediaItem.type]['item.thumb']),
             data_source=obj
         )
+        # the Modern (2027) theme's line under a season's poster
+        count = obj.leafCount.asInt()
+        words = T(35057, '{} episode') if count == 1 else T(35056, '{} episodes')
+        mli.setProperty('episode.count', words.format(count))
         return mli
 
     def getSeasonProgress(self, show, season):
@@ -80,9 +85,15 @@ class SeasonsMixin(object):
                         break
                 if has_ondeck_progress and season.viewedLeafCount == season.leafCount:
                     seasonWatched = False
-                mli.setProperty('unwatched.count', not seasonWatched and str(season.unViewedLeafCount) or '')
-                mli.setBoolProperty('unwatched.count.large', not seasonWatched and season.unViewedLeafCount > 999)
-                mli.setBoolProperty('watched', seasonWatched)
+                # The tick and count follow Plex's "played" (season.isPlayed - every episode played), not
+                # seasonWatched: a re-watch in progress keeps the tick, as the official apps do - only Mark
+                # Unplayed takes it away. seasonWatched's on-deck override above only decides which season the
+                # row focuses on; it used to drop the tick for the on-deck re-watch's season and show a "0" count.
+                played = season.isPlayed
+                showCount = not played and season.unViewedLeafCount > 0
+                mli.setProperty('unwatched.count', showCount and str(season.unViewedLeafCount) or '')
+                mli.setBoolProperty('unwatched.count.large', showCount and season.unViewedLeafCount > 999)
+                mli.setBoolProperty('watched', played)
                 if not seasonWatched and focus is None and season.index.asInt() > 0:
                     focus = idx
                     mli.setProperty('progress', util.getProgressImage(None, self.getSeasonProgress(show, season)))

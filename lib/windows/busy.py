@@ -121,18 +121,21 @@ class BusyContext(object):
         return self
 
     def __exit__(self, exc_type, exc_value, tb):
+        # The exception is passed on (False below), not swallowed: the caller used to carry on as if the block had
+        # succeeded. A site that should carry on catches it itself; whoever does gets the traceback, so this notes it.
         if exc_type is not None:
-            util.ERROR()
+            util.DEBUG_LOG("Busy context: {0} raised inside, passing it on", exc_type.__name__)
 
         if self.timer and self.timer.is_alive():
             self.timer.cancel()
             self.timer.join()
 
         self.w.doClose()
+        ref = util.windowRef(self.w)
         del self.w
         self.w = None
-        util.garbageCollect()
-        return True
+        util.collectIfAlive(ref)
+        return False
 
 
 class BusyMsgContext(BusyContext):
@@ -164,11 +167,9 @@ class BusySignalContext(BusyMsgContext):
         self.signalReceived = True
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type is not None:
-            util.ERROR()
-
         try:
-            if not self.ignoreSignal:
+            # A block that raised won't bring its signal: don't wait up to waitMax for it.
+            if not self.ignoreSignal and exc_type is None:
                 tries = 0
                 while not self.signalReceived and tries < util.MONITOR.waitAmount(self.waitMax):
                     util.MONITOR.waitFor()
@@ -207,10 +208,10 @@ class ProgressDialog(object):
         if exc_type is not None:
             util.ERROR()
 
+        # A plain Kodi dialog holds no Python references, so it can't be in a cycle and goes as soon as it's dropped
         self.dialog.close()
         del self.dialog
         self.dialog = None
-        util.garbageCollect()
         if exc_type is not None and self.raise_hard:
             raise exc_value
         return True

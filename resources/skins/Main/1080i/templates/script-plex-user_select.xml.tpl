@@ -888,7 +888,7 @@
             <align>left</align>
             <aligny>center</aligny>
             <textcolor>FFFFFFFF</textcolor>
-            <label>[UPPERCASE]$ADDON[script.plexmod 32437][/UPPERCASE]</label>
+            <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32437][/UPPERCASE]</label>
         </control>
     </control>
 
@@ -908,7 +908,9 @@
         <posy>{{ vscale(47.5) }}</posy>
         <width>93</width>
         <height>{{ vscale(43) }}</height>
-        <texture>script.plex/home/plex.png</texture>
+        <!-- the server type's wordmark (lib/providers.py SKIN_PROPERTY); Silo's and Jellyfin's are not Plex's shape -->
+        <aspectratio>keep</aspectratio>
+        <texture>script.plex/home/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
     </control>
 </control>
 

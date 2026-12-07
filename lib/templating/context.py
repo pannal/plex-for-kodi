@@ -5,7 +5,10 @@ TEMPLATE_CONTEXTS = {
         "resolution": (1920, 1080),
         "needs_scaling": False,
         "hub_count": 8,  # Default number of hub rows on home screen
+        "addon_id": "script.plexmod",  # the running add-on's ID, for $ADDON[] string lookups (render_templates sets it)
         "search_hub_count": 12,  # Fixed search result rows; must match SearchDialog.SEARCH_HUB_COUNT
+        "panel_dither": "classic",  # how the Modern (2027) colour panel's dither goes on: panel_texture.mode() (render_templates)
+        "panel_crossfade": True,  # the Modern (2027) colour panel crossfades; off: Increase responsiveness: no crossfade
     },
     "indicators": {
         "base": {
@@ -196,6 +199,10 @@ TEMPLATE_CONTEXTS = {
                     "height": 121,
                 }
             }
+        },
+        "modern-2027": {
+            # Plex Uno's look: its own templates live in templates/themes/modern-2027/; parameters as modern-colored
+            "INHERIT": "modern-colored",
         },
         "modern-colored": {
             "INHERIT": "modern",
