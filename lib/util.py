@@ -56,6 +56,19 @@ DEF_THEME = "modern-2027"
 MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
 THEME_VERSION = 154
 
+# The Modern (2027) themes' IDs before the rename, and the IDs they became
+LEGACY_THEME_IDS = {"uno": DEF_THEME, "uno-compact": "modern-2027-compact"}
+
+
+def migrateThemeSetting():
+    """A theme saved under its ID from before the Modern (2027) rename names no theme any more: move it to the new ID."""
+    theme = getSetting('theme', DEF_THEME)
+    if theme in LEGACY_THEME_IDS:
+        setSetting('theme', LEGACY_THEME_IDS[theme])
+
+
+migrateThemeSetting()
+
 UI_INTERVAL = 1 / float(addonSettings.uiWaitRate)
 
 MONITOR.wait_interval = UI_INTERVAL
