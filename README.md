@@ -1,4 +1,4 @@
-# PM4K / PlexMod for Kodi
+# ![PM4K — Pendulum for Kodi, with Plex, Jellyfin and Silo support](docs/pendulum-banner.png)
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/Z8Z8X6P9T)
 

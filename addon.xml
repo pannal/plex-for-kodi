@@ -52,7 +52,7 @@
 - CoreELEC/p3i: improve skip-marker OSD signalling and playback initialization; skip automatic detection for Direct Streaming and transcoding
         </news>
         <assets>
-            <icon>pendulum-violet.png</icon>
+            <icon>pendulum-soft-tips.png</icon>
             <fanart>fanart.png</fanart>
         </assets>
     </extension>

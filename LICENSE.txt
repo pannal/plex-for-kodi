@@ -1383,4 +1383,4 @@ https://www.plex.tv/press/brand/. The three marks were scaled and placed separat
 
 Pendulum Kodi icon
 
-pendulum-violet.png is the artwork generated for the Pendulum add-on.
+pendulum-soft-tips.png is the artwork generated for the Pendulum add-on.
