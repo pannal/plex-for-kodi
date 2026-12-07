@@ -1,5 +1,6 @@
 from __future__ import absolute_import
 
+import datetime
 import json
 import threading
 import time
@@ -13,6 +14,7 @@ from six.moves import range
 
 from lib import backgroundthread
 from lib import player
+from lib import providers
 from lib import util
 from lib.path_mapping import pmm
 from lib.plex_hosts import pdm
@@ -25,6 +27,7 @@ from . import optionsdialog
 from . import playlists
 from . import search
 from . import background
+from . import watchtogether
 from .mixins.spoilers import SpoilersMixin
 from .mixins.watchlist import autoRemoveFromWatchlist
 from .mixins.common import CommonMixin
@@ -522,6 +525,20 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     PLAYER_STATUS_BUTTON_ID = 204
 
+    # The Modern (2027) theme's Home (themes/modern-2027/script-plex-home.xml.tpl) has the sidebar rail in place of the header row, and
+    # the hero: the focused hub item's title or clear logo, meta row and summary over its art. onFirstInit() finds out
+    # from the template; PM4K's own has neither.
+    HERO_GROUP_ID = 9100
+    RAIL_BUTTON_IDS = (OPTIONS_GROUP_ID, SERVER_BUTTON_ID, USER_BUTTON_ID, SEARCH_BUTTON_ID)
+    hasRail = False
+    hasHero = False
+    _heroWritten = None  # the hero's properties as last written (setHeroInfo())
+    # Hero items that get its text but not its art box: a playlist's art is its composite grid, not a backdrop
+    HERO_NO_ART_TYPES = ('playlist',)
+    CLEAR_LOGO_DIM = util.scaleResolution(722, 162)
+    # an episode's (and a season's) show logo, smaller, with the episode's title under it
+    CLEAR_LOGO_DIM_EPISODE = util.scaleResolution(660, 98)
+
     # Hub base ID - hubs are dynamically generated starting from this ID
     HUB_BASE_ID = 400
 
@@ -754,6 +771,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                            "re-set on the last BGM encounter".format(lastGoodVlm))
             xbmc.executebuiltin("SetVolume({})".format(lastGoodVlm))
 
+        from . import windowutils
+        self.hasRail = windowutils.hasControl(self, windowutils.SIDEBAR_GROUP_ID)
+        self.hasHero = windowutils.hasControl(self, self.HERO_GROUP_ID)
         self.sectionList = kodigui.ManagedControlList(self, self.SECTION_LIST_ID, 7)
         self.serverList = kodigui.ManagedControlList(self, self.SERVER_LIST_ID, 10)
         self.userList = kodigui.ManagedControlList(self, self.USER_LIST_ID, 5)
@@ -922,7 +942,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
             # there are situations where the myPlexManager's resources are ready earlier than
             # any other. In that case, force the check.
-            force = plexapp.MANAGER.gotResources
+            force = bool(plexapp.MANAGER and plexapp.MANAGER.gotResources)  # no plex.tv manager without a Plex account
 
             util.DEBUG_LOG("Plex.direct hosts that we'll add to advancedsettings.xml: {}", pdm.diff)
 
@@ -2305,6 +2325,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('change:map_button_home', util.homeButtonMapped)
         plexapp.util.APP.on('loaded:server_connections', self.checkPlexDirectHosts)
         plexapp.util.APP.on('account:response', self.displayServerAndUser)
+        plexapp.util.APP.on('account:session_ended', self.onSessionEnded)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.on('change:no_episode_spoilers4', self.setDirty)
@@ -2338,6 +2359,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('change:map_button_home', util.homeButtonMapped)
         plexapp.util.APP.off('loaded:server_connections', self.checkPlexDirectHosts)
         plexapp.util.APP.off('account:response', self.displayServerAndUser)
+        plexapp.util.APP.off('account:session_ended', self.onSessionEnded)
         plexapp.util.APP.off('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.off('change:no_episode_spoilers4', self.setDirty)
@@ -2452,6 +2474,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.startPathMappingProbe()
 
     def doClose(self, force=True):
+        if self.closeOption != 'recompile':
+            # Home closing for another session (sign out, another profile or server, an ended session, exit), not only
+            # restarting with its new templates: a watch party or SyncPlay group in progress ends for this Kodi
+            watchtogether.leave()
         util.DEBUG_LOG("Home: doClose called, triggering close.windows")
         plexapp.util.APP.trigger('close.windows')
 
@@ -2589,16 +2615,17 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.setFocusId(self.SERVER_BUTTON_ID)
                     return
 
-            if controlID == self.SERVER_BUTTON_ID and action == xbmcgui.ACTION_MOVE_RIGHT:
+            # the header row's hops; on the rail its own navigation (XML) does the moving
+            if not self.hasRail and controlID == self.SERVER_BUTTON_ID and action == xbmcgui.ACTION_MOVE_RIGHT:
                 self.setFocusId(self.USER_BUTTON_ID)
-            elif controlID == self.USER_BUTTON_ID and action == xbmcgui.ACTION_MOVE_LEFT:
+            elif not self.hasRail and controlID == self.USER_BUTTON_ID and action == xbmcgui.ACTION_MOVE_LEFT:
                 self.setFocusId(self.SERVER_BUTTON_ID)
-            elif controlID == self.SEARCH_BUTTON_ID and action == xbmcgui.ACTION_MOVE_RIGHT:
+            elif not self.hasRail and controlID == self.SEARCH_BUTTON_ID and action == xbmcgui.ACTION_MOVE_RIGHT:
                 if xbmc.getCondVisibility('Player.HasMedia + Control.IsVisible({0})'.format(self.PLAYER_STATUS_BUTTON_ID)):
                     self.setFocusId(self.PLAYER_STATUS_BUTTON_ID)
                 else:
                     self.setFocusId(self.SERVER_BUTTON_ID)
-            elif controlID == self.PLAYER_STATUS_BUTTON_ID and action == xbmcgui.ACTION_MOVE_RIGHT:
+            elif not self.hasRail and controlID == self.PLAYER_STATUS_BUTTON_ID and action == xbmcgui.ACTION_MOVE_RIGHT:
                 self.setFocusId(self.SERVER_BUTTON_ID)
             elif 399 < controlID < 500:
                 if action.getId() in MOVE_SET or action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
@@ -2724,6 +2751,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        if self.hasRail:
+            from . import windowutils
+            windowutils.setSidebarFocus('list' if controlID == self.SECTION_LIST_ID else
+                                        'other' if controlID in self.RAIL_BUTTON_IDS else '')
+
         # within the 150ms hold window after go_root, any non-section-list focus event is the
         # stray Kodi fires when HOME reactivates with its previously-focused control still
         # recorded. Snap it back and consume the deadline so user input (which arrives well
@@ -2752,6 +2784,111 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             util.setGlobalBoolProperty('off.sections', '')
         elif controlID != 250 and xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + !ControlGroup(100).HasFocus(0)'):
             util.setGlobalBoolProperty('off.sections', '1')
+
+    def markActiveSection(self, section):
+        """The rail's mark on the section Home shows (is.active)."""
+        for mli in self.sectionList:
+            mli.setBoolProperty('is.active', mli.dataSource is section)
+
+    def updateBackgroundFrom(self, ds):
+        """The background from the focused item - and the hero, where there is one, from the same item. With a hero
+        the item counts as shown either way (the hub fill stops at its first item: backgroundSet)."""
+        result = super(HomeWindow, self).updateBackgroundFrom(ds)
+        if self.hasHero and ds is not None:
+            self.setHeroInfo(ds)
+            return result or True
+        return result
+
+    def setHeroInfo(self, ds):
+        """The hero's window properties for ds. Any hub item can be it, so every field is read defensively: not every
+        one is a Video. `ds is None`, not `not ds`, at the callers: a playlist not yet opened is falsy (no items).
+        Only what changed since the last item is written: neighbours in a row share most of it."""
+        ds_type = getattr(ds, 'type', '') or ''
+        title = getattr(ds, 'title', '') or ''
+        hidden = ds_type == 'episode' and self.hideSpoilers(ds)
+        # episodes and seasons: the show's name or logo, small, with their own title under it
+        small_logo = ds_type in ('episode', 'season')
+        subtitle = ''
+        if ds_type == 'season':
+            subtitle, title = title, getattr(ds, 'parentTitle', '') or title
+        elif ds_type == 'episode':
+            subtitle = hidden and self.noTitles and T(33008, '[Spoilers removed]') or title
+            title = getattr(ds, 'grandparentTitle', '') or title
+        elif ds_type == 'playlist':
+            leaves = getattr(ds, 'leafCount', None)
+            duration = getattr(ds, 'duration', None)
+            subtitle = util.playlistSubtitle(getattr(ds, 'playlistType', ''), leaves and leaves.asInt() or 0,
+                                             duration and duration.asInt())
+        elif ds_type == 'album':
+            subtitle = getattr(ds, 'parentTitle', '') or ''
+
+        episode_code = ''
+        if ds_type == 'episode':
+            season, number = getattr(ds, 'parentIndex', None), getattr(ds, 'index', None)
+            if season is not None and number is not None:
+                episode_code = u'S{0} E{1}'.format(season.asInt(), number.asInt())
+
+        # a playlist's runtime is in its subtitle already
+        duration = ds_type != 'playlist' and getattr(ds, 'duration', None)
+        summary = getattr(ds, 'summary', None)
+        if hidden and self.noSummaries:
+            summary = T(33008, '[Spoilers removed]')
+        rating = getattr(ds, 'contentRating', None)
+        offset = getattr(ds, 'viewOffset', None)
+        remaining = ''
+        if offset is not None and offset.asInt():
+            remaining = T(33615, '{time} left').format(time=ds.remainingTimeString)
+
+        props = (
+            ('title', title),
+            ('hero.subtitle', subtitle),
+            ('hero.type', ds_type),
+            ('hero.small_logo', small_logo and '1' or ''),
+            ('hero.no_art', ds_type in self.HERO_NO_ART_TYPES and '1' or ''),
+            ('clear.logo', util.clearLogoFrom(ds, *(self.CLEAR_LOGO_DIM_EPISODE if small_logo
+                                                    else self.CLEAR_LOGO_DIM))),
+            ('episode.code', episode_code),
+            ('duration', duration and util.durationToShortText(duration.asInt(), noSpaces=True) or ''),
+            ('summary', util.summaryForBox(summary)),
+            ('date', self._heroDate(ds, ds_type)),
+            ('content.rating', rating and str(rating).split('/', 1)[-1] or ''),
+            # the meta row's fields a hub item has no value for
+            ('genres.short', ''),
+            ('unavailable', ''),
+            ('edition', getattr(ds, 'editionTitle', None) or ''),
+            ('remainingTime', remaining),
+        )
+        written = self._heroWritten
+        if written is None:
+            written = self._heroWritten = {}
+        for key, value in props:
+            if written.get(key) != value:
+                self.setProperty(key, value)
+                written[key] = value
+        # last, once everything under it is written; section changes set it (_sectionReallyChanged())
+        self.setBoolProperty('no_hero_art', False)
+
+    @staticmethod
+    def _heroDate(ds, ds_type):
+        """An episode's air date or an album's release date ("1 Sep 2026"; an album dated 1 January is only known by
+        its year), else the year. Nothing for a season: the server's value for one is the show's or none at all."""
+        if ds_type == 'season':
+            return ''
+        if ds_type in ('episode', 'album'):
+            aired = getattr(ds, 'originallyAvailableAt', None)
+            if aired:
+                try:
+                    day = datetime.datetime.strptime(str(aired), '%Y-%m-%d')
+                except ValueError:
+                    util.DEBUG_LOG('Hero: no date in {0!r}', str(aired))
+                else:
+                    if ds_type == 'album' and (day.month, day.day) == (1, 1):
+                        return str(day.year)
+                    return u'{0} {1}'.format(day.day, day.strftime('%b %Y'))
+            if ds_type == 'episode':
+                return ''
+        year = getattr(ds, 'year', None)
+        return year and str(year) or ''
 
     def goHome(self, **kwargs):
         self.setProperty('hub.focus', '')
@@ -3064,6 +3201,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.processCommand(command)
 
     def processCommand(self, command):
+        # another screen's Modern (2027) sidebar: its user and server buttons open Home's (windowutils.SidebarMixin)
+        if command == 'HOME:@user':
+            self.setFocusId(self.USER_BUTTON_ID)
+            self.showUserMenu()
+            return
+        if command == 'HOME:@server':
+            self.setFocusId(self.SERVER_BUTTON_ID)
+            self.showServers()
+            return
         if command.startswith('HOME:'):
             sectionID = command.split(':', 1)[-1]
             for mli in self.sectionList:
@@ -3613,7 +3759,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 return
             return True
 
-        if util.addonSettings.dynamicBackgrounds and is_valid_mli:
+        if (util.addonSettings.dynamicBackgrounds or self.hasHero) and is_valid_mli:
             self.updateBackgroundFrom(mli.dataSource)
 
         if not mli or not mli.getProperty('is.end') or mli.getProperty('is.updating') == '1':
@@ -3738,8 +3884,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 util.MONITOR.waitFor()
 
             self.setProperty('hub.focus', '')
-            if util.addonSettings.dynamicBackgrounds:
+            if util.addonSettings.dynamicBackgrounds or self.hasHero:
                 self.backgroundSet = False
+            if self.hasHero:
+                # the last section's item stays hidden until this one's first hub is in
+                self.setBoolProperty('no_hero_art', True)
 
             util.DEBUG_LOG('Section changed ({0}): {1}', section.key, repr(section.title))
             self.lastSection = section
@@ -3886,13 +4035,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         sections = []
 
+        from .mixins.watchlist import watchlistServer
         # https://discover.provider.plex.tv/library/sections/watchlist/all?includeAdvanced=1&includeMeta=1
-        if not plexapp.ACCOUNT.isOffline and util.getUserSetting("use_watchlist", True) and ("/library/sections/watchlist" not in self.librarySettings
+        # (a server type without a watchlist, Jellyfin, has no watchlist server and no Watchlist section)
+        if watchlistServer() is not None and not plexapp.ACCOUNT.isOffline and util.getUserSetting("use_watchlist", True) and ("/library/sections/watchlist" not in self.librarySettings
                 or ("/library/sections/watchlist" in self.librarySettings and self.librarySettings["/library/sections/watchlist"].get("show", True))):
             # get watchlist
             from plexnet import plexlibrary
             try:
-                wl = plexlibrary.WatchlistSection(None, server=plexapp.SERVERMANAGER.getDiscoverServer())
+                wl = plexlibrary.WatchlistSection(None, server=watchlistServer())
             except plexnet.exceptions.RateLimited as error:
                 util.LOG('Watchlist temporarily unavailable: {}', error)
                 if not error.from_cooldown:
@@ -4085,6 +4236,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setBoolProperty('no.content', False)
             if not update:
                 self.setProperty('drawing', '1')
+            if self.hasRail:
+                self.markActiveSection(section or home_section)
             try:
                 self._showHubs(section=section, update=update, force=force, reselect_pos_dict=reselect_pos_dict)
             finally:
@@ -4345,6 +4498,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         mli = kodigui.ManagedListItem(obj.title or '', thumbnailImage=obj.defaultThumb.asTranscodedImageURL(thumb_w, thumb_h), data_source=obj)
         return mli
 
+    def createHubEndItem(self):
+        """A row's last tile while the server has more: focusing it loads them (checkHubItem()). The Modern (2027) theme draws
+        it as its See more pill (is.more)."""
+        end = kodigui.ManagedListItem('')
+        end.setBoolProperty('is.end', True)
+        end.setBoolProperty('is.more', True)
+        return end
+
     def createEpisodeListItem(self, obj, wide=False):
         mli = self.createGrandparentedListItem(obj, *(self.THUMB_AR16X9_DIM if wide else self.THUMB_POSTER_DIM))
         if obj.index:
@@ -4358,6 +4519,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             mli.setLabel2(subtitle)
 
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/show.png')
+        # the Modern (2027) theme's "E2" badge on a 16:9 tile
+        mli.setProperty('episode.number', obj.index and T(32311, 'E').format(obj.index) or '')
         if not obj.isWatched:
             mli.setProperty('unwatched', '1')
         mli.setBoolProperty('watched', obj.isFullyWatched)
@@ -4412,6 +4575,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         mli = self.createSimpleListItem(obj, *self.THUMB_SQUARE_DIM)
         if obj.type == 'photo':
             mli.setLabel2(obj.originallyAvailableAt.asDatetime('%d %B %Y'))
+            # the Modern (2027) theme shows a photo whole, letterboxed, where a folder's composite fills its tile
+            mli.setProperty('is.photo', '1')
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/photo.png')
         return mli
 
@@ -4591,9 +4756,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         more = hub.more.asBool()
         if more:
-            end = kodigui.ManagedListItem('')
-            end.setBoolProperty('is.end', True)
-            items.append(end)
+            items.append(self.createHubEndItem())
 
         if hubitems:
             end = control.size() - 1
@@ -4823,6 +4986,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 util.setSetting('previous_server.{}'.format(plexapp.ACCOUNT.ID), prevUUID)
 
     def showUserMenu(self, mouse=False):
+        provider = providers.activeId() or providers.DEFAULT
         items = []
         if util.getGlobalProperty("update_available"):
             items.append(kodigui.ManagedListItem(T(33670, 'Update available'), data_source='update'))
@@ -4834,15 +4998,23 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 items.append(kodigui.ManagedListItem(T(32342, 'Switch User'), data_source='switch'))
             else:
                 items.append(kodigui.ManagedListItem(T(32980, 'Refresh Users'), data_source='refresh_users'))
+            if provider != providers.PLEX:
+                # a Silo or Jellyfin server: watch with others (a watch party, a SyncPlay group), or use another server
+                if watchtogether.offered():
+                    items.append(kodigui.ManagedListItem(T(35260, 'Watch together'), data_source='watch_together'))
+                items.append(kodigui.ManagedListItem(T(35311, 'Switch server'), data_source='switch_server'))
         elif plexapp.ACCOUNT.isOffline and plexapp.util.LOCAL_MODE:
             from lib import localmode
             if len(plexapp.ACCOUNT.homeUsers) > 1:
                 items.append(kodigui.ManagedListItem(T(32342, 'Switch User'), data_source='switch'))
             if localmode.isAccountLess():
                 items.append(kodigui.ManagedListItem(T(35042, 'Local users'), data_source='local_users'))
+        # another server type, on the server picker (kept when there's only one profile: Switch User covers profiles)
+        items.append(kodigui.ManagedListItem(T(35406, 'Change server type'), data_source='server_type'))
         items.append(kodigui.ManagedListItem(T(32343, 'Settings'), data_source='settings'))
         if plexapp.ACCOUNT.isSignedIn:
-            items.append(kodigui.ManagedListItem(T(35019, 'Go local'), data_source='go_local'))
+            if provider == providers.PLEX:  # local mode: Plex servers without plex.tv
+                items.append(kodigui.ManagedListItem(T(35019, 'Go local'), data_source='go_local'))
             items.append(kodigui.ManagedListItem(T(32344, 'Sign Out'), data_source='signout'))
         elif plexapp.ACCOUNT.isOffline:
             if plexapp.util.LOCAL_MODE:
@@ -4872,6 +5044,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if not mouse:
             self.setFocusId(self.USER_LIST_ID)
+
+    def onSessionEnded(self, *args, **kwargs):
+        """The server ended the session (Silo or Jellyfin: signed out there, the password changed, the account
+        disabled): Home closes, once however many requests heard it, and start-up signs in again (lib/main.py)."""
+        if self._shuttingDown or self.closeOption:
+            return
+        self.closeOption = 'session_ended'
+        self.doClose()
 
     def doUserOption(self, force_option=None):
         if not force_option:
@@ -4909,6 +5089,28 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         elif option == 'refresh_users':
             plexapp.ACCOUNT.updateHomeUsers(refreshSubscription=True)
             return True
+        elif option == 'watch_together':
+            watchtogether.openRoom(plexapp.SERVERMANAGER.selectedServer, self)
+            return
+        elif option == 'server_type':
+            from . import serverpicker
+            current = providers.active().id
+            choice = serverpicker.pick(current)
+            if choice and choice != current:
+                # a fresh add-on run starts it (lib/main.py), and saves it once it's ready
+                self.closeOption = {'server_type': choice}
+                kill_background()
+                self.doClose()
+            return
+        elif option == 'switch_server':
+            module = providers.load(providers.activeId())
+            previous = module.pickServer(module.deviceIdentity(), dialog_props=self.carriedProps)
+            if previous:
+                # start-up again on the server picked (lib/main.py), back on this one if its sign-in is given up
+                self.closeOption = {'switch_server': previous}
+                kill_background()
+                self.doClose()
+            return
         elif option == 'local_users':
             from lib import localmode
             localmode.seedUsersFromServer(reselect=True)

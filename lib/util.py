@@ -2,6 +2,7 @@
 from __future__ import absolute_import
 
 import gc
+import weakref
 import os
 import sys
 import re
@@ -215,6 +216,59 @@ def durationToShortText(ms, shortHourMins=False, shortSeconds=False, noSpaces=Fa
         secs /= 1000
         return '{0}{1}s'.format(round(secs) if shortSeconds and round(secs) == int(secs) else secs, "" if noSpaces else " ")
     return noSpaces and '0s' or '0 s'
+
+
+def durationToHoursMinutes(ms):
+    """Total runtime as hours and minutes ("146h 39m", "3h", "25m"), never rolling over into days, for playlist totals
+    that often run past one. '' for none."""
+    if not ms:
+        return ''
+    hours, mins = divmod(int(ms) // 60000, 60)
+    return ' '.join(p for p in (hours and '{0}h'.format(hours), mins and '{0}m'.format(mins)) if p)
+
+
+def playlistSubtitle(playlistType, count, duration):
+    """A playlist's line under its title: its item count in its own kind's word ("24 tracks", "12 videos"), then the
+    total runtime after a bullet when there is one."""
+    if playlistType == 'audio':
+        text = T(35074, '{} track') if count == 1 else T(35073, '{} tracks')
+    elif playlistType == 'video':
+        text = T(35157, '{} video') if count == 1 else T(35156, '{} videos')
+    else:
+        text = T(35158, '{} item') if count == 1 else T(35055, '{0} items')
+    parts = [text.format(count)]
+    runtime = durationToHoursMinutes(duration)
+    if runtime:
+        parts.append(runtime)
+    return u' \u2022 '.join(parts)
+
+
+# The hero's summary box (three lines of font10, 813 wide) holds about this many characters
+SUMMARY_BOX_CHARS = 330
+
+
+def summaryForBox(text, limit=SUMMARY_BOX_CHARS):
+    """A summary for a small summary box: tabs flattened, blank lines dropped, and cut at a word before `limit`
+    with an ellipsis. Kodi lays a textbox's text out whole each time it changes, and the hero's changes on every move
+    along a row."""
+    if not text:
+        return ''
+    text = u'\n'.join(line.strip() for line in str(text).replace('\t', ' ').splitlines() if line.strip())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    if ' ' in cut:
+        cut = cut.rsplit(None, 1)[0]
+    return cut.rstrip(u' ,;:-') + u'\u2026'
+
+
+def remainingTimeToShortText(ms):
+    """Time left as the Modern (2027) theme's Resume button shows it: minutes up to 90 ("82m"), then hours and minutes
+    ("1h35m"), no spaces."""
+    mins = int(round(ms / 60000.0))
+    if mins <= 90:
+        return '{0}m'.format(mins)
+    return '{0}h{1}m'.format(mins // 60, mins % 60)
 
 
 def cleanLeadingZeros(text):
@@ -993,6 +1047,79 @@ def dumpSettings():
 def garbageCollect():
     gc.collect(2)
 
+
+
+def windowRef(window):
+    """A weak reference to a window or dialog about to be closed and dropped, for
+    collectIfAlive(). None when it can't be weakly referenced, which collectIfAlive() treats as
+    still alive."""
+    try:
+        return weakref.ref(window)
+    except TypeError:
+        return None
+
+
+def collectIfAlive(ref):
+    """Collect only if a closed window or dialog outlived its caller's last reference.
+
+    Kodi destroys a Python window's native side only once the Python object is freed, and hands
+    Python windows a fixed range of IDs, so one caught in a reference cycle lingers until a full
+    collection, and Python rarely runs one on its own. Every close used to force one just in case:
+    100-300 ms on the AM6B, stopping every Python thread, in the middle of closing a menu (E4 in
+    the navigation review). Refcounting frees a window without cycles the moment its caller drops
+    it, so this only collects when the weak reference says that didn't happen, and logs which
+    window it was so the cycle can be found.
+    """
+    window = ref() if ref is not None else True
+    if window is None:
+        return
+    name = type(window).__name__ if ref is not None else 'window'
+    del window
+    DEBUG_LOG("Closed {0} still referenced, collecting, by: {1}", name,
+              _describeReferrers(ref) if ref is not None else 'unknown')
+    gc.collect(2)
+    if ref is not None and ref() is not None:
+        DEBUG_LOG("Closed {0} still referenced after collecting, by: {1}", name, _describeReferrers(ref))
+
+
+def _describeReferrers(ref):
+    """What still refers to a closed window, for collectIfAlive()'s log: each referrer's type, a
+    bound method's name and what holds it, an instance attribute's owner and name."""
+    import sys
+    window = ref()
+    here = sys._getframe()
+    out = []
+    # Plain loops: a comprehension naming window would hold it in a closure cell on older Pythons,
+    # which would then show up as a referrer.
+    referrers = gc.get_referrers(window)
+    for r in referrers:
+        if r is here:
+            continue
+        kind = type(r).__name__
+        if kind == 'method':
+            holders = []
+            for h in gc.get_referrers(r):
+                if h is not here and h is not referrers:
+                    holders.append(type(h).__name__)
+            out.append('{0}.{1} (held by {2})'.format(type(window).__name__, r.__func__.__name__,
+                                                     ', '.join(holders) or 'nothing'))
+        elif isinstance(r, dict):
+            owner = 'dict'
+            for o in gc.get_referrers(r):
+                if getattr(o, '__dict__', None) is r:
+                    owner = type(o).__name__
+                    break
+            keys = []
+            for k, v in r.items():
+                if v is window:
+                    keys.append(str(k))
+            out.append('{0}.{1}'.format(owner, '/'.join(keys[:3])))
+        else:
+            out.append(kind)
+    del referrers
+    out.append('refcount {0}'.format(sys.getrefcount(window) - 2))
+    del window
+    return '; '.join(out)
 
 def cleanupCacheFolder():
     try:

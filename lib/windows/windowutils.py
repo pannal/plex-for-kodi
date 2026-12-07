@@ -3,9 +3,22 @@ from __future__ import absolute_import
 from lib import util
 from lib.util import T
 from . import dropdown
+from . import kodigui
 from . import opener
 
 HOME = None
+
+# The Modern (2027) theme's sidebar (includes/sidebar.xml.tpl) on a screen other than Home; Home's own sidebar uses its section
+# list and its server and user buttons (101, 201, 202)
+SIDEBAR_GROUP_ID = 9000
+SIDEBAR_LIST_ID = 9001
+SIDEBAR_USER_BUTTON_ID = 9002
+SIDEBAR_SERVER_BUTTON_ID = 9003
+SEARCH_ENTRY = 'search'  # sidebarSectionKey() of a screen that is Search
+SIDEBAR_ICONS = ('movie', 'show', 'artist', 'photo', 'playlists', 'watchlist')
+SIDEBAR_USER_PROPERTIES = ('user.name', 'user.avatar', 'user.avatar.letter', 'server.name', 'server.icon',
+                           'server.iconmod')
+_SIDEBAR_FOCUS = ['']  # script.plex.sidebar_focus as last written: one global property for every window
 
 
 class GoHomeMixin():
@@ -23,6 +36,114 @@ class GoHomeMixin():
         HOME.go_root = True
         self.closeWithCommand('HOME')
         HOME.show()
+
+
+def hasControl(window, control_id):
+    """Whether the window's template has the control: how a screen finds out which theme's layout it has."""
+    try:
+        window.getControl(control_id)
+    except RuntimeError:
+        return False
+    return True
+
+
+def setSidebarFocus(value):
+    """script.plex.sidebar_focus, which the sidebar's rows read (includes/sidebar.xml.tpl): "list" while its list has
+    focus, "other" while one of its buttons has, else empty. A global property, as a list row's controls have no window
+    of their own to ask; written only when it changes."""
+    if value != _SIDEBAR_FOCUS[0]:
+        _SIDEBAR_FOCUS[0] = value
+        util.setGlobalProperty('sidebar_focus', value)
+
+
+def librarySectionKey(item):
+    """The key of the library an item is in, as Home's section list has it; None when it isn't known."""
+    key = getattr(item, 'librarySectionID', None)
+    return str(key) if key else None
+
+
+class SidebarMixin(object):
+    """The Modern (2027) theme's sidebar on a screen other than Home: Search, Home and the sections Home's section list shows,
+    in its order, the screen's own one marked active. A click goes back to Home on that section, which swaps its rows
+    in place: no screen is stacked for it. The user and server buttons open Home's user menu and server list. A screen
+    whose template has no sidebar (PM4K's own) does none of this."""
+    sidebarList = None
+
+    def sidebarSectionKey(self):
+        """The key of the section this screen shows, marked active in the sidebar; SEARCH_ENTRY for Search; or None."""
+        return None
+
+    def setupSidebar(self):
+        """In onFirstInit(): fill the sidebar if the template has one. False when it hasn't."""
+        if not hasControl(self, SIDEBAR_LIST_ID):
+            return False
+        self.sidebarList = kodigui.ManagedControlList(self, SIDEBAR_LIST_ID, 12)
+        self.buildSidebar()
+        if HOME:
+            for key in SIDEBAR_USER_PROPERTIES:
+                self.setProperty(key, HOME.getProperty(key))
+        return True
+
+    def buildSidebar(self):
+        from . import home
+        active = self.sidebarSectionKey()
+        search = kodigui.ManagedListItem(T(32431, 'Search'), iconImage='script.plex/buttons/search.png')
+        search.setProperty('is.search', '1')
+        search.setProperty('item', '1')
+        if active == SEARCH_ENTRY:
+            search.setProperty('is.active', '1')
+        items = [search]
+        for mli in (HOME.sectionList if HOME else ()):
+            section = mli.dataSource
+            if section is None:
+                continue
+            if section is home.home_section:
+                item = kodigui.ManagedListItem(T(32332, 'Home'), iconImage='script.plex/home/type/home.png',
+                                               data_source=section)
+                item.setProperty('is.home', '1')
+            else:
+                kind = 'playlists' if section is home.playlists_section else \
+                    'watchlist' if section is home.watchlist_section else getattr(section, 'type', '')
+                icon = 'script.plex/home/type/{0}.png'.format(kind if kind in SIDEBAR_ICONS else 'home')
+                item = kodigui.ManagedListItem(section.title, iconImage=icon, data_source=section)
+            item.setProperty('item', '1')
+            if active not in (None, SEARCH_ENTRY) and getattr(section, 'key', None) == active:
+                item.setProperty('is.active', '1')
+            items.append(item)
+        self.sidebarList.reset()
+        self.sidebarList.addItems(items)
+        pos = next((i for i, item in enumerate(items) if item.getProperty('is.active')), None)
+        if pos is not None:
+            self.sidebarList.selectItem(pos)
+
+    def sidebarClicked(self, controlID):
+        """In onClick(): True when the click was the sidebar's, and handled."""
+        if controlID == SIDEBAR_LIST_ID and self.sidebarList:
+            mli = self.sidebarList.getSelectedItem()
+            if mli:
+                if mli.getProperty('is.search'):
+                    self.searchButtonClicked()
+                elif mli.getProperty('is.home'):
+                    self.goHomeRoot()
+                else:
+                    self.goHome(mli.dataSource.key)
+            return True
+        if controlID == SIDEBAR_USER_BUTTON_ID:
+            self.goHome('@user')
+            return True
+        if controlID == SIDEBAR_SERVER_BUTTON_ID:
+            self.goHome('@server')
+            return True
+        return False
+
+    def trackSidebarFocus(self, controlID):
+        """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""
+        if controlID == SIDEBAR_LIST_ID:
+            setSidebarFocus('list')
+        elif controlID in (SIDEBAR_GROUP_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
+            setSidebarFocus('other')
+        else:
+            setSidebarFocus('')
 
 
 class UtilMixin(GoHomeMixin):

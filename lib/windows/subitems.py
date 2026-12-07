@@ -39,9 +39,9 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.mediaItem.getRelated(offset=offset, limit=amount)
 
 
-class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, DeleteMediaMixin, RatingsMixin,
-                 RolesMixin, PlaybackBtnMixin, WatchlistUtilsMixin, ThemeMusicMixin, CommonMixin, TasksMixin,
-                 playbacksettings.PlaybackSettingsMixin):
+class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, SeasonsMixin,
+                 DeleteMediaMixin, RatingsMixin, RolesMixin, PlaybackBtnMixin, WatchlistUtilsMixin, ThemeMusicMixin,
+                 CommonMixin, TasksMixin, playbacksettings.PlaybackSettingsMixin):
     xmlFile = 'script-plex-seasons.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -59,6 +59,15 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
     ROLES_LIST_ID = 401
     EXTRA_LIST_ID = 402
     RELATED_LIST_ID = 403
+
+    def handleBack(self):
+        return self.backToRowStartOrRetract()
+
+    def backResetRows(self):
+        # the season posters (SUB_ITEM_LIST_ID) are this screen's own content: Back from them leaves at once
+        return {self.ROLES_LIST_ID: self.rolesListControl,
+                self.EXTRA_LIST_ID: self.extraListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
 
     OPTIONS_GROUP_ID = 200
 
@@ -104,6 +113,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
         TasksMixin.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.focusPlayButton()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
@@ -252,13 +262,15 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
                 self.toggleWatched(item.dataSource)
                 return
 
-            elif action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_CONTEXT_MENU):
+            elif action == xbmcgui.ACTION_NAV_BACK:
+                if self.handleBack():
+                    return
+
+            elif action == xbmcgui.ACTION_CONTEXT_MENU:
                 if not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(
-                        self.OPTIONS_GROUP_ID)) and \
-                        (not util.addonSettings.fastBack or action == xbmcgui.ACTION_CONTEXT_MENU):
-                    if self.getProperty('on.extras'):
-                        self.setFocusId(self.OPTIONS_GROUP_ID)
-                        return
+                        self.OPTIONS_GROUP_ID)) and self.getProperty('on.extras'):
+                    self.setFocusId(self.OPTIONS_GROUP_ID)
+                    return
 
             if action == xbmcgui.ACTION_LAST_PAGE and xbmc.getCondVisibility('ControlGroup(300).HasFocus(0)'):
                 next(self)
@@ -291,6 +303,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
         kodigui.ControlledWindow.onAction(self, action)
 
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.SUB_ITEM_LIST_ID:
@@ -330,6 +344,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
 
         if 399 < controlID < 500:
@@ -425,6 +440,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
             self.mediaItem = self.mediaItems[pos]
 
         return True
+
+    def sidebarSectionKey(self):
+        return windowutils.librarySectionKey(getattr(self, 'mediaItem', None))
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self, section_id=self.mediaItem.getLibrarySectionId() or None))
@@ -717,7 +735,13 @@ class ArtistWindow(ShowWindow):
     ROLES_LIST_ID = None
     RELATED_LIST_ID = 401
 
+    def backResetRows(self):
+        # no Roles or Extras here; the albums are one row among others, not the screen's main selection
+        return {self.SUB_ITEM_LIST_ID: self.subItemListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
+
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
 

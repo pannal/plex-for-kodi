@@ -25,7 +25,7 @@ class HistoryItem(object):
         self.is_clear = is_clear
 
 
-class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
+class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.SidebarMixin):
     xmlFile = 'script-plex-search.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -83,7 +83,14 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
         self.isActive = True
         self.useKodiKbd = util.getSetting('search_use_kodi_kbd')
 
+    def sidebarSectionKey(self):
+        return windowutils.SEARCH_ENTRY
+
+    def searchButtonClicked(self):
+        pass  # the sidebar's Search entry, on Search already
+
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.hubControls = [
             kodigui.ManagedControlList(self, 2100 + i, 5)
             for i in range(self.SEARCH_HUB_COUNT)
@@ -139,6 +146,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
         return False
 
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if 1000 < controlID < 1037:
             self.letterClicked(controlID)
         elif controlID in self.SECTION_BUTTONS:
@@ -155,6 +164,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
             self.historyItemClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         if 2099 < controlID < 2200:
             self.setProperty('hub.focus', str(controlID - 2100))
 
