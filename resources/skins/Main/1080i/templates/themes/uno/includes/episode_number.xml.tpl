@@ -2,7 +2,7 @@
     <visible>!String.IsEmpty(ListItem.Property(episode.number))</visible>
     <posx>0</posx>
     {# List layouts support images and labels. Choose a width by digit count while keeping the Home badge height. #}
-    {% for threshold, ceiling, width in ((0,9,32),(9,99,40),(99,999,50),(999,9999,60),(9999,0,96)) %}
+    {% for threshold, ceiling, width in ((0,99,40),(99,999,50),(999,9999,60),(9999,0,96)) %}
     <control type="group">
         <visible>{% if threshold %}Integer.IsGreater(ListItem.Property(episode.number),{{ threshold }}){% if ceiling %} + {% endif %}{% endif %}{% if ceiling %}!Integer.IsGreater(ListItem.Property(episode.number),{{ ceiling }}){% endif %}</visible>
         <control type="image">

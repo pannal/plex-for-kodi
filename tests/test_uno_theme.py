@@ -274,7 +274,7 @@ class UnoThemeTest(unittest.TestCase):
                            and c.find('texture').get('flipx') is None)
             self.assertEqual((watched.findtext('width'), watched.findtext('height')), ('40', '32'))
             self.assertEqual([g.findtext("control[@type='image']/width") for g in badge.findall('control')],
-                             ['32', '40', '50', '60', '96'])
+                             [watched.findtext('width'), '50', '60', '96'])
             for group in badge.findall('control'):
                 bg, number = group.findall('control')
                 self.assertEqual(bg.findtext('height'), watched.findtext('height'))
