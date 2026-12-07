@@ -398,7 +398,7 @@
                             </control>
                             {% include "includes/episode_number.xml.tpl" %}
                             <control type="group">
-                                {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=26 & wbg_w=26 & wbg_h=27 %}
+                                {% include "includes/watched_indicator.xml.tpl" with xoff=512 & wbg_w=40 & wbg_h=32 & check_size=20 %}
                             </control>
 
                             <control type="group">
@@ -505,7 +505,7 @@
                                 </control>
                                 {% include "includes/episode_number.xml.tpl" %}
                                 <control type="group">
-                                    {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=26 & wbg_w=26 & wbg_h=27 %}
+                                    {% include "includes/watched_indicator.xml.tpl" with xoff=512 & wbg_w=40 & wbg_h=32 & check_size=20 %}
                                 </control>
 
                                 <control type="group">

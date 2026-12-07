@@ -258,22 +258,30 @@ class UnoThemeTest(unittest.TestCase):
                 self.assertTrue(menu.call_args.kwargs['menu'])
                 self.assertTrue(menu.call_args.args[1])
 
-    def test_episode_badge_and_number_are_scaled_down_together(self):
-        root = ET.fromstring(self.uno['episodes'])
-        carousel = root.find(".//control[@id='400']")
-        for layout in ('itemlayout', 'focusedlayout'):
-            badge = next(c for c in carousel.find(layout).iter('control')
-                         if c.findtext('visible') == '!String.IsEmpty(ListItem.Property(episode.number))')
-            number = badge.find("control[@type='label']")
-            self.assertEqual(number.findtext('label'), '$INFO[ListItem.Property(episode.number)]')
-            self.assertEqual(number.find('animation').get('end'), '80')
-            self.assertEqual(number.findtext('font'), 'font10')
-            self.assertEqual((number.findtext('width'), number.findtext('height')), ('48', '27'))
-            self.assertEqual(badge.findtext('posx'), '0')
-            mask = badge.find("control[@type='image']/texture")
-            self.assertEqual(mask.get('flipx'), 'true')
-            self.assertTrue(mask.text.endswith('badge-mask-tr.png'))
-            self.assertEqual(number.findtext('height'), badge.findtext("control[@type='image']/height"))
+    def test_episode_badges_share_home_height_and_leave_room_for_long_numbers(self):
+        from lib.templating.context import TEMPLATE_CONTEXTS
+        from lib.templating.core import prepare_template_data
+
+        context = copy.deepcopy(TEMPLATE_CONTEXTS)
+        context['indicators']['START'] = {'INHERIT': 'modern'}
+        engine = make_engine(tempfile.mkdtemp(prefix='um4k-episode-badges-'))
+        engine.prepare_loader([engine.theme_dir('uno'), engine.template_dir])
+        xml = ET.fromstring(engine.compile('script-plex-episodes.xml.tpl', prepare_template_data('uno', context)))
+        for name in ('itemlayout', 'focusedlayout'):
+            tiles = xml.find(".//control[@id='400']").find(name)
+            badge = next(c for c in tiles.iter('control') if c.findtext('visible') == '!String.IsEmpty(ListItem.Property(episode.number))')
+            watched = next(c for c in tiles.iter('control') if c.findtext('texture', '').endswith('/badge-mask-tr.png')
+                           and c.find('texture').get('flipx') is None)
+            self.assertEqual((watched.findtext('width'), watched.findtext('height')), ('40', '32'))
+            self.assertEqual([g.findtext("control[@type='image']/width") for g in badge.findall('control')],
+                             ['32', '40', '50', '60', '96'])
+            for group in badge.findall('control'):
+                bg, number = group.findall('control')
+                self.assertEqual(bg.findtext('height'), watched.findtext('height'))
+                self.assertEqual(bg.findtext('colordiffuse'), watched.findtext('colordiffuse'))
+                self.assertEqual(bg.find('texture').get('flipx'), 'true')
+                self.assertEqual(number.findtext('label'), '$INFO[ListItem.Property(episode.number)]')
+                self.assertEqual(number.findtext('font'), 'font32_title')
 
     def test_movie_action_row_lines_up_with_its_focus_highlight(self):
         for name in ('pre_play', 'pre_play-wl'):
