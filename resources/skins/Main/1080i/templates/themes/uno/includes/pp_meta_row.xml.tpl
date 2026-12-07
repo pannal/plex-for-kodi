@@ -37,7 +37,7 @@
             <height>{{ vscale(30) }}</height>
             <itemgap>23</itemgap>
             <orientation>horizontal</orientation>
-            {% for prop in ('episode.code', 'duration', 'date', 'genres.short', 'content.rating') %}
+            {% for prop in ('episode.code', 'duration', 'date', 'genres.short') %}
             <control type="label">
                 <visible>String.IsEmpty(Window.Property(unavailable)) + !String.IsEmpty(Window.Property({{ prop }}))</visible>
                 <width>auto</width>
@@ -49,6 +49,7 @@
                 <label>$INFO[Window.Property({{ prop }})]</label>
             </control>
             {% endfor %}
+            {% include "includes/classification_badge.xml.tpl" with source="Window.Property" %}
         </control>
         <!-- The item's edition (its editionTitle: a film's "Director's Cut"; a show's, which Plex gives its seasons
              and episodes too - checked live 2026-10-23), before the time-left pill (on request, 2026-10-23): that

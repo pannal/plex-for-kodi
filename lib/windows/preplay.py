@@ -928,7 +928,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.setProperty('date', self.video.year)
             if self.fromWatchlist and not self.wl_availability:
                 self.setProperty('wl_server_availability_verbose', util.cleanLeadingZeros(self.video.originallyAvailableAt.asDatetime('%B %d, %Y')))
-            self.setProperty('content.rating', self.video.contentRating.split('/', 1)[-1])
+            self.setProperty('content.rating', util.classificationLabel(self.video.contentRating) if self.hasResumeButtons else self.video.contentRating.split('/', 1)[-1])
 
             cast = u' / '.join([r.tag for r in self.video.roles()][:5])
             castLabel = 'CAST'

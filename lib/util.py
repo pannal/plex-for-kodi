@@ -54,7 +54,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 DEF_THEME = "uno"
 MODERN_2027_THEMES = (DEF_THEME, "uno-compact")
-THEME_VERSION = 141
+THEME_VERSION = 143
 
 UI_INTERVAL = 1 / float(addonSettings.uiWaitRate)
 
@@ -312,6 +312,15 @@ def remainingTimeToShortText(ms):
     if mins <= 90:
         return '{0}m'.format(mins)
     return '{0}h{1}m'.format(mins // 60, mins % 60)
+
+
+def classificationLabel(rating):
+    """Keep the supplied classification system when reducing a server rating for the hero."""
+    value = str(rating or '').strip()
+    fsk = re.fullmatch(r'(?:(?:de|deu|germany|deutschland)[/: -]+(?:fsk[ -]*)?|fsk[ -]*)(0|6|12|16|18)', value, re.I)
+    if fsk:
+        return 'FSK ' + fsk.group(1)
+    return value.split('/', 1)[-1].strip()
 
 
 def cleanLeadingZeros(text):

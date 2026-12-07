@@ -179,7 +179,7 @@
                     onleft=309 & onright_cond="Control.IsVisible(325)" & onright=325 & onright_else=306
                 %}
                 {% include template with name="settings" & id=325 & overlay=True & visible="String.IsEmpty(Window.Property(unavailable)) + String.IsEmpty(Window.Property(disable_playback))" %}
-                {% include "includes/media_settings_label.xml.tpl" with id=3250 & button_id=325 & onright=306 %}
+                {% include "includes/media_settings_label.xml.tpl" with id=3250 & visible="Control.HasFocus(325)" & button_id=325 & onright=306 %}
                 <!-- Additional movie actions. -->
                 {% include template with name="more" & id=306 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback))" %}
                 {% include ol with id=3060 & visible="Control.HasFocus(306)" & name="more" &
@@ -237,51 +237,7 @@
             </control>
             {% include "includes/pp_meta_row.xml.tpl" %}
 
-            <control type="grouplist">
-                <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty(Window.Property(ratings.{{ i }})){% endfor %}| !String.IsEmpty(Window.Property(rating.stars))</visible>
-                <posx>61</posx>
-                <posy>{{ vscale(219) }}</posy>
-                <width>708</width>
-                <height>{{ vscale(32) }}</height>
-                <align>left</align>
-                <itemgap>5</itemgap>
-                <orientation>horizontal</orientation>
-                <usecontrolcoords>true</usecontrolcoords>
-                {% for i in range(1, 7) %}
-                <control type="grouplist">
-                    <visible>!String.IsEmpty(Window.Property(ratings.{{ i }}))</visible>
-                    <orientation>horizontal</orientation>
-                    <itemgap>7</itemgap>
-                    <width>145</width>
-                    <height>{{ vscale(32) }}</height>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>1</posy>
-                        <width>40</width>
-                        <height>{{ vscale(30) }}</height>
-                        <texture fallback="script.plex/ratings/other/image.rating.png">$INFO[Window.Property(ratings.{{ i }}.image)]</texture>
-                        <aspectratio align="right">keep</aspectratio>
-                    </control>
-                    <control type="label">
-                        <posy>1</posy>
-                        <width min="1" max="98">auto</width>
-                        <height>{{ vscale(30) }}</height>
-                        <font>font8</font>
-                        <align>left</align>
-                        <aligny>center</aligny>
-                        <textcolor>FFD2CCCE</textcolor>
-                        <label>$INFO[Window.Property(ratings.{{ i }})]</label>
-                    </control>
-                </control>
-                {% endfor %}
-                <control type="image">
-                    <visible>!String.IsEmpty(Window.Property(rating.stars))</visible>
-                    <posy>6</posy>
-                    <width>134</width>
-                    <height>{{ vscale(22) }}</height>
-                    <texture>script.plex/stars/$INFO[Window.Property(rating.stars)].png</texture>
-                </control>
-            </control>
+            {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 %}
             {% block summary %}
                 <control type="textbox">
                     <!-- 813x90 at posy=239, font10 - matching script-plex-recommended.xml.tpl's own

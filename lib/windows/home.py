@@ -3194,7 +3194,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             ('duration', duration and util.durationToShortText(duration.asInt(), noSpaces=True) or ''),
             ('summary', util.summaryForBox(summary, self.HERO_SUMMARY_CHARS, joiner=u' ')),
             ('date', self._heroDate(ds, ds_type)),
-            ('content.rating', rating and str(rating).split('/', 1)[-1] or ''),
+            ('content.rating', util.classificationLabel(rating)),
             # the meta row's fields a hub item has no value for
             ('genres.short', ''),
             ('unavailable', ''),

@@ -181,7 +181,7 @@
                 <height>{{ vscale(30) }}</height>
                 <itemgap>23</itemgap>
                 <orientation>horizontal</orientation>
-                {% for prop in ('duration', 'date', 'genres.short', 'content.rating') %}
+                {% for prop in ('duration', 'date', 'genres.short') %}
                 <control type="label">
                     <visible>String.IsEmpty(Container(400).ListItem.Property(unavailable)) + !String.IsEmpty(Container(400).ListItem.Property({{ prop }}))</visible>
                     <width>auto</width>
@@ -193,6 +193,7 @@
                     <label>$INFO[Container(400).ListItem.Property({{ prop }})]</label>
                 </control>
                 {% endfor %}
+            {% include "includes/classification_badge.xml.tpl" with source="Container(400).ListItem.Property" %}
             </control>
             <!-- the edition pill (includes/pp_meta_row.xml.tpl's): a show's edition, which Plex gives its seasons
                  and episodes too -->
@@ -251,51 +252,7 @@
             </control>
         </control>
 
-        <control type="grouplist">
-            <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty(Container(400).ListItem.Property(ratings.{{ i }})){% endfor %}| !String.IsEmpty(Container(400).ListItem.Property(rating.stars))</visible>
-            <posx>53</posx>
-            <posy>{{ vscale(199) }}</posy>
-            <width>708</width>
-            <height>{{ vscale(32) }}</height>
-            <align>left</align>
-            <itemgap>5</itemgap>
-            <orientation>horizontal</orientation>
-            <usecontrolcoords>true</usecontrolcoords>
-            {% for i in range(1, 7) %}
-            <control type="grouplist">
-                <visible>!String.IsEmpty(Container(400).ListItem.Property(ratings.{{ i }}))</visible>
-                <orientation>horizontal</orientation>
-                <itemgap>7</itemgap>
-                <width>145</width>
-                <height>{{ vscale(32) }}</height>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>1</posy>
-                    <width>40</width>
-                    <height>{{ vscale(30) }}</height>
-                    <texture fallback="script.plex/ratings/other/image.rating.png">$INFO[Container(400).ListItem.Property(ratings.{{ i }}.image)]</texture>
-                    <aspectratio align="right">keep</aspectratio>
-                </control>
-                <control type="label">
-                    <posy>1</posy>
-                    <width min="1" max="98">auto</width>
-                    <height>{{ vscale(30) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFD2CCCE</textcolor>
-                    <label>$INFO[Container(400).ListItem.Property(ratings.{{ i }})]</label>
-                </control>
-            </control>
-            {% endfor %}
-            <control type="image">
-                <visible>!String.IsEmpty(Container(400).ListItem.Property(rating.stars))</visible>
-                <posy>6</posy>
-                <width>134</width>
-                <height>{{ vscale(22) }}</height>
-                <texture>script.plex/stars/$INFO[Container(400).ListItem.Property(rating.stars)].png</texture>
-            </control>
-        </control>
+        {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=210 %}
 
         <control type="textbox">
             <!-- Matches Seasons'/Pre-play's own summary box exactly (position, size, font, color) - was
@@ -312,8 +269,8 @@
             <autoscroll delay="2000" time="2000" repeat="10000">true</autoscroll>
             <label>$INFO[Container(400).ListItem.Property(summary)]</label>
         </control>
-        <!-- The pills have their own line above the episode row, from the hero's left edge to the right inset. -->
-        {% include "includes/media_info_pills.xml.tpl" with posx=53 & posy=425 & row_width=1722 & propref="Container(400).ListItem.Property" %}
+        <!-- Match the movie's stream row at screen x=113, y=510, below the synopsis. -->
+        {% include "includes/media_info_pills.xml.tpl" with posx=53 & posy=365 & row_width=1300 & align_left=True & propref="Container(400).ListItem.Property" %}
 
     </control>
 
@@ -821,7 +778,7 @@
                             onleft=309 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         {% include template with name="settings" & id=305 & overlay=True & visible="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(is.boundary))" %}
-                        {% include "includes/media_settings_label.xml.tpl" with id=3050 & button_id=305 & onright=303 %}
+                        {% include "includes/media_settings_label.xml.tpl" with id=3050 & visible="Control.HasFocus(305)" & button_id=305 & onright=303 %}
                         <!-- Additional actions for the selected episode. -->
                         {% include template with name="more" & id=303 & overlay=True %}
                         {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="more" &

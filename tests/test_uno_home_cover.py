@@ -56,30 +56,20 @@ class HubViewportTest(KodiTestCase):
                     root = render(theme, window)
                     tabs = root.find(".//control[@id='{}']".format(tab_id))
                     self.assertEqual(tabs.findtext('orientation'), 'horizontal')
-                    first = root.find(".//control[@id='7400']")
-                    strip = next(parent for parent in root.iter('control') if first in list(parent))
-                    self.assertEqual((strip.findtext('posx'), strip.findtext('posy')), ('113', '38'))
-                    buttons = strip.findall("control[@type='button']")
-                    self.assertEqual(len(buttons), (4 if tab_id == '320' else 6) * 4)
+                    buttons = [c for c in root.iter('control') if c.get('id', '').isdigit()
+                               and 7400 <= int(c.get('id')) < 7406]
+                    self.assertEqual(len(buttons), 4 if tab_id == '320' else 6)
                     for i, button in enumerate(buttons):
                         self.assertEqual(button.findtext('width'), 'auto')
-                        self.assertEqual(button.findtext('align'), 'center')
-                        self.assertEqual(button.findtext('textoffsetx'), '10')
-                        self.assertIn('ListItemPosition({})'.format(i // 4), button.findtext('label'))
-                        self.assertEqual(button.findall('onclick')[0].text, 'SetFocus({},{})'.format(tab_id, i // 4))
-                    self.assertTrue(first.findtext('texturenofocus').endswith('tab-selected.png'))
-                    selected, both, hover, idle = buttons[:4]
-                    self.assertEqual(selected.find('texturenofocus').get('colordiffuse'), 'FFE5A00D')
-                    self.assertEqual(both.find('texturenofocus').get('colordiffuse'), 'FFFFCD60')
-                    self.assertEqual([b.findtext('textcolor') for b in buttons[:4]],
-                                     ['F2FFFFFF', 'FFFFFFFF', 'FFFFFFFF', 'B3FFFFFF'])
-                    self.assertTrue(hover.findtext('texturenofocus').endswith('tab-hover.png'))
-                    self.assertEqual(idle.findtext('texturenofocus'), '-')
-                    for b, current, focus in [(selected, True, False), (both, True, True),
-                                              (hover, False, True), (idle, False, False)]:
-                        visible = b.findall('visible')
-                        self.assertEqual(visible[1].text.startswith('!String.IsEmpty'), current)
-                        self.assertEqual(visible[2].text.startswith('[Control.HasFocus'), focus)
+                        self.assertEqual(button.findtext('onclick'), 'SetFocus({},{})'.format(tab_id, i))
+                        slot = next(c for c in root.iter('control') if button in list(c))
+                        layers = slot.find("control[@type='group']").findall('control')
+                        self.assertEqual(len(layers), 4)
+                        self.assertFalse(any(c.find('visible') is not None for c in layers))
+                        self.assertIsNone(layers[0].find('animation'))
+                        self.assertTrue(layers[1].findtext('texturenofocus').endswith('tab-selected.png'))
+                        self.assertTrue(layers[2].findtext('texturenofocus').endswith('tab-hover.png'))
+                        self.assertEqual(layers[3].find('texturenofocus').get('colordiffuse'), 'FFFFCD60')
 
     def test_rows_use_the_hero_baseline_without_a_clipping_parent(self):
         for theme, anchor in [('uno', 486), ('uno-compact', 396)]:

@@ -131,51 +131,7 @@
         </control>
         {% include "includes/pp_meta_row.xml.tpl" %}
 
-        <control type="grouplist">
-            <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty(Window.Property(ratings.{{ i }})){% endfor %}| !String.IsEmpty(Window.Property(rating.stars))</visible>
-            <posx>61</posx>
-            <posy>{{ vscale(219) }}</posy>
-            <width>708</width>
-            <height>{{ vscale(32) }}</height>
-            <align>left</align>
-            <itemgap>5</itemgap>
-            <orientation>horizontal</orientation>
-            <usecontrolcoords>true</usecontrolcoords>
-            {% for i in range(1, 7) %}
-            <control type="grouplist">
-                <visible>!String.IsEmpty(Window.Property(ratings.{{ i }}))</visible>
-                <orientation>horizontal</orientation>
-                <itemgap>7</itemgap>
-                <width>145</width>
-                <height>{{ vscale(32) }}</height>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>1</posy>
-                    <width>40</width>
-                    <height>{{ vscale(30) }}</height>
-                    <texture fallback="script.plex/ratings/other/image.rating.png">$INFO[Window.Property(ratings.{{ i }}.image)]</texture>
-                    <aspectratio align="right">keep</aspectratio>
-                </control>
-                <control type="label">
-                    <posy>1</posy>
-                    <width min="1" max="98">auto</width>
-                    <height>{{ vscale(30) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFD2CCCE</textcolor>
-                    <label>$INFO[Window.Property(ratings.{{ i }})]</label>
-                </control>
-            </control>
-            {% endfor %}
-            <control type="image">
-                <visible>!String.IsEmpty(Window.Property(rating.stars))</visible>
-                <posy>6</posy>
-                <width>134</width>
-                <height>{{ vscale(22) }}</height>
-                <texture>script.plex/stars/$INFO[Window.Property(rating.stars)].png</texture>
-            </control>
-        </control>
+        {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 %}
 
         <!-- posx=61, not the old 376: no poster to clear any more, matching the rest of this column. -->
         {% include "includes/wl_availability.xml.tpl" with posx=61 %}

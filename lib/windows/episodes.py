@@ -1806,7 +1806,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         # mli.setProperty('related.header', 'Related Shows')
         mli.setProperty('year', video.year)
-        mli.setProperty('content.rating', video.contentRating.split('/', 1)[-1])
+        mli.setProperty('content.rating', util.classificationLabel(video.contentRating) if self.hasSeasonTabs else video.contentRating.split('/', 1)[-1])
         mli.setProperty('genre', self.genre)
         mli.setProperty('genres.short', self.shortGenres)
         # the show's edition, which Plex gives each episode too: the uno meta row's pill

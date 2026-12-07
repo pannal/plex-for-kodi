@@ -195,6 +195,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         self.setProperty('duration', duration and util.durationToText(duration) or '')
         self.setProperty('info', '')
         self.setProperty('date', self.mediaItem.year)
+        if self.seasonTabsControl is not None:
+            self.setProperty('content.rating', util.classificationLabel(getattr(self.mediaItem, 'contentRating', '')))
         self.setSeasonCount()
         self.setBoolProperty('disable_playback', self.fromWatchlist)
         # Plex's "played" (every episode played): a re-watch in progress keeps the tick
