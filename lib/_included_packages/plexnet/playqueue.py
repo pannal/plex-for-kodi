@@ -12,6 +12,12 @@ from . import signalsmixin
 from six.moves import range
 
 
+# What a video play queue's items are sent without: the cast and crew lists and the like, which nothing reads from a
+# queue's items - the player takes their Media, chapters, markers, Guids (Trakt), images and colours, all still sent,
+# and an item reloaded as it plays is reloaded whole. Half the size: 497 kB to 230 kB for 21 films.
+VIDEO_QUEUE_EXCLUDED = 'Role,Director,Writer,Producer,Collection,Similar,Review,Country,Label,Field,CommonSenseMedia'
+
+
 class AudioUsage(object):
     def __init__(self, skipsPerHour, playQueueId):
         self.HOUR = 3600
@@ -114,6 +120,34 @@ def createLocalPlayQueue(item, children, contentType, options):
     pass
 
 
+def queueSourcePath(path):
+    """A directory path as createRemotePlayQueue() sends it in a queue's uri, a few params renamed to the PQ spec, and
+    so as PMS hands it back in the queue's playQueueSourceURI (PlayQueue.sourcePath)."""
+    if "/search" in path:
+        return path
+
+    convert = {
+        'type': "sourceType",
+        'unwatchedLeaves': "unwatched"
+    }
+    for key in convert:
+        regex = re.compile(r"(?i)([?&])" + key + "=")
+        # r"\1": "\1" is chr(1), which swallowed the ? or & matched and put a control character in its place
+        path = regex.sub(r"\1" + convert[key] + "=", path)
+    return path
+
+
+def sameQueueSource(a, b):
+    """Whether two queue source paths name the same container: an album's /children lists its tracks, so a queue of
+    it is the album's."""
+    if not a or not b:
+        return False
+
+    def strip(p):
+        return p[:-len('/children')] if p.endswith('/children') else p
+    return strip(a) == strip(b)
+
+
 class PlayQueueFactory(object):
     def getContentType(self, item):
         if item.isMusicOrDirectoryItem():
@@ -211,6 +245,8 @@ class PlayQueue(signalsmixin.SignalsMixin):
 
         self.canceled = False
         self.responded = False
+        # a failed answer (an error status, or none at all): ends waitForInitialization()
+        self.failed = False
         self.initialized = False
 
         self.composite = plexobjects.PlexValue('', parent=self)
@@ -220,6 +256,18 @@ class PlayQueue(signalsmixin.SignalsMixin):
             self.options.includeRelated = True
         elif self.type == "photo":
             self.setRepeat(True)
+
+    @property
+    def sourcePath(self):
+        """The path this queue was built from, from PMS's playQueueSourceURI: "/library/metadata/31785" for an album,
+        queued as a directory or an item. '' for a playlist's queue or one that hasn't answered yet."""
+        if self.container is None:
+            return ''
+        uri = self.container.get('playQueueSourceURI') or ''
+        for kind in ('/directory/', '/item/'):
+            if kind in uri:
+                return six.moves.urllib.parse.unquote(uri.split(kind, 1)[1])
+        return ''
 
     def get(self, name):
         return getattr(self, name, plexobjects.PlexValue('', parent=self))
@@ -232,7 +280,7 @@ class PlayQueue(signalsmixin.SignalsMixin):
         start = time.time()
         timeout = util.TIMEOUT
         util.DEBUG_LOG('Waiting for playQueue to initialize...')
-        while not self.canceled and not self.initialized:
+        while not self.canceled and not self.initialized and not self.failed:
             if not self.responded and time.time() - start > timeout:
                 util.DEBUG_LOG('PlayQueue timed out wating for initialization')
                 return self.initialized
@@ -256,6 +304,7 @@ class PlayQueue(signalsmixin.SignalsMixin):
 
         if wait:
             self.responded = False
+            self.failed = False
             self.initialized = False
         # We refresh our play queue if the caller insists or if we only have a
         # portion of our play queue loaded. In particular, this means that we don't
@@ -479,6 +528,12 @@ class PlayQueue(signalsmixin.SignalsMixin):
 
             if itemsChanged:
                 self.trigger("items.changed", just_added=justAdded)
+        else:
+            # an error status, or no answer at all, is still a response: without this, waitForInitialization() saw
+            # responded set and spun until canceled
+            util.WARN_LOG('playQueue: {0} request failed (status {1})',
+                          getattr(context, 'requestType', None), response.getStatus())
+            self.failed = True
 
     def isWindowed(self):
         return (not self.isLocal() and (self.totalSize > self.windowSize or self.forcedWindow))
@@ -487,14 +542,28 @@ class PlayQueue(signalsmixin.SignalsMixin):
         if self.isRepeatOne:
             return True
 
-        if not self.allowSkipNext and -1 < list(self.items()).index(self.current()) < (len(list(self.items())) - 1):  # TODO: Was 'or' - did change cause issues?
-            return self.isRepeat and not self.isWindowed()
-
-        return True
+        items = list(self.items())
+        current = self.current()
+        # no current item yet (between a track starting and the queue catching up): nothing to skip to
+        if current is None or current not in items:
+            return False
+        if items.index(current) < len(items) - 1:
+            return True
+        # On the last item held, only two things can follow: more of the queue the server hasn't sent yet, or a wrap
+        # to the top with repeat-all. This keyed off allowSkipNext, which is position-independent, and answered True
+        # on the last item: Next stayed live and clicking it got Kodi's "cannot find a next item" banner.
+        return self.isWindowed() or self.isRepeat
 
     def hasPrev(self):
-        # return self.allowSkipPrev or self.items().index(self.current()) > 0
-        return list(self.items()).index(self.current()) > 0
+        items = list(self.items())
+        current = self.current()
+        if current is None or current not in items:
+            return False
+        if items.index(current) > 0:
+            return True
+        # hasNext()'s mirror: on the first item, repeat-all wraps backwards to the last (Kodi's
+        # CPlayListPlayer::PlayPrevious does), and a windowed queue has more before it on the server
+        return self.isWindowed() or self.isRepeat
 
     def next(self):
         if self.isRepeatOne:
@@ -578,6 +647,9 @@ class PlayQueue(signalsmixin.SignalsMixin):
 
         includeChapters = self.options.get('includeChapters') is not None and self.options.includeChapters or 1
         request.addParam("includeChapters", str(includeChapters))
+
+        if self.type == "video":
+            request.addParam("excludeElements", VIDEO_QUEUE_EXCLUDED)
 
     def __repr__(self):
         return (
@@ -703,16 +775,7 @@ def createRemotePlayQueue(item, contentType, options, args, use_async=True, meth
 
         util.DEBUG_LOG("playQueue path: " + str(path))
 
-        if "/search" not in path:
-            # Convert a few params to the PQ spec
-            convert = {
-                'type': "sourceType",
-                'unwatchedLeaves': "unwatched"
-            }
-
-            for key in convert:
-                regex = re.compile(r"(?i)([?&])" + key + "=")
-                path = regex.sub("\1" + convert[key] + "=", path)
+        path = queueSourcePath(path)
 
         util.DEBUG_LOG("playQueue path: " + str(path))
         uri = uri + itemType + "/" + six.moves.urllib.parse.quote_plus(path)
