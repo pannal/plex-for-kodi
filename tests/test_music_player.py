@@ -30,6 +30,9 @@ class Key:
     def __eq__(self, other):
         return self.action_id == other
 
+    # Reproduce Kodi 22 RC1 comparing Action objects to integer constants.
+    __ne__ = __eq__
+
     def getId(self):
         return self.action_id
 
