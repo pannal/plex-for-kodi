@@ -237,9 +237,10 @@
             </control>
             {% include "includes/pp_meta_row.xml.tpl" %}
 
-            {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 %}
+            {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 & ratings_id=7850 %}
             {% block summary %}
                 <control type="textbox">
+                    <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
                     <!-- 813x90 at posy=239, font10 - matching script-plex-recommended.xml.tpl's own
                          summary box exactly (bumped from 708x90/posy=233/font12 on request, for
                          consistency between the two screens). Right edge (112+813=925 on screen) now

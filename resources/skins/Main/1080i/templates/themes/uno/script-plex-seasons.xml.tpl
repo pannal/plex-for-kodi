@@ -18,6 +18,9 @@
          header_anim above) is separate and stays - it only has to clear a 135px header. -->
     <animation effect="slide" end="0,{{ vscale(-95) }}" time="200" tween="quadratic" easing="out" condition="!String.IsEmpty(Window.Property(on.extras))">Conditional</animation>
 
+    <!-- Reclaim the unused logo height while the show's text-only header is on screen. -->
+    <animation effect="slide" end="0,{{ vscale(-36) }}" time="200" tween="quadratic" easing="out" condition="String.IsEmpty(Window.Property(clear.logo)) + String.IsEmpty(Window.Property(on.extras))">Conditional</animation>
+
     <!-- Slide right while the sidebar rail is expanded (focused), matching Home/Library/Pre-play/Episodes -->
     <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
 
@@ -97,17 +100,9 @@
              script-plex-episodes.xml.tpl's header block comment) instead of being duplicated at two
              x-offsets and switched by hide.poster's own <visible>. -->
         <control type="label">
-            <!-- font45_title, not font45; height=61, not the old 109 (on request, matching Artist's
-                 own title control - script-plex-artist.xml.tpl). posy=48, not 0: aligny=bottom
-                 anchors text to the box's own BOTTOM edge, so shrinking height by 48px (109-61) while
-                 leaving posy alone would have pulled the text up 48px and left dead space below it,
-                 between the new bottom edge and the metadata row underneath (tuned against the old
-                 109-tall box's own bottom) - moving posy down by that same 48px keeps the bottom
-                 edge (and the text anchored to it) exactly where it was. width=660, not the old 616
-                 (on request, matching Episodes' own copy of this control). -->
             <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>61</posx>
-            <posy>{{ vscale(48) }}</posy>
+            <posy>{{ vscale(84) }}</posy>
             <width>660</width>
             <height>{{ vscale(61) }}</height>
             <font>font45_title</font>
@@ -131,65 +126,68 @@
         </control>
         {% include "includes/pp_meta_row.xml.tpl" %}
 
-        {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 %}
+        {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 & ratings_id=7850 %}
 
         <!-- posx=61, not the old 376: no poster to clear any more, matching the rest of this column. -->
         {% include "includes/wl_availability.xml.tpl" with posx=61 %}
-        <control type="textbox">
-            <!-- Matches Pre-play's own summary box exactly - single fixed position, no more poster-
-                 shown/poster-hidden slide. -->
-            <posx>61</posx>
-            <posy>{{ vscale(265) }}</posy>
-            <width>813</width>
-            <height>{{ vscale(90) }}</height>
-            <font>font10</font>
-            <align>left</align>
-            <textcolor>FFD2CCCE</textcolor>
-            <shadowcolor>66000000</shadowcolor>
-            <scrolltime>200</scrolltime>
-            <autoscroll delay="2000" time="2000" repeat="10000">true</autoscroll>
-            <label>$INFO[Window.Property(summary)]</label>
-        </control>
-        <!-- Invisible click/focus target laid directly over the summary textbox above - textboxes
-             have no click or focus of their own in Kodi, so this is a separate button control sized
-             and positioned to match it exactly, wired to summaryButtonClicked() (SUMMARY_BUTTON_ID,
-             subitems.py) - same recipe as Artist's own copy (script-plex-artist.xml.tpl), which this
-             was ported from. Blank label (matches themed_button.xml.tpl's own convention) so nothing
-             draws over the textbox's real text. texturenofocus/texturefocus both "-" (explicit none,
-             not just omitted - Kodi otherwise falls back to its own default button look) - the focus
-             highlight itself is the separate image below instead, not this control's own texture, so
-             it can be sized bigger than the actual hit area. -->
-        <control type="button" id="350">
-            <!-- No target when there's no summary to open: an enabled button over empty space
-                 is a focus stop in the middle of the header that opens a blank popup. Every nav tag
-                 routing through it carries the same condition, so the chain closes up instead of
-                 dead-ending on a control that isn't there. -->
-            <visible>!String.IsEmpty(Window.Property(summary))</visible>
-            <posx>61</posx>
-            <posy>{{ vscale(265) }}</posy>
-            <width>813</width>
-            <height>{{ vscale(90) }}</height>
-            <onup condition="Control.IsVisible(205)">205</onup>
-            <onup>200</onup>
-            <!-- A Discover show with the Watchlist off has no button in the row: past it -->
-            <ondown condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled))">400</ondown>
-            <ondown>300</ondown>
-            <onleft>9000</onleft>
-            <label> </label>
-            <texturenofocus>-</texturenofocus>
-            <texturefocus>-</texturefocus>
-        </control>
-        <!-- Focus highlight for 350 above, kept as its own image rather than that button's own
-             texturefocus so it can extend 5px past the button's own hit area on every side, matching
-             Artist's own copy. -->
-        <control type="image">
-            <visible>Control.HasFocus(350)</visible>
-            <posx>56</posx>
-            <posy>{{ vscale(272) }}</posy>
-            <width>823</width>
-            <height>{{ vscale(100) }}</height>
-            <colordiffuse>33FFFFFF</colordiffuse>
-            <texture border="10">script.plex/white-square-rounded.png</texture>
+        <control type="group">
+            <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
+            <control type="textbox">
+                <!-- Matches Pre-play's own summary box exactly - single fixed position, no more poster-
+                     shown/poster-hidden slide. -->
+                <posx>61</posx>
+                <posy>{{ vscale(265) }}</posy>
+                <width>813</width>
+                <height>{{ vscale(90) }}</height>
+                <font>font10</font>
+                <align>left</align>
+                <textcolor>FFD2CCCE</textcolor>
+                <shadowcolor>66000000</shadowcolor>
+                <scrolltime>200</scrolltime>
+                <autoscroll delay="2000" time="2000" repeat="10000">true</autoscroll>
+                <label>$INFO[Window.Property(summary)]</label>
+            </control>
+            <!-- Invisible click/focus target laid directly over the summary textbox above - textboxes
+                 have no click or focus of their own in Kodi, so this is a separate button control sized
+                 and positioned to match it exactly, wired to summaryButtonClicked() (SUMMARY_BUTTON_ID,
+                 subitems.py) - same recipe as Artist's own copy (script-plex-artist.xml.tpl), which this
+                 was ported from. Blank label (matches themed_button.xml.tpl's own convention) so nothing
+                 draws over the textbox's real text. texturenofocus/texturefocus both "-" (explicit none,
+                 not just omitted - Kodi otherwise falls back to its own default button look) - the focus
+                 highlight itself is the separate image below instead, not this control's own texture, so
+                 it can be sized bigger than the actual hit area. -->
+            <control type="button" id="350">
+                <!-- No target when there's no summary to open: an enabled button over empty space
+                     is a focus stop in the middle of the header that opens a blank popup. Every nav tag
+                     routing through it carries the same condition, so the chain closes up instead of
+                     dead-ending on a control that isn't there. -->
+                <visible>!String.IsEmpty(Window.Property(summary))</visible>
+                <posx>61</posx>
+                <posy>{{ vscale(265) }}</posy>
+                <width>813</width>
+                <height>{{ vscale(90) }}</height>
+                <onup condition="Control.IsVisible(205)">205</onup>
+                <onup>200</onup>
+                <!-- A Discover show with the Watchlist off has no button in the row: past it -->
+                <ondown condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled))">400</ondown>
+                <ondown>300</ondown>
+                <onleft>9000</onleft>
+                <label> </label>
+                <texturenofocus>-</texturenofocus>
+                <texturefocus>-</texturefocus>
+            </control>
+            <!-- Focus highlight for 350 above, kept as its own image rather than that button's own
+                 texturefocus so it can extend 5px past the button's own hit area on every side, matching
+                 Artist's own copy. -->
+            <control type="image">
+                <visible>Control.HasFocus(350)</visible>
+                <posx>56</posx>
+                <posy>{{ vscale(260) }}</posy>
+                <width>823</width>
+                <height>{{ vscale(100) }}</height>
+                <colordiffuse>33FFFFFF</colordiffuse>
+                <texture border="10">script.plex/white-square-rounded.png</texture>
+            </control>
         </control>
     </control>
 
@@ -211,29 +209,8 @@
                 <animation effect="fade" start="0" end="100" time="200" reversible="true">VisibleChange</animation>
                 <visible>!String.IsEmpty(Window.Property(initialized))</visible>
                 <defaultcontrol>302</defaultcontrol>
-                <!-- Sits above the season row on request, not below (matching Episodes' original
-                     button-row-under-carousel order, which this used to share).
-                     63, not the old 22: the button icons were re-cropped from an 180x145 padded canvas
-                     down to a tight 80x80 one (see context.py's own comment on the 70x70/itemgap-0 box
-                     re-tune), shrinking the box from 152x121 to 70x70 - old absolute glyph center-x was
-                     52(group 50's own posx, matches pre_play's own tuned value)+22+76.4(play.png's
-                     opaque center, scaled into the old 152-wide box)=150.4; the outer offset (52)
-                     cancels out of the equation, so the new posx is just
-                     22+76.4-35.44(same glyph center, scaled into the new 70-wide box)=62.96.
-                     25, not the old plain 0: the glyph is roughly vertically centered within its own
-                     box on both the old and new icon crops (see context.py's own comment), so shrinking
-                     the box from a fixed top edge (posy) pulls the centered glyph upward with it, same
-                     as it does for Episodes'/PrePlay's own button rows (their own posy comments derive
-                     +25 too) - this row's old 0 never had that compensation baked in only because there
-                     was nothing else it needed to line up against, not because the icon crop doesn't
-                     affect it the same way. Live-confirmed: leaving this at 0 (even after reverting the
-                     height below back to a generous, non-trimming value) still left the row sitting
-                     visibly too high - height was a red herring, this was the actual cause.
-                     145, not 82: kept as the generous, non-trimming box Episodes'/PrePlay's own button
-                     rows already use (200/145, both already much bigger than any button's own 70-tall
-                     render) rather than the old tight trim (82, later 58) - unrelated to the posy fix
-                     above, just not worth re-attempting now that the actual cause is understood. -->
-                <posx>63</posx>
+                <!-- Align the focus pill with the synopsis and the first season cover. -->
+                <posx>53</posx>
                 <posy>{{ vscale(25) }}</posy>
                 <width>1000</width>
                 <height>{{ vscale(145) }}</height>

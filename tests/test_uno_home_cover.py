@@ -86,6 +86,18 @@ class HubViewportTest(KodiTestCase):
             row = next(c for c in root.iter('control') if c.find("control[@id='500']") is not None)
             self.assertEqual(row.findtext('posy'), '447')
 
+    def test_detail_action_pills_align_with_the_content_column(self):
+        for theme in ('uno', 'uno-compact'):
+            for window in ('episodes', 'seasons', 'pre_play', 'pre_play-wl'):
+                root = render(theme, window)
+                row = root.find(".//control[@id='300']")
+                origin = int(root.find(".//control[@id='50']/posx").text)
+                self.assertEqual(origin + int(row.findtext('posx')) + 8, 113)
+                if window == 'seasons':
+                    target = root.find(".//control[@id='350']")
+                    highlight = next(c for c in root.iter('control') if c.findtext('visible') == 'Control.HasFocus(350)' and c.get('type') == 'image')
+                    self.assertEqual(int(target.findtext('posy')) - int(highlight.findtext('posy')), 5)
+
     def test_rows_use_the_hero_baseline_without_a_clipping_parent(self):
         for theme, anchor in [('uno', 486), ('uno-compact', 396)]:
             with self.subTest(theme=theme):

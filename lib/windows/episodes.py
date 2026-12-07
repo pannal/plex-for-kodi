@@ -595,6 +595,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if self.closing:
             return
 
+        if self.hasSeasonTabs and not self.initialized:
+            if not self.hadUserInteraction and self.episodeListControl.getSelectedItem():
+                kodigui.waitForVisibility(self.EPISODE_LIST_ID, amount=2)
+                if not self.hadUserInteraction:
+                    self.setCondFocusId(self.EPISODE_LIST_ID)
+            return
+
         if not self.fromWatchlist:
             selected = self.episodeListControl.getSelectedItem()
             if selected:
@@ -853,7 +860,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             elif action == xbmcgui.ACTION_PREV_ITEM:
                 self.prev()
 
-            if action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT):
+            if (action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT)
+                    or (self.hasSeasonTabs and action == xbmcgui.ACTION_MOVE_UP)):
                 self.hadUserInteraction = True
 
             if action == xbmcgui.ACTION_MOVE_UP and controlID in (self.EPISODE_LIST_ID, self.SEASONS_LIST_ID):

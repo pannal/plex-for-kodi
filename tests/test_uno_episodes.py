@@ -127,6 +127,20 @@ class SummaryTest(KodiTestCase):
 
 
 class RowDimTest(KodiTestCase):
+    def test_fresh_episode_focus_uses_the_selected_card(self):
+        win = window()
+        win.closing = win.initialized = win.hadUserInteraction = False
+        win.hasSeasonTabs = True
+        win.episodeListControl = mock.Mock()
+        win.setCondFocusId = mock.Mock()
+        win.selectPlayButton()
+        win.setCondFocusId.assert_called_once_with(win.EPISODE_LIST_ID)
+        win.episodeListControl.selectItem.assert_not_called()
+        win.setCondFocusId.reset_mock()
+        win.hadUserInteraction = True
+        win.selectPlayButton()
+        win.setCondFocusId.assert_not_called()
+
     def test_returning_to_the_episode_header_clears_all_scroll_offsets(self):
         win = window()
         win.hasSeasonTabs = True

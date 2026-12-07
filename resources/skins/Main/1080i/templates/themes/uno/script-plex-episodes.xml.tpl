@@ -632,13 +632,8 @@
                          tag stays the harmless "usually right" fallback, Info being the actual first
                          child only when Play/Resume/Restart are all hidden, e.g. mid-load). -->
                     <defaultcontrol always="true">301</defaultcontrol>
-                    <!-- 63, not the old 22: same re-derivation as this block's own posy comment above,
-                         applied to x instead of y - old absolute glyph center-x was
-                         60(group 50's own posx)+22+76.4(play.png's opaque center, scaled into the old
-                         152-wide box)=158.4; the outer offset (60) cancels out of the equation, so the
-                         new posx is just 22+76.4-35.44(same glyph center, scaled into the new 70-wide
-                         box)=62.96 - still matching pre_play's own no-poster button row x position. -->
-                    <posx>63</posx>
+                    <!-- The focus pill begins 8 units inside the first icon cell. -->
+                    <posx>45</posx>
                     <posy>0</posy>
                     <width>1000</width>
                     <height>{{ vscale(200) }}</height>

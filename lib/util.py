@@ -54,7 +54,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 DEF_THEME = "uno"
 MODERN_2027_THEMES = (DEF_THEME, "uno-compact")
-THEME_VERSION = 144
+THEME_VERSION = 145
 
 UI_INTERVAL = 1 / float(addonSettings.uiWaitRate)
 
