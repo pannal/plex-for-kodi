@@ -32,6 +32,17 @@ class StartLockTest(KodiTestCase):
         stock = SingleInstance("pm4k").lockfile
         self.assertNotEqual(own, stock)
 
+    def test_a_second_invocation_in_kodis_process_waits_for_the_owner(self):
+        from tendo_singleton import SingleInstance, SingleInstanceException
+
+        with tempfile.TemporaryDirectory() as directory:
+            lock = os.path.join(directory, 'addon.lock')
+            with SingleInstance(lockfile=lock):
+                with self.assertRaises(SingleInstanceException), SingleInstance(lockfile=lock):
+                    self.fail('Duplicate launch acquired the start lock')
+            with SingleInstance(lockfile=lock):
+                self.assertTrue(os.path.isfile(lock))
+
     def test_the_stock_addon_keeps_its_lock_name(self):
         self.assertEqual(kodi_util.instanceLockName("script.plexmod"), "pm4k")
 
