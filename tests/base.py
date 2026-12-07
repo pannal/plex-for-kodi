@@ -8,6 +8,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import xbmc
 import xbmcplugin
@@ -40,6 +41,19 @@ def ensure_plex_interface():
     import lib.plex  # noqa: F401
     from plexnet import util as pnUtil
     return pnUtil.INTERFACE
+
+
+class Modern2027TestCase(object):
+    """Mixed into a KodiTestCase for the Modern (2027) theme: the screens' template probes (windowutils.hasControl(), the colour
+    panel) ask their window only under a theme with templates of its own."""
+
+    def setUp(self):
+        super(Modern2027TestCase, self).setUp()
+        from lib.windows import kodigui
+
+        patcher = mock.patch.object(kodigui, "themeShipsTemplates", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
 
 class KodiTestCase(unittest.TestCase):

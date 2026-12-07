@@ -19,6 +19,23 @@ class OptionsDialog(kodigui.BaseDialog):
 
     DEFAULT_ID = 1001
 
+    # The Modern (2027) theme's frame (fitFrame()), in the template's skin pixels: 640 wide; the heading's 66; the message's
+    # lines of font10, 28 apart - up to 12, then it scrolls; 20; the answers' 55; 20
+    FRAME_GROUP_ID = 200
+    FRAME_BACKDROP_ID = 201
+    FRAME_SHADOW_ID = 202
+    # the answers' grouplist (100) sits in this plain group: Kodi's Python can't fetch a grouplist
+    BUTTONS_GROUP_ID = 203
+    MESSAGE_ID = 300
+    FRAME_WIDTH = 640
+    HEADING = 66
+    LINE_HEIGHT = 28
+    # the message box reaches this far past its last line, so a g or y on it keeps its tail
+    DESCENDER_ROOM = 4
+    MAX_LINES = 12
+    GAP = 20
+    BUTTONS = 55
+
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
         self.header = kwargs.get('header')
@@ -47,6 +64,9 @@ class OptionsDialog(kodigui.BaseDialog):
         if self.button0:
             self.setProperty('button.0', self.button0)
 
+        if kodigui.themeShipsTemplates():
+            # the Modern (2027) theme's box, sized and placed before it's shown (initialized)
+            self.fitFrame()
         self.setBoolProperty('initialized', True)
 
         if not self.delayButtons:
@@ -59,6 +79,28 @@ class OptionsDialog(kodigui.BaseDialog):
             self._close_timer = Timer(self.closeTimeout, self.doClose)
             self._close_timer.start()
 
+
+    def fitFrame(self):
+        """The Modern (2027) theme's box: the message box as tall as the message's lines, the answers under it and the panel and
+        shadow round both, centred on the screen. No message (an action's confirm, its heading alone), no message box:
+        the answers straight under the heading."""
+        if (self.info or '').strip():
+            lines = max(1, min(util.wrappedLines(self.info), self.MAX_LINES))
+            message = lines * self.LINE_HEIGHT
+            gap = self.GAP
+        else:
+            message = gap = 0
+        height = self.HEADING + message + gap + self.BUTTONS + self.GAP
+        try:
+            self.getControl(self.MESSAGE_ID).setHeight(util.vscalei(message + self.DESCENDER_ROOM) if message else 0)
+            self.getControl(self.BUTTONS_GROUP_ID).setPosition(20, util.vscalei(self.HEADING + message + gap))
+            self.getControl(self.FRAME_BACKDROP_ID).setHeight(util.vscalei(height))
+            self.getControl(self.FRAME_SHADOW_ID).setHeight(util.vscalei(height + 80))
+            self.getControl(self.FRAME_GROUP_ID).setPosition((self.width - self.FRAME_WIDTH) // 2,
+                                                             util.vscalei((self.height - height) // 2))
+        except (RuntimeError, SystemError) as e:
+            # the template's start, a one-line message, stays
+            util.LOG('OptionsDialog: no frame controls to fit: {}', e)
 
     def setup_buttons(self):
         self.setProperty('enable_buttons', '1')
