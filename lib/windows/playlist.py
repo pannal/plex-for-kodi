@@ -99,7 +99,7 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         ChunkRequestTask.WINDOW = self
 
     def onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSummary()
         self.playlistListControl = kodigui.ManagedControlList(self, self.PLAYLIST_LIST_ID, 5)
         self.setProperties()
@@ -350,7 +350,7 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def setProperties(self):
         if self.hasPanel():
-            # the uno theme's colour panel alone, no hero art: the composite is the cover
+            # the Modern (2027) theme's colour panel alone, no hero art: the composite is the cover
             self.updatePanelFrom(self.playlist)
             self.windowSetBackground('')
         else:
@@ -402,7 +402,7 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         return mli
 
     def noteArtShape(self, poster):
-        """Sets playlist.mixed once the rows have shown both a film's poster and 16:9 art: the uno theme then moves
+        """Sets playlist.mixed once the rows have shown both a film's poster and 16:9 art: the Modern (2027) theme then moves
         the poster rows' text to the 16:9 rows' column, so the list's text lines up."""
         if poster:
             if self.seenPoster:

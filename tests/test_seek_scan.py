@@ -113,7 +113,7 @@ class HoldDetectorTest(unittest.TestCase):
 
     def test_the_hold_comes_before_the_first_seek_step(self):
         # a default repeat delay (0.5s), then the slowest repeats that still make a hold
-        from lib.windows.seekdialog_uno import UnoSeekDialog as SeekDialog
+        from lib.windows.seekdialog_modern2027 import Modern2027SeekDialog as SeekDialog
         step = HoldDetector.HOLD_SPAN / HoldDetector.HOLD_REPEATS - 1e-6
         times = [0.0, 0.5] + [0.5 + step * (i + 1) for i in range(HoldDetector.HOLD_REPEATS)]
         self.assertEqual(self.taps(times)[-1], 'hold')

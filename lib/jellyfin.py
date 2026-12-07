@@ -1,6 +1,6 @@
 """
 JM4K's Jellyfin session: server storage, UDP discovery, server picker, Quick Connect and password
-sign-in on Uno's sign-in card, multi-user session persistence, and start-up into Home.
+sign-in on PM4K's sign-in card, multi-user session persistence, and start-up into Home.
 Stored addresses always keep the normalized URL the user typed or the UDP sender IP from discovery,
 never /System/Info/Public's LocalAddress (which can be an unreachable Docker bridge IP).
 """
@@ -99,7 +99,7 @@ def _fillInFoundServer(window):
 
 
 def deviceIdentity():
-    """This Kodi as Jellyfin sees it: Uno's client UUID (created on first run) and Kodi's device name."""
+    """This Kodi as Jellyfin sees it: PM4K's client UUID (created on first run) and Kodi's device name."""
     name = xbmc.getInfoLabel('System.FriendlyName') or 'Kodi'
     return ClientIdentity('JellyMod', util.ADDON.getAddonInfo('version'), name, pnUtil.X_PLEX_IDENTIFIER)
 

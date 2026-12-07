@@ -24,7 +24,7 @@ def split2len(s, n):
 def formatMediaDetails(video, leading_newlines=0, hide_chapter_names=False, split_at=44):
     """
     A video's technical details - its files and parts (name, size, duration), each stream (video, audio, subtitles),
-    chapters, markers - or '' when it has none: InfoWindow's, under its summary, and the uno theme's media details
+    chapters, markers - or '' when it has none: InfoWindow's, under its summary, and the Modern (2027) theme's media details
     popup's (MediaDetailsDialog). split_at: a file name has no spaces to wrap at, so it's split at that many
     characters of its text box's width (the popup's 590; InfoWindow's 950 takes 74). hide_chapter_names: an episode
     the spoiler settings cover.
@@ -191,7 +191,7 @@ class InfoWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
 
 
 class MediaDetailsDialog(kodigui.BaseDialog):
-    """The uno theme's media details popup (Info, on pre-play and the episodes screen): formatMediaDetails() in a
+    """The Modern (2027) theme's media details popup (Info, on pre-play and the episodes screen): formatMediaDetails() in a
     scrolling box, where PM4K's own theme opens the full-screen InfoWindow."""
     xmlFile = 'script-plex-media_details_dialog.xml'
     path = util.ADDON.getAddonInfo('path')
@@ -226,7 +226,7 @@ def showMediaDetails(video, hide_chapter_names=False):
 
 
 class SummaryDialog(kodigui.BaseDialog):
-    """The uno theme's summary popup: a title (and, for an episode, its own name under it) over the whole summary,
+    """The Modern (2027) theme's summary popup: a title (and, for an episode, its own name under it) over the whole summary,
     opened from the summary box's button (windowutils.UtilMixin.showFullSummary())."""
     xmlFile = 'script-plex-artist_info_dialog.xml'
     path = util.ADDON.getAddonInfo('path')

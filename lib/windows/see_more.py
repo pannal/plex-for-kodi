@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-The uno theme's "See more" grids (Plex Uno's): every item behind a Home row's See more pill, in that row's own tile,
+The Modern (2027) theme's "See more" grids (Plex Uno's): every item behind a Home row's See more pill, in that row's own tile,
 under the row's title, with the grid's own caption lines (grid_labels.py). On collection.BoundedGridWindow: a plain grid
 beside the sidebar, no sort or filter. A subclass per tile shape, each its own template (see_more.xml.tpl's children).
 

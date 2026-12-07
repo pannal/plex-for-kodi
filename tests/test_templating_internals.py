@@ -151,8 +151,8 @@ class PrepareTemplateDataTest(KodiTestCase):
 
     def test_context_can_render_parent_and_child_in_either_order(self):
         ctx = self.context()
-        self.assertTrue(prepare_template_data('uno-compact', ctx)['theme']['compact_hubs'])
-        self.assertFalse(prepare_template_data('uno', ctx)['theme']['compact_hubs'])
+        self.assertTrue(prepare_template_data('modern-2027-compact', ctx)['theme']['compact_hubs'])
+        self.assertFalse(prepare_template_data('modern-2027', ctx)['theme']['compact_hubs'])
 
 
 class FilterTest(KodiTestCase):

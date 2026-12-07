@@ -1,5 +1,5 @@
 """
-The signed-in Silo account (silonet.account.SiloAccount) as Uno's screens use plexapp.ACCOUNT: household profiles
+The signed-in Silo account (silonet.account.SiloAccount) as PM4K's screens use plexapp.ACCOUNT: household profiles
 as home users (GET /api/v2/profiles), the acting profile's name and lock, switching profiles with a PIN
 (POST /api/v2/profiles/{id}/verify-pin), a PIN session or the login session ending, and signing out.
 """

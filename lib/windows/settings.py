@@ -522,8 +522,8 @@ class KeySetting(BasicSetting):
             ak = actions.ActionKey(int(code))
             return ak
 
-# the uno theme's video player (seekdialog_uno.py): its spoiler option hides previews rather than blurring them
-UNO_PLAYER = kodigui.themeShipsTemplates()
+# the Modern (2027) theme's video player (seekdialog_modern2027.py): its spoiler option hides previews rather than blurring them
+MODERN2027_PLAYER = kodigui.themeShipsTemplates()
 
 
 class Settings(object):
@@ -767,8 +767,8 @@ class Settings(object):
                         ('modern-dotted', T(32986, 'Modern (dotted)')),
                         ('modern-colored', T(32989, 'Modern (colored)')),
                         ('classic', T(32987, 'Classic')),
-                        ('uno', T(35400, 'Modern (2027)')),
-                        ('uno-compact', T(35440, 'Modern (2027) Compact')),
+                        ('modern-2027', T(35400, 'Modern (2027)')),
+                        ('modern-2027-compact', T(35440, 'Modern (2027) Compact')),
                         #('custom', T(32988, 'Custom')),
                     ), theme_relevant=True
                 ).description(
@@ -874,17 +874,17 @@ class Settings(object):
                         ('no_unwatched_episode_titles', T(33012, '')),
                         ('blur_images', T(33706, '')),
                         ('blur_resume_images', T(33707, '')),
-                        # stored as blur_chapters, its name when it blurred them: the uno theme's player hides the
+                        # stored as blur_chapters, its name when it blurred them: the Modern (2027) theme's player hides the
                         # previews and covers the chapter images, PM4K's blurs them
-                        ('blur_chapters', T(35190, 'Hide preview thumbnails and chapter images') if UNO_PLAYER
+                        ('blur_chapters', T(35190, 'Hide preview thumbnails and chapter images') if MODERN2027_PLAYER
                          else T(33081, '')),
                         ('hide_summary', T(33708, '')),
                         ('hide_ratings', T(33705, '')),
                     )
-                ).description(T(35193, "") if UNO_PLAYER else T(33007, "")).optionDescriptions({
+                ).description(T(35193, "") if MODERN2027_PLAYER else T(33007, "")).optionDescriptions({
                     'no_unwatched_episode_titles': T(35192, ''),
                     'blur_chapters': T(35191, ''),
-                } if UNO_PLAYER else {}),
+                } if MODERN2027_PLAYER else {}),
                 MultiOptionsSetting(
                     'spoilers_allowed_genres2', T(33016, ''),
                     ["Reality", "Game Show", "Documentary", "Sport"],
@@ -1743,7 +1743,7 @@ def showQualityDialog(video):
 
 class SettingsPickerDialog(dialog.SelectDialog):
     """
-    The add-on's Settings in the uno theme, as pickers (script-plex-settings_picker.xml.tpl): the option picker beside
+    The add-on's Settings in the Modern (2027) theme, as pickers (script-plex-settings_picker.xml.tpl): the option picker beside
     the sidebar - the sections, a section's settings over them and a setting's values over those (SettingsPickers) -
     with the focused row's description (its 'description' property) in a panel to the right, as tall as its text.
     on_context: called with the focused row's choice on Stop or the context menu (a key setting's clear), returning
@@ -1857,7 +1857,7 @@ class SettingsPickerDialog(dialog.SelectDialog):
 
 class SettingsPickers(object):
     """
-    The add-on's Settings in the uno theme (openWindow()): a picker of the sections, a section's settings over it,
+    The add-on's Settings in the Modern (2027) theme (openWindow()): a picker of the sections, a section's settings over it,
     and a setting's values over that, each Back to the one under it. A setting's row: its name over its value, ticked
     when it's a switch that's on, a chevron when it opens a picker of values. A change is saved as it's made, and each
     picker under it shows it on return. The server type's hidden sections and settings stay hidden, as in the
@@ -2041,7 +2041,7 @@ class SettingsPickers(object):
 
 def openWindow():
     if kodigui.themeShipsTemplates():
-        # the uno theme's settings pickers, beside the sidebar
+        # the Modern (2027) theme's settings pickers, beside the sidebar
         SettingsPickers().show()
         return
     w = SettingsWindow.open()

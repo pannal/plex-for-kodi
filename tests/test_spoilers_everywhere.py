@@ -1,5 +1,5 @@
 """
-The "No TV spoilers" options on the playlist screen and in the uno theme's Search grid, as on the Episodes screen: an
+The "No TV spoilers" options on the playlist screen and in the Modern (2027) theme's Search grid, as on the Episodes screen: an
 unwatched episode's title reads "[Spoilers removed]" ("No unplayed episode titles") and its still is blurred ("Blur
 images"). A watched one shows as it is.
 """

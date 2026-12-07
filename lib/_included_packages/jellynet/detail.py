@@ -382,7 +382,7 @@ def mediaElement(item_id, source, item_duration_ms=0):
             )
         )
 
-    # Embedded subtitles before external so Uno's embedded position matches Kodi's embedded track order
+    # Embedded subtitles before external so PM4K's embedded position matches Kodi's embedded track order
     embedded_subs = [(pos, s) for pos, s in sub_streams if not s.get('IsExternal')]
     external_subs = [(pos, s) for pos, s in sub_streams if s.get('IsExternal')]
     used_sub_indices = set()

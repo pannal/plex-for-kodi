@@ -4,7 +4,7 @@ episode its season's, or its show's when the season has none - not its own - whe
 (the user, 2026-10-09); an album its cover's, and a track its album's cover's (2026-10-23); anything
 else its own. From Plex Uno.
 
-Only where a panel uses them (enabled()): the uno theme draws the panel, PM4K's themes don't, and only Plex servers
+Only where a panel uses them (enabled()): the Modern (2027) theme draws the panel, PM4K's themes don't, and only Plex servers
 make colours for an image - Silo and Jellyfin have no /services/ultrablur, so their items keep their own.
 
 Albums: Plex makes an album's UltraBlurColors from its background art, which an album inherits from

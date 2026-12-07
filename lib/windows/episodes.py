@@ -212,7 +212,7 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.show_.getRelated(offset=offset, limit=amount)
 
 
-# The uno theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
+# The Modern (2027) theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
 class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
     pass
 
@@ -301,7 +301,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 self.EXTRA_LIST_ID: self.extraListControl,
                 self.RELATED_LIST_ID: self.relatedListControl}
 
-    # the uno theme's season tabs, in place of PM4K's row of the other seasons (useSeasonTabs())
+    # the Modern (2027) theme's season tabs, in place of PM4K's row of the other seasons (useSeasonTabs())
     SEASON_TABS_LIST_ID = 205
     hasSeasonTabs = False
 
@@ -320,12 +320,12 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     OPTIONS_BUTTON_ID = 303
     INFO_BUTTON_ID = 304
     SETTINGS_BUTTON_ID = 305
-    # the uno theme's Resume and Restart, in place of Play for a part-watched episode;
+    # the Modern (2027) theme's Resume and Restart, in place of Play for a part-watched episode;
     # 318/319, the ids its media info pills (310-322) leave free
     RESUME_BUTTON_ID = 318
     RESTART_BUTTON_ID = 319
-    # off until __init__ decides (the uno theme): PM4K's row
-    unoButtons = False
+    # off until __init__ decides (the Modern (2027) theme): PM4K's row
+    modern2027Buttons = False
     MEDIA_BUTTON_ID = 307
 
     SEASONS_CONTROL_ATTR = "seasonsListControl"
@@ -343,8 +343,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.parentList = kwargs.get('parentList')
         self.cameFrom = kwargs.get('came_from')
         self.fromWatchlist = kwargs.get('from_watchlist')
-        # the uno theme's button row (Resume/Restart)
-        self.unoButtons = kodigui.themeShipsTemplates()
+        # the Modern (2027) theme's button row (Resume/Restart)
+        self.modern2027Buttons = kodigui.themeShipsTemplates()
         self.directlyFromWatchlist = kwargs.get('directly_from_watchlist')
         self.is_watchlisted = kwargs.get('is_watchlisted', False)
         self.startOver = kwargs.get('start_over')
@@ -434,7 +434,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     @busy.dialog(delay_time=2.5)
     def _onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.episodeListControl = kodigui.ManagedControlList(self, self.EPISODE_LIST_ID, 5)
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
 
@@ -590,7 +590,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.initialized = True
 
     def selectPlayButton(self):
-        """Where a season opens, once its selected episode has loaded: Play, or the uno theme's episode list (its
+        """Where a season opens, once its selected episode has loaded: Play, or the Modern (2027) theme's episode list (its
         button row a Down away below it). Never once the user has moved."""
         if self.closing:
             return
@@ -605,7 +605,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not self.fromWatchlist:
             selected = self.episodeListControl.getSelectedItem()
             if selected:
-                if self.unoButtons:
+                if self.modern2027Buttons:
                     if not self.hadUserInteraction:
                         self.setCondFocusId(self.EPISODE_LIST_ID)
                     return
@@ -1001,7 +1001,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         return False
 
     def useSeasonTabs(self):
-        """The uno theme's season tabs (205) stand in for PM4K's row of the other seasons (401): the seasons list is
+        """The Modern (2027) theme's season tabs (205) stand in for PM4K's row of the other seasons (401): the seasons list is
         whichever the template has."""
         if windowutils.hasControl(self, self.SEASON_TABS_LIST_ID):
             self.hasSeasonTabs = True
@@ -1042,13 +1042,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.seasonsListControl.setSelectedItemByPos(current)
 
     def goToShow(self):
-        """The show's screen, from the uno theme's Show tab."""
+        """The show's screen, from the Modern (2027) theme's Show tab."""
         self.cameFrom = "show"
         self.processCommand(opener.open(self.show_.ratingKey, came_from=self.season.ratingKey,
                                         server=self.show_.server))
 
     def episodeSummaryClicked(self):
-        """The uno theme's summary popup: the selected episode's summary (as shown, so spoiler settings apply), under
+        """The Modern (2027) theme's summary popup: the selected episode's summary (as shown, so spoiler settings apply), under
         the show's title and the episode's."""
         mli = self.episodeListControl.getSelectedItem()
         if not mli:
@@ -1129,7 +1129,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.manuallySelectedSeason = False
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
-        # the uno theme's dim below the episodes (the episode row is this screen's own content)
+        # the Modern (2027) theme's dim below the episodes (the episode row is this screen's own content)
         self.setRowFocused(401 < controlID < 500)
 
         # we allow hidden focus on the play button when we're in multiple video files mode. in that case focus the
@@ -1325,7 +1325,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         episode = mli.dataSource
 
         if kodigui.themeShipsTemplates():
-            # the uno theme's media details popup: the screen behind shows the rest
+            # the Modern (2027) theme's media details popup: the screen behind shows the rest
             info.showMediaDetails(episode, hide_chapter_names=self.noTitles and self.hideSpoilers(episode))
             return
 
@@ -1353,7 +1353,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def episodeListClicked(self, force_episode=None, from_auto_play=False, force_resume_menu=False,
                            start_over=False, resume_now=False):
-        """resume_now: the uno theme's Resume - an episode with a resume point resumes, without asking. start_over:
+        """resume_now: the Modern (2027) theme's Resume - an episode with a resume point resumes, without asking. start_over:
         Restart."""
 
         if self._returnRefreshFailed and not from_auto_play:
@@ -1821,7 +1821,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         mli.setProperty('content.rating', util.classificationLabel(video.contentRating) if self.hasSeasonTabs else video.contentRating.split('/', 1)[-1])
         mli.setProperty('genre', self.genre)
         mli.setProperty('genres.short', self.shortGenres)
-        # the show's edition, which Plex gives each episode too: the uno meta row's pill
+        # the show's edition, which Plex gives each episode too: the Modern (2027) meta row's pill
         mli.setProperty('edition', u'{0}'.format(video.get('editionTitle') or ''))
         self.populateRatings(video, mli, hide_ratings=self.hideSpoilers(video) and self.noRatings)
 
@@ -1893,7 +1893,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if view_offset:
             mli.setProperty('remainingTime', T(33615,
                                                "{time} left").format(time=video._remainingTimeString(view_offset)))
-            # the uno theme's Resume/Restart in place of Play (getPlayButtonID()), Resume's label its time left
+            # the Modern (2027) theme's Resume/Restart in place of Play (getPlayButtonID()), Resume's label its time left
             mli.setBoolProperty('in.progress', True)
             mli.setProperty('resume.timeleft', T(33615, "{time} left").format(
                 time=util.remainingTimeToShortText(video.duration.asInt() - view_offset)))
@@ -2036,7 +2036,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.fillEpisodeSeasons(self.show_, update=True, seasons=seasons)
 
     def getPlayButtonID(self, mli, base=None):
-        if self.unoButtons:
+        if self.modern2027Buttons:
             # one button row: Resume, not Play, for a part-watched episode (base - the still-loading Play - first)
             if not base and mli.getProperty('in.progress'):
                 base = self.RESUME_BUTTON_ID

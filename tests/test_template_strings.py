@@ -1,6 +1,6 @@
 """
 Every string a template names ($ADDON[<add-on> <id>]) exists in en_gb's strings.po: a missing one shows an empty label
-(the uno theme's pre-play button pills once did).
+(the Modern (2027) theme's pre-play button pills once did).
 """
 
 import os
@@ -14,16 +14,16 @@ TEMPLATES = os.path.join(REPO_ROOT, 'resources', 'skins', 'Main', '1080i', 'temp
 
 
 class TemplateStringsTest(KodiTestCase):
-    def test_gem_windows_render_valid_addon_strings(self):
+    def test_modern2027_windows_render_valid_addon_strings(self):
         target = self.mktemp()
         engine = make_engine(target)
         # A renamed installation must also look up its own labels.
         engine.context['core']['addon_id'] = 'script.gemtest'
-        engine.apply('uno', lambda *args: None)
+        engine.apply('modern-2027', lambda *args: None)
         with open(os.path.join(LANGUAGE_DIR, 'resource.language.en_gb', 'strings.po'), encoding='utf-8') as fp:
             known = set(re.findall(r'msgctxt "#(\d+)"', fp.read()))
 
-        for name in engine.templates_for('uno'):
+        for name in engine.templates_for('modern-2027'):
             root = ET.parse(os.path.join(target, 'script-plex-{}.xml'.format(name)))
             with self.subTest(window=name):
                 for text in root.getroot().itertext():

@@ -45,7 +45,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         903: 'show',
         904: 'artist',
         905: 'photo',
-        # the uno theme's type buttons
+        # the Modern (2027) theme's type buttons
         911: 'all',
         912: 'movie',
         913: 'show',
@@ -96,7 +96,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
         windowutils.UtilMixin.__init__(self)
-        # episodes' titles and stills in the uno theme's grid (episodeSpoilers())
+        # episodes' titles and stills in the Modern (2027) theme's grid (episodeSpoilers())
         SpoilersMixin.__init__(self)
         self.parentWindow = kwargs.get('parent_window')
         self.sectionID = kwargs.get('section_id')
@@ -113,8 +113,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         pass  # the sidebar's Search entry, on Search already
 
     def onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
-        # no item to take colours from: the uno theme's neutral colour panel
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        # no item to take colours from: the Modern (2027) theme's neutral colour panel
         self.setNeutralPanel()
         self.hubControls = self.hubLists()
         self.historyList = kodigui.ManagedControlList(self, self.HISTORY_LIST_ID, self.MAX_HISTORY_ITEMS + 1)
@@ -148,7 +148,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                     return
             elif action == xbmcgui.ACTION_CONTEXT_MENU and len(self.hubControls) == 1 \
                     and self.getFocusId() == self.hubControls[0].controlID:
-                # the uno grid: Open from, for a card with copies or versions (openFrom())
+                # the Modern (2027) grid: Open from, for a card with copies or versions (openFrom())
                 if self.openFrom():
                     return
             elif action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_UP):
@@ -250,7 +250,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                     with self._resultsLock:
                         if request is not self._searchRequest or not self.isActive or self._closing:
                             return
-                    # the uno theme's one grid: one card per title, collections as themselves
+                    # the Modern (2027) theme's one grid: one card per title, collections as themselves
                     hubs = dedupeResults(resolveCollections(dropShowNameEpisodes(hubs, query)))
             with self._resultsLock:
                 current = request is self._searchRequest and self.isActive and not self._closing
@@ -398,7 +398,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                 self.isActive = False
 
     def openFrom(self):
-        """The uno grid's context menu on a card with more than one copy (dedupeResults()) or version: which to open -
+        """The Modern (2027) grid's context menu on a card with more than one copy (dedupeResults()) or version: which to open -
         a row for each version of each copy, its library and quality, the copy then opened with that version chosen
         (copies.chooseVersion()). True if it was one."""
         if len(self.hubControls) != 1:
@@ -416,7 +416,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         return True
 
     def hubLists(self):
-        """The result lists the template has: a row per type from 2100 up (PM4K's own), or the one grid (the uno
+        """The result lists the template has: a row per type from 2100 up (PM4K's own), or the one grid (the Modern (2027)
         theme's)."""
         lists = []
         for i in range(self.SEARCH_HUB_COUNT):
@@ -464,7 +464,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
     def showHubs(self, hubs):
         self.clearHubs()
         self.opaqueBackground(on=False)
-        # the uno theme's type buttons: shown once the search has found anything it can show, whichever type is
+        # the Modern (2027) theme's type buttons: shown once the search has found anything it can show, whichever type is
         # chosen - one with nothing for this query can still be changed
         self.setBoolProperty('has.results', any(h.size.asInt() > 0 and (h.type in self.HUBMAP or h.type in self.GRID_HUBMAP) for h in hubs))
 
@@ -492,16 +492,16 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         else:
             self.setProperty('no.results', '1')
 
-    # Result types only the uno theme's grid shows (showGrid()): a search's collections, resolved
+    # Result types only the Modern (2027) theme's grid shows (showGrid()): a search's collections, resolved
     # (resolveCollections()), under their library's kind of type button
     GRID_HUBMAP = {'collection': {'type': 'poster'}}
 
-    # Each art shape's size on the uno theme's result cards (art.type)
+    # Each art shape's size on the Modern (2027) theme's result cards (art.type)
     ART_SIZES = {'poster': (133, 200), 'square': (133, 133), 'circle': (133, 133), 'ar16x9': (133, 75)}
 
     def showGrid(self, hubs, allowed):
         # allowed: the type button's types, a collection's library kind among them (its librarySectionType)
-        """The uno theme's one grid: every type's results in the rows' order, those the type button allows. Whether
+        """The Modern (2027) theme's one grid: every type's results in the rows' order, those the type button allows. Whether
         it found any."""
         items = []
         for hub in hubs:
@@ -544,7 +544,7 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         if opts or redo:
             mli.setThumbnailImage(episode.get('thumb').asTranscodedImageURL(*size, **opts))
 
-    # A result's type, last on the line under its title in the uno theme's grid (typeLine())
+    # A result's type, last on the line under its title in the Modern (2027) theme's grid (typeLine())
     TYPE_NAMES = {
         'movie': (35144, 'Movie'),
         'show': (32456, 'Show'),

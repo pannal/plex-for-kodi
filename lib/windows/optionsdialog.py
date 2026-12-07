@@ -22,7 +22,7 @@ class OptionsDialog(kodigui.BaseDialog):
 
     DEFAULT_ID = 1001
 
-    # The uno theme's frame (fitFrame()), in the template's skin pixels: 640 wide; the heading's 66; the message's
+    # The Modern (2027) theme's frame (fitFrame()), in the template's skin pixels: 640 wide; the heading's 66; the message's
     # lines of font10, 28 apart - up to 12, then it scrolls; 20; the answers' 55; 20
     FRAME_GROUP_ID = 200
     FRAME_BACKDROP_ID = 201
@@ -68,7 +68,7 @@ class OptionsDialog(kodigui.BaseDialog):
             self.setProperty('button.0', self.button0)
 
         if kodigui.themeShipsTemplates():
-            # the uno theme's box, sized and placed before it's shown (initialized)
+            # the Modern (2027) theme's box, sized and placed before it's shown (initialized)
             self.fitFrame()
         self.setBoolProperty('initialized', True)
 
@@ -84,7 +84,7 @@ class OptionsDialog(kodigui.BaseDialog):
 
 
     def fitFrame(self):
-        """The uno theme's box: the message box as tall as the message's lines, the answers under it and the panel and
+        """The Modern (2027) theme's box: the message box as tall as the message's lines, the answers under it and the panel and
         shadow round both, centred on the screen. No message (an action's confirm, its heading alone), no message box:
         the answers straight under the heading."""
         if (self.info or '').strip():

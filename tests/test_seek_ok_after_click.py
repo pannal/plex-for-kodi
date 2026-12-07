@@ -16,11 +16,11 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from kodi_six import xbmcgui  # noqa: E402
-from lib.windows import seekdialog_uno as seekdialog  # noqa: E402
+from lib.windows import seekdialog_modern2027 as seekdialog  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 
-SeekDialog = seekdialog.UnoSeekDialog
+SeekDialog = seekdialog.Modern2027SeekDialog
 
 
 class Action(object):

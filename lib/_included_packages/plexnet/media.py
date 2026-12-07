@@ -411,7 +411,7 @@ class Role(MediaTag):
                                         # social links: [{'source': 'instagram', 'sourceTitle': 'Instagram', 'id':
                                         # handle, 'url': profile}]
                                         result['external'] = [dict(ext.attrib) for ext in elem.findall('External')]
-                                        # the 2:3 portrait the uno theme's person screen shows: the same photo as
+                                        # the 2:3 portrait the Modern (2027) theme's person screen shows: the same photo as
                                         # thumb, framed wider
                                         result['coverPoster'] = next(
                                             (img.get('url') for img in elem.findall('Image')
@@ -635,7 +635,7 @@ class Role(MediaTag):
             credit_type: None to return all credit groups, or a string like
                          'actor', 'director', 'producer' to filter to one group.
             titled: with credit_type None, each group as (type_name, title, credits) - title being
-                    Discover's own name for it ('Appearances' for 'appeared'), as the uno theme's
+                    Discover's own name for it ('Appearances' for 'appeared'), as the Modern (2027) theme's
                     filmography screen shows it.
 
         Returns:

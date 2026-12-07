@@ -7,9 +7,9 @@ class RatingsMixin(object):
     MAX_RATINGS = 6
 
     def populateRatings(self, video, ref, hide_ratings=False):
-        gem = util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES
+        modern2027 = util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES
         keys = ['rating.stars', 'rating', 'rating.image', 'rating2', 'rating2.image']
-        if gem:
+        if modern2027:
             for i in range(1, self.MAX_RATINGS + 1):
                 keys.extend(('ratings.{0}'.format(i), 'ratings.{0}.image'.format(i)))
         ref.setProperties(keys, '')
@@ -40,7 +40,7 @@ class RatingsMixin(object):
             if value:
                 store(key, value, image)
 
-        if gem:
+        if modern2027:
             def priority(rating):
                 source = rating.image.split('://', 1)[0]
                 if source == 'imdb':

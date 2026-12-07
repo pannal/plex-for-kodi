@@ -171,7 +171,7 @@ class SiloMovieDetailTest(KodiTestCase):
         self.assertEqual([w.tag for w in movie.writers], ['Mark L. Smith'])
         self.assertEqual([p.tag for p in movie.producers], ['Frank Marshall'])
 
-    def test_ratings_with_icons_uno_has(self):
+    def test_ratings_with_icons_modern2027_has(self):
         movie = self.reloaded()
 
         self.assertEqual(

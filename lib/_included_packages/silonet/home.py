@@ -1,5 +1,5 @@
 """
-Silo's home rows as Uno's Home reads them: each section of GET /api/v2/home/layout becomes a Plex <Hub> element whose
+Silo's home rows as PM4K's Home reads them: each section of GET /api/v2/home/layout becomes a Plex <Hub> element whose
 children are the <Video>/<Directory> elements plexnet builds tiles from (plexlibrary.Hub). The first rows come with
 the layout (include_items), the rest from /api/v2/home/sections/{id}/items. Images stay Silo's relative
 /api/v2/artwork paths, which SiloServer.buildUrl() makes absolute for Kodi.

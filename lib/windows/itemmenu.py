@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-The uno theme's item menu (Plex Uno's): the menu key on a grid tile - the library grid's (LibraryWindow.itemOptions())
+The Modern (2027) theme's item menu (Plex Uno's): the menu key on a grid tile - the library grid's (LibraryWindow.itemOptions())
 and the Collection and folder screens' (collection.BoundedGridWindow.itemMenu()) - in the option picker, headed by the
 item:
 - a film, show, season or episode: Mark Played/Unplayed - or Remove from watchlist on the Watchlist's grid - and Go To

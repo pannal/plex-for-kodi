@@ -1,5 +1,5 @@
 """
-JellyfinServer: the server object Uno's plexnet object model and screens talk to.
+JellyfinServer: the server object PM4K's plexnet object model and screens talk to.
 query() translates Plex paths into Jellyfin API calls as Plex-shaped XML so plexnet's classes
 keep working. Paths not mapped yet return an empty <MediaContainer size="0"/> and log once per path.
 """

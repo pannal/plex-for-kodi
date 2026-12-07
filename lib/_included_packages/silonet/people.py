@@ -1,5 +1,5 @@
 """
-A person from Silo, as Uno's person screen asks for them: their details (Role.getDetails(): /library/people/<id>)
+A person from Silo, as PM4K's person screen asks for them: their details (Role.getDetails(): /library/people/<id>)
 from GET /api/v2/catalog/people/{id}, and their titles in the libraries (lib/windows/person.py libraryFilmography():
 /library/people/<id>/media) from the catalog's person source, GET /api/v2/catalog?source=person&person_id=<id>, every
 page. The id is Silo's person id, which each cast and crew member carries as its id and tagKey (silonet.detail).

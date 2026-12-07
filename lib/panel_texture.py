@@ -1,6 +1,6 @@
 # coding=utf-8
 """
-The uno theme's colour panel (includes/background_panel.xml.tpl): the whole panel as one small generated texture,
+The Modern (2027) theme's colour panel (includes/background_panel.xml.tpl): the whole panel as one small generated texture,
 which Kodi stretches over the screen with bilinear filtering. One opaque draw, and the falloff is code rather than a
 mask asset.
 

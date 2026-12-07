@@ -1,5 +1,5 @@
 """
-lib/silo.py signIn(): the sign-in card (Uno's PIN window): the server's name and address, a username and password, and
+lib/silo.py signIn(): the sign-in card (PM4K's PIN window): the server's name and address, a username and password, and
 Silo's sign-in code and link, until a password sign-in works or someone approves the code.
 """
 

@@ -1,5 +1,5 @@
 # coding=utf-8
-"""A "See more" grid tile's caption lines, by its row and its item (Plex Uno's, the uno theme's See more grids,
+"""A "See more" grid tile's caption lines, by its row and its item (Plex Uno's, the Modern (2027) theme's See more grids,
 see_more.py). The rows keep their own captions; these are the grid's only.
 
 lines(base, item) -> Lines(line1, line2, line3, rating): base is the row's identifier without its

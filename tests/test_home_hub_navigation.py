@@ -99,7 +99,7 @@ class LoadingMoreTest(NavigationTestCase):
 
         self.assertEqual(self.extended(), [])
 
-    def test_under_the_uno_theme_it_loads_the_next_page_too(self):
+    def test_under_the_modern2027_theme_it_loads_the_next_page_too(self):
         self.win.hasRail = True
         control = self.row(3, more=True)
 

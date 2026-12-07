@@ -41,7 +41,7 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.mediaItem.getRelated(offset=offset, limit=amount)
 
 
-# The uno theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
+# The Modern (2027) theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
 class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
     pass
 
@@ -76,7 +76,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                 self.EXTRA_LIST_ID: self.extraListControl,
                 self.RELATED_LIST_ID: self.relatedListControl}
 
-    # the uno theme's season tabs over the screen (fillSeasonTabs())
+    # the Modern (2027) theme's season tabs over the screen (fillSeasonTabs())
     SEASON_TABS_LIST_ID = 205
     seasonTabsControl = None
 
@@ -124,7 +124,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         TasksMixin.doClose(self)
 
     def onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSummary()
         self.focusPlayButton()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
@@ -221,7 +221,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         genres = [g.tag for g in self.mediaItem.genres()][:3]
         self.setProperty('info', u' / '.join(genres))
         self.setProperty('genres.short', u', '.join(genres[:2]))
-        # a show's edition, the uno meta row's pill
+        # a show's edition, the Modern (2027) meta row's pill
         self.setProperty('edition', u'{0}'.format(self.mediaItem.get('editionTitle') or ''))
 
         if self.fromWatchlist and not self.wl_availability:
@@ -413,7 +413,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
     def hubFocusTier(self, controlID):
         """hub.focus for a row's list: the row's place from the top, which the template's slides key on - from 1 at
-        the season row in the uno theme's template (the one with season tabs), from 0 in PM4K's."""
+        the season row in the Modern (2027) theme's template (the one with season tabs), from 0 in PM4K's."""
         return controlID - (399 if self.seasonTabsControl is not None else 400)
 
     def toggleWatched(self, item, state=None, **kw):
@@ -516,14 +516,14 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                                         server=server, is_watchlisted=is_watchlisted, **kw))
 
     def setSeasonCount(self):
-        """season.count, the uno theme's header line: "3 Seasons"."""
+        """season.count, the Modern (2027) theme's header line: "3 Seasons"."""
         count = self.mediaItem.childCount
         words = (T(34006, '{} season') if int(count or 0) == 1 else T(34003, '{} seasons')).format(count).split(' ')
         words[-1] = words[-1].capitalize()
         self.setProperty('season.count', ' '.join(words))
 
     def fillSeasonTabs(self):
-        """The uno theme's season tabs: this screen's own (Show, marked current), then a tab per season in the row."""
+        """The Modern (2027) theme's season tabs: this screen's own (Show, marked current), then a tab per season in the row."""
         if self.seasonTabsControl is None:
             return
         items = [kodigui.ManagedListItem(T(35058, 'Show'))]
@@ -845,7 +845,7 @@ class ArtistWindow(ShowWindow):
     RELATED_LIST_ID = 401
     POPULAR_TRACKS_LIST_ID = 402
 
-    # the uno theme's rows under Albums, one per album type: (Artist attribute, list id, header property, string)
+    # the Modern (2027) theme's rows under Albums, one per album type: (Artist attribute, list id, header property, string)
     ALBUM_TYPE_ROWS = (
         ('liveAlbums', 404, 'live_albums.header', 35066, 'Live Albums'),
         ('compilationAlbums', 405, 'compilation_albums.header', 35067, 'Compilations'),
@@ -854,10 +854,10 @@ class ArtistWindow(ShowWindow):
         ('demoAlbums', 408, 'demo_albums.header', 35070, 'Demos'),
         ('remixAlbums', 409, 'remix_albums.header', 35071, 'Remixes'),
     )
-    # hub.focus by row, top to bottom, in the uno theme (its rows' slides key on it): Popular Tracks comes first
+    # hub.focus by row, top to bottom, in the Modern (2027) theme (its rows' slides key on it): Popular Tracks comes first
     HUB_FOCUS_TIERS = {402: 1, 400: 2, 404: 3, 405: 4, 406: 5, 407: 6, 408: 7, 409: 8, 401: 9}
 
-    hasTypeRows = False  # the template has Popular Tracks and a row per album type (the uno theme)
+    hasTypeRows = False  # the template has Popular Tracks and a row per album type (the Modern (2027) theme)
 
     def backResetRows(self):
         # no Roles or Extras here; the albums are one row among others, not the screen's main selection
@@ -869,7 +869,7 @@ class ArtistWindow(ShowWindow):
         return rows
 
     def onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSummary()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
@@ -936,7 +936,7 @@ class ArtistWindow(ShowWindow):
         self.processCommand(opener.handleOpen(musicplayer.MusicPlayerWindow, track=mli.dataSource, playlist=pl))
 
     def updatePopularPlayingHere(self, *args, **kwargs):
-        """popular.playing.here: the music playing comes from the Popular Tracks. The uno theme's rows need it as well
+        """popular.playing.here: the music playing comes from the Popular Tracks. The Modern (2027) theme's rows need it as well
         as the track's id, so a popular track playing from its album isn't marked as playing here."""
         self.setBoolProperty('popular.playing.here', player.PLAYER.isPlayingAudioFrom(self.mediaItem.popularTracksKey))
 
@@ -973,7 +973,7 @@ class ArtistWindow(ShowWindow):
         self.setProperty('artist.title', self.mediaItem.title)
         genres = u' / '.join([g.tag for g in util.removeDups(self.mediaItem.genres())][:6])
         self.setProperty('artist.genre', genres)
-        # the uno theme's rows keep the server's order (fillAlbumRow()); PM4K's one row merges every type, by year
+        # the Modern (2027) theme's rows keep the server's order (fillAlbumRow()); PM4K's one row merges every type, by year
         self.fillAlbumRow(self.subItemListControl, albums, by_year=not self.hasTypeRows)
 
     def fillAlbumRow(self, control, albums, by_year=False):
@@ -995,7 +995,7 @@ class ArtistWindow(ShowWindow):
         control.addItems(items)
 
     def fillTypeRows(self):
-        """The uno theme's rows: one per album type, and the Popular Tracks, each with its album under it."""
+        """The Modern (2027) theme's rows: one per album type, and the Popular Tracks, each with its album under it."""
         for attr, cid, _header, _string, _default in self.ALBUM_TYPE_ROWS:
             self.fillAlbumRow(self.albumTypeListControls[cid], getattr(self.mediaItem, attr))
 

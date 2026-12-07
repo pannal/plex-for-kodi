@@ -32,10 +32,10 @@ class ThemeTemplateOverridesTest(KodiTestCase):
         write(os.path.join(self.tpl, "script-plex-a.xml.tpl"), 'base-a {% include "includes/part.xml.tpl" %}')
         write(os.path.join(self.tpl, "script-plex-b.xml.tpl"), "base-b")
         write(os.path.join(self.tpl, "includes", "part.xml.tpl"), "base-part")
-        theme = os.path.join(self.tpl, "themes", "uno")
-        write(os.path.join(theme, "script-plex-b.xml.tpl"), 'uno-b {% include "includes/part.xml.tpl" %}')
-        write(os.path.join(theme, "includes", "part.xml.tpl"), "uno-part")
-        write(os.path.join(theme, "script-plex-c.xml.tpl"), "uno-only-c")
+        theme = os.path.join(self.tpl, "themes", "modern-2027")
+        write(os.path.join(theme, "script-plex-b.xml.tpl"), 'modern-2027-b {% include "includes/part.xml.tpl" %}')
+        write(os.path.join(theme, "includes", "part.xml.tpl"), "modern-2027-part")
+        write(os.path.join(theme, "script-plex-c.xml.tpl"), "modern-2027-only-c")
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -45,7 +45,7 @@ class ThemeTemplateOverridesTest(KodiTestCase):
         from lib.templating.context import TEMPLATE_CONTEXTS
 
         context = dict(TEMPLATE_CONTEXTS)
-        context["themes"] = dict(TEMPLATE_CONTEXTS["themes"], uno={"INHERIT": "modern-colored"})
+        context["themes"] = dict(TEMPLATE_CONTEXTS["themes"], modern2027={"INHERIT": "modern-colored"})
         engine = make_engine(self.out, template_dir=self.tpl, context=context)
         engine.apply(theme, lambda *args: None)
         result = {}
@@ -56,24 +56,24 @@ class ThemeTemplateOverridesTest(KodiTestCase):
         return result
 
     def test_theme_templates_and_includes_win_over_base(self):
-        out = self.rendered("uno")
-        self.assertEqual(out["script-plex-a.xml"], "base-a uno-part")
-        self.assertEqual(out["script-plex-b.xml"], "uno-b uno-part")
+        out = self.rendered("modern-2027")
+        self.assertEqual(out["script-plex-a.xml"], "base-a modern-2027-part")
+        self.assertEqual(out["script-plex-b.xml"], "modern-2027-b modern-2027-part")
 
     def test_child_inherits_windows_and_can_override_an_include(self):
-        write(os.path.join(self.tpl, 'themes', 'uno-compact', 'includes', 'part.xml.tpl'), 'compact-part')
-        out = self.rendered('uno-compact')
-        self.assertEqual(out['script-plex-b.xml'], 'uno-b compact-part')
-        self.assertEqual(out['script-plex-c.xml'], 'uno-only-c')
+        write(os.path.join(self.tpl, 'themes', 'modern-2027-compact', 'includes', 'part.xml.tpl'), 'compact-part')
+        out = self.rendered('modern-2027-compact')
+        self.assertEqual(out['script-plex-b.xml'], 'modern-2027-b compact-part')
+        self.assertEqual(out['script-plex-c.xml'], 'modern-2027-only-c')
 
     def test_templates_only_in_the_theme_are_compiled(self):
-        self.assertEqual(self.rendered("uno")["script-plex-c.xml"], "uno-only-c")
+        self.assertEqual(self.rendered("modern-2027")["script-plex-c.xml"], "modern-2027-only-c")
 
     def test_templates_for_lists_what_apply_writes(self):
         from lib.templating.context import TEMPLATE_CONTEXTS
 
         engine = make_engine(self.out, template_dir=self.tpl, context=dict(TEMPLATE_CONTEXTS))
-        self.assertEqual(sorted(engine.templates_for("uno")), ["a", "b", "c"])
+        self.assertEqual(sorted(engine.templates_for("modern-2027")), ["a", "b", "c"])
         self.assertEqual(sorted(engine.templates_for("modern-colored")), ["a", "b"])
 
     def test_other_themes_still_use_base_templates_only(self):

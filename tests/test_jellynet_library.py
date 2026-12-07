@@ -1,5 +1,5 @@
 """
-Browsing a Jellyfin library: /library/sections from GET /UserViews, the grid (/library/sections/<id>/all) with Uno's
+Browsing a Jellyfin library: /library/sections from GET /UserViews, the grid (/library/sections/<id>/all) with PM4K's
 sorts and filters turned into GET /Items parameters, filter choices, the A-Z jump bar, the Collections tab, each
 library's Recommended rows and their See more pages, admin refreshes, watched-state changes, and the answer for a path
 nothing maps.

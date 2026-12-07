@@ -164,7 +164,7 @@ class SiloPlayTest(KodiTestCase):
         self.assertNotIn('bandwidth_cap_kbps', body)
 
     def test_a_lower_quality_is_a_bitrate_cap(self):
-        body = self.built_with(7)  # 3 Mbps on Uno's ladder
+        body = self.built_with(7)  # 3 Mbps on PM4K's ladder
 
         self.assertEqual((body['quality_preference'], body['bandwidth_cap_kbps']), ('auto', 3000))
 

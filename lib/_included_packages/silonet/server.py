@@ -1,5 +1,5 @@
 """
-SiloServer: the server object Uno's plexnet object model and screens talk to. query() answers the Plex paths they
+SiloServer: the server object PM4K's plexnet object model and screens talk to. query() answers the Plex paths they
 ask for from Silo's API, as Plex-shaped XML, so plexnet's classes keep working. A path not mapped yet answers an
 empty container (logged once): each port phase maps the paths its screens need.
 """

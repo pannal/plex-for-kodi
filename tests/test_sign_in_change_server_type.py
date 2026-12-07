@@ -219,13 +219,13 @@ class TemplatesTest(KodiTestCase):
         self.assertIn(str(controlID), moves)
 
     def test_plex_in_both_themes(self):
-        for theme in ('modern-colored', 'uno'):
+        for theme in ('modern-colored', 'modern-2027'):
             with self.subTest(theme=theme):
                 self.assertReachableButton(self.rendered(theme, 'pin_login'),
                                            plexsignin.PinLoginWindow.CHANGE_TYPE_BUTTON_ID, BACK_LABEL)
 
     def test_the_label_fits_and_the_bottom_row_does_not_overlap(self):
-        for theme, name, controlID in (('uno', 'pin_login', plexsignin.PinLoginWindow.CHANGE_TYPE_BUTTON_ID),
+        for theme, name, controlID in (('modern-2027', 'pin_login', plexsignin.PinLoginWindow.CHANGE_TYPE_BUTTON_ID),
                                        ('modern-colored', 'silo_signin', silosignin.PinLoginWindow.CHANGE_TYPE_ID)):
             with self.subTest(name=name):
                 root = self.rendered(theme, name)

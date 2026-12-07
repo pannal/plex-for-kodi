@@ -1,7 +1,7 @@
 """
 Per-show remembered audio and subtitle track choices on Jellyfin (decision D13).
 Jellyfin's server uses User.Configuration.RememberAudioSelections / RememberSubtitleSelections to compute
-PlaybackInfo defaults; this module mirrors silonet.trackprefs so Uno's per-show rememberStream() choices
+PlaybackInfo defaults; this module mirrors silonet.trackprefs so PM4K's per-show rememberStream() choices
 (from PlexPart.setSelectedStream()) apply across episodes of a series and remember external vs embedded
 subtitles (SM4K #49). A movie has no series, so its choice is not kept per-show.
 """

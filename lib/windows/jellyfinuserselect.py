@@ -42,7 +42,7 @@ class UserSelectWindow(userselect.UserSelectWindow):
 
     def onAction(self, action):
         try:
-            # Jellyfin has no PINs: number keys do nothing here (Uno's four-digit entry sent them as a password)
+            # Jellyfin has no PINs: number keys do nothing here (PM4K's four-digit entry sent them as a password)
             ID = action.getId()
             if ID in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU,  xbmcgui.ACTION_BACKSPACE):
                 if self.getProperty('mode') != USERS:

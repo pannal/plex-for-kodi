@@ -77,11 +77,11 @@ class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
             from .windows import kodigui, windowutils
 
             target = kodigui.BaseFunctions.lastWinID
-            gem = getSetting('theme', kodigui.util.DEF_THEME) in kodigui.util.MODERN_2027_THEMES
-            if gem and not target:
+            modern2027 = getSetting('theme', kodigui.util.DEF_THEME) in kodigui.util.MODERN_2027_THEMES
+            if modern2027 and not target:
                 return  # The first window is still opening.
             if target and target > 13000:
-                if gem:
+                if modern2027:
                     xml = xbmc.getInfoLabel('Window({}).Property(xmlfile)'.format(target))
                     if xml.endswith('script-plex-background.xml'):
                         home = windowutils.HOME

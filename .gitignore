@@ -9,4 +9,4 @@ __pycache__
 .pytest_cache
 .venv
 .claude/
-.uno_session
+.modern2027_session

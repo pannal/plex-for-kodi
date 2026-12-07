@@ -850,7 +850,7 @@ class Hub(BaseHub):
                     continue
                 if self.type == 'collection' and elem.attrib.get('type') == 'tag':
                     # a search's collection is its tag (type="tag": the tag's id and a filter key, not the
-                    # collection's ratingKey), which buildItem() has no class for and dropped - the uno theme's
+                    # collection's ratingKey), which buildItem() has no class for and dropped - the Modern (2027) theme's
                     # Search finds the collection itself to open it (search.resolveCollections())
                     self.items.append(media.Collection(elem, initpath='/hubs', server=self.server, container=container))
                     continue

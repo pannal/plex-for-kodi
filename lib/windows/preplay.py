@@ -99,7 +99,7 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
         mli.setProperty('progress', util.getProgressImage(item))
 
 
-# The uno theme's rows of a server item: the first 20 and "See more", as the Home rows (pagination.rowMax()), each
+# The Modern (2027) theme's rows of a server item: the first 20 and "See more", as the Home rows (pagination.rowMax()), each
 # tile's edition before its year ("The Final Cut • 1982")
 class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
     yearLine = staticmethod(grid_labels.editionLine)
@@ -146,7 +146,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     MAIN_BUTTON_GROUP_ID = 300
     INFO_BUTTON_ID = 304
     PLAY_BUTTON_ID = 302
-    # the uno theme splits Play into these two for a part-watched video (in.progress, setProgressProperties())
+    # the Modern (2027) theme splits Play into these two for a part-watched video (in.progress, setProgressProperties())
     RESUME_BUTTON_ID = 305
     RESTART_BUTTON_ID = 307
     hasResumeButtons = False  # set in onFirstInit() from the template
@@ -195,7 +195,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         kodigui.ControlledWindow.doClose(self)
 
     def onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSummary()
         self._setupProgressHook()
         self.extraListControl = kodigui.ManagedControlList(self, self.EXTRA_LIST_ID, 5)
@@ -411,7 +411,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 return
         elif controlID == self.PLAY_BUTTON_ID:
             self.playVideo()
-        # 305 and 307 are Resume and Restart only under the uno theme: PM4K's themes have Settings and Media there
+        # 305 and 307 are Resume and Restart only under the Modern (2027) theme: PM4K's themes have Settings and Media there
         elif self.hasResumeButtons and controlID == self.RESUME_BUTTON_ID:
             self.playVideo(resume=True)
         elif self.hasResumeButtons and controlID == self.RESTART_BUTTON_ID:
@@ -488,7 +488,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
     def infoButtonClicked(self):
         if kodigui.themeShipsTemplates():
-            # the uno theme's media details popup: the screen behind shows the rest
+            # the Modern (2027) theme's media details popup: the screen behind shows the rest
             info.showMediaDetails(self.video)
             return
         opener.handleOpen(
@@ -711,7 +711,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
     def resumeChoice(self, from_auto_play=False, force_resume_menu=False, resume=None):
         """Whether playback resumes: True or False, or None when the user backed out of the In Progress menu.
-        resume: the choice already made (the uno theme's Resume and Restart buttons), so nothing is asked."""
+        resume: the choice already made (the Modern (2027) theme's Resume and Restart buttons), so nothing is asked."""
         if resume is not None:
             return bool(resume and self.video.viewOffset.asInt())
 
@@ -877,7 +877,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         return rows
 
     def setProgressProperties(self):
-        """in.progress and resume.timeleft: the uno theme's Resume ("50m left") and Restart in place of Play for a
+        """in.progress and resume.timeleft: the Modern (2027) theme's Resume ("50m left") and Restart in place of Play for a
         part-watched video. Cleared otherwise, so the previous video's never show. An offset without a duration keeps
         Play, which resumes it anyway (playVideo())."""
         view_offset = self.video.viewOffset.asInt()
@@ -947,7 +947,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), self.video.media()))) > 1)
 
         self.populateRatings(self.video, self)
-        # a film's edition ("Director's Cut"), the uno meta row's pill; written empty too, as next and previous reuse
+        # a film's edition ("Director's Cut"), the Modern (2027) meta row's pill; written empty too, as next and previous reuse
         # this window
         self.setProperty('edition', u'{0}'.format(self.video.get('editionTitle') or ''))
 

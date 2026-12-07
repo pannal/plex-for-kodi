@@ -465,7 +465,7 @@ class SyncPlaySessionAndMenusTest(KodiTestCase):
         super().tearDown()
 
     def test_leave_current_on_session_close(self):
-        # UM4K keeps PM4K's Home: it closes with its closeOption (Uno's host closed with _closeSessionWithOption())
+        # UM4K keeps PM4K's Home: it closes with its closeOption (PM4K's host closed with _closeSessionWithOption())
         from lib import util as lib_util
         from lib.windows import home, kodigui
 
@@ -571,7 +571,7 @@ class SyncPlaySessionAndMenusTest(KodiTestCase):
         )
 
     def test_library_user_menu_keeps_its_order_and_words_in_a_group(self):
-        # UM4K keeps PM4K's Home: its user menu (Uno's was library.LibraryWindow's)
+        # UM4K keeps PM4K's Home: its user menu (PM4K's was library.LibraryWindow's)
         from lib import util as lib_util
         from lib.windows import home
         from .test_provider_user_menu import menuOptions, userMenuHome

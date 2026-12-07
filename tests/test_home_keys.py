@@ -1,7 +1,7 @@
 """
 Home's keys (lib/windows/home.py, onAction()): what each key does where focus is - on a row (move, Play, the watched
 toggle, the options menu), on the section list (its menu, or moving a section), on the server and user buttons (the
-picker, a quick switch back to the previous server or user), across the header row without the uno theme's rail, and
+picker, a quick switch back to the previous server or user), across the header row without the Modern (2027) theme's rail, and
 Back: back to Home from a library, then the exit question - stay, minimize to Kodi's home or exit/quit. Input is
 ignored while Home is busy or shutting down, and one action can be swallowed on purpose.
 """

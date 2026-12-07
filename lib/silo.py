@@ -1,6 +1,6 @@
 """
 SM4K's Silo session: its server (found on the network or typed in) and signing in on the sign-in card (silonet.auth)
-through Uno's PIN window.
+through PM4K's PIN window.
 """
 
 import json
@@ -172,7 +172,7 @@ def signIn(client, address, reachable=True):
 
 
 def deviceIdentity():
-    """This Kodi as Silo sees it: Uno's client ID (plexnet creates it on first run) and Kodi's device name."""
+    """This Kodi as Silo sees it: PM4K's client ID (plexnet creates it on first run) and Kodi's device name."""
     name = xbmc.getInfoLabel('System.FriendlyName') or 'Kodi'
     return DeviceIdentity(pnUtil.X_PLEX_IDENTIFIER, name, 'kodi', util.ADDON.getAddonInfo('version'))
 
@@ -259,7 +259,7 @@ def initAfterSwitch(previousId, session=None):
 def init(session=None):
     """
     Get SM4K ready to open Home: a server (asked for on first run), a session (signed in with a code when there is
-    none or it ended), and the account and server manager Uno's screens use. False when the user gave up or the
+    none or it ended), and the account and server manager PM4K's screens use. False when the user gave up or the
     server can't be reached.
     """
     device = deviceIdentity()

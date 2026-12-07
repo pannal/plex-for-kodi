@@ -34,7 +34,7 @@ def catalog(total):
 
 
 class SectionsTest(KodiTestCase):
-    def test_the_libraries_uno_has_screens_for(self):
+    def test_the_libraries_modern2027_has_screens_for(self):
         server, _ = make_server({'GET /api/v2/user/libraries': LIBRARIES})
 
         root = server.query('/library/sections')
@@ -101,7 +101,7 @@ class GridTest(KodiTestCase):
 
         self.assertEqual((len(session.calls), len(root), root.get('totalSize')), (1, 30, '500'))
 
-    def test_titles_uno_has_no_screens_for_are_left_out(self):
+    def test_titles_modern2027_has_no_screens_for_are_left_out(self):
         items = [movie(1), card('book-1', 'audiobook', 'A Book'), card('series-1', 'series', 'A Show')]
         server, _ = make_server({CATALOG: {'items': items, 'total': 3}})
 

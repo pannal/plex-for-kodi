@@ -50,7 +50,7 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
         self.lastPlayingRK = None
 
     def onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSummary()
         self.trackListControl = kodigui.ManagedControlList(self, self.TRACKS_LIST_ID, 5)
 
@@ -78,13 +78,13 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
         self.fillTracks()
 
     def updatePlayingHere(self):
-        """playing.here: the music playing comes from this album's own queue. The uno theme's rows need it as well as
+        """playing.here: the music playing comes from this album's own queue. The Modern (2027) theme's rows need it as well as
         the track's id, so the album's track playing from a playlist isn't marked as playing here."""
         self.setBoolProperty('playing.here',
                              player.PLAYER.isPlayingAudioFrom('/library/metadata/{0}'.format(self.album.ratingKey)))
 
     def albumMetaLine(self):
-        """The uno theme's header line: release date ("16 Mar 1998", only the year for 1 January, what the server
+        """The Modern (2027) theme's header line: release date ("16 Mar 1998", only the year for 1 January, what the server
         stores when that's all it knows), then up to six genres."""
         date = ''
         try:
@@ -376,7 +376,7 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
 
     def updateProperties(self):
         if self.hasPanel():
-            # the uno theme: the colour panel from the album's cover (panel_colors.py: one request, if the rows it
+            # the Modern (2027) theme: the colour panel from the album's cover (panel_colors.py: one request, if the rows it
             # was opened from haven't asked already) under the shared hero art, as on the other detail screens
             panel_colors.warmCovers([self.album])
             self.updateBackgroundFrom(self.album)

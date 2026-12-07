@@ -192,7 +192,7 @@ class RenderTest(KodiTestCase):
         target = tempfile.mkdtemp(prefix="um4k-fonts-")
         self.addCleanup(lambda: __import__("shutil").rmtree(target, ignore_errors=True))
         engine = make_engine(target)
-        for name in engine.templates_for("uno"):
+        for name in engine.templates_for("modern-2027"):
             engine.write(name, "<window />")
         saved = {}
         with mock.patch.object(render, "engine", engine), \
@@ -200,14 +200,14 @@ class RenderTest(KodiTestCase):
                     "theme_version": render.THEME_VERSION,
                     "last_resolution": "x".join(map(str, render.DISPLAY_RESOLUTION)),
                     "panel_dither": "test-mode",
-                    "last_template_theme": "uno",
+                    "last_template_theme": "modern-2027",
                     "skin_font_map": stored_map,
                 }.get(name, default)), \
                 mock.patch.object(render, "setSetting", side_effect=saved.__setitem__), \
                 mock.patch.object(render.panel_texture, "mode", return_value="test-mode"), \
                 mock.patch.object(render.skin_fonts, "load_active", return_value=(font_map, line_heights or {})), \
                 mock.patch.object(render, "ProgressDialog"):
-            render.render_templates(theme="uno")
+            render.render_templates(theme="modern-2027")
         with open(os.path.join(target, "script-plex-episodes.xml"), encoding="utf-8") as window:
             return window.read(), saved
 

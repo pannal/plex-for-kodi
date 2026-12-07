@@ -18,7 +18,7 @@ TICKS_PER_SECOND = 10_000_000
 
 _ISO_RE = re.compile(r'^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$')
 
-# The rating icons Uno draws for a Jellyfin score, as Plex names them: TMDb for CommunityRating
+# The rating icons PM4K draws for a Jellyfin score, as Plex names them: TMDb for CommunityRating
 AUDIENCE_RATING_IMAGE = 'themoviedb://image.rating'
 
 

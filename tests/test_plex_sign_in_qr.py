@@ -99,7 +99,7 @@ class TemplateTest(KodiTestCase):
             return ET.fromstring(fp.read())
 
     def test_qr_code_and_local_server_button_in_both_themes(self):
-        for theme in ('modern-colored', 'uno'):
+        for theme in ('modern-colored', 'modern-2027'):
             with self.subTest(theme=theme):
                 root = self.rendered(theme)
                 textures = [t.text for t in root.iter('texture')]
@@ -109,7 +109,7 @@ class TemplateTest(KodiTestCase):
                 self.assertIn('35022', ids[str(signin.PinLoginWindow.LOCAL_BUTTON_ID)].findtext('label'))
 
     def test_the_code_sits_in_line_with_the_qr_code_under_a_scan_hint(self):
-        for theme in ('modern-colored', 'uno'):
+        for theme in ('modern-colored', 'modern-2027'):
             with self.subTest(theme=theme):
                 root = self.rendered(theme)
                 code = next(c for c in root.iter('control') if c.get('id') == '400')
@@ -127,4 +127,4 @@ class TemplateTest(KodiTestCase):
     def test_no_pre_sign_in_screen_left(self):
         self.assertFalse(hasattr(signin, 'PreSignInWindow'))
         engine = make_engine(self.mktemp())
-        self.assertNotIn('pre_signin', engine.templates_for('uno'))
+        self.assertNotIn('pre_signin', engine.templates_for('modern-2027'))

@@ -53,12 +53,12 @@ class TemplateTest(unittest.TestCase):
 
         cls.target = tempfile.mkdtemp(prefix='um4k-responsive-')
         engine = make_engine(cls.target)
-        engine.prepare_loader([engine.custom_template_dir, engine.theme_dir('uno'), engine.template_dir])
+        engine.prepare_loader([engine.custom_template_dir, engine.theme_dir('modern-2027'), engine.template_dir])
 
         def panel(**core):
             context = copy.deepcopy(TEMPLATE_CONTEXTS)
             context['core'].update(core)
-            xml = engine.compile('script-plex-home.xml.tpl', prepare_template_data('uno', context))
+            xml = engine.compile('script-plex-home.xml.tpl', prepare_template_data('modern-2027', context))
             return ET.fromstring(xml).find(".//control[@id='2109']")
 
         cls.panel = staticmethod(panel)
@@ -92,5 +92,5 @@ class RenderTest(KodiTestCase):
                     mock.patch.object(render, 'ProgressDialog', mock.MagicMock()), \
                     mock.patch.object(render.xbmcvfs, 'exists', return_value=False), \
                     mock.patch.object(panel_texture, 'mode', return_value=panel_texture.KODI):
-                render.render_templates('uno', force=True)
+                render.render_templates('modern-2027', force=True)
                 self.assertIs(engine.context['core']['panel_crossfade'], not value)

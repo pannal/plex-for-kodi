@@ -1,6 +1,6 @@
 """
 Home's background work on its rows (lib/windows/home.py): a section's rows fetched from its server (and whether a
-library is empty, for the uno theme), a pinned item type's collections row, a row reloaded or extended by a page (all
+library is empty, for the Modern (2027) theme), a pinned item type's collections row, a row reloaded or extended by a page (all
 of it, to wrap around a row), every section's rows catalogued for Manage Hubs, and the mapped libraries' paths checked
 off the UI thread with one notification for all that are down. Each task is run as the background thread runs it;
 servers and sections are stand-ins.

@@ -34,7 +34,7 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, window
         self.exitCommand = None
 
     def onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSectionTabs()
         self.genreListControl = kodigui.ManagedControlList(self, self.GENRE_PANEL_ID, 5)
         self.setProperty('screen.title', u'{0} \u00b7 {1}'.format(

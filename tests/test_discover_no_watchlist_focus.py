@@ -1,8 +1,8 @@
 """
 A Discover film or show with the Watchlist off has no button in its row: its availability button comes from the
 Watchlist's check, which doesn't run. Focus was left on the hidden Play, its label on its own cut off by the sidebar.
-Under the uno theme it opens on the summary now, or a show's seasons when it has none. Ported from Plex Uno 6a7f5b16 (its template part
-was already in the uno theme).
+Under the Modern (2027) theme it opens on the summary now, or a show's seasons when it has none. Ported from Plex Uno 6a7f5b16 (its template part
+was already in the Modern (2027) theme).
 """
 
 from unittest import mock
@@ -25,9 +25,9 @@ def screen(cls, from_watchlist=True, wl_enabled=False, summary='A story.'):
 
 
 class FocusTest(KodiTestCase):
-    def focused(self, win, uno=True):
+    def focused(self, win, modern2027=True):
         with mock.patch.object(windowutils.kodigui, 'waitForVisibility'), \
-                mock.patch.object(windowutils.kodigui, 'themeShipsTemplates', return_value=uno):
+                mock.patch.object(windowutils.kodigui, 'themeShipsTemplates', return_value=modern2027):
             done = win.focusWithoutWatchlist(fallback=400)
         return done, win.setFocusId.call_args
 
@@ -41,7 +41,7 @@ class FocusTest(KodiTestCase):
         self.assertEqual(call[0][0], 400)
 
     def test_pm4ks_themes_keep_their_row(self):
-        done, call = self.focused(screen(preplay.PrePlayWindow), uno=False)
+        done, call = self.focused(screen(preplay.PrePlayWindow), modern2027=False)
         self.assertFalse(done)
 
     def test_with_the_watchlist_on_or_a_servers_item_nothing(self):

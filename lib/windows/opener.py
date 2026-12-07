@@ -60,7 +60,7 @@ def open(obj, **kwargs):
     elif obj.TYPE in ('Director'):
         return directorClicked(obj, **kwargs)
     elif obj.TYPE in ('Role', 'Writer', 'Producer'):
-        # a writer or producer is a person like any other: the uno credits grid's crew, from the server's own list
+        # a writer or producer is a person like any other: the Modern (2027) credits grid's crew, from the server's own list
         # (credits._fromServer())
         return actorClicked(obj, **kwargs)
 
@@ -157,7 +157,7 @@ def playlistClicked(pl, **kwargs):
 def collectionClicked(collection, **kwargs):
     from . import kodigui
     if kodigui.themeShipsTemplates():
-        # the uno theme's Collection screen
+        # the Modern (2027) theme's Collection screen
         from . import collection as collection_window
         return handleOpen(collection_window.CollectionWindow, collection=collection, **kwargs)
     return sectionClicked(collection, **kwargs)
@@ -165,7 +165,7 @@ def collectionClicked(collection, **kwargs):
 
 def sectionClicked(section, filter_=None, item_type=None, **kwargs):
     from . import library
-    # item_type: the grid in that type (the uno theme's Collections tab); a section pinned to the top bar as an
+    # item_type: the grid in that type (the Modern (2027) theme's Collections tab); a section pinned to the top bar as an
     # item-type view opens in that type; __dict__ is deliberate, PlexObject.__getattr__ invents an empty attribute
     # for anything asked of it
     library.ITEM_TYPE = item_type or section.__dict__.get('itemType') or section.TYPE

@@ -253,7 +253,7 @@ class WatchlistActionsTest(KodiTestCase):
         win.showPanelControl = Mock()
         win.showPanelControl.getSelectedItem.return_value = mli
         win.doRefill = Mock()
-        for theme in ('modern-colored', 'uno'):
+        for theme in ('modern-colored', 'modern-2027'):
             with self.subTest(theme=theme):
                 library.util.setSetting('theme', theme)
                 with patch.object(library.dropdown, 'showDropdown', return_value={'key': 'remove_from_watchlist'}), \

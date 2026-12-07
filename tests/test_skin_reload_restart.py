@@ -78,16 +78,16 @@ class RestoreThemeTest(KodiTestCase):
             monitor.UtilityMonitor().onNotification(monitor.ADDON_ID, 'Other.RESTORE', '')
         return [call.args[0] for call in execute.call_args_list]
 
-    def test_gem_duplicate_launch_during_startup_leaves_home_to_open(self):
+    def test_modern2027_duplicate_launch_during_startup_leaves_home_to_open(self):
         from types import SimpleNamespace
         home = SimpleNamespace(_winID=13009, _closing=False, finishedInit=False)
         bg = 'script-plex-background.xml'
-        self.assertEqual(self.restore('uno', None), [])
-        self.assertEqual(self.restore('uno', 13008, bg, home), [])
+        self.assertEqual(self.restore('modern-2027', None), [])
+        self.assertEqual(self.restore('modern-2027', 13008, bg, home), [])
         home.finishedInit = True
-        self.assertEqual(self.restore('uno', 13008, bg, home, 13008), ['ReplaceWindow(13009)'])
-        self.assertEqual(self.restore('uno', 13008, bg, home, 13009), [])
-        self.assertEqual(self.restore('uno', 13010, 'script-plex-pre_play.xml', home), ['ReplaceWindow(13010)'])
+        self.assertEqual(self.restore('modern-2027', 13008, bg, home, 13008), ['ReplaceWindow(13009)'])
+        self.assertEqual(self.restore('modern-2027', 13008, bg, home, 13009), [])
+        self.assertEqual(self.restore('modern-2027', 13010, 'script-plex-pre_play.xml', home), ['ReplaceWindow(13010)'])
 
     def test_other_themes_keep_their_saved_window_and_restart_paths(self):
         for theme in ('classic', 'modern', 'modern-dotted', 'modern-colored'):

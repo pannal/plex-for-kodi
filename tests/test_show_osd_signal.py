@@ -3,7 +3,7 @@ Skins can tell the playback OSD apart from a lone skip button (pannal/plex-for-k
 `script.plex.osd_active` is set both while the OSD is open and while a standalone Skip Intro/Credits button shows (so
 CoreELEC drops Dolby Vision L5 letterboxing around it); skins that showed codec badges off it flashed them at every
 skip button. `script.plex.show_osd` now follows the OSD alone. Both clear when the player's dialog closes, the
-Uno theme's included.
+PM4K theme's included.
 """
 
 import json
@@ -16,7 +16,7 @@ ENV.abort_requested = True
 from plexnet.signalsmixin import SignalsMixin
 
 from lib import player, util
-from lib.windows import kodigui, seekdialog, seekdialog_uno
+from lib.windows import kodigui, seekdialog, seekdialog_modern2027
 
 from .base import KodiTestCase
 from .test_osd import BUTTON_LABEL, PICTURE_LABEL, button
@@ -63,7 +63,7 @@ class PM4KDialogTest(KodiTestCase):
         self.assertEqual(flags(), ('', ''))
 
 
-class UnoDialogTest(KodiTestCase):
+class Modern2027DialogTest(KodiTestCase):
     def setUp(self):
         super().setUp()
         from plexnet import plexapp
@@ -80,7 +80,7 @@ class UnoDialogTest(KodiTestCase):
             self.addCleanup(patcher.stop)
         handler = SimpleNamespace(player=SimpleNamespace(video=SimpleNamespace(server=SignalsMixin())),
                                   playlist=None, useAlternateSeek=False)
-        self.d = seekdialog_uno.UnoSeekDialog.create(show=False, handler=handler)
+        self.d = seekdialog_modern2027.Modern2027SeekDialog.create(show=False, handler=handler)
         util.setGlobalProperty('show_osd', '1')
         util.setGlobalProperty('osd_active', '1')
 

@@ -18,7 +18,7 @@ class CommonMixin(object):
     def retractFromExtras(self):
         """Back out of the extras rows without leaving the screen: focus BACK_RETRACT_ID (the button row unless the
         screen names another), clear on.extras (the rows slide back) and reset hub.focus. The header (group 200) isn't
-        the target: the uno theme leaves it with nothing focusable, so Kodi dropped focus there. False when the
+        the target: the Modern (2027) theme leaves it with nothing focusable, so Kodi dropped focus there. False when the
         target isn't visible (Episodes' buttons under disable_playback, say): Back then goes on as usual. Decided by
         visibility, not by HasFocus afterwards: setFocusId() only queues the change, so that check always lost."""
         target_id = self.BACK_RETRACT_ID or self.MAIN_BUTTON_GROUP_ID
