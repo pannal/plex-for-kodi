@@ -74,6 +74,18 @@ class HubViewportTest(KodiTestCase):
                         self.assertTrue(layers[2].findtext('texturenofocus').endswith('tab-hover.png'))
                         self.assertEqual(layers[3].find('texturenofocus').get('colordiffuse'), 'FFFFCD60')
 
+    def test_episode_title_summary_and_art_spacing(self):
+        for theme in ('uno', 'uno-compact'):
+            root = render(theme, 'episodes')
+            labels = {c.findtext('label'): c for c in root.iter('control')}
+            title = labels['$INFO[Container(400).ListItem.Property(title)]']
+            self.assertEqual((title.findtext('width'), title.findtext('scroll')), ('1120', 'true'))
+            summary = labels['$INFO[Container(400).ListItem.Property(summary)]']
+            self.assertIsNotNone(root.find(".//control[@id='7850']"))
+            self.assertIsNotNone(summary.find("animation[@condition='!Control.IsVisible(7850)']"))
+            row = next(c for c in root.iter('control') if c.find("control[@id='500']") is not None)
+            self.assertEqual(row.findtext('posy'), '447')
+
     def test_rows_use_the_hero_baseline_without_a_clipping_parent(self):
         for theme, anchor in [('uno', 486), ('uno-compact', 396)]:
             with self.subTest(theme=theme):

@@ -1,4 +1,4 @@
-<control type="grouplist">
+<control type="grouplist"{% if ratings_id %} id="{{ ratings_id }}"{% endif %}>
     <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty({{ source }}(ratings.{{ i }})){% endfor %}| !String.IsEmpty({{ source }}(rating.stars))</visible>
     <posx>{{ x }}</posx>
     <posy>{{ vscale(y) }}</posy>

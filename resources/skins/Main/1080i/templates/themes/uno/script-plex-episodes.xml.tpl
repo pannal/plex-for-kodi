@@ -107,45 +107,11 @@
             <aspectratio align="left" aligny="bottom">keep</aspectratio>
             <texture background="true">$INFO[Window.Property(clear.logo)]</texture>
         </control>
-        <!-- Full-size clearlogo, matching Seasons' own CLEAR_LOGO_DIM exactly (722x162,
-             script-plex-seasons.xml.tpl) - on request, for the season card on a skipChildren show
-             specifically: that show has no real season layer (self.season is self.show_ - see
-             createSeasonCardItem()'s own comment), so the reduced clearlogo + "Season X" title line
-             below it (the normal treatment, still used for a real episode or a season card on an
-             ordinary multi-season show) read as a redundant, wrong caption under a clearlogo that
-             already names the show. This is exactly what the season page itself
-             (script-plex-seasons.xml.tpl) shows for that same show. -->
-        <!-- Episode title, sitting under the show's clearlogo - matches Recommended's own episode-variant
-             title label exactly (position, size, font, color). Same skipChildren-season-card exclusion
-             as the reduced clearlogo above - the full-size variant replaces this line entirely rather
-             than just growing underneath it. -->
+        <!-- Use the Home hero's episode-title width in both logo states. -->
         <control type="label">
-            <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>53</posx>
             <posy>{{ vscale(97) }}</posy>
-            <width>660</width>
-            <height>{{ vscale(51) }}</height>
-            <font>font32_title</font>
-            <align>left</align>
-            <aligny>top</aligny>
-            <scroll>true</scroll>
-            <scrollspeed>35</scrollspeed>
-            <textcolor>FFD2CCCE</textcolor>
-            <label>$INFO[Container(400).ListItem.Property(title)]</label>
-        </control>
-        <!-- No-logo fallback's own episode title - on request, this used to have no episode-name line
-             at all (only the show-title label above it), unlike the clearlogo variant. Same
-             posy/font/color/scroll as that variant's own copy above; width normalized to 660 (on
-             request), matching the clearlogo variant's own copy below instead of the two disagreeing.
-             Same skipChildren-season-card exclusion as the clearlogo variant's own subtitle line
-             above - that show has no real season identity to caption, so its season card should
-             read as a single title line only, matching how its title shows on the season page itself
-             (script-plex-seasons.xml.tpl) with no clearlogo either. -->
-        <control type="label">
-            <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
-            <posx>53</posx>
-            <posy>{{ vscale(97) }}</posy>
-            <width>660</width>
+            <width>1120</width>
             <height>{{ vscale(51) }}</height>
             <font>font32_title</font>
             <align>left</align>
@@ -252,11 +218,11 @@
             </control>
         </control>
 
-        {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=210 %}
+        {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=210 & ratings_id=7850 %}
 
         <control type="textbox">
-            <!-- Matches Seasons'/Pre-play's own summary box exactly (position, size, font, color) - was
-                 60,200,1080x152,font12,FFFFFFFF,no shadow. -->
+            <!-- Balance the synopsis between metadata and streams when the ratings row is empty. -->
+            <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
             <posx>53</posx>
             <posy>{{ vscale(257) }}</posy>
             <width>813</width>
@@ -275,23 +241,10 @@
     </control>
 
     <!-- EPISODES -->
-    <!-- The episode row and its play button row are core to the episode being viewed, not supplementary info
-         like Roles/Reviews/Extras below (grouplist 60, which auto-stacks by height and doesn't reliably honor
-         a child's own posy as extra gap - a nested grouplist attempt here caused Roles to overlap the episode
-         row instead of stacking after it). A plain group has none of that ambiguity: children always render
-         at exactly the posx/posy they declare, same as the title/summary panel above. This group is a sibling
-         of grouplist 60 within group 50 (matching pre_play/seasons, where grouplist 60 is likewise nested
-         inside group 50 rather than being a top-level control) - posy is relative to group 50's own origin
-         (155), not the window. 463 again, back up from the 443 it was dropped to on the previous
-         request (see git history for the fuller back-and-forth before that): an unfocused card's own
-         art (this row's own posy 0 + fixedlist's 18 + itemlayout's own outer group posy 4) tops out at
-         absolute y=640 (155 + 463 + 0 + 18 + 4 = 640) again. The button row below has its own separate
-         posy (see its own comment) - this time deliberately moved the opposite way to compensate, so
-         it stays at the same absolute position it was already at rather than moving with this group.
-         grouplist 60 (Roles) below was, again, deliberately left where it was. -->
+    <!-- Keep the episode artwork and its actions together below the media info pills. -->
     <control type="group">
         <posx>0</posx>
-        <posy>{{ vscale(463) }}</posy>
+        <posy>{{ vscale(447) }}</posy>
         <width>1920</width>
         <!-- 452 = 307 (button row's own posy below, see its comment) + 145 (buttons) -->
         <height>{{ vscale(452) }}</height>
