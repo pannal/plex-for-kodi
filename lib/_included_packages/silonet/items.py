@@ -1,7 +1,7 @@
 """
 Silo catalog items as the Plex elements plexnet builds tiles and screens from: movies and episodes become <Video>,
 series and seasons <Directory>, with Silo's artwork paths (relative /api/v2/artwork/...), progress and played state.
-Media Uno has no screens for (audiobooks, ebooks, podcasts) map to nothing. Shared by Home's rows (silonet.home) and
+Media PM4K has no screens for (audiobooks, ebooks, podcasts) map to nothing. Shared by Home's rows (silonet.home) and
 the library grid (silonet.server).
 """
 
@@ -39,7 +39,7 @@ def setIf(attrs, key, value):
 
 
 def itemElement(item):
-    """A Silo catalog item as the Plex element its tile is built from; None for media Uno has no screens for."""
+    """A Silo catalog item as the Plex element its tile is built from; None for media PM4K has no screens for."""
     kind = item.get('type')
     contentId = item.get('content_id')
     if kind not in ('movie', 'episode', 'series', 'season') or not contentId:

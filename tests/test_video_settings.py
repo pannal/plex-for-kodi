@@ -1,10 +1,10 @@
 """
-The playback settings dialog (lib/windows/playersettings.py, VideoSettingsDialog) outside the uno theme's OSD: Audio,
+The playback settings dialog (lib/windows/playersettings.py, VideoSettingsDialog) outside the Modern (2027) theme's OSD: Audio,
 Subtitles and Quality with what each is set to, Download subtitles, and during playback Kodi's own settings windows
 (resolution and colour where Kodi has them) and, from the OSD, Show or Hide Stream Info. Each row opens its picker:
 the audio and subtitle streams (the one chosen played from the session), the qualities up to the video's own bitrate
 (set for local, remote and online playback alike), subtitles downloaded from Plex. Playback ending closes it; Up on
-the first row wraps to the last. Also the VS10 picker and the uno OSD's Kodi settings list. The video and the pickers
+the first row wraps to the last. Also the VS10 picker and the Modern (2027) OSD's Kodi settings list. The video and the pickers
 are stand-ins.
 """
 

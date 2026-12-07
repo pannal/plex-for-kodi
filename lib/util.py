@@ -52,9 +52,9 @@ SKIN_PLEXTUARY = "skin.plextuary" in xbmc.getSkinDir()
 PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 
-DEF_THEME = "uno"
-MODERN_2027_THEMES = (DEF_THEME, "uno-compact")
-THEME_VERSION = 153
+DEF_THEME = "modern-2027"
+MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
+THEME_VERSION = 154
 
 UI_INTERVAL = 1 / float(addonSettings.uiWaitRate)
 
@@ -167,7 +167,7 @@ def sortTitle(title):
     return title.startswith('The ') and title[4:] or title
 
 
-# About this many characters of font10 to a line of the uno theme's 590-wide message boxes (wrappedLines())
+# About this many characters of font10 to a line of the Modern (2027) theme's 590-wide message boxes (wrappedLines())
 WRAP_CHARS = 52
 
 
@@ -306,7 +306,7 @@ def summaryForBox(text, limit=SUMMARY_BOX_CHARS, joiner=u'\n'):
 
 
 def remainingTimeToShortText(ms):
-    """Time left as the uno theme's Resume button shows it: minutes up to 90 ("82m"), then hours and minutes
+    """Time left as the Modern (2027) theme's Resume button shows it: minutes up to 90 ("82m"), then hours and minutes
     ("1h35m"), no spaces."""
     mins = int(round(ms / 60000.0))
     if mins <= 90:
@@ -934,7 +934,7 @@ def _fakeBackgroundPanelCorners(seed, maxValue=0.3, saturation=0.4):
 
 def backgroundPanelCorners(ultraBlurColors, seed=None, maxValue=0.3):
     """
-    The uno theme's colour panel's 4 corner colours (lib/panel_texture.py), from the item's ultraBlurColors - the server's
+    The Modern (2027) theme's colour panel's 4 corner colours (lib/panel_texture.py), from the item's ultraBlurColors - the server's
     per-corner colours for its art - rather than pixels of the art itself (Kodi's Python has no image library).
 
     Each corner's HSV *value* (not HSL lightness) goes through softPanelValue(): dark colours as they are, bright
@@ -981,7 +981,7 @@ def softPanelValue(v):
 
 def backgroundFromArt(art, width=1920, height=1080, background=colors.noAlpha.Background, blur=None, opacity=None):
     """The background's transcode of art: blurred and dimmed by the background settings, unless told otherwise (the
-    uno theme's hero art is sharp and opaque)."""
+    Modern (2027) theme's hero art is sharp and opaque)."""
     if not art:
         return
 

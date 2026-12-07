@@ -156,7 +156,7 @@ class SectionHubsTask(backgroundthread.Task):
                     hubs.libraryEmpty = int(self.section.all(start=0, size=0).totalSize) == 0
                 except Exception:  # noqa: BLE001 - the rows are here: a failed count leaves "empty" unknown
                     util.DEBUG_LOG('Could not get item count for section {}', self.section.key)
-            # the uno theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
+            # the Modern (2027) theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
             # albums' and tracks' covers after
             panel_colors.warm([item for hub in hubs for item in (hub.items or ())])
             if self.isCanceled():
@@ -622,7 +622,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     PLAYER_STATUS_BUTTON_ID = 204
 
-    # The uno theme's Home (themes/uno/script-plex-home.xml.tpl) has the sidebar rail in place of the header row, and
+    # The Modern (2027) theme's Home (themes/modern-2027/script-plex-home.xml.tpl) has the sidebar rail in place of the header row, and
     # the hero: the focused hub item's title or clear logo, meta row and summary over its art. onFirstInit() finds out
     # from the template; PM4K's own has neither.
     HERO_GROUP_ID = 9100
@@ -868,7 +868,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 util.setSetting('player_show_buttons.{}'.format(plexapp.ACCOUNT.ID), json.dumps(button_settings))
             util.setSetting('vs10_button_migrated', True)
 
-        # set last BG image if possible (PM4K's blurred background; the uno theme's hero art is the focused item's)
+        # set last BG image if possible (PM4K's blurred background; the Modern (2027) theme's hero art is the focused item's)
         if util.addonSettings.dynamicBackgrounds and not self.hasPanel():
             bgUrl = util.getSetting("last_bg_url.{}".format(plexapp.ACCOUNT.ID))
             if bgUrl:
@@ -1416,7 +1416,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         return sorted(hubs_list, key=get_order)
 
-    # Manage Hubs as the uno theme's card list (showHubSettingsDialog()): a row's tile shows or hides it - an open eye,
+    # Manage Hubs as the Modern (2027) theme's card list (showHubSettingsDialog()): a row's tile shows or hides it - an open eye,
     # full white; a struck-through one, dimmed - and Move places a shown one. PM4K's dropdown otherwise.
     HUB_SHOWN = 'script.plex/indicators/visible.png'
     HUB_HIDDEN = 'script.plex/indicators/hidden.png'
@@ -1613,7 +1613,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                          columns=(dropdown.CardListDialog.PIN, dropdown.CardListDialog.MOVE)) if self._hubCards else {}
             choice = dropdown.showDropdown(
                 options,
-                # the uno theme's beside the sidebar
+                # the Modern (2027) theme's beside the sidebar
                 pos=(345, 200) if self._hubCards else (460, 200),
                 close_direction='none',
                 set_dropdown_prop=False,
@@ -1686,7 +1686,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         section_key = getattr(self, '_managingHubsForSection', self.lastSection.key)
         is_currently_enabled = choice.get('enabled', False)
 
-        # The uno theme's card list: its tile and Move in place of the sub-menu's Disable and Move
+        # The Modern (2027) theme's card list: its tile and Move in place of the sub-menu's Disable and Move
         column = choice.get('column') if self._hubCards else None
         if column == dropdown.CardListDialog.MOVE and not is_currently_enabled:
             return None  # a hidden row has no place to move to
@@ -3030,7 +3030,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         for mli in self.sectionList:
             mli.setBoolProperty('is.active', mli.dataSource is section)
 
-    # the uno theme's section tabs over a library section's rows (showSectionTabs())
+    # the Modern (2027) theme's section tabs over a library section's rows (showSectionTabs())
     TAB_LIST_ID = 320
     tabList = None
     _tabsSection = False  # the section the tabs were built for (built once per section: showHubs() also refreshes)
@@ -3065,7 +3065,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 return
 
     def showLibraryEmpty(self, section, empty):
-        """Show Uno's empty library message and update its tabs after checking the library's item count."""
+        """Show PM4K's empty library message and update its tabs after checking the library's item count."""
         from . import library
         self.setBoolProperty('library.empty', empty)
         if library.markSectionEmpty(section, empty):
@@ -3574,7 +3574,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.processCommand(command)
 
     def processCommand(self, command):
-        # another screen's uno sidebar: its user and server buttons open Home's (windowutils.SidebarMixin)
+        # another screen's Modern (2027) sidebar: its user and server buttons open Home's (windowutils.SidebarMixin)
         if command == 'HOME:@user':
             self.setFocusId(self.USER_BUTTON_ID)
             self.showUserMenu()
@@ -3622,12 +3622,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         settings['pinned_types'] = types
         self.saveLibrarySettings()
 
-    # The uno theme's section menu drops what the Libraries picker does (showLibraryPicker()): showing a hidden library
+    # The Modern (2027) theme's section menu drops what the Libraries picker does (showLibraryPicker()): showing a hidden library
     # and the library order - PM4K's Left/Right mover was made for its horizontal bar, not the sidebar's column
     RAIL_MENU_DROPPED = ('show', 'reset_order', 'move')
 
     def _showSectionMenu(self, options, header):
-        """A section's menu (sectionMenu()): PM4K's dropdown, or under the uno theme Plex Uno's menu beside the sidebar
+        """A section's menu (sectionMenu()): PM4K's dropdown, or under the Modern (2027) theme Plex Uno's menu beside the sidebar
         (dialog.SidebarMenuDialog), the Libraries picker first. The option chosen, or None."""
         if not self.hasRail:
             return dropdown.showDropdown(
@@ -3659,7 +3659,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                                          cls=dialog.SidebarMenuDialog, dialog_props=self.carriedProps)
         return chosen[index] if index is not None else None
 
-    # The Libraries picker (the uno theme's, Plex Uno's look on PM4K's own library settings): what Home can show -
+    # The Libraries picker (the Modern (2027) theme's, Plex Uno's look on PM4K's own library settings): what Home can show -
     # Watchlist, Playlists, the selected server's libraries - as a card list. A row's pin is whether Home shows it,
     # Move its place in Home's order; Open shows it.
     LIBRARY_PINNED = 'script.plex/indicators/pin-selected.png'
@@ -4921,7 +4921,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setBoolProperty('library.empty', False)
             if not update:
                 self.setProperty('drawing', '1')
-            # the uno Home hides its rows while 'drawing' is set: whatever fails on the way, it's cleared again
+            # the Modern (2027) Home hides its rows while 'drawing' is set: whatever fails on the way, it's cleared again
             try:
                 if self.hasRail:
                     self.markActiveSection(section or home_section)
@@ -5273,7 +5273,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             mli.setLabel2(subtitle)
 
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/show.png')
-        # the uno theme's "E2" badge on a 16:9 tile
+        # the Modern (2027) theme's "E2" badge on a 16:9 tile
         mli.setProperty('episode.number', obj.index and T(32311, 'E').format(obj.index) or '')
         if not obj.isWatched:
             mli.setProperty('unwatched', '1')
@@ -5329,7 +5329,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         mli = self.createSimpleListItem(obj, *self.THUMB_SQUARE_DIM)
         if obj.type == 'photo':
             mli.setLabel2(obj.originallyAvailableAt.asDatetime('%d %B %Y'))
-            # the uno theme shows a photo whole, letterboxed, where a folder's composite fills its tile
+            # the Modern (2027) theme shows a photo whole, letterboxed, where a folder's composite fills its tile
             mli.setProperty('is.photo', '1')
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/photo.png')
         return mli
@@ -5879,7 +5879,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def showUserMenu(self, mouse=False):
         items = self.userMenuItems()
         if self.hasRail:
-            # the uno theme's own dialog beside the sidebar, where PM4K's Home has an in-screen dropdown
+            # the Modern (2027) theme's own dialog beside the sidebar, where PM4K's Home has an in-screen dropdown
             # non_playback: it's opened with nothing playing, where a playback picker closes itself
             choice = dialog.showOptionsDialog('', [(mli.dataSource, mli.getLabel()) for mli in items], menu=True,
                                               user_menu=True, hold_dim=True, non_playback=True)

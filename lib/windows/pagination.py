@@ -6,7 +6,7 @@ from lib import util
 from lib.util import T
 from . import kodigui
 
-# A poster row's items before its "See more" tile under the uno theme (RowMaxMixin): the Home rows' own number
+# A poster row's items before its "See more" tile under the Modern (2027) theme (RowMaxMixin): the Home rows' own number
 ROW_MAX = 20
 
 
@@ -292,7 +292,7 @@ def isMoreSelected(control):
 
 
 def rowMax(from_watchlist):
-    """Whether a screen's Related and collection rows are RowMaxMixin rows: under the uno theme, whose tiles draw the
+    """Whether a screen's Related and collection rows are RowMaxMixin rows: under the Modern (2027) theme, whose tiles draw the
     See more pill, and not for a Watchlist item, whose rows are Discover's and keep paging."""
     return kodigui.themeShipsTemplates() and not from_watchlist
 

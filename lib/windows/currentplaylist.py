@@ -189,7 +189,7 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
     COVER_FALLBACK = 'script.plex/thumb_fallbacks/music.png'
 
     def updateFromTrack(self, track=None):
-        """cover.url, the uno theme's cover: the track's (by default the one playing), at the player's own list item
+        """cover.url, the Modern (2027) theme's cover: the track's (by default the one playing), at the player's own list item
         size so the two share Kodi's texture cache. Set on each track start and never cleared, unlike
         Player.Art(thumb), which empties for the moment between two tracks and so flashed the stand-in through."""
         track = track or player.PLAYER.currentTrack()
@@ -337,7 +337,7 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         label2 = '{0} / {1}'.format(pi['artist'][0], pi['album'])
         plexInfo = pi['comment']
         mli = kodigui.ManagedListItem(pi['title'], label2, thumbnailImage=pi['thumbnail'], data_source=pi)
-        # the uno theme's row: its own title and second line (artist and album, paired as its now-playing line does)
+        # the Modern (2027) theme's row: its own title and second line (artist and album, paired as its now-playing line does)
         mli.setProperty('track.title', pi['title'])
         mli.setProperty('track.artist', u'{0} \u2022 {1}'.format(pi['artist'][0], pi['album']))
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/music.png')

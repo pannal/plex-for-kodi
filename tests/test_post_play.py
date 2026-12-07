@@ -386,7 +386,7 @@ class CountdownTest(PostPlayTestCase):
         self.assertTrue(ENV.builtin_called('SendClick(,{0})'.format(W.NEXT_BUTTON_ID)))
 
     def test_the_seconds_left_count_down(self):
-        # the uno theme shows these after "Playing Next"; 'countdown' is the classic theme's ring frame (0-15, rising)
+        # the Modern (2027) theme shows these after "Playing Next"; 'countdown' is the classic theme's ring frame (0-15, rising)
         self.win.startTimer()
         (countdown,) = self.threads
         ticks = iter([1000.0, 1001.0, 1010.0, 1015.5, 1017.0])

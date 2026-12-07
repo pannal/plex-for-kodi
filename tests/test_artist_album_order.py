@@ -1,5 +1,5 @@
 """
-The uno theme's artist screen keeps the server's album order - the library's own "How to sort the albums for artists"
+The Modern (2027) theme's artist screen keeps the server's album order - the library's own "How to sort the albums for artists"
 (newest first, oldest first or by name), which /children honours. Sorting by year overrode that choice. PM4K's
 themes merge every album type into one row and keep sorting it by year. Ported from Plex Uno 4df86dd9.
 """

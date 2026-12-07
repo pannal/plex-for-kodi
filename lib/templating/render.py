@@ -98,7 +98,7 @@ def render_templates(theme=None, templates=None, force=False):
     lastRes = getSetting('last_resolution', "1920x1080").split("x")
     lastSeenRes = [int(lastRes[0]), int(lastRes[1])]
 
-    # a Kodi update can bring its own dither, or Pillow: the uno panel's template then draws it another way
+    # a Kodi update can bring its own dither, or Pillow: the Modern (2027) panel's template then draws it another way
     rebuild = (curThemeVer != THEME_VERSION or force or lastSeenRes != DISPLAY_RESOLUTION
                or getSetting('panel_dither', '') != panelDither or addonSettings.alwaysCompileTemplates
                or getSetting('last_template_theme', theme) != theme

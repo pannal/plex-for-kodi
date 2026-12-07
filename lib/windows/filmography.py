@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-The uno theme's Filmography screen (Plex Uno's): every credit Discover has for a person, by type - a button per type
+The Modern (2027) theme's Filmography screen (Plex Uno's): every credit Discover has for a person, by type - a button per type
 (Producer, Actor, Appearances...) with its count over a list of that type's credits, newest first, each marked when
 it's in the selected server's library. Opened from the person screen's Filmography button
 (person.PersonWindow.openFilmography()), with what it has fetched; it asks Discover itself without.

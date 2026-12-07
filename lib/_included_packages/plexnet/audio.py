@@ -25,7 +25,7 @@ class Audio(media.MediaItem):
 class Artist(Audio, media.RelatedMixin):
     TYPE = 'artist'
 
-    # the album types PMS lists under Related, each as its own list (the uno theme's artist rows)
+    # the album types PMS lists under Related, each as its own list (the Modern (2027) theme's artist rows)
     OTHER_ALBUM_HUBS = (
         ("liveAlbums", "artist.albums.live"),
         ("compilationAlbums", "artist.albums.compilation"),

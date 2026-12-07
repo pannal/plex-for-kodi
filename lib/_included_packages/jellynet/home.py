@@ -1,5 +1,5 @@
 """
-Jellyfin home rows as Uno's Home reads them:
+Jellyfin home rows as PM4K's Home reads them:
 - Continue Watching (GET /UserItems/Resume?mediaTypes=Video)
 - Next Up (GET /Shows/NextUp)
 - Latest in each non-excluded video library (GET /Items/Latest?parentId=...&groupItems=true)

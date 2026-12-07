@@ -36,7 +36,7 @@ class StaticMaskTest(KodiTestCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.windows = {}
-        for theme in ('uno', 'modern-colored'):
+        for theme in ('modern-2027', 'modern-colored'):
             for name, root in render_all(theme).items():
                 cls.windows['{0}/{1}'.format(theme, name)] = root
 

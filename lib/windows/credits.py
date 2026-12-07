@@ -5,7 +5,7 @@ otherwise.
 The server keeps only a short list - a film's cast plus its directors, writers and producers, a
 show's cast - where Discover has everyone (Gravity: 12 on the server, 293 on Discover; checked
 2026-10-08). The film and show screens' Cast & Crew row shows the first ROW_MAX of them, the rest
-behind its "See more" tile (see_more.CreditsGridWindow). Under the uno theme only: PM4K's themes keep
+behind its "See more" tile (see_more.CreditsGridWindow). Under the Modern (2027) theme only: PM4K's themes keep
 the server's list (the screens' fillRoles()).
 
 Silo and Jellyfin items have no plex:// guid, so theirs is always the server's list."""

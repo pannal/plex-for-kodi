@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-The uno theme's Collection and folder screens (Plex Uno's): a bounded grid beside the sidebar - a collection's members
+The Modern (2027) theme's Collection and folder screens (Plex Uno's): a bounded grid beside the sidebar - a collection's members
 under its title or clear logo, summary, meta line and Play/Shuffle (CollectionWindow), or a folder's contents
 (SubDirWindow; SubDirAr16x9Window for an Other Videos section's, in its 16:9 tiles). No sort, filter or view type: those
 are the library grid's. PM4K's themes open both in the library grid (opener.collectionClicked(),

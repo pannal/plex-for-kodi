@@ -1,5 +1,5 @@
 """
-The signed-in Silo account in the shape Uno's screens expect of plexapp.ACCOUNT. Silo's household profiles are
+The signed-in Silo account in the shape PM4K's screens expect of plexapp.ACCOUNT. Silo's household profiles are
 its home users; a PIN-protected profile is unlocked with /api/v2/profiles/{id}/verify-pin, which hands back the
 X-Profile-Token the client then sends. Silo has no paid tier, so every feature counts as unlocked.
 """
@@ -10,7 +10,7 @@ from .errors import SiloError
 
 
 class SiloProfile:
-    """One household profile, with the attributes Uno's user-select screen reads."""
+    """One household profile, with the attributes PM4K's user-select screen reads."""
 
     def __init__(self, data):
         self.id = data['id']

@@ -1,7 +1,7 @@
 """
 The OSD hide-delay (pannal/plex-for-kodi PR #323 by Snuffpig, upstream #280): it was greyed out whenever Auto seek
 was off (a dependency that belonged to the auto-seek delay under it) and couldn't go below a second. It stands on its
-own now, and 0 keeps the OSD up until it's dismissed - in PM4K's player and the uno theme's.
+own now, and 0 keeps the OSD up until it's dismissed - in PM4K's player and the Modern (2027) theme's.
 """
 
 import os
@@ -12,14 +12,14 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib.windows import seekdialog, seekdialog_uno
+from lib.windows import seekdialog, seekdialog_modern2027
 
 from . import REPO_ROOT
 from .base import KodiTestCase
 from .test_seekdialog_markers import RecordingDialog
 
 
-class UnoRecordingDialog(seekdialog_uno.UnoSeekDialog, RecordingDialog):
+class Modern2027RecordingDialog(seekdialog_modern2027.Modern2027SeekDialog, RecordingDialog):
     def __init__(self):
         RecordingDialog.__init__(self)
         self._delayedSeekTimeout = None
@@ -53,11 +53,11 @@ class OsdHideDelayTest(KodiTestCase):
                     self.assertAlmostEqual(d.timeout - before, wait, delta=0.2)
 
     def test_with_no_hide_time_the_osd_stays_up(self):
-        for cls in (RecordingDialog, UnoRecordingDialog):
+        for cls in (RecordingDialog, Modern2027RecordingDialog):
             for timeout, closes in ((None, False), (time.time() - 1, True)):
                 with self.subTest(cls=cls.__name__, timeout=timeout), \
                         mock.patch.object(seekdialog.xbmc, 'executebuiltin') as builtin, \
-                        mock.patch.object(seekdialog_uno.xbmc, 'executebuiltin', builtin):
+                        mock.patch.object(seekdialog_modern2027.xbmc, 'executebuiltin', builtin):
                     d = cls()
                     d.osd = True
                     d.timeout = timeout

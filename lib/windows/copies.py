@@ -1,7 +1,7 @@
 # coding=utf-8
 """
 Copies of one title in two libraries of the server and their versions: what makes two items the same
-title, which copy opens, and the Open from list of every version of every copy. The uno theme's Search
+title, which copy opens, and the Open from list of every version of every copy. The Modern (2027) theme's Search
 (search.dedupeResults(), SearchDialog.openFrom()) shows one card per title. Ported from Plex Uno's
 copies.py, which also spans servers; here serverOrder is the one selected server.
 """

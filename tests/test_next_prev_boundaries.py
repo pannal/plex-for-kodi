@@ -3,7 +3,7 @@ Next on a playlist's last item, or Previous on its first (pannal/plex-for-kodi P
 
 Both told the server playback had stopped and stopped sending it progress before anything checked there was an item
 to go to: nothing came next, the rest of the video went unreported, and its resume point stayed where Next was
-pressed. Next and Previous - keys and buttons, PM4K's player and the uno theme's - now do nothing at the ends. If an
+pressed. Next and Previous - keys and buttons, PM4K's player and the Modern (2027) theme's - now do nothing at the ends. If an
 advance is still declined (the handler's next() or prev() answers False), the dialog and the timelines are restored.
 A stop while waiting for a next item that never comes, and the end of the session, clear the wait.
 """
@@ -17,7 +17,7 @@ ENV.abort_requested = True
 from kodi_six import xbmcgui
 
 from lib import player as libplayer
-from lib.windows import seekdialog, seekdialog_uno
+from lib.windows import seekdialog, seekdialog_modern2027
 
 from .base import KodiTestCase, ensure_plex_interface
 from .test_playback_transitions import Dialog, Playback
@@ -108,7 +108,7 @@ class HandlerTest(KodiTestCase):
 
 
 class SeekDialogTest(KodiTestCase):
-    CLASSES = (seekdialog.SeekDialog, seekdialog_uno.UnoSeekDialog)
+    CLASSES = (seekdialog.SeekDialog, seekdialog_modern2027.Modern2027SeekDialog)
 
     def dialog(self, cls, pos):
         d = cls.__new__(cls)
@@ -152,7 +152,7 @@ class SeekDialogTest(KodiTestCase):
                     self.assertAdvances(d, action)
 
     def test_the_next_and_previous_buttons(self):
-        cls = seekdialog.SeekDialog  # the uno theme's player has none: its queue row plays an item (playAt)
+        cls = seekdialog.SeekDialog  # the Modern (2027) theme's player has none: its queue row plays an item (playAt)
         for button, action, end, middle in ((cls.NEXT_BUTTON_ID, 'next', 1, 0), (cls.PREV_BUTTON_ID, 'prev', 0, 1)):
             with self.subTest(action=action):
                 d = self.dialog(cls, end)

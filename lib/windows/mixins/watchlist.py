@@ -301,7 +301,7 @@ class WatchlistUtilsMixin(object):
         """A Discover item with the Watchlist off has no button in its row: its availability button comes from the
         Watchlist's check, which doesn't run, and focus was left on the hidden Play. The summary instead, or fallback
         (a show's seasons) without one. True if it was such an item."""
-        # the uno theme's row hides that button with the Watchlist off; PM4K's keeps it
+        # the Modern (2027) theme's row hides that button with the Watchlist off; PM4K's keeps it
         if not self.fromWatchlist or self.wl_enabled or not kodigui.themeShipsTemplates():
             return False
         from lib.windows import windowutils

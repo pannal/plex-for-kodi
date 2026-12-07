@@ -22,7 +22,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
     height = 1080
 
     SETTINGS_LIST_ID = 100
-    # the uno theme's frame, the option pickers' (dialog.SelectDialog's): 876 high from 103, 13 rows of 61, then it
+    # the Modern (2027) theme's frame, the option pickers' (dialog.SelectDialog's): 876 high from 103, 13 rows of 61, then it
     # scrolls - so each of its pickers opens exactly over it
     FRAME_GROUP_ID = 200
     FRAME_BACKDROP_ID = 201
@@ -45,10 +45,10 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             self.sessionID = self.parent.player.handler.sessionID
         self.roundRobin = kwargs.get('round_robin', True)
         self.lastSelectedItem = 0
-        # the uno theme's OSD (seekdialog_uno.UnoSeekDialog): Repeat, Shuffle and VS10 Mode as rows - its OSD has no
+        # the Modern (2027) theme's OSD (seekdialog_modern2027.Modern2027SeekDialog): Repeat, Shuffle and VS10 Mode as rows - its OSD has no
         # buttons for them - Download subtitles, Subtitle Delay and auto-sync in the Subtitles picker, and Kodi's
         # settings windows as one row
-        self.unoOsd = bool(self.viaOSD and getattr(self.parent, 'UNO_OSD', False))
+        self.modern2027Osd = bool(self.viaOSD and getattr(self.parent, 'MODERN2027_OSD', False))
         self.shuffleAsked = None  # the shuffle state last asked for, until the play queue has it
         self.vs10Asked = None  # the VS10 mode last asked for, until the player reports it
 
@@ -128,7 +128,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         audio, subtitle = self.getAudioAndSubtitleInfo()
 
         options = []
-        if self.unoOsd and util.CE_VS10:
+        if self.modern2027Osd and util.CE_VS10:
             # until the mode reads back as the one asked for, the row shows that one
             mode = currentVS10Mode()
             if self.vs10Asked is not None and self.vs10Asked != mode:
@@ -143,7 +143,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             ('subs', T(32396, 'Subtitles'), subtitle),
             ('quality', T(32397, 'Quality'), u'{0}'.format(current)),
         ]
-        if not self.unoOsd:
+        if not self.modern2027Osd:
             options.append(('download_subs', T(33703, "Download subtitles"), ''))
         else:
             options.append(('repeat', T(32934, 'Repeat'), self.REPEAT_LABELS()[self.parent.repeatMode()]))
@@ -157,7 +157,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             # Kodi's own settings windows, one row: its picker lists them (kodiSettingsOptions())
             options.append(('kodi', T(35182, 'Kodi settings'), ''))
 
-        if not self.nonPlayback and not self.unoOsd:
+        if not self.nonPlayback and not self.modern2027Osd:
             options += [
                 ('kodi_video', T(32398, 'Kodi Video Settings'), ''),
                 ('kodi_audio', T(32399, 'Kodi Audio Settings'), ''),
@@ -193,7 +193,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         self.setFocusId(self.SETTINGS_LIST_ID)
 
     def fitList(self, rows):
-        """The uno theme's frame: the list as many rows high as there are, up to 13 (then it scrolls). PM4K's own
+        """The Modern (2027) theme's frame: the list as many rows high as there are, up to 13 (then it scrolls). PM4K's own
         themes: away from the player there aren't enough rows for a scrollbar, so the list takes its room."""
         if not kodigui.themeShipsTemplates():
             if self.nonPlayback:
@@ -208,7 +208,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
 
     @staticmethod
     def kodiSettingsOptions():
-        """The uno OSD's Kodi settings row's picker: (what to run, its name) for each of Kodi's settings windows."""
+        """The Modern (2027) OSD's Kodi settings row's picker: (what to run, its name) for each of Kodi's settings windows."""
         options = [
             ('ActivateWindow(OSDVideoSettings)', T(35183, 'Video settings')),
             ('ActivateWindow(OSDAudioSettings)', T(35184, 'Audio settings')),
@@ -264,7 +264,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
 
         if result == 'audio':
             showAudioDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID)
-        elif result == 'subs' and self.unoOsd:
+        elif result == 'subs' and self.modern2027Osd:
             # the player's own download (its Subtitles button's), and Subtitle Delay and auto-sync
             choice = showSubtitlesDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID,
                                          download=self.parent.downloadSubtitles, player=self.parent)
@@ -357,7 +357,7 @@ def showAudioDialog(video, non_playback=False, session_id=None):
     video.clearCache()
 
 
-# showSubtitlesDialog()'s answers for the uno OSD's own options: Download subtitles, Subtitle Delay and auto-sync
+# showSubtitlesDialog()'s answers for the Modern (2027) OSD's own options: Download subtitles, Subtitle Delay and auto-sync
 DOWNLOAD_SUBTITLES = object()
 SUBTITLE_DELAY = object()
 SUBTITLE_AUTO_SYNC = object()
@@ -366,14 +366,14 @@ SUBTITLE_ACTIONS = (DOWNLOAD_SUBTITLES, SUBTITLE_DELAY, SUBTITLE_AUTO_SYNC)
 
 def subtitleOptions(video, with_download=False, player=None):
     """
-    The Subtitles picker's options and the current one's index: None, the streams - and for the uno theme's OSD
+    The Subtitles picker's options and the current one's index: None, the streams - and for the Modern (2027) theme's OSD
     (with_download, player) Off in place of None when there are streams, the current one ticked, Download subtitles,
     and Subtitle Delay when a subtitle's on and auto-sync when that one can.
     """
-    uno = with_download or player is not None
-    none_label = T(32481, 'Off') if uno and video.subtitleStreams else 'None'
+    modern2027 = with_download or player is not None
+    none_label = T(32481, 'Off') if modern2027 and video.subtitleStreams else 'None'
     options = [(plexnet.plexstream.NoneStream(), none_label)]
-    idx = 0 if uno else None
+    idx = 0 if modern2027 else None
     sss = video.selectedSubtitleStream(
         forced_subtitles_override=util.getSetting("forced_subtitles_override") and plexnet.util.ACCOUNT.subtitlesForced == 0,
         deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or [])
@@ -401,7 +401,7 @@ def subtitleOptions(video, with_download=False, player=None):
 def showSubtitlesDialog(video, non_playback=False, session_id=None, with_download=False, download=None,
                         player=None):
     """
-    The subtitle streams to choose from (subtitleOptions()); choosing one selects it. The uno theme's OSD: Download
+    The subtitle streams to choose from (subtitleOptions()); choosing one selects it. The Modern (2027) theme's OSD: Download
     subtitles runs download (a callable) with the picker left open beneath what it opens, and comes back to the
     picker; with_download alone returns DOWNLOAD_SUBTITLES for the caller to run. player (the OSD) adds Subtitle Delay
     and auto-sync where they apply, returning SUBTITLE_DELAY or SUBTITLE_AUTO_SYNC when chosen.
@@ -483,7 +483,7 @@ def currentVS10Mode():
 
 
 def showVS10Dialog():
-    """The uno OSD's VS10 picker: the modes, the current one ticked, and Kodi's Player Info; choosing a mode switches to
+    """The Modern (2027) OSD's VS10 picker: the modes, the current one ticked, and Kodi's Player Info; choosing a mode switches to
     it. Returns the mode chosen, VS10_PLAYER_INFO for the caller to open, or None."""
     current = currentVS10Mode()
     options = [(mode, label) for mode, label, _ in VS10_MODES()]

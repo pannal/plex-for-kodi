@@ -24,7 +24,7 @@ def restartAfterSkinReload(reason):
     HOME.closeOption = "restart"
     HOME.doClose()
 
-# The uno theme's sidebar (includes/sidebar.xml.tpl) on a screen other than Home; Home's own sidebar uses its section
+# The Modern (2027) theme's sidebar (includes/sidebar.xml.tpl) on a screen other than Home; Home's own sidebar uses its section
 # list and its server and user buttons (101, 201, 202)
 SIDEBAR_GROUP_ID = 9000
 SIDEBAR_LIST_ID = 9001
@@ -61,7 +61,7 @@ class GoHomeMixin():
 
 def hasControl(window, control_id):
     """Whether the window's template has the control: how a screen finds out which theme's layout it has. The controls
-    asked about are the uno theme's: under a theme without templates of its own, Kodi isn't asked (it logs every
+    asked about are the Modern (2027) theme's: under a theme without templates of its own, Kodi isn't asked (it logs every
     miss)."""
     if not kodigui.themeShipsTemplates():
         return False
@@ -119,7 +119,7 @@ def librarySectionKey(item):
 
 
 class SidebarMixin(object):
-    """The uno theme's sidebar on a screen other than Home: Search, Home and the sections Home's section list shows,
+    """The Modern (2027) theme's sidebar on a screen other than Home: Search, Home and the sections Home's section list shows,
     in its order, the screen's own one marked active. A click goes back to Home on that section, which swaps its rows
     in place: no screen is stacked for it. The user and server buttons open Home's user menu and server list. A screen
     whose template has no sidebar (PM4K's own) does none of this."""
@@ -235,7 +235,7 @@ class SidebarMixin(object):
         self._previousSidebarFocus = controlID
 
 
-# The uno theme's button over a screen's summary box, which opens the whole summary (UtilMixin.setupSummary())
+# The Modern (2027) theme's button over a screen's summary box, which opens the whole summary (UtilMixin.setupSummary())
 SUMMARY_BUTTON_ID = 350
 
 
@@ -245,7 +245,7 @@ class UtilMixin(GoHomeMixin):
     _summaryText = ''
 
     def setupSummary(self):
-        """The uno theme's summary button over the summary box (350): the box then shows the summary cut to fit, the
+        """The Modern (2027) theme's summary button over the summary box (350): the box then shows the summary cut to fit, the
         button opens the whole of it (showFullSummary())."""
         self.hasSummaryButton = hasControl(self, SUMMARY_BUTTON_ID)
 
@@ -261,7 +261,7 @@ class UtilMixin(GoHomeMixin):
         self.exitCommand = None
 
     def setRowFocused(self, focused):
-        """row.focused: focus is down in the screen's rows, which the uno theme dims the backdrop behind. Written only
+        """row.focused: focus is down in the screen's rows, which the Modern (2027) theme dims the backdrop behind. Written only
         when it changes."""
         if focused != self._rowFocused:
             self._rowFocused = focused

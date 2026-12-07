@@ -7,8 +7,8 @@ TEMPLATE_CONTEXTS = {
         "hub_count": 8,  # Default number of hub rows on home screen
         "addon_id": "script.plexmod",  # the running add-on's ID, for $ADDON[] string lookups (render_templates sets it)
         "search_hub_count": 12,  # Fixed search result rows; must match SearchDialog.SEARCH_HUB_COUNT
-        "panel_dither": "classic",  # how the uno colour panel's dither goes on: panel_texture.mode() (render_templates)
-        "panel_crossfade": True,  # the uno colour panel crossfades; off: Increase responsiveness: no crossfade
+        "panel_dither": "classic",  # how the Modern (2027) colour panel's dither goes on: panel_texture.mode() (render_templates)
+        "panel_crossfade": True,  # the Modern (2027) colour panel crossfades; off: Increase responsiveness: no crossfade
     },
     "indicators": {
         "base": {
@@ -200,18 +200,18 @@ TEMPLATE_CONTEXTS = {
                 }
             }
         },
-        "uno-compact": {
-            "INHERIT": "uno",
+        "modern-2027-compact": {
+            "INHERIT": "modern-2027",
             "compact_hubs": True,
         },
-        "uno": {
+        "modern-2027": {
             "compact_hubs": False,
             # Seconds without input after which the hero's long titles stop scrolling (script-plex-home.xml.tpl).
             "hero_scroll_rest": 20,
             "INHERIT": "modern-colored",
             # The focus pill redraws the icon one 70px cell to the left.
             "action_row": {
-                "buttons": {"width": 70, "height": 70, "icon_path": "script.plex/uno/buttons/player/modern/"},
+                "buttons": {"width": 70, "height": 70, "icon_path": "script.plex/modern-2027/buttons/player/modern/"},
                 "hitrect": {"x": 5, "y": 5, "w": 60, "h": 60},
             },
         },

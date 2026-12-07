@@ -24,7 +24,7 @@ FILMOGRAPHY_PAGE_SIZE = 10
 DISCOVER_HUB_SLOTS = 6
 NOT_IN_LIBRARY_BATCH_SIZE = 10
 
-# The credit types the uno theme's person screen lists under the name (creditTypesLine()): Discover's, less Appearances
+# The credit types the Modern (2027) theme's person screen lists under the name (creditTypesLine()): Discover's, less Appearances
 # and Additional Credits - being on a talk show, or crew jobs with no group of their own, say little of what someone
 # does
 NAMED_CREDIT_TYPES_EXCLUDED = ('appeared', 'other')
@@ -144,7 +144,7 @@ class DiscoverCreditsTask(backgroundthread.Task):
         self.server = server
         self.callback = callback
         self.credit_type = credit_type
-        # groups as (type, Discover's title for it, items): the uno theme's credit types line and Filmography screen
+        # groups as (type, Discover's title for it, items): the Modern (2027) theme's credit types line and Filmography screen
         self.titled = titled
 
     def run(self):
@@ -200,11 +200,11 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
     SEARCH_BUTTON_ID = 202
     PLAYER_STATUS_BUTTON_ID = 204
     FILTER_BUTTON_ID = 300
-    # The uno theme's (Plex Uno's) person screen: the Filmography button, the click target over the bio, and in place
+    # The Modern (2027) theme's (Plex Uno's) person screen: the Filmography button, the click target over the bio, and in place
     # of PM4K's Discover rows the credit types line; the photo Discover's 2:3 cover poster
     FILMOGRAPHY_BUTTON_ID = 302
     SUMMARY_BUTTON_ID = 310
-    UNO_THUMB_DIM = util.scaleResolution(376, 564)
+    MODERN2027_THUMB_DIM = util.scaleResolution(376, 564)
     # the social link lines under the bio, one per link in Discover's order; the networks with an icon of their own
     SOCIAL_SLOTS = 3
     SOCIAL_ICONS = ('facebook', 'instagram', 'twitter')
@@ -228,8 +228,8 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
         self.filmographyMore = False
         self.discoverListControls = []
         self.libraryGuids = set()
-        # the uno theme's layout (onFirstInit()), and the titled Discover groups its Filmography screen shows
-        self.unoLayout = False
+        # the Modern (2027) theme's layout (onFirstInit()), and the titled Discover groups its Filmography screen shows
+        self.modern2027Layout = False
         self.discoverGroups = []
         self.tasks = backgroundthread.Tasks()
         self.exitCommand = None
@@ -238,11 +238,11 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
     def onFirstInit(self):
         self.setProperty('loading', '1')
         self.filmographyListControl = kodigui.ManagedControlList(self, self.FILMOGRAPHY_LIST_ID, 5)
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
-        self.unoLayout = windowutils.hasControl(self, self.FILMOGRAPHY_BUTTON_ID)
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.modern2027Layout = windowutils.hasControl(self, self.FILMOGRAPHY_BUTTON_ID)
 
         self.discoverListControls = []
-        for i in range(0 if self.unoLayout else DISCOVER_HUB_SLOTS):
+        for i in range(0 if self.modern2027Layout else DISCOVER_HUB_SLOTS):
             list_id = self.DISCOVER_LIST_BASE_ID + i
             try:
                 control = kodigui.ManagedControlList(self, list_id, 5)
@@ -260,7 +260,7 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
         self.setProperty('filmography.filter', T(32345, 'All'))
         if self.role.thumb:
             self.setProperty('person.thumb', self.role.thumb.asTranscodedImageURL(*self.thumbDim()))
-        if self.unoLayout:
+        if self.modern2027Layout:
             # no art, and no colours of a person's own: the neutral colour panel
             self.setNeutralPanel()
             self.updateFilmographyButton()
@@ -405,8 +405,8 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
 
         self.personDetails = details
         self.setProperty('person.name', details.get('name', ''))
-        if self.unoLayout:
-            self.unoPersonDetails(details)
+        if self.modern2027Layout:
+            self.modern2027PersonDetails(details)
             return
         self.setProperty('person.summary', details.get('summary', ''))
         self.setProperty('person.birthPlace', details.get('birthPlace', ''))
@@ -440,15 +440,15 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
 
         task = DiscoverCreditsTask(
             self.role, self.role.server, self.onDiscoverCredits,
-            credit_type=None if self.unoLayout else self.CREDIT_TYPE, titled=self.unoLayout
+            credit_type=None if self.modern2027Layout else self.CREDIT_TYPE, titled=self.modern2027Layout
         )
         self.tasks.add(task)
         backgroundthread.BGThreader.addTask(task)
 
     def onDiscoverCredits(self, discover_hubs, library_guids):
         self.libraryGuids = library_guids
-        if self.unoLayout:
-            # the uno theme: the credit types line here, the credits on the Filmography screen (openFilmography())
+        if self.modern2027Layout:
+            # the Modern (2027) theme: the credit types line here, the credits on the Filmography screen (openFilmography())
             self.discoverGroups = discover_hubs
             self.setProperty('person.credit_types', creditTypesLine(discover_hubs))
             return
@@ -566,13 +566,13 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
         mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/{0}.png'.format(
             item_type in ('show', 'season', 'episode') and 'show' or 'movie'))
 
-        if self.unoLayout:
-            self.unoFilmographyCard(mli, item, item_type)
+        if self.modern2027Layout:
+            self.modern2027FilmographyCard(mli, item, item_type)
 
         return mli
 
-    def unoFilmographyCard(self, mli, item, item_type):
-        """The uno theme's card: the year line (edition first), the watched tick, unwatched count and progress pill
+    def modern2027FilmographyCard(self, mli, item, item_type):
+        """The Modern (2027) theme's card: the year line (edition first), the watched tick, unwatched count and progress pill
         as a row's, and where it is - its server, and how many other versions it has ("Animal + 1")."""
         year = str(item.year) if getattr(item, 'year', None) else ''
         mli.setProperty('year', collection.editionLine(item) if hasattr(item, 'get') else year)
@@ -608,8 +608,8 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
             {'key': 'movie', 'display': T(32348, 'Movies')},
             {'key': 'show',  'display': T(32350, 'Shows')},
         ]
-        if self.unoLayout:
-            # the uno theme's option picker, the filter showing ticked
+        if self.modern2027Layout:
+            # the Modern (2027) theme's option picker, the filter showing ticked
             current = next((i for i, o in enumerate(options) if o['key'] == self.filmographyFilter), 0)
             index = showOptionsDialog(T(35212, 'Filter'), [(i, o['display']) for i, o in enumerate(options)],
                                       non_playback=True, menu=True, selected_idx=current)
@@ -662,11 +662,11 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
         self.processCommand(search.dialog(self))
 
     def thumbDim(self):
-        """The photo's size: the uno theme's 2:3 cover poster, PM4K's square."""
-        return self.UNO_THUMB_DIM if self.unoLayout else self.THUMB_DIM
+        """The photo's size: the Modern (2027) theme's 2:3 cover poster, PM4K's square."""
+        return self.MODERN2027_THUMB_DIM if self.modern2027Layout else self.THUMB_DIM
 
-    def unoPersonDetails(self, details):
-        """The uno theme's person: the bio cut to its summary box (the whole a click away), born and died lines with
+    def modern2027PersonDetails(self, details):
+        """The Modern (2027) theme's person: the bio cut to its summary box (the whole a click away), born and died lines with
         the age, the social links, Discover's cover poster (its square photo without one), and the Filmography button
         once the person's plex.tv key is known."""
         self.setProperty('person.summary', util.summaryForBox(details.get('summary', '')))
@@ -719,7 +719,7 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
                              bool(getattr(self.role, 'tagKey', None)) and not plexnetUtil.LOCAL_MODE)
 
     def focusDefault(self):
-        """The uno theme's first focus: the Filmography button, or the bio without one - each shows once its
+        """The Modern (2027) theme's first focus: the Filmography button, or the bio without one - each shows once its
         property is set, after the skin's own default was tried. Never away from where the user has gone."""
         if self.getFocusId() not in (0, self.SUMMARY_BUTTON_ID):
             return
@@ -746,8 +746,8 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
                         present=self.libraryGuids)
 
     def updateMixed(self):
-        """The uno theme's filter button shows only for a filmography of both films and shows (filmography.mixed)."""
-        if not self.unoLayout:
+        """The Modern (2027) theme's filter button shows only for a filmography of both films and shows (filmography.mixed)."""
+        if not self.modern2027Layout:
             return
         types = set(getattr(item, 'type', None) for item in self.filmographyAllItems)
         self.setBoolProperty('filmography.mixed', 'movie' in types and 'show' in types)

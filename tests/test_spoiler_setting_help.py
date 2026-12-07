@@ -1,5 +1,5 @@
 """
-Under the uno theme the video player hides an episode's preview thumbnails and covers its chapter images rather than
+Under the Modern (2027) theme the video player hides an episode's preview thumbnails and covers its chapter images rather than
 blurring them, so the spoiler setting's option says so ("Hide preview thumbnails and chapter images"), and two of its
 options show their own help while focused in the options list. PM4K's themes blur, and keep the old wording. Ported
 from Plex Uno c536b8f9.
@@ -16,8 +16,8 @@ from lib.windows import kodigui, settings  # noqa: E402
 from .base import KodiTestCase  # noqa: E402
 
 
-def spoilerSetting(uno):
-    with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=uno):
+def spoilerSetting(modern2027):
+    with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=modern2027):
         module = importlib.reload(settings)
     for _section, entries in module.Settings.SETTINGS.values():
         for entry in entries:
@@ -31,7 +31,7 @@ class SpoilerSettingHelpTest(KodiTestCase):
         # the theme is read as the module loads: loaded again as it was, afterwards
         self.addCleanup(importlib.reload, settings)
 
-    def test_the_uno_theme_says_hide_and_helps_per_option(self):
+    def test_the_modern2027_theme_says_hide_and_helps_per_option(self):
         module, setting = spoilerSetting(True)
         self.assertEqual(dict(setting.options)['blur_chapters'], 'Hide preview thumbnails and chapter images')
         self.assertEqual(set(setting.optionDescs), {'no_unwatched_episode_titles', 'blur_chapters'})

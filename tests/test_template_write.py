@@ -39,7 +39,7 @@ class TemplateWriteTest(KodiTestCase):
 
         with tempfile.TemporaryDirectory() as target:
             engine = make_engine(target)
-            expected = engine.templates_for('uno')
+            expected = engine.templates_for('modern-2027')
             for name in expected + ['old-theme-only']:
                 engine.write(name, '<window />')
             with mock.patch.object(render, 'engine', engine), \
@@ -47,11 +47,11 @@ class TemplateWriteTest(KodiTestCase):
                         'theme_version': render.THEME_VERSION,
                         'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
                         'panel_dither': 'test-mode',
-                        'last_template_theme': 'uno',
+                        'last_template_theme': 'modern-2027',
                     }.get(name, default)), \
                     mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'), \
                     mock.patch.object(engine, 'apply') as apply:
-                render.render_templates(theme='uno')
+                render.render_templates(theme='modern-2027')
             apply.assert_not_called()
 
     def test_a_window_missing_its_generated_file_forces_a_rebuild(self):
@@ -61,7 +61,7 @@ class TemplateWriteTest(KodiTestCase):
 
         with tempfile.TemporaryDirectory() as target:
             engine = make_engine(target)
-            expected = engine.templates_for('uno')
+            expected = engine.templates_for('modern-2027')
             for name in expected[1:] + ['old-theme-only']:
                 engine.write(name, '<window />')
             with mock.patch.object(render, 'engine', engine), \
@@ -69,30 +69,30 @@ class TemplateWriteTest(KodiTestCase):
                         'theme_version': render.THEME_VERSION,
                         'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
                         'panel_dither': 'test-mode',
-                        'last_template_theme': 'uno',
+                        'last_template_theme': 'modern-2027',
                     }.get(name, default)), \
                     mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'), \
                     mock.patch.object(engine, 'apply') as apply:
-                render.render_templates(theme='uno')
+                render.render_templates(theme='modern-2027')
             apply.assert_called_once()
 
-    def test_upgrade_regenerates_uno_windows_from_the_previous_cache_version(self):
+    def test_upgrade_regenerates_modern2027_windows_from_the_previous_cache_version(self):
         from lib.templating import render
 
         with tempfile.TemporaryDirectory() as target:
             engine = make_engine(target)
-            for name in engine.templates_for('uno'):
+            for name in engine.templates_for('modern-2027'):
                 engine.write(name, '<window />')
             with mock.patch.object(render, 'engine', engine), \
                     mock.patch.object(render, 'getSetting', side_effect=lambda name, default=None: {
                         'theme_version': 103,
                         'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
                         'panel_dither': 'test-mode',
-                        'last_template_theme': 'uno',
+                        'last_template_theme': 'modern-2027',
                     }.get(name, default)), \
                     mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'), \
                     mock.patch.object(render, 'ProgressDialog'):
-                render.render_templates(theme='uno')
+                render.render_templates(theme='modern-2027')
             with open(os.path.join(target, 'script-plex-posters-small.xml'), encoding='utf-8') as window:
                 self.assertIn('id="304"', window.read())
 

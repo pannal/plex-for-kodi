@@ -72,7 +72,7 @@ class PhotoWindow(kodigui.BaseWindow):
         self.initialLoad = True
 
     def onFirstInit(self):
-        # the uno theme: the neutral colour panel behind the photo, not the photo blurred over the screen
+        # the Modern (2027) theme: the neutral colour panel behind the photo, not the photo blurred over the screen
         self.setNeutralPanel()
         self.tempFolder = os.path.join(util.translatePath("special://temp/"), *self.tempSubFolder)
 

@@ -1,5 +1,5 @@
 """
-The signed-in Jellyfin account in the shape Uno's screens expect of plexapp.ACCOUNT.
+The signed-in Jellyfin account in the shape PM4K's screens expect of plexapp.ACCOUNT.
 Each Jellyfin user on this Kodi keeps their own access token and per-user DeviceId, so signing in a
 second user never revokes the first user's token, and signing out forgets only the active user.
 """
@@ -19,7 +19,7 @@ def _user_thumb(base_url, user_id, primary_image_tag):
 
 
 class JellyfinUser:
-    """One Jellyfin user, with the attributes Uno's user-select screen and sidebar read."""
+    """One Jellyfin user, with the attributes PM4K's user-select screen and sidebar read."""
 
     def __init__(self, data, base_url=''):
         self.id = str(data['Id'])
@@ -49,7 +49,7 @@ class JellyfinUser:
 
 
 class JellyfinAccount:
-    # Plex account subtitle preferences read by Uno's player/screens
+    # Plex account subtitle preferences read by PM4K's player/screens
     subtitlesForced = 0
     subtitlesSDH = 0
     subtitlesLanguage = ''
@@ -155,7 +155,7 @@ class JellyfinAccount:
         return bool(session and session.get('has_password'))
 
     def hasPlexPass(self):
-        return True  # as SiloMod: Uno's Plex Pass gate is marker skipping, which Jellyfin's media segments support
+        return True  # as SiloMod: PM4K's Plex Pass gate is marker skipping, which Jellyfin's media segments support
 
     def hasSession(self, user_id):
         return bool(user_id and self.sessions.get(str(user_id), {}).get('access_token'))

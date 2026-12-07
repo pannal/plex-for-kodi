@@ -91,7 +91,7 @@ class BaseFunctions(object):
     lastWinID = None
     lastDialogID = None
 
-    # the uno theme's colour panel (hasPanel()), on windows and dialogs alike, rebound per one as it's found and
+    # the Modern (2027) theme's colour panel (hasPanel()), on windows and dialogs alike, rebound per one as it's found and
     # painted
     _hasPanel = None
     _panelColors = ('', '', '', '')
@@ -104,13 +104,13 @@ class BaseFunctions(object):
 
     PANEL_TEXTURE_CONTROL = 2109
     PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
-    # The uno theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
+    # The Modern (2027) theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
     # right lifted a touch with a faint cool cast (setNeutralPanel())
     NEUTRAL_PANEL_CORNERS = {'topLeft': 'FF2C2C31', 'topRight': 'FF080808',
                              'bottomLeft': 'FF080808', 'bottomRight': 'FF222226'}
 
     def hasPanel(self):
-        """Whether this window's template draws the colour panel under sharp hero art (the uno theme) rather than
+        """Whether this window's template draws the colour panel under sharp hero art (the Modern (2027) theme) rather than
         PM4K's blurred full-screen background. Known once the window has loaded."""
         if self._hasPanel is None:
             if not getattr(self, 'started', False):
@@ -320,7 +320,7 @@ DIALOG_DIM_HELD = False
 
 
 def holdDialogDim():
-    """Keep the pickers' dim on the screen (the uno theme's includes/dialog_gap_dim.xml.tpl) while a dialog closes for
+    """Keep the pickers' dim on the screen (the Modern (2027) theme's includes/dialog_gap_dim.xml.tpl) while a dialog closes for
     another to follow - a menu's action that confirms first, say. Released by the next window or dialog's init, and by
     releaseDialogDim() once the action's done."""
     global DIALOG_DIM_HELD
@@ -503,7 +503,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                  "_closeSignalled")
     supportsAutoPlay = False
 
-    # the uno theme's hero art as last written (windowSetBackground())
+    # the Modern (2027) theme's hero art as last written (windowSetBackground())
     _bgURL = None
 
     def __init__(self, *args, **kwargs):
@@ -691,7 +691,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
     def windowSetBackground(self, value):
         if self.hasPanel():
-            # the uno theme's hero art: one layer that fades by itself, cleared for an item with no art (the panel
+            # the Modern (2027) theme's hero art: one layer that fades by itself, cleared for an item with no art (the panel
             # shows), not rewritten with the URL it shows already
             value = value or ''
             if self._bgURL != value:

@@ -26,7 +26,7 @@ class PartyOnCloseTest(KodiTestCase):
             patch.start()
             self.addCleanup(patch.stop)
         util.setSetting('server_type', 'silo')
-        # UM4K keeps PM4K's Home: it closes with its closeOption (Uno's host closed with _closeSessionWithOption())
+        # UM4K keeps PM4K's Home: it closes with its closeOption (PM4K's host closed with _closeSessionWithOption())
         self.window = home.HomeWindow.__new__(home.HomeWindow)
 
     def close(self, option):

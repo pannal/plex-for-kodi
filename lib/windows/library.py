@@ -347,7 +347,7 @@ class ChunkRequestTask(backgroundthread.Task):
 
             if self.isCanceled():
                 return
-            # the uno theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
+            # the Modern (2027) theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
             # albums' and tracks' covers after (one request each)
             panel_colors.warm(items)
             if self.isCanceled():
@@ -380,7 +380,7 @@ def realSection(section):
     return section.__dict__.get('librarySection') or section
 
 
-# The uno theme's section tabs, over a library's grid and its rows on Home (sectionTabModes())
+# The Modern (2027) theme's section tabs, over a library's grid and its rows on Home (sectionTabModes())
 SECTION_TAB_LABELS = {'recommended': (35407, 'Recommended'), 'library': (35408, 'Library'),
                       'collections': (32490, 'Collections'), 'categories': (34102, 'Categories')}
 
@@ -538,7 +538,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     theme = 'Main'
     res = '1080i'
 
-    # The uno theme's tabs over the grid (includes/section_tabs.xml.tpl): Recommended, the section's hubs on Home;
+    # The Modern (2027) theme's tabs over the grid (includes/section_tabs.xml.tpl): Recommended, the section's hubs on Home;
     # Library, this grid; and where the section has them, its collections and its categories (genres)
     TAB_LIST_ID = 320
     SECTION_TAB_LABELS = SECTION_TAB_LABELS
@@ -637,7 +637,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.doClose(self)
 
     def onFirstInit(self):
-        self.setupSidebar()  # the uno theme's sidebar, if this template has one
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSectionTabs()
         pnUtil.APP.on("watchlist:modified", self.setWatchlistDirty)
         util.MONITOR.on("library.back_home", self.goHomeRoot)
@@ -842,7 +842,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             return True
 
         if kodigui.themeShipsTemplates():
-            return self.unoItemOptions(mli)
+            return self.modern2027ItemOptions(mli)
 
         if mli.dataSource.TYPE in ('episode', 'season', 'movie', 'show'):
             options = []
@@ -909,8 +909,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             removeFromWatchlistBlind(wl_ref.guid, wl_ref)
             self.doRefill()
 
-    def unoItemOptions(self, mli):
-        """The uno theme's item menu (itemmenu.py): PM4K's marking and Remove from watchlist, and Play/Shuffle and Go
+    def modern2027ItemOptions(self, mli):
+        """The Modern (2027) theme's item menu (itemmenu.py): PM4K's marking and Remove from watchlist, and Play/Shuffle and Go
         to for the items PM4K's menu has nothing for."""
         rows = itemmenu.options(mli, watchlist=self.section.TYPE == "movies_shows")
         if not rows:
@@ -961,11 +961,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.processCommand(search.dialog(self, section_id=realSection(self.section).key))
 
     def updateSortIcon(self):
-        """The sort button's direction, for the uno theme's two buttons: a button's texture won't read a property."""
+        """The sort button's direction, for the Modern (2027) theme's two buttons: a button's texture won't read a property."""
         self.setProperty('sort.icon', self.sortDesc and 'desc' or 'asc')
 
     def setKeyListItems(self, items):
-        """The letter scrubber's letters for this fill, and script.plex.sort.alpha, which shows it in the uno theme:
+        """The letter scrubber's letters for this fill, and script.plex.sort.alpha, which shows it in the Modern (2027) theme:
         only a fill that gave it letters does."""
         self.keyListControl.reset()
         if items:
@@ -982,7 +982,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.setupSectionTabs()
 
     def setupSectionTabs(self):
-        """In onFirstInit(): the uno theme's tabs, where the template has them, the one showing marked (current)."""
+        """In onFirstInit(): the Modern (2027) theme's tabs, where the template has them, the one showing marked (current)."""
         from . import windowutils
         if not windowutils.hasControl(self, self.TAB_LIST_ID):
             return
@@ -1674,7 +1674,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         elif self.section.TYPE == 'movie' or mli.dataSource.TYPE == 'movie':
             datasource = mli.dataSource
             if datasource.isDirectory() and kodigui.themeShipsTemplates():
-                # the uno theme's folder screen
+                # the Modern (2027) theme's folder screen
                 self.processCommand(opener.handleOpen(collection.subDirWindowFor(self.section),
                                                       section=collection.buildSubDirSection(self.section, datasource)))
             elif datasource.isDirectory():
@@ -2189,10 +2189,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             thumbDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie'])['thumb_dim']
             artDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie']).get('art_dim', (256, 256))
-            # the uno theme's Other Videos tiles (16:9 art) and track list rows (viewsFor())
-            uno = kodigui.themeShipsTemplates()
-            wide = uno and collection.isOtherVideos(self.section)
-            trackRows = uno and self.section.TYPE == 'artist'
+            # the Modern (2027) theme's Other Videos tiles (16:9 art) and track list rows (viewsFor())
+            modern2027 = kodigui.themeShipsTemplates()
+            wide = modern2027 and collection.isOtherVideos(self.section)
+            trackRows = modern2027 and self.section.TYPE == 'artist'
 
             if not self.showPanelControl:
                 return
@@ -2247,7 +2247,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         mli.dataSource = obj
                         mli.setProperty('index', str(pos))
                         mli.setLabel(u'{0}\n{1}'.format(obj.parentTitle, obj.title))
-                        # the uno theme's tile: the title, the artist dimmed under it
+                        # the Modern (2027) theme's tile: the title, the artist dimmed under it
                         mli.setProperty('album.title', obj.title)
                         mli.setProperty('album.artist', obj.parentTitle)
                         if trackRows:
@@ -2476,7 +2476,7 @@ VIEWS_SQUARE = {
 
 
 class Ar16x9Window(PostersWindow):
-    """The uno theme's grid of an Other Videos section (Plex Uno's): its 16:9 tiles, three to a row, and no other
+    """The Modern (2027) theme's grid of an Other Videos section (Plex Uno's): its 16:9 tiles, three to a row, and no other
     view."""
     xmlFile = 'script-plex-ar16x9.xml'
     VIEWTYPE = 'panel'
@@ -2491,12 +2491,12 @@ VIEWS_AR16X9 = {
 
 
 class TrackListWindow(ListViewSquareWindow):
-    """The uno theme's list view of a music section (Plex Uno's): the Artist screen's Popular Tracks rows - title,
+    """The Modern (2027) theme's list view of a music section (Plex Uno's): the Artist screen's Popular Tracks rows - title,
     artist under it, duration - without the detail pane (setTrackRow())."""
     xmlFile = 'script-plex-listview-tracks.xml'
 
 
-# a music section's views under the uno theme: the same keys, the list its track rows
+# a music section's views under the Modern (2027) theme: the same keys, the list its track rows
 VIEWS_SQUARE_MUSIC = {
     'panel': SquaresWindow,
     'list': TrackListWindow,
@@ -2525,7 +2525,7 @@ def savedViewType(section):
 
 
 def viewsFor(section):
-    """The section's views: under the uno theme an Other Videos section's 16:9 grid alone and a music section's
+    """The section's views: under the Modern (2027) theme an Other Videos section's 16:9 grid alone and a music section's
     track list; PM4K's otherwise."""
     if kodigui.themeShipsTemplates():
         if collection.isOtherVideos(section):
@@ -2545,7 +2545,7 @@ def wideThumb(obj):
 
 
 def setTrackRow(mli, obj):
-    """A row of the uno theme's track list (includes/track_row.xml.tpl): a track's title, artist and duration; an
+    """A row of the Modern (2027) theme's track list (includes/track_row.xml.tpl): a track's title, artist and duration; an
     album's or artist's title, and an album's artist, so they read as rows there too."""
     if obj.TYPE == 'track':
         mli.setProperty('track.title', obj.title or '')

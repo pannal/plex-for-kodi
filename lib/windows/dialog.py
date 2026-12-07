@@ -26,7 +26,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
     height = 1080
 
     OPTIONS_LIST_ID = 100
-    # the uno theme's card frame (includes/option_card_frame.xml.tpl), sized to the options; PM4K's template has none
+    # the Modern (2027) theme's card frame (includes/option_card_frame.xml.tpl), sized to the options; PM4K's template has none
     FRAME_GROUP_ID = 200
     FRAME_BACKDROP_ID = 201
     FRAME_SHADOW_ID = 202
@@ -116,7 +116,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
             return
 
     def applyLook(self, kwargs):
-        """The uno theme's picker looks: menu (a screen's first pop-up, its rows actions), nested (a picker over
+        """The Modern (2027) theme's picker looks: menu (a screen's first pop-up, its rows actions), nested (a picker over
         another), beside_sidebar (a sidebar section's menu); hold_dim keeps the dim over the gap to what a choice opens
         next (kodigui.holdDialogDim())."""
         self.menu = bool(kwargs.get('menu'))
@@ -127,10 +127,10 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
             self.setProperty('beside_sidebar', '1')
 
     def fitFrame(self, rows):
-        """The uno frame's list as many rows high as there are, up to 13 (then it scrolls); no frame, nothing to do."""
+        """The Modern (2027) frame's list as many rows high as there are, up to 13 (then it scrolls); no frame, nothing to do."""
         if self.hasFrame is None:
             self.hasFrame = False
-            # only the uno theme has the frame: PM4K's themes don't ask Kodi, which logs every miss
+            # only the Modern (2027) theme has the frame: PM4K's themes don't ask Kodi, which logs every miss
             if kodigui.themeShipsTemplates():
                 try:
                     self.getControl(self.FRAME_GROUP_ID)
@@ -184,7 +184,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
 
     def optionItems(self):
         """The options' rows. An option is (choice, title or (title, value)[, ticked[, its row's own properties - the
-        uno theme's 'more' for one that opens more choices, a settings row's 'description']])."""
+        Modern (2027) theme's 'more' for one that opens more choices, a settings row's 'description']])."""
         items = []
         for option in self.options:
             ds, title1 = option[0], option[1]
@@ -202,7 +202,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
                 # its own tick, in a list of switches rather than one choice
                 item.setProperty('current', '1' if option[2] else '')
             elif len(self.options) > 1 and len(items) == self.selectedIdx:
-                item.setProperty('selected', '1')  # the current choice, for a template to mark (the uno theme ticks it)
+                item.setProperty('selected', '1')  # the current choice, for a template to mark (the Modern (2027) theme ticks it)
             if self.menu:
                 item.setProperty('menu', '1')
             for key, value in (option[3] if len(option) > 3 else {}).items():
@@ -212,7 +212,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
 
 
 class SidebarMenuDialog(SelectDialog):
-    """A section's menu beside the uno theme's sidebar (HomeWindow._showSectionMenu()): the option picker without the
+    """A section's menu beside the Modern (2027) theme's sidebar (HomeWindow._showSectionMenu()): the option picker without the
     zorder that keeps the others above the video player's OSD, so what its rows open over it (Manage Hubs, Kodi's
     folder browser) opens on top (script-plex-sidebar_menu.xml.tpl)."""
     xmlFile = 'script-plex-sidebar_menu.xml'
@@ -226,7 +226,7 @@ class SidebarMenuDialog(SelectDialog):
 
 
 class UserMenuDialog(SelectDialog):
-    """The uno theme's user menu, beside the sidebar (script-plex-user_menu.xml.tpl): the picker's cards in a frame of
+    """The Modern (2027) theme's user menu, beside the sidebar (script-plex-user_menu.xml.tpl): the picker's cards in a frame of
     their own, with no heading, as tall as its options - its panel's top at 42, where PM4K's in-screen dropdown
     started, and the list at 345, beside the sidebar's rail."""
     xmlFile = 'script-plex-user_menu.xml'
@@ -247,7 +247,7 @@ class UserMenuDialog(SelectDialog):
 
 def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, trim=True, on_choice=None, menu=False,
                       nested=False, beside_sidebar=False, hold_dim=False, user_menu=False, cls=None, **kwargs):
-    """user_menu: the uno theme's user menu (UserMenuDialog). cls: a SelectDialog of another kind to open (the uno
+    """user_menu: the Modern (2027) theme's user menu (UserMenuDialog). cls: a SelectDialog of another kind to open (the Modern (2027)
     theme's settings pickers: settings.SettingsPickerDialog), kwargs any more of its own."""
     cls = cls or (UserMenuDialog if user_menu else SelectDialog)
     w = cls.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,

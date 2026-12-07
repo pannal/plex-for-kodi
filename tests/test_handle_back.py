@@ -164,7 +164,7 @@ class BackResetRowsTest(KodiTestCase):
         self.assertNotIn(subitems.ShowWindow.SUB_ITEM_LIST_ID, rows)
 
     def test_artist_includes_albums_and_has_no_roles_or_extras(self):
-        # PM4K's Artist template: albums 400 and Related 401; the uno theme's adds popular tracks (402) and its
+        # PM4K's Artist template: albums 400 and Related 401; the Modern (2027) theme's adds popular tracks (402) and its
         # album-type rows (404, 405 here)
         controls = _Controls(subitems.ArtistWindow)
         controls.hasTypeRows = False

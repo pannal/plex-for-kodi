@@ -1,7 +1,7 @@
 """
 The add-on names the server type in use with that type's own logos instead of Plex's: a server type that starts tells
 the skin (Window(10000) script.plex.server_type), and every screen draws its logos from that - the wordmark by the
-clock, the logo over the busy spinner and the start-up splash. Home's server icon (at the bottom of the uno theme's
+clock, the logo over the busy spinner and the start-up splash. Home's server icon (at the bottom of the Modern (2027) theme's
 sidebar, in the header of PM4K's own themes) is the type's own too.
 """
 
@@ -111,7 +111,7 @@ class ServerTypeLogoTemplateTest(KodiTestCase):
     def test_the_screens_that_showed_plexs_logos_show_the_server_types(self):
         for theme, windows in self.rendered.items():
             names = ('background', 'settings', 'pre_play', 'episodes', 'video_player', 'home', 'posters', 'squares')
-            if theme not in ('uno', 'uno-compact'):
+            if theme not in ('modern-2027', 'modern-2027-compact'):
                 names += ('user_select',)
             for name in names:
                 with self.subTest(theme=theme, window=name):
@@ -128,12 +128,12 @@ class ServerTypeLogoTemplateTest(KodiTestCase):
                 shadows = [i for i, c in enumerate(controls) if c.findtext('texture') == 'script.plex/buttons/role-shadow.png']
                 with self.subTest(theme=theme, window=name):
                     self.assertEqual(shadows, [])
-                    if theme in ('uno', 'uno-compact'):
+                    if theme in ('modern-2027', 'modern-2027-compact'):
                         self.assertTrue(any(SERVER_TYPE in c.findtext('texture', '') for c in controls[clock + 1:]))
 
     def test_adaptive_wordmarks_keep_every_coloured_pixel_on_modern_home(self):
         for provider in TYPES:
-            mask_path = 'script.plex/uno/masks/{}-wordmark.png'.format(provider)
+            mask_path = 'script.plex/modern-2027/masks/{}-wordmark.png'.format(provider)
             with Image.open(os.path.join(MEDIA_DIR, mask_path)) as mask, \
                     Image.open(os.path.join(MEDIA_DIR, 'script.plex/home', provider + '.png')) as original:
                 self.assertEqual(mask.size, original.size)
@@ -146,7 +146,7 @@ class ServerTypeLogoTemplateTest(KodiTestCase):
                     self.assertEqual(mask.getpixel((x, y)), 255 if brand else 0, (provider, x, y))
             for theme, windows in self.rendered.items():
                 logos = [c for c in logoImages(windows['home']) if c.find('texture').get('diffuse') == mask_path]
-                if theme in ('uno', 'uno-compact'):
+                if theme in ('modern-2027', 'modern-2027-compact'):
                     self.assertEqual(len(logos), 1)
                     self.assertIn('String.IsEqual(Window.Property(wordmark.ink),black)', logos[0].findtext('visible'))
                     self.assertIn(',{})'.format(provider), logos[0].findtext('visible'))

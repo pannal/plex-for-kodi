@@ -2,7 +2,7 @@
 Library browsing against Jellyfin's /Items, /Items/Filters2, /Items/Filters, /UserItems/Resume,
 /Shows/NextUp, and /Items/Latest endpoints:
 - paginated grids (/library/sections/<id>/all)
-- Uno sort mapping (/library/sections/<id>/sorts)
+- PM4K sort mapping (/library/sections/<id>/sorts)
 - A-Z jump bar counts via nameLessThan (/library/sections/<id>/firstCharacter)
 - library filters and choices (/library/sections/<id>/filters, /genre, /year, /contentRating, /label, /tag)
 - per-library Recommended rows (/hubs/sections/<id> and server.hubs(section=...)) and their See more grids
@@ -66,7 +66,7 @@ SORTS = (
     ('random', 'Random', 'desc', 'Randomly'),
 )
 
-# Full lookup including show/episode-specific Uno sort keys
+# Full lookup including show/episode-specific PM4K sort keys
 SORT_FIELDS = {key: jf_field for key, jf_field, _, _ in SORTS}
 SORT_FIELDS.update(
     {
@@ -231,7 +231,7 @@ def resolveItemTypes(args, section_type='', collection_type=''):
     raw_type = args.get('type')
     if raw_type:
         parts = [p.strip() for p in str(raw_type).split(',') if p.strip()]
-        # Uno sends '1,18' or '2,18' on jumpList when collectionMode==2; keep the library's main item type
+        # PM4K sends '1,18' or '2,18' on jumpList when collectionMode==2; keep the library's main item type
         # so jump bar counts match /all (Jellyfin keeps BoxSets in their own virtual view).
         if len(parts) > 1 and COLLECTION_TYPE in parts:
             parts = [p for p in parts if p != COLLECTION_TYPE]

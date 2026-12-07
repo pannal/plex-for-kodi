@@ -2,7 +2,7 @@
 An item's detail, GET /api/v2/catalog/items/{id}, as the full Plex element plexnet's reload() reads
 (/library/metadata/<ratingKey>): the tile's attributes (silonet.items) plus what the pre-play, show and episode screens
 show - summary, tagline, content rating, studio, genres, countries, cast and crew, ratings (as <Rating> with the
-image keys Uno has icons for), and each version as Media > Part > Stream. An episode's season comes from
+image keys PM4K has icons for), and each version as Media > Part > Stream. An episode's season comes from
 /catalog/series/{id}/seasons/{num} (its detail names only the number), and a show's on-deck episode, when asked
 (includeOnDeck), from its play_content_id. Stream ids for choosing tracks are Phase 5's.
 """
@@ -13,9 +13,9 @@ from .client import log
 from .errors import SiloError
 from .items import container, epoch, itemElement, ms
 
-# Silo's resolution to Plex's videoResolution, what Uno's resolution badges read
+# Silo's resolution to Plex's videoResolution, what PM4K's resolution badges read
 RESOLUTIONS = {'2160p': '4k', '4k': '4k', '1440p': '1080', '1080p': '1080', '1080i': '1080', '720p': '720'}
-# crew jobs Uno shows as writers and producers (it has no other crew rows)
+# crew jobs PM4K shows as writers and producers (it has no other crew rows)
 WRITER_JOBS = frozenset(('Writer', 'Screenplay', 'Story', 'Teleplay', 'Novel', 'Characters', 'Author'))
 PRODUCER_JOBS = frozenset(('Producer',))
 # Silo's extra kinds (a free string in ItemExtraInfo) to Plex's extraType, what the extras row labels them by
@@ -50,7 +50,7 @@ def layer(value):
 
 
 def languageAttrs(code):
-    """A track's language as Plex names it, what Uno's language names and preferences read: languageCode in ISO
+    """A track's language as Plex names it, what PM4K's language names and preferences read: languageCode in ISO
     639-2/B ('eng', 'fre', 'chi'; ISO 639-3 where there's none, 'yue') and language, the English name. Silo's code is
     ISO 639-1 ('en'), a BCP 47 tag ('zh-Hans') or ISO 639-3 ('yue'); one iso639 doesn't know stays as it is."""
     if not code:
@@ -334,7 +334,7 @@ def videoBitrate(version):
 
 
 def detailElement(detail):
-    """The item's full element: its tile's attributes and everything above. None for media Uno has no screens for."""
+    """The item's full element: its tile's attributes and everything above. None for media PM4K has no screens for."""
     root = itemElement(detail)
     if root is None:
         return None

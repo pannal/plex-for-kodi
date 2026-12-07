@@ -39,7 +39,7 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
 
     def prepareListItem(self, data, mli):
         super(RelatedPaginator, self).prepareListItem(data, mli)
-        # the uno theme's second line under a tile: the year, and a film's runtime
+        # the Modern (2027) theme's second line under a tile: the year, and a film's runtime
         parts = [data.get('year', '')]
         if data.type == 'movie' and data.duration:
             parts.append(util.durationToShortText(data.duration.asInt(), noSpaces=True))
@@ -187,11 +187,11 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
         self.onDeckListControl = kodigui.ManagedControlList(self, self.ONDECK_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
-        # the uno theme's post-play has no cast row
+        # the Modern (2027) theme's post-play has no cast row
         if not kodigui.themeShipsTemplates() or windowutils.hasControl(self, self.ROLES_LIST_ID):
             self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
         if self.hasPanel():
-            # no hero art on this screen in the uno theme: the colour panel alone (setPostPlayBackground())
+            # no hero art on this screen in the Modern (2027) theme: the colour panel alone (setPostPlayBackground())
             self.setProperty('no_hero_art', '1')
 
         util.DEBUG_LOG('VideoPlayerWindow: Starting session (ID: {0})', self.sessionID)
@@ -594,7 +594,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                 base = 15 / float(util.addonSettings.postplayTimeout - 1)
                 # the classic theme's progress ring: its frame, 0-15, rising as the time runs out
                 self.setProperty('countdown', str(15 - int(math.ceil(base*cd))))
-                # the uno theme's "Playing Next" heading: the seconds left, counting down. Written only when it changes,
+                # the Modern (2027) theme's "Playing Next" heading: the seconds left, counting down. Written only when it changes,
                 # and never as 0 (a timer cancelled meanwhile reads as no time left)
                 left = (self.timeout or now) - now
                 seconds = str(math.ceil(left))
@@ -718,7 +718,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
         return True
 
     def setPostPlayBackground(self):
-        """The uno theme's post-play background: the colour panel from the item that just played - an episode in its
+        """The Modern (2027) theme's post-play background: the colour panel from the item that just played - an episode in its
         season's colours (panel_colors.py), asked for here if not kept yet: postPlay() runs behind its busy dialog."""
         panel_colors.warm([self.prev])
         self.updatePanelFrom(self.prev)

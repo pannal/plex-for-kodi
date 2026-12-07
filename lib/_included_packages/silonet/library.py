@@ -24,7 +24,7 @@ COLLECTION_TYPE = '18'
 # plexnet playqueue.showEpisodes())
 EPISODE_TYPE = '4'
 
-# The sorts Uno's sort menu knows (library_grid.SORT_KEYS) that Silo's catalog sorts by: (Plex key, Silo field, Plex
+# The sorts PM4K's sort menu knows (library_grid.SORT_KEYS) that Silo's catalog sorts by: (Plex key, Silo field, Plex
 # default direction, title). Checked on the user's server: Silo refuses rating, random, last_watched, play_count,
 # duration and user_rating, so Date Viewed, My Rating, Plays, Resolution and Randomly aren't offered.
 SORTS = (
@@ -40,7 +40,7 @@ SORTS = (
 )
 SILO_FIELDS = {key: field for key, field, _, _ in SORTS}
 
-# The value filters Uno's Filter menu offers that Silo's catalog takes: (Plex filter key, catalog parameter, title,
+# The value filters PM4K's Filter menu offers that Silo's catalog takes: (Plex filter key, catalog parameter, title,
 # GET /api/v2/catalog/filters facet with its values). Silo has no years facet and no unwatched parameter, so Year,
 # Decade and Unplayed aren't offered.
 FILTERS = (
@@ -148,7 +148,7 @@ def collectionElement(collection, memberType):
 def collectionsTab(client, libraryId, args, offset=None, limit=None, memberType=''):
     """
     A library's Collections tab from GET /api/v2/library/{id}/collections: its collections in Silo's order, then any
-    in its groups (personal ones, shared from other profiles) not listed yet, each once. Uno has no groups.
+    in its groups (personal ones, shared from other profiles) not listed yet, each once. PM4K has no groups.
     """
     answer = client.request('GET', f'/api/v2/library/{libraryId}/collections') or {}
     collections = list(answer.get('collections') or [])
@@ -172,7 +172,7 @@ def collectionItems(client, collectionId, args, offset=None, limit=None):
 def jumpBar(client, libraryId, args):
     """
     /library/sections/<id>/firstCharacter (LibrarySection.jumpList()) from POST /api/v2/catalog/letters: one
-    <Directory> per run, Silo's blocks of consecutive titles under one letter, covering the list in order. Uno adds up
+    <Directory> per run, Silo's blocks of consecutive titles under one letter, covering the list in order. PM4K adds up
     the sizes to place each entry, so a run's size is the distance to the next one and every letter starts where
     Silo says. A letter in two blocks keeps both, the second with its own key.
     """

@@ -51,7 +51,7 @@ class RolesMixin(object):
         return None
 
     def fillCreditsRow(self):
-        """The uno theme's Cast & Crew row from credits.forItem(): Discover's list, or the server's, its first
+        """The Modern (2027) theme's Cast & Crew row from credits.forItem(): Discover's list, or the server's, its first
         credits.ROW_MAX - up to two directors first when show_directors is on - then a "See more" tile when there are
         more, opening every credit (seeMoreCredits()). On a worker: it may ask Discover. False when the item has no
         credits."""

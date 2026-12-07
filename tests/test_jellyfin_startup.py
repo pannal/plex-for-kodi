@@ -377,7 +377,7 @@ class JellyfinStartupTest(KodiTestCase):
         )
 
         # The user menu offers Switch server on Jellyfin and closes Home with {'switch_server': <the server left>}.
-        # (UM4K keeps PM4K's Home, so it is home.HomeWindow's menu here, not Uno's library.LibraryWindow.)
+        # (UM4K keeps PM4K's Home, so it is home.HomeWindow's menu here, not PM4K's library.LibraryWindow.)
         from lib import util as lib_util
         from lib.windows import home
         from .test_provider_user_menu import menuOptions, userMenuHome

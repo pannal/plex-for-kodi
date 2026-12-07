@@ -46,12 +46,12 @@ def ensure_plex_interface():
     return pnUtil.INTERFACE
 
 
-class UnoTestCase(object):
-    """Mixed into a KodiTestCase for the uno theme: the screens' template probes (windowutils.hasControl(), the colour
+class Modern2027TestCase(object):
+    """Mixed into a KodiTestCase for the Modern (2027) theme: the screens' template probes (windowutils.hasControl(), the colour
     panel) ask their window only under a theme with templates of its own."""
 
     def setUp(self):
-        super(UnoTestCase, self).setUp()
+        super(Modern2027TestCase, self).setUp()
         from lib.windows import kodigui
 
         patcher = mock.patch.object(kodigui, "themeShipsTemplates", return_value=True)
@@ -81,7 +81,7 @@ class KodiTestCase(unittest.TestCase):
         xbmc.PlayList.lists = {}
         del xbmcplugin.DIRECTORY_ITEMS[:]
         self._tempdirs = []
-        # The uno colour panel's dither the classic way (lib/panel_texture.py) unless a test picks another: with
+        # The Modern (2027) colour panel's dither the classic way (lib/panel_texture.py) unless a test picks another: with
         # Pillow installed it would bake, on timer threads, into the real temp folder
         panel = sys.modules.get('lib.panel_texture')
         if panel is not None:
