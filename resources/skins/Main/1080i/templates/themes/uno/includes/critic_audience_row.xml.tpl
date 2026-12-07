@@ -2,6 +2,9 @@
     <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty({{ source }}(ratings.{{ i }})){% endfor %}| !String.IsEmpty({{ source }}(rating.stars))</visible>
     <posx>{{ x }}</posx>
     <posy>{{ vscale(y) }}</posy>
+    {% if logo_shift %}
+    <animation effect="slide" end="0,{{ vscale(logo_shift) }}" time="0" condition="!String.IsEmpty(Window.Property(clear.logo))">Conditional</animation>
+    {% endif %}
     <width>708</width>
     <height>{{ vscale(32) }}</height>
     <align>left</align>

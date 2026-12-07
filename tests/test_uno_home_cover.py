@@ -58,6 +58,13 @@ class HubViewportTest(KodiTestCase):
                     self.assertEqual(tabs.findtext('orientation'), 'horizontal')
                     if tab_id == '205':
                         self.assertEqual(tabs.findtext('scrolltime'), '1')
+                    if tab_id == '205':
+                        chevron = next(c for c in root.iter('control') if 'tab.before' in c.findtext('visible', '') and c.findtext('texture') == 'script.plex/indicators/chevron-white-l.png')
+                        strip = next(c for c in root.iter('control') if c.get('type') == 'grouplist' and c.findtext('visible') == 'Control.IsVisible(205)')
+                        shift = next(a for a in strip.findall('animation') if 'tab.before' in a.get('condition', ''))
+                        self.assertEqual(chevron.findtext('posx'), '113')
+                        self.assertEqual(int(strip.findtext('posx')) + int(shift.get('end').split(',')[0]) + 1,
+                                         113 + int(chevron.findtext('width')) + 8)
                     for direction in ('onleft', 'onright'):
                         self.assertEqual([a.text for a in tabs.findall(direction)], [tab_id])
                     self.assertEqual(int(tabs.findtext('width')) // 100, 4 if tab_id == '320' else 7)
@@ -85,9 +92,9 @@ class HubViewportTest(KodiTestCase):
             self.assertEqual((title.findtext('width'), title.findtext('scroll')), ('1120', 'true'))
             show = labels['$INFO[Container(400).ListItem.Property(show.title)]']
             logo = next(c for c in root.iter('control') if c.findtext('texture') == '$INFO[Window.Property(clear.logo)]')
-            self.assertEqual((show.findtext('posy'), logo.findtext('posy')), ('-32', '-32'))
-            self.assertEqual(logo.find('aspectratio').get('aligny'), 'top')
-            self.assertEqual(title.findtext('posy'), '77')
+            self.assertEqual((show.findtext('posy'), logo.findtext('posy')), ('28', '-20'))
+            self.assertEqual(logo.find('aspectratio').get('aligny'), 'bottom')
+            self.assertEqual(title.findtext('posy'), '97')
             summary = labels['$INFO[Container(400).ListItem.Property(summary)]']
             self.assertIsNotNone(root.find(".//control[@id='7850']"))
             self.assertIsNotNone(summary.find("animation[@condition='!Control.IsVisible(7850)']"))
@@ -102,22 +109,24 @@ class HubViewportTest(KodiTestCase):
                 origin = int(root.find(".//control[@id='50']/posx").text)
                 self.assertEqual(origin + int(row.findtext('posx')) + 8, 113)
                 if window == 'seasons':
-                    target = root.find(".//control[@id='350']")
-                    highlight = next(c for c in root.iter('control') if c.findtext('visible') == 'Control.HasFocus(350)' and c.get('type') == 'image')
-                    self.assertEqual(int(target.findtext('posy')) - int(highlight.findtext('posy')), 5)
+                    self.assertIsNone(root.find(".//control[@id='350']"))
+                    self.assertFalse(any(n.text == '350' for c in root.iter('control') for n in c if n.tag.startswith('on')))
+                    self.assertTrue(any(c.findtext('label') == '$INFO[Window.Property(summary)]' for c in root.iter('control')))
 
-    def test_movie_logo_and_fallback_share_space_above_metadata(self):
+    def test_movie_hero_spacing_applies_only_with_a_clear_logo(self):
         for theme in ('uno', 'uno-compact'):
             for window in ('pre_play', 'pre_play-wl'):
                 root = render(theme, window)
                 logo = next(c for c in root.iter('control') if c.findtext('texture') == '$INFO[Window.Property(clear.logo)]')
                 title = next(c for c in root.iter('control') if c.findtext('visible') == 'String.IsEmpty(Window.Property(clear.logo))'
                              and c.get('type') == 'label')
-                self.assertEqual(logo.find('aspectratio').get('aligny'), 'center')
-                self.assertEqual((logo.findtext('posy'), title.findtext('posy')), ('-48', '-48'))
+                self.assertEqual(logo.find('aspectratio').get('aligny'), 'bottom')
+                self.assertEqual((logo.findtext('posy'), title.findtext('posy')), ('0', '0'))
                 meta = next(c for c in root.iter('control') if c.get('type') == 'grouplist' and c.findtext('width') == '900'
                             and c.find('usecontrolcoords') is not None)
-                self.assertEqual(int(meta.findtext('posy')) - int(logo.findtext('posy')) - int(logo.findtext('height')), 30)
+                self.assertEqual(meta.findtext('posy'), '175')
+                offset = meta.find('animation')
+                self.assertEqual((offset.get('end'), offset.get('condition')), ('0,5', '!String.IsEmpty(Window.Property(clear.logo))'))
 
     def test_detail_row_focus_keeps_the_leading_artwork_edge(self):
         for theme in ('uno', 'uno-compact'):

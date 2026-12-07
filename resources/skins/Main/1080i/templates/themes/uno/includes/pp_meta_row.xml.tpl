@@ -25,7 +25,10 @@
              the shared baseline every includer (Seasons/Pre-play/Recommended) and Episodes' own inline
              copy of this row now use - see script-plex-episodes.xml.tpl's header block comment. -->
         <posx>61</posx>
-        <posy>{{ row_y|default(175)|vscale }}</posy>
+        <posy>{{ vscale(175) }}</posy>
+    {% if logo_shift %}
+    <animation effect="slide" end="0,{{ vscale(logo_shift) }}" time="0" condition="!String.IsEmpty(Window.Property(clear.logo))">Conditional</animation>
+    {% endif %}
         <width>900</width>
         <height>{{ vscale(32) }}</height>
         <align>left</align>

@@ -147,47 +147,6 @@
                 <autoscroll delay="2000" time="2000" repeat="10000">true</autoscroll>
                 <label>$INFO[Window.Property(summary)]</label>
             </control>
-            <!-- Invisible click/focus target laid directly over the summary textbox above - textboxes
-                 have no click or focus of their own in Kodi, so this is a separate button control sized
-                 and positioned to match it exactly, wired to summaryButtonClicked() (SUMMARY_BUTTON_ID,
-                 subitems.py) - same recipe as Artist's own copy (script-plex-artist.xml.tpl), which this
-                 was ported from. Blank label (matches themed_button.xml.tpl's own convention) so nothing
-                 draws over the textbox's real text. texturenofocus/texturefocus both "-" (explicit none,
-                 not just omitted - Kodi otherwise falls back to its own default button look) - the focus
-                 highlight itself is the separate image below instead, not this control's own texture, so
-                 it can be sized bigger than the actual hit area. -->
-            <control type="button" id="350">
-                <!-- No target when there's no summary to open: an enabled button over empty space
-                     is a focus stop in the middle of the header that opens a blank popup. Every nav tag
-                     routing through it carries the same condition, so the chain closes up instead of
-                     dead-ending on a control that isn't there. -->
-                <visible>!String.IsEmpty(Window.Property(summary))</visible>
-                <posx>61</posx>
-                <posy>{{ vscale(265) }}</posy>
-                <width>813</width>
-                <height>{{ vscale(90) }}</height>
-                <onup condition="Control.IsVisible(205)">205</onup>
-                <onup>200</onup>
-                <!-- A Discover show with the Watchlist off has no button in the row: past it -->
-                <ondown condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled))">400</ondown>
-                <ondown>300</ondown>
-                <onleft>9000</onleft>
-                <label> </label>
-                <texturenofocus>-</texturenofocus>
-                <texturefocus>-</texturefocus>
-            </control>
-            <!-- Focus highlight for 350 above, kept as its own image rather than that button's own
-                 texturefocus so it can extend 5px past the button's own hit area on every side, matching
-                 Artist's own copy. -->
-            <control type="image">
-                <visible>Control.HasFocus(350)</visible>
-                <posx>56</posx>
-                <posy>{{ vscale(260) }}</posy>
-                <width>823</width>
-                <height>{{ vscale(100) }}</height>
-                <colordiffuse>33FFFFFF</colordiffuse>
-                <texture border="10">script.plex/white-square-rounded.png</texture>
-            </control>
         </control>
     </control>
 
@@ -214,14 +173,6 @@
                 <posy>{{ vscale(25) }}</posy>
                 <width>1000</width>
                 <height>{{ vscale(145) }}</height>
-                <!-- 350 (the summary click-target), not straight to 205/200: keeps that focus
-                     stop reachable from the button row via remote/keyboard, not just mouse/touch -
-                     same reasoning as Artist's own copy. The season-tab row fallback (205/200)
-                     this used to carry directly has moved up onto 350's own onup instead, one level
-                     further up the chain. -->
-                <onup condition="!String.IsEmpty(Window.Property(summary))">350</onup>
-                <!-- Fallback replicates 350's own onup chain, so the row behaves as if the target
-                     simply weren't there. -->
                 <onup condition="Control.IsVisible(205)">205</onup>
                 <onup>200</onup>
                 <ondown>400</ondown>
@@ -335,7 +286,6 @@
                      real tallest element, not either of those. -->
                 <height>{{ vscale(465) }}</height>
                 <!-- the button row empty (a Discover show, the Watchlist off): the summary, or above -->
-                <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + !String.IsEmpty(Window.Property(summary))">350</onup>
                 <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + Control.IsVisible(205)">205</onup>
                 <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled))">200</onup>
                 <onup>300</onup>

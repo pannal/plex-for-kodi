@@ -401,7 +401,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             if controlID == self.RELATED_LIST_ID:
                 self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
 
-        if self.hasSummaryButton and not (399 < controlID < 500):
+        if (self.seasonTabsControl is not None or self.hasSummaryButton) and not (399 < controlID < 500):
             self.setProperty('hub.focus', '0')
             self.setProperty('on.extras', '')
             return
@@ -684,7 +684,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
         pos = None
-        if self.hasSummaryButton:
+        if self.seasonTabsControl is not None or self.hasSummaryButton:
             choice = dropdown.showDetailMenu(options)
         else:
             pos = (880, 618)

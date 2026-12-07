@@ -2,7 +2,7 @@
     <control type="image">
         <visible>Control.IsVisible(205) + !String.IsEmpty(Container(205).ListItem.Property(tab.before))</visible>
         <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
-        <posx>91</posx><posy>{{ vscale(38) }}</posy>
+        <posx>113</posx><posy>{{ vscale(38) }}</posy>
         <width>14</width><height>{{ vscale(49) }}</height><aspectratio>keep</aspectratio>
         <texture colordiffuse="B3FFFFFF">script.plex/indicators/chevron-white-l.png</texture>
     </control>
@@ -12,6 +12,9 @@
 <control type="grouplist">
     <visible>Control.IsVisible({{ tab_id }})</visible>
     <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
+    {% if tab_id == 205 %}
+    <animation effect="slide" end="22,0" time="0" condition="!String.IsEmpty(Container(205).ListItem.Property(tab.before))">Conditional</animation>
+    {% endif %}
     <posx>112</posx><posy>{{ vscale(38) }}</posy>
     <width>1520</width><height>{{ vscale(60) }}</height>
     <orientation>horizontal</orientation><itemgap>28</itemgap>

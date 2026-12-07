@@ -198,11 +198,11 @@
             <posy>0</posy>
             <width>1920</width>
             <height>{{ vscale(600) }}</height>
-            <!-- Use the open space above the movie metadata for both title treatments. -->
+            <!-- Keep the text-only title at its original position. -->
             <control type="label">
                 <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
                 <posx>61</posx>
-                <posy>{{ vscale(-48) }}</posy>
+                <posy>0</posy>
                 <width>722</width>
                 <height>{{ vscale(162) }}</height>
                 <font>font45_title</font>
@@ -222,20 +222,21 @@
             <control type="image">
                 <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
                 <posx>61</posx>
-                <posy>{{ vscale(-48) }}</posy>
+                <posy>0</posy>
                 <width>722</width>
                 <height>{{ vscale(162) }}</height>
-                <aspectratio align="left" aligny="center">keep</aspectratio>
+                <aspectratio align="left" aligny="bottom">keep</aspectratio>
                 <texture background="true">$INFO[Window.Property(clear.logo)]</texture>
             </control>
-            {% include "includes/pp_meta_row.xml.tpl" with row_y=144 %}
+            {% include "includes/pp_meta_row.xml.tpl" with logo_shift=5 %}
 
-            {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=210 & ratings_id=7850 %}
+            {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 & logo_shift=8 & ratings_id=7850 %}
             {% block summary %}
                 <control type="textbox">
                     <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
                     <posx>61</posx>
-                    <posy>{{ vscale(270) }}</posy>
+                    <posy>{{ vscale(265) }}</posy>
+                    <animation effect="slide" end="0,{{ vscale(12) }}" time="0" condition="!String.IsEmpty(Window.Property(clear.logo))">Conditional</animation>
                     <width>813</width>
                     <height>{{ vscale(90) }}</height>
                     <font>font10</font>

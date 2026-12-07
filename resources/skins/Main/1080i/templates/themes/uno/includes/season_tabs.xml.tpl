@@ -13,7 +13,6 @@
     {% if episodes %}
     <ondown>400</ondown>
     {% else %}
-    <ondown condition="Control.IsVisible(350)">350</ondown>
     <ondown condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled))">400</ondown>
     <ondown>300</ondown>
     {% endif %}

@@ -60,16 +60,16 @@
         <posy>0</posy>
         <width>1920</width>
         <height>{{ vscale(600) }}</height>
-        <!-- The heading starts at y=113 below the tab strip. A text title needs less room than a logo. -->
+        <!-- The show title and clearLogo use their usual header slots below the season tabs. -->
         <control type="label">
             <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>53</posx>
-            <posy>{{ vscale(-32) }}</posy>
+            <posy>{{ vscale(28) }}</posy>
             <width>660</width>
             <height>{{ vscale(61) }}</height>
             <font>font45_title</font>
             <align>left</align>
-            <aligny>top</aligny>
+            <aligny>bottom</aligny>
             <scroll>true</scroll>
             <scrollspeed>35</scrollspeed>
             <textcolor>FFFFFFFF</textcolor>
@@ -78,17 +78,16 @@
         <control type="image">
             <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>53</posx>
-            <posy>{{ vscale(-32) }}</posy>
+            <posy>{{ vscale(-20) }}</posy>
             <width>660</width>
             <height>{{ vscale(98) }}</height>
-            <aspectratio align="left" aligny="top">keep</aspectratio>
+            <aspectratio align="left" aligny="bottom">keep</aspectratio>
             <texture background="true">$INFO[Window.Property(clear.logo)]</texture>
         </control>
         <!-- Use the Home hero's episode-title width in both logo states. -->
         <control type="label">
             <posx>53</posx>
-            <posy>{{ vscale(77) }}</posy>
-            <animation effect="slide" end="0,{{ vscale(-27) }}" time="0" condition="String.IsEmpty(Window.Property(clear.logo))">Conditional</animation>
+            <posy>{{ vscale(97) }}</posy>
             <width>1120</width>
             <height>{{ vscale(51) }}</height>
             <font>font32_title</font>
@@ -112,7 +111,7 @@
         <!-- Unavailable replaces the row, as in includes/pp_meta_row.xml.tpl (see there). -->
         <control type="grouplist">
             <posx>53</posx>
-            <posy>{{ vscale(140) }}</posy>
+            <posy>{{ vscale(155) }}</posy>
             <!-- 900, as includes/pp_meta_row.xml.tpl's -->
             <width>900</width>
             <height>{{ vscale(32) }}</height>
@@ -197,13 +196,13 @@
             </control>
         </control>
 
-        {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=196 & ratings_id=7850 %}
+        {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=210 & ratings_id=7850 %}
 
         <control type="textbox">
             <!-- Balance the synopsis between metadata and streams when the ratings row is empty. -->
             <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
             <posx>53</posx>
-            <posy>{{ vscale(248) }}</posy>
+            <posy>{{ vscale(257) }}</posy>
             <width>813</width>
             <height>{{ vscale(90) }}</height>
             <font>font10</font>

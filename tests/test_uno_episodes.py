@@ -111,10 +111,15 @@ class SeasonTabsTest(UnoTestCase, KodiTestCase):
                 self.assertEqual(bool(item.getProperty('tab.after')), start + 7 < count)
             self.assertEqual(items[-1].getProperty('tab.active'), '6')
 
-    def test_one_season_no_tabs(self):
-        win = window()
-        win.fillSeasonTabs([win.season])
-        self.assertEqual(list(win.seasonsListControl), [])
+    def test_single_season_keeps_show_and_active_season_tabs(self):
+        for parent_key in ('1', 'show'):
+            win = window()
+            win.season = season(parent_key)
+            win.fillSeasonTabs([season('1')])
+            tabs = win.seasonsListControl
+            self.assertEqual([tab.getLabel() for tab in tabs], [T(35058, 'Show'), 'Season 1'])
+            self.assertIs(tabs.selected, tabs[1])
+            self.assertEqual(tabs[1].getProperty('current'), '1')
 
     def test_the_show_tab_opens_the_show(self):
         win = window()

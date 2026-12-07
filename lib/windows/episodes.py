@@ -1017,17 +1017,20 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                              update=update, do_focus=not update or not self.manuallySelectedSeason, seasons=seasons)
 
     def fillSeasonTabs(self, seasons, preserve_selection=False):
-        """The uno theme's season tabs: Show, then every season, this one marked and selected; none for a show of one
-        season."""
+        """Build the Show tab and season tabs, keeping the open season marked on refresh."""
+        if not seasons and getattr(self.season, 'TYPE', None) == 'season':
+            seasons = [self.season]
         items = []
-        selected = self.seasonsListControl.getSelectedItem() if preserve_selection else None
-        target = getattr(selected.dataSource, 'ratingKey', None) if selected else self.season.ratingKey
         current = 0
-        if len(seasons) > 1:
+        if seasons:
             items.append(kodigui.ManagedListItem(T(35058, 'Show')))
+            selected = self.seasonsListControl.getSelectedItem() if preserve_selection else None
+            # Plex can return the show itself as the episode's parent for a flattened single season.
+            active_key = seasons[0].ratingKey if len(seasons) == 1 else self.season.ratingKey
+            target = getattr(selected.dataSource, 'ratingKey', None) if selected else active_key
             for season in seasons:
                 mli = kodigui.ManagedListItem(season.title or '', data_source=season)
-                if season.ratingKey == self.season.ratingKey:
+                if season.ratingKey == active_key:
                     mli.setBoolProperty('current', True)
                 if season.ratingKey == target:
                     current = len(items)
@@ -1092,7 +1095,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             if not mli:
                 return
             season = mli.dataSource
-            if self.hasSeasonTabs and season is not None and season.ratingKey == self.season.ratingKey:
+            if self.hasSeasonTabs and season is not None and mli.getProperty('current'):
                 self.setCondFocusId(self.EPISODE_LIST_ID)
             elif self.fromWatchlist:
                 self.processCommand(opener.open(season if season is not None else self.show_,
