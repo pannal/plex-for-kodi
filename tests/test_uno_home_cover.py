@@ -58,13 +58,18 @@ class HubViewportTest(KodiTestCase):
                     self.assertEqual(tabs.findtext('orientation'), 'horizontal')
                     if tab_id == '205':
                         self.assertEqual(tabs.findtext('scrolltime'), '1')
-                    if tab_id == '205':
-                        chevron = next(c for c in root.iter('control') if 'tab.before' in c.findtext('visible', '') and c.findtext('texture') == 'script.plex/indicators/chevron-white-l.png')
                         strip = next(c for c in root.iter('control') if c.get('type') == 'grouplist' and c.findtext('visible') == 'Control.IsVisible(205)')
-                        shift = next(a for a in strip.findall('animation') if 'tab.before' in a.get('condition', ''))
-                        self.assertEqual(chevron.findtext('posx'), '113')
-                        self.assertEqual(int(strip.findtext('posx')) + int(shift.get('end').split(',')[0]) + 1,
-                                         113 + int(chevron.findtext('width')) + 8)
+                        children = strip.findall('control')
+                        self.assertEqual(strip.findtext('posx'), '113')
+                        self.assertEqual(strip.findtext('itemgap'), '28')
+                        for arrow, prop in ((children[0], 'tab.before'), (children[-1], 'tab.after')):
+                            self.assertIn(prop, arrow.findtext('visible'))
+                            self.assertEqual(arrow.findtext('width'), '14')
+                        for slot, cell in enumerate(children[1:-1]):
+                            target = cell.find("control[@type='button']")
+                            label = cell.find(".//control[@type='label']")
+                            self.assertEqual(target.findtext('label'), label.findtext('label'))
+                            self.assertIn('tab.label.{}'.format(slot), label.findtext('label'))
                     for direction in ('onleft', 'onright'):
                         self.assertEqual([a.text for a in tabs.findall(direction)], [tab_id])
                     self.assertEqual(int(tabs.findtext('width')) // 100, 4 if tab_id == '320' else 7)

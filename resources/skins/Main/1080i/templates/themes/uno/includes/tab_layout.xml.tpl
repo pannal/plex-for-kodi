@@ -1,23 +1,18 @@
-    {% if tab_id == 205 %}
-    <control type="image">
-        <visible>Control.IsVisible(205) + !String.IsEmpty(Container(205).ListItem.Property(tab.before))</visible>
-        <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
-        <posx>113</posx><posy>{{ vscale(38) }}</posy>
-        <width>14</width><height>{{ vscale(49) }}</height><aspectratio>keep</aspectratio>
-        <texture colordiffuse="B3FFFFFF">script.plex/indicators/chevron-white-l.png</texture>
-    </control>
-    {% endif %}
 <!-- One persistent button per translated tab reserves its width and handles mouse input.
      The indicators share its origin. Focus never inserts a new cell into the row. -->
 <control type="grouplist">
     <visible>Control.IsVisible({{ tab_id }})</visible>
     <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
-    {% if tab_id == 205 %}
-    <animation effect="slide" end="22,0" time="0" condition="!String.IsEmpty(Container(205).ListItem.Property(tab.before))">Conditional</animation>
-    {% endif %}
-    <posx>112</posx><posy>{{ vscale(38) }}</posy>
+    <posx>{% if tab_id == 205 %}113{% else %}112{% endif %}</posx><posy>{{ vscale(38) }}</posy>
     <width>1520</width><height>{{ vscale(60) }}</height>
     <orientation>horizontal</orientation><itemgap>28</itemgap>
+    {% if tab_id == 205 %}
+    <control type="image">
+        <visible>!String.IsEmpty(Container(205).ListItem.Property(tab.before))</visible>
+        <width>14</width><height>{{ vscale(49) }}</height><aspectratio>keep</aspectratio>
+        <texture colordiffuse="B3FFFFFF">script.plex/indicators/chevron-white-l.png</texture>
+    </control>
+    {% endif %}
     {% for i in range(slots) %}
     <control type="grouplist">
         <visible>Integer.IsGreater(Container({{ tab_id }}).NumItems,{{ i }})</visible>
@@ -33,7 +28,7 @@
                 {% endif %}
                 <control type="button">
                     <enable>false</enable>
-                    <posx>1</posx><width min="32" max="{% if tab_id == 320 %}330{% else %}202{% endif %}">auto</width><height>{{ vscale(49) }}</height>
+                    <posx>{% if tab_id == 205 %}0{% else %}1{% endif %}</posx><width min="32" max="{% if tab_id == 320 %}330{% else %}202{% endif %}">auto</width><height>{{ vscale(49) }}</height>
                     <font>font12</font><textoffsetx>0</textoffsetx><align>center</align><aligny>center</aligny>
                     <disabledcolor>{% if tab_id == 205 %}00000000{% else %}{{ ink }}{% endif %}</disabledcolor><shadowcolor>00000000</shadowcolor>
                     <label>{% if tab_id == 205 %}$INFO[Container(205).ListItem.Property(tab.label.{{ i }})]{% else %}$INFO[Container({{ tab_id }}).ListItemPosition({{ i }}).Label]{% endif %}</label>
@@ -48,7 +43,7 @@
                 </control>
                 {% if tab_id == 205 %}
                 <control type="label">
-                    <posx>1</posx><width>182</width><height>{{ vscale(49) }}</height>
+                    <posx>0</posx><width>202</width><height>{{ vscale(49) }}</height>
                     <font>font12</font><align>left</align><aligny>center</aligny>
                     <textcolor>{{ ink }}</textcolor><shadowcolor>00000000</shadowcolor>
                     <label>$INFO[Container(205).ListItem.Property(tab.label.{{ i }})]</label>
@@ -62,7 +57,7 @@
             <font>font12</font><textoffsetx>0</textoffsetx><align>center</align><aligny>center</aligny>
             <textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor><shadowcolor>00000000</shadowcolor>
             <texturefocus>-</texturefocus><texturenofocus>-</texturenofocus>
-            <label>{% if tab_id == 205 %}$INFO[Container(205).ListItemAbsolute({{ i }}).Property(tab.measure)]{% else %}$INFO[Container({{ tab_id }}).ListItemPosition({{ i }}).Label]{% endif %}</label>
+            <label>{% if tab_id == 205 %}$INFO[Container(205).ListItem.Property(tab.label.{{ i }})]{% else %}$INFO[Container({{ tab_id }}).ListItemPosition({{ i }}).Label]{% endif %}</label>
             <onclick>SetFocus({{ tab_id }},{% if tab_id == 205 %}$INFO[Container(205).ListItem.Property(tab.index.{{ i }})],absolute{% else %}{{ i }}{% endif %})</onclick><onclick>SendClick({{ tab_id }})</onclick>
             {% for direction in ('left','right','up','down') %}
             <on{{ direction }}>SetFocus({{ tab_id }},{% if tab_id == 205 %}$INFO[Container(205).ListItem.Property(tab.index.{{ i }})],absolute{% else %}{{ i }}{% endif %})</on{{ direction }}><on{{ direction }}>Action({{ direction }})</on{{ direction }}>

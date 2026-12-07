@@ -77,7 +77,6 @@ def prepareSeasonTabPages(items):
     count = len(items)
     labels = [item.getLabel() for item in items]
     active = next((i for i, item in enumerate(items) if item.getProperty('current')), -1)
-    widest = [''] * min(count, 7)
     for index, item in enumerate(items):
         start = min(index // 7 * 7, max(0, count - 7))
         item.setProperty('tab.focus', str(index - start))
@@ -85,13 +84,8 @@ def prepareSeasonTabPages(items):
         item.setBoolProperty('tab.before', start > 0)
         item.setBoolProperty('tab.after', start + 7 < count)
         for slot, label in enumerate(labels[start:start + 7]):
-            if len(label) > len(widest[slot]):
-                widest[slot] = label
             item.setProperty('tab.label.{}'.format(slot), label)
             item.setProperty('tab.index.{}'.format(slot), str(start + slot))
-    # Keep each slot wide enough for its labels on both sides of a page change.
-    for item, label in zip(items, widest):
-        item.setProperty('tab.measure', label)
 
 
 def restoreActiveTabOnLeave(tabs, tab_id, previous, focus):
