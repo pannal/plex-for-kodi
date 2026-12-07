@@ -187,7 +187,7 @@ class UnoThemeTest(unittest.TestCase):
             root = ET.fromstring(self.uno[name])
             row = next(c for c in root.iter('control') if 'Property(ratings.1)' in c.findtext('visible', '')
                        and 'Property(rating.stars)' in c.findtext('visible', ''))
-            self.assertEqual(row.findtext('posy'), '224' if name == 'seasons' else '210')
+            self.assertEqual(row.findtext('posy'), {'seasons': '224', 'episodes': '196'}.get(name, '210'))
             badge = next(c for c in root.iter('control') if 'Property(content.rating)' in c.findtext('label', ''))
             self.assertEqual(badge.get('type'), 'button')
             self.assertEqual(badge.findtext('enable'), 'false')

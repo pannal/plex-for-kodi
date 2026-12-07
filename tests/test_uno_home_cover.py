@@ -83,6 +83,11 @@ class HubViewportTest(KodiTestCase):
             labels = {c.findtext('label'): c for c in root.iter('control')}
             title = labels['$INFO[Container(400).ListItem.Property(title)]']
             self.assertEqual((title.findtext('width'), title.findtext('scroll')), ('1120', 'true'))
+            show = labels['$INFO[Container(400).ListItem.Property(show.title)]']
+            logo = next(c for c in root.iter('control') if c.findtext('texture') == '$INFO[Window.Property(clear.logo)]')
+            self.assertEqual((show.findtext('posy'), logo.findtext('posy')), ('-32', '-32'))
+            self.assertEqual(logo.find('aspectratio').get('aligny'), 'top')
+            self.assertEqual(title.findtext('posy'), '77')
             summary = labels['$INFO[Container(400).ListItem.Property(summary)]']
             self.assertIsNotNone(root.find(".//control[@id='7850']"))
             self.assertIsNotNone(summary.find("animation[@condition='!Control.IsVisible(7850)']"))

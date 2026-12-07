@@ -60,57 +60,35 @@
         <posy>0</posy>
         <width>1920</width>
         <height>{{ vscale(600) }}</height>
-        <!-- Clearlogo/episode-title/metadata row: matches Recommended's own "focused hub item is an
-             episode" treatment exactly (script-plex-recommended.xml.tpl's hero overlay - gated there on
-             hero.type==episode, unconditional here since this screen only ever shows episodes). Ratings
-             row and summary below match Seasons'/Pre-play's own instead (script-plex-seasons.xml.tpl).
-             All of it lands at absolute x=113, matching the episode row/Roles/Extras below (see their
-             own comments) rather than Recommended's/Seasons' own raw x=112/115 - group 50's own posx=60
-             here + each control's own posx=53 reaches that column. Same idea on the y axis: group 50's
-             own posy (145) is 20 more than Seasons'/Pre-play's/Home's (125) - see its own comment for
-             why it isn't simply matched - so every posy below is each reference screen's own raw
-             value minus 20 to land at the same absolute y those screens reach with theirs. -->
+        <!-- The heading starts at y=113 below the tab strip. A text title needs less room than a logo. -->
         <control type="label">
-            <!-- font45_title, not font45; height=61, not the old 109 (on request, matching Artist's/
-                 Seasons' own title control - script-plex-artist.xml.tpl/script-plex-seasons.xml.tpl).
-                 posy=28, not the old -20: aligny=bottom anchors text to the box's own BOTTOM edge,
-                 so shrinking height by 48px (109-61) while leaving posy alone would have pulled the
-                 text up 48px and left dead space below it, between the new bottom edge and the
-                 metadata row underneath (tuned against the old 109-tall box's own bottom) - moving
-                 posy down by that same 48px (-20+48=28) keeps the bottom edge (and the text anchored
-                 to it) exactly where it was. width=660, not the old 616 (on request) - now matches
-                 the clearlogo/episode-title lines' own width below instead of being the odd one out. -->
             <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>53</posx>
-            <posy>{{ vscale(28) }}</posy>
+            <posy>{{ vscale(-32) }}</posy>
             <width>660</width>
             <height>{{ vscale(61) }}</height>
             <font>font45_title</font>
             <align>left</align>
-            <aligny>bottom</aligny>
+            <aligny>top</aligny>
             <scroll>true</scroll>
             <scrollspeed>35</scrollspeed>
             <textcolor>FFFFFFFF</textcolor>
             <label>$INFO[Container(400).ListItem.Property(show.title)]</label>
         </control>
-        <!-- 660x98, not the old 1440x106: matches Recommended's own episode-variant clearlogo box exactly
-             (CLEAR_LOGO_DIM_EPISODE, library.py) - leaves room for the episode-title line below it,
-             replacing the old small always-on episode-name line that used to sit above the logo.
-             Excludes the season card on a skipChildren show (is.skip.children.card,
-             createSeasonCardItem()) - see the full-size variant below for why. -->
         <control type="image">
             <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>53</posx>
-            <posy>{{ vscale(-20) }}</posy>
+            <posy>{{ vscale(-32) }}</posy>
             <width>660</width>
             <height>{{ vscale(98) }}</height>
-            <aspectratio align="left" aligny="bottom">keep</aspectratio>
+            <aspectratio align="left" aligny="top">keep</aspectratio>
             <texture background="true">$INFO[Window.Property(clear.logo)]</texture>
         </control>
         <!-- Use the Home hero's episode-title width in both logo states. -->
         <control type="label">
             <posx>53</posx>
-            <posy>{{ vscale(97) }}</posy>
+            <posy>{{ vscale(77) }}</posy>
+            <animation effect="slide" end="0,{{ vscale(-27) }}" time="0" condition="String.IsEmpty(Window.Property(clear.logo))">Conditional</animation>
             <width>1120</width>
             <height>{{ vscale(51) }}</height>
             <font>font32_title</font>
@@ -134,7 +112,7 @@
         <!-- Unavailable replaces the row, as in includes/pp_meta_row.xml.tpl (see there). -->
         <control type="grouplist">
             <posx>53</posx>
-            <posy>{{ vscale(155) }}</posy>
+            <posy>{{ vscale(140) }}</posy>
             <!-- 900, as includes/pp_meta_row.xml.tpl's -->
             <width>900</width>
             <height>{{ vscale(32) }}</height>
@@ -219,13 +197,13 @@
             </control>
         </control>
 
-        {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=210 & ratings_id=7850 %}
+        {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=196 & ratings_id=7850 %}
 
         <control type="textbox">
             <!-- Balance the synopsis between metadata and streams when the ratings row is empty. -->
             <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
             <posx>53</posx>
-            <posy>{{ vscale(257) }}</posy>
+            <posy>{{ vscale(248) }}</posy>
             <width>813</width>
             <height>{{ vscale(90) }}</height>
             <font>font10</font>
