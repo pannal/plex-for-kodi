@@ -1009,13 +1009,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                             return
 
                         if action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_STOP):
-                            if action != xbmcgui.ACTION_STOP and self._osdHideAnimationTimeout:
+                            isStop = action.getId() == xbmcgui.ACTION_STOP
+                            if not isStop and self._osdHideAnimationTimeout:
                                 if self._osdHideAnimationTimeout >= time.time():
                                     return
                                 else:
                                     self._osdHideAnimationTimeout = None
 
-                            if action != xbmcgui.ACTION_STOP and self.osdVisible():
+                            if not isStop and self.osdVisible():
                                 if not self.playlistDialogVisible:
                                     self.hideOSD()
                             else:
