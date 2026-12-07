@@ -8,6 +8,14 @@ import plexnet
 from lib import util
 from lib.windows import kodigui
 
+GROUP = object()  # an optionGroup() row's key
+
+
+def optionGroup(title=''):
+    """A heading row between groups of options (title, or blank), as an option of its own: never chosen, and focus
+    passes over it, so never the first or last row."""
+    return (GROUP, title)
+
 
 class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
     xmlFile = 'script-plex-settings_select_dialog.xml'
@@ -18,9 +26,22 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
     height = 1080
 
     OPTIONS_LIST_ID = 100
+    # the Modern (2027) theme's card frame (includes/option_card_frame.xml.tpl), sized to the options; PM4K's template has none
+    FRAME_GROUP_ID = 200
+    FRAME_BACKDROP_ID = 201
+    FRAME_SHADOW_ID = 202
+    ROW_HEIGHT = util.vscalei(61)  # the frame's row pitch (55 cards, 6 apart)
+    FRAME_X = 1290  # the backdrop's right edge, 20 past the 600 list, at 1910
+    FRAME_TOP = 103
+    FRAME_HEIGHT = 876
+    LIST_HEIGHT = 793  # 13 rows, then it scrolls
+    hasFrame = None
+    menu = False
+    holdDim = False
 
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
+        self.applyLook(kwargs)
         self.heading = kwargs.get('heading')
         self.options = kwargs.get('options')
         self.selectedIdx = kwargs.get('selected_idx')
@@ -29,6 +50,8 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         self.lastSelectedItem = self.selectedIdx if self.selectedIdx is not None else 0
         self.roundRobin = kwargs.get('round_robin', True)
         self.trim = kwargs.get('trim', True)
+        # on_choice(key): new (options, selected_idx) to show in place of these, or None to close on key
+        self.onChoice = kwargs.get('on_choice')
 
     def onFirstInit(self):
         self.optionsList = kodigui.ManagedControlList(self, self.OPTIONS_LIST_ID, 8)
@@ -57,6 +80,14 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
                         and self.optionsList.bottomHasFocus():
                     to_pos = 0
 
+                else:
+                    # Kodi has made the move by now: on past a group row
+                    pos = self.optionsList.control.getSelectedPosition()
+                    if self.isGroup(pos):
+                        to_pos = pos - 1 if action == xbmcgui.ACTION_MOVE_UP else pos + 1
+                        if not 0 <= to_pos <= last_index or self.isGroup(to_pos):
+                            to_pos = self.lastSelectedItem
+
                 if to_pos is not None:
                     self.optionsList.setSelectedItemByPos(to_pos)
                     self.lastSelectedItem = to_pos
@@ -81,26 +112,90 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
             self.doClose()
             return
 
+    def applyLook(self, kwargs):
+        """The Modern (2027) theme's picker looks: menu (a screen's first pop-up, its rows actions), nested (a picker over
+        another), beside_sidebar (a sidebar section's menu); hold_dim keeps the dim over the gap to what a choice opens
+        next (kodigui.holdDialogDim())."""
+        self.menu = bool(kwargs.get('menu'))
+        self.holdDim = bool(kwargs.get('hold_dim'))
+        if kwargs.get('nested'):
+            self.setProperty('nested', '1')
+        if kwargs.get('beside_sidebar'):
+            self.setProperty('beside_sidebar', '1')
+
+    def fitFrame(self, rows):
+        """The Modern (2027) frame's list as many rows high as there are, up to 13 (then it scrolls); no frame, nothing to do."""
+        if self.hasFrame is None:
+            self.hasFrame = False
+            # only the Modern (2027) theme has the frame: PM4K's themes don't ask Kodi, which logs every miss
+            if kodigui.themeShipsTemplates():
+                try:
+                    self.getControl(self.FRAME_GROUP_ID)
+                    self.hasFrame = True
+                except RuntimeError:
+                    pass
+        if not self.hasFrame:
+            return
+        header = util.vscalei(66)
+        height = util.vscalei(self.FRAME_HEIGHT)
+        self.optionsList.setHeight(min(rows * self.ROW_HEIGHT, util.vscalei(self.LIST_HEIGHT)))
+        self.getControl(self.FRAME_BACKDROP_ID).setHeight(height)
+        self.getControl(self.FRAME_SHADOW_ID).setHeight(height + util.vscalei(80))
+        self.getControl(self.FRAME_GROUP_ID).setPosition(self.FRAME_X, util.vscalei(self.FRAME_TOP) + header)
+
+    def isGroup(self, pos):
+        return 0 <= pos < len(self.options) and self.options[pos][0] is GROUP
+
+    def firstOption(self):
+        return next((i for i in range(len(self.options)) if not self.isGroup(i)), 0)
+
     def setChoice(self):
         mli = self.optionsList.getSelectedItem()
         if not mli:
             return
 
-        self.choice = self.options[self.optionsList.getSelectedPosition()][0]
+        choice = self.options[self.optionsList.getSelectedPosition()][0]
+        if choice is GROUP:
+            return  # a mouse's click on a heading row
+
+        if self.onChoice:
+            refreshed = self.onChoice(choice)
+            if refreshed is not None:
+                self.options, self.selectedIdx = refreshed
+                self.showOptions()
+                return
+
+        self.choice = choice
+        if self.holdDim:
+            kodigui.holdDialogDim()
         self.doClose()
 
     def showOptions(self):
         items = []
-        for ds, title1 in self.options:
+        for option in self.options:
+            ds, title1 = option[0], option[1]
+            if ds is GROUP:
+                item = kodigui.ManagedListItem(title1 or '', data_source=None)
+                item.setProperty('group', '1')
+                items.append(item)
+                continue
             title2 = ''
             if isinstance(title1, (list, set, tuple)):
                 title1, title2 = title1
             item = kodigui.ManagedListItem(title1, self.trim and plexnet.util.trimString(title2, limit=40) or title2,
                                            data_source=ds)
+            if len(option) > 2:
+                # its own tick, in a list of switches rather than one choice
+                item.setProperty('current', '1' if option[2] else '')
+            elif len(self.options) > 1 and len(items) == self.selectedIdx:
+                item.setProperty('selected', '1')  # the current choice, for a template to mark (the Modern (2027) theme ticks it)
+            if self.menu:
+                item.setProperty('menu', '1')
             items.append(item)
 
         self.optionsList.reset()
         self.optionsList.addItems(items)
+        self.fitFrame(len(self.options))
 
         if self.selectedIdx is not None:
             self.optionsList.selectItem(self.selectedIdx)
@@ -108,9 +203,11 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         self.setFocusId(self.OPTIONS_LIST_ID)
 
 
-def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, trim=True):
+def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, trim=True, on_choice=None, menu=False,
+                      nested=False, beside_sidebar=False, hold_dim=False):
     w = SelectDialog.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,
-                          trim=trim)
+                          trim=trim, on_choice=on_choice, menu=menu, nested=nested, beside_sidebar=beside_sidebar,
+                          hold_dim=hold_dim)
     choice = w.choice
     del w
     util.garbageCollect()

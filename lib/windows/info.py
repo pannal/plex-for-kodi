@@ -3,6 +3,7 @@ from __future__ import absolute_import
 import os
 import datetime
 
+from kodi_six import xbmcgui
 from plexnet.video import Episode, Movie, Clip
 
 from lib import util
@@ -176,3 +177,43 @@ class InfoWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
     def onClick(self, controlID):
         if controlID == self.PLAYER_STATUS_BUTTON_ID:
             self.showAudioPlayer()
+
+
+class SummaryDialog(kodigui.BaseDialog):
+    """The Modern (2027) theme's summary popup: a title (and, for an episode, its own name under it) over the whole summary,
+    opened from the summary box's button (windowutils.UtilMixin.showFullSummary())."""
+    xmlFile = 'script-plex-artist_info_dialog.xml'
+    path = util.ADDON.getAddonInfo('path')
+    theme = 'Main'
+    res = '1080i'
+    width = 1920
+    height = 1080
+
+    def __init__(self, *args, **kwargs):
+        kodigui.BaseDialog.__init__(self, *args, **kwargs)
+        self.title = kwargs.get('title')
+        self.subtitle = kwargs.get('subtitle')
+        self.info = kwargs.get('info')
+
+    def onAction(self, action):
+        if action == xbmcgui.ACTION_SELECT_ITEM:
+            self.doClose()
+            return
+        kodigui.BaseDialog.onAction(self, action)
+
+    def onFirstInit(self):
+        self.setProperty('title', self.title or '')
+        self.setProperty('subtitle', self.subtitle or '')
+        self.setProperty('info', util.widenParagraphBreaks(self.info) if self.info else '')
+        # the summary's scrollbar takes focus so a long one scrolls: under a one- or two-line heading (101 with a
+        # subtitle, 102 without), shown by the subtitle property just set - focus is refused until it shows
+        scrollbar = 101 if self.subtitle else 102
+        kodigui.waitForVisibility(scrollbar, amount=1)
+        self.setFocusId(scrollbar)
+
+
+def showSummary(title, info, subtitle=None):
+    w = SummaryDialog.open(title=title, subtitle=subtitle, info=info)
+    ref = util.windowRef(w)
+    del w
+    util.collectIfAlive(ref)
