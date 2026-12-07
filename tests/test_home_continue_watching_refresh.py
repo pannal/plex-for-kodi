@@ -46,6 +46,7 @@ class ContinueWatchingAfterPlaybackTest(RowsTestCase):
             self.addCleanup(patcher.stop)
         home.plexapp.SERVERMANAGER.selectedServer.DEFER_HUBS = False
         win = self.win
+        win._shuttingDown = win._closing = False
         win.sectionList = Sections(win.sectionList)
         win._ignoreReInit, win._goRootHoldUntil, win._applyTheme, win._reloadOnReinit = False, 0, None, False
         win.go_root, win._odHubsDirty, win.lastHubs = False, False, None
