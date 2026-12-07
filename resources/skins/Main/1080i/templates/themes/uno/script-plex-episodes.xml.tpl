@@ -144,9 +144,10 @@
             <usecontrolcoords>true</usecontrolcoords>
             <control type="grouplist">
                 <width>900</width>
-                <height>{{ vscale(30) }}</height>
+                <height>{{ vscale(32) }}</height>
                 <itemgap>23</itemgap>
                 <orientation>horizontal</orientation>
+                <usecontrolcoords>true</usecontrolcoords>
                 {% for prop in ('duration', 'date', 'genres.short') %}
                 <control type="label">
                     <visible>String.IsEmpty(Container(400).ListItem.Property(unavailable)) + !String.IsEmpty(Container(400).ListItem.Property({{ prop }}))</visible>

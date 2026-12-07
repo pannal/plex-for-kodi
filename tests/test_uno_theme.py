@@ -192,6 +192,9 @@ class UnoThemeTest(unittest.TestCase):
             self.assertEqual(badge.get('type'), 'button')
             self.assertEqual(badge.findtext('enable'), 'false')
             self.assertEqual(badge.findtext('width'), 'auto')
+            self.assertEqual(badge.findtext('font'), 'font20')
+            self.assertEqual(badge.findtext('aligny'), 'top')
+            self.assertEqual(int(badge.findtext('posy')) + int(badge.findtext('textoffsety')), 0)
 
     def test_codec_pills_share_the_row_before_scrolling(self):
         for name, origin, source in [('pre_play', 52, 'Window.Property'),
