@@ -623,7 +623,19 @@ class CardListDialog(DropdownHeaderDialog):
         DropdownHeaderDialog.setChoice(self)
 
 
-def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None):
+def showResumeMenu(offset, modern, pos, dialog_props=None):
+    options = [
+        {'key': 'resume', 'display': util.T(32429, 'Resume from {0}').format(util.timeDisplay(offset).lstrip('0').lstrip(':'))},
+        {'key': 'play', 'display': util.T(32317, 'Play from beginning')}
+    ]
+    heading = util.T(32314, 'In Progress')
+    if modern:
+        return showDetailMenu(options, heading, selected_idx=0, dialog_props=dialog_props)
+    return showDropdown(options, pos=pos, close_direction='none', set_dropdown_prop=False, header=heading,
+                        dialog_props=dialog_props)
+
+
+def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None, **kwargs):
     """Show plain detail actions using the Modern option cards. Keep each action's original payload."""
     from . import dialog
     rows = []
@@ -635,7 +647,7 @@ def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None):
         rows.append((option, option['display'], bool(option.get('indicator')), {'divider': '1'} if divider else {}))
         divider = False
     return dialog.showOptionsDialog(heading or util.T(33021, 'Choose action'), rows, menu=True, trim=False,
-                                    non_playback=non_playback, selected_idx=selected_idx)
+                                    non_playback=non_playback, selected_idx=selected_idx, **kwargs)
 
 
 def showDropdown(

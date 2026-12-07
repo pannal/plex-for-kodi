@@ -124,6 +124,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         TasksMixin.doClose(self)
 
     def onFirstInit(self):
+        if windowutils.hasControl(self, 9221):
+            self.setupArtworkHeader()
         self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSummary()
         self.focusPlayButton()

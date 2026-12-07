@@ -505,6 +505,8 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
     # the Modern (2027) theme's hero art as last written (windowSetBackground())
     _bgURL = None
+    _headerArt = None
+    _headerAppearance = (None, None, None)
 
     def __init__(self, *args, **kwargs):
         BaseFunctions.__init__(self)
@@ -689,14 +691,39 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                 return str(art).startswith('/library/metadata/{0}/'.format(ds.get(key_key)))
         return False
 
+    def setupArtworkHeader(self, cache_dir=None):
+        from . import header_art
+        if util.useSolidBackground:
+            solid = self.getProperty('background_colour').lower()
+            rgb = solid[4:] if solid.startswith('0xff') else ''
+            self.setProperty('clock.solid_ink', header_art.solidInk(rgb))
+        else:
+            self._headerArt = header_art.HeaderArtSampler(self._showHeaderArt, util.vscale(1, 5), cache_dir)
+
+    def _setHeaderInk(self, appearance):
+        for key, old, new in zip(('clock.ink', 'wordmark.ink', 'header.tint'), self._headerAppearance, appearance):
+            if old != new:
+                if key == 'header.tint' and new:
+                    self.setProperty('header.tint.texture', new)
+                self.setProperty(key, new)
+        self._headerAppearance = appearance
+
+    def _showHeaderArt(self, art, appearance):
+        self._setHeaderInk(appearance)
+        self._setHeroBackground(art)
+
+    def _setHeroBackground(self, value):
+        if self._bgURL != value:
+            self.setProperty('background', value)
+            self._bgURL = value
+
     def windowSetBackground(self, value):
         if self.hasPanel():
-            # the Modern (2027) theme's hero art: one layer that fades by itself, cleared for an item with no art (the panel
-            # shows), not rewritten with the URL it shows already
             value = value or ''
-            if self._bgURL != value:
-                self.setProperty('background', value)
-                self._bgURL = value
+            if self._headerArt is None:
+                self._setHeroBackground(value)
+            else:
+                self._headerArt.select(value)
             return value
 
         if not util.addonSettings.dbgCrossfade:
@@ -733,6 +760,8 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         if not self.isOpen and not force:
             return
         self._closing = True
+        if self._headerArt is not None:
+            self._headerArt.close()
         self.isOpen = False
         self.close()
 

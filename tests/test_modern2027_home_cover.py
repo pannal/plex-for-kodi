@@ -34,6 +34,31 @@ class HubViewportTest(KodiTestCase):
                     self.assertEqual(cards[0].findtext('visible'), 'String.IsEmpty(ListItem.Property(is.end)) | '
                                      '!String.IsEmpty(ListItem.Property(is.placeholder))')
 
+    def test_detail_headers_sample_art_and_child_windows_clear_the_previous_frame(self):
+        for theme in ('modern-2027', 'modern-2027-compact'):
+            for window in ('pre_play', 'pre_play-wl', 'seasons', 'episodes', 'posters'):
+                with self.subTest(theme=theme, window=window):
+                    root = render(theme, window)
+                    self.assertEqual(root.findtext('backgroundcolor'), '0xff111111')
+                    if window != 'posters':
+                        self.assertIsNotNone(root.find(".//control[@id='9221']"))
+                        self.assertTrue(any('header.tint.texture' in (c.text or '') for c in root.iter('texture')))
+        self.assertIsNone(render('modern', 'pre_play').find(".//control[@id='9221']"))
+
+    def test_codec_glyphs_fit_and_are_centered_in_each_pill(self):
+        for theme in ('modern-2027', 'modern-2027-compact'):
+            for window in ('pre_play', 'episodes'):
+                with self.subTest(theme=theme, window=window):
+                    root = render(theme, window)
+                    for suffix, size in (('home/type/show.png', 22), ('media_info_pills/audio.png', 26),
+                                         ('media_info_pills/subtitle.png', 26)):
+                        icons = [c for c in root.iter('control') if c.findtext('texture') == 'script.plex/' + suffix
+                                 and c.findtext('width') == str(size)]
+                        self.assertEqual(len(icons), 9)
+                        for icon in icons:
+                            self.assertEqual(float(icon.findtext('posy')) * 2 + float(icon.findtext('height')), 36)
+                            self.assertEqual(icon.findtext('aspectratio'), 'keep')
+
     def test_bold_clock_uses_outline_only_for_unknown_solid_background(self):
         for theme in ('modern-2027', 'modern-2027-compact'):
             clocks = [c for c in render(theme, 'home').iter('control') if c.findtext('label') == '$INFO[System.Time]']

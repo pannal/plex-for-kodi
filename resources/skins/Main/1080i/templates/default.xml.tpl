@@ -178,7 +178,7 @@
             </control>
         </control>
         {# Clock and server wordmark share the header's background. #}
-        {% include "includes/clock_and_wordmark.xml.tpl" %}
+        {% block header_clock %}{% include "includes/clock_and_wordmark.xml.tpl" %}{% endblock %}
     </control>
 
     <control type="group">

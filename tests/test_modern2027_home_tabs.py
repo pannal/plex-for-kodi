@@ -134,6 +134,9 @@ class HomeTabsTest(KodiTestCase):
 
     def test_what_each_tab_does(self):
         win = window()
+        win._sectionChangeLock = threading.Lock()
+        win.lock = threading.RLock()
+        win.sectionChangeTimeout = 12.0
         films = section()
         win.showSectionTabs(films)
         with mock.patch.object(opener, 'sectionClicked', return_value='grid') as grid, \
@@ -141,6 +144,8 @@ class HomeTabsTest(KodiTestCase):
             self.click(win, 'recommended')
             win.processCommand.assert_not_called()
             self.click(win, 'library')
+            self.assertIsNone(win.sectionChangeTimeout)
+            self.assertIs(win.lastSection, films)
             grid.assert_called_with(films, item_type=films.TYPE)
             self.click(win, 'collections')
             grid.assert_called_with(films, item_type='collection')

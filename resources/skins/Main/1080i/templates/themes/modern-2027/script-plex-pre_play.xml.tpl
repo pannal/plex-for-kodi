@@ -5,6 +5,8 @@
    (header_anim above it), and the rail must stay fixed. Instead header is overridden here to
    render default's header via super() and then append the rail outside/after it, mirroring
    why library.xml.tpl's sidebar include sits outside its own group 200. #}
+{% block backgroundcolor %}<backgroundcolor>0xff111111</backgroundcolor>{% endblock %}
+{% block header_clock %}{% include "includes/adaptive_clock_and_wordmark.xml.tpl" %}{% endblock %}
 {% block header %}
     {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}

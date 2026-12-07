@@ -5,6 +5,8 @@
      row should disappear as soon as the season row starts sliding up too, not one tier later - so this
      override swaps the gating condition to hub.focus>0, matching tier 1 exactly. -->
 {% block header_anim %}<animation effect="slide" end="0,{{ vscale(-300) }}" time="200" tween="quadratic" easing="out" condition="Integer.IsGreater(Window.Property(hub.focus),0) + !ControlGroup(200).HasFocus(0)">Conditional</animation>{% endblock %}
+{% block backgroundcolor %}<backgroundcolor>0xff111111</backgroundcolor>{% endblock %}
+{% block header_clock %}{% include "includes/adaptive_clock_and_wordmark.xml.tpl" %}{% endblock %}
 {% block header %}
     {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}

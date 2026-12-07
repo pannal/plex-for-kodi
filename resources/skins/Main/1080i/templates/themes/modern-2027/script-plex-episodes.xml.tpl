@@ -5,6 +5,8 @@
    into default.xml.tpl's header_sidebar block (that block sits inside header group 200, which
    slides off-screen on scroll). The rail's server/user buttons are ids 201/202, handled with
    the section list below. #}
+{% block backgroundcolor %}<backgroundcolor>0xff111111</backgroundcolor>{% endblock %}
+{% block header_clock %}{% include "includes/adaptive_clock_and_wordmark.xml.tpl" %}{% endblock %}
 {% block header %}
     {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
@@ -543,7 +545,7 @@
                                 </control>
                             </control>
                             <control type="image">
-                                <visible>Control.HasFocus(400)</visible>
+                                <visible>Control.HasFocus(400) + !Window.IsVisible(script-plex-settings_select_dialog.xml)</visible>
                                 <posx>3</posx>
                                 <posy>0.5</posy>
                                 <width>512</width>

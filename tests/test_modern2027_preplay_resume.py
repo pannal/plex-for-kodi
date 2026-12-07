@@ -84,18 +84,33 @@ class ResumeRestartTest(KodiTestCase):
             self.assertFalse(w.resumeChoice(resume=False))
         menu.assert_not_called()
 
-    def test_without_a_choice_the_in_progress_menu_still_asks(self):
+    def test_resume_menu_uses_the_picker_for_the_active_theme(self):
         util.setSetting('assume_resume', False)
-        w = window(video(offset=600000))
-        w.dialogProps = None
-        with mock.patch.object(preplay.dropdown, 'showDropdown', return_value={'key': 'play'}) as menu:
-            self.assertFalse(w.resumeChoice())
-        menu.assert_called_once()
-        with mock.patch.object(preplay.dropdown, 'showDropdown', return_value=None):
-            self.assertIsNone(w.resumeChoice())  # backed out: no playback
+        for modern, picker in ((True, 'showDetailMenu'), (False, 'showDropdown')):
+            w = window(video(offset=600000), resume_buttons=modern)
+            w.dialogProps = None
+            with self.subTest(modern=modern), mock.patch.object(preplay.dropdown, picker) as menu:
+                menu.side_effect = [{'key': 'resume'}, {'key': 'play'}, None]
+                self.assertTrue(w.resumeChoice())
+                self.assertFalse(w.resumeChoice())
+                self.assertIsNone(w.resumeChoice())
+                self.assertEqual(menu.call_count, 3)
 
 
 class FocusTest(KodiTestCase):
+    def test_resume_receives_focus_after_the_loader_releases_the_visible_row(self):
+        w = window(video(offset=600000))
+        events = []
+        def load():
+            w.setProperty('in.progress', '1')
+            w.setProperty('initialized', '1')
+            events.append('loader closed')
+        w.loadVideoDetails = load
+        w.setFocusId.side_effect = events.append
+        with mock.patch.object(preplay.kodigui, 'waitForVisibility'):
+            w.setup()
+        self.assertEqual(events, ['loader closed', w.RESUME_BUTTON_ID])
+
     def test_resume_is_focused_when_the_theme_has_it(self):
         w = window(video(offset=600000))
         w._props['in.progress'] = '1'

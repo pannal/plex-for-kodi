@@ -195,6 +195,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         kodigui.ControlledWindow.doClose(self)
 
     def onFirstInit(self):
+        if windowutils.hasControl(self, 9221):
+            self.setupArtworkHeader()
         self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSummary()
         self._setupProgressHook()
@@ -317,6 +319,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         try:
             controlID = self.getFocusId()
 
+            if (not controlID and self.hasResumeButtons and self.initialized and not self.fromWatchlist
+                    and action in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT,
+                                   xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN)):
+                self.focusPlayButton()
+                return
             if not controlID and self.lastFocusID and not action == xbmcgui.ACTION_MOUSE_MOVE:
                 self.setFocusId(self.lastFocusID)
 
@@ -718,17 +725,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         resume = False
         if self.video.viewOffset.asInt() and not self.startOver:
             if not util.getSetting('assume_resume') or force_resume_menu:
-                choice = dropdown.showDropdown(
-                    options=[
-                        {'key': 'resume', 'display': T(32429, 'Resume from {0}').format(util.timeDisplay(self.video.viewOffset.asInt()).lstrip('0').lstrip(':'))},
-                        {'key': 'play', 'display': T(32317, 'Play from beginning')}
-                    ],
-                    pos=(660, 441),
-                    close_direction='none',
-                    set_dropdown_prop=False,
-                    header=T(32314, 'In Progress'),
-                    dialog_props=from_auto_play and self.dialogProps or None
-                )
+                choice = dropdown.showResumeMenu(
+                    self.video.viewOffset.asInt(), self.hasResumeButtons or (from_auto_play and kodigui.themeShipsTemplates()),
+                    (660, 441), dialog_props=self.dialogProps if from_auto_play else None)
 
                 if not choice:
                     return None
@@ -820,15 +819,25 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             if not self.getFocusId() == button_id:
                 if button_id != self.PLAY_BUTTON_ID:
                     # its <visible> follows a property just set: Kodi may not have shown it yet
-                    self.waitForVisibility(button_id)
+                    kodigui.waitForVisibility(button_id, amount=0.25)
                 self.setFocusId(button_id)
         except (SystemError, RuntimeError):
             util.ERROR()
             self.setFocusId(button_id)
 
-    @busy.dialog()
     def setup(self):
-        self.focusPlayButton()
+        self.loadVideoDetails()
+        if self.hasResumeButtons:
+            # The row is visible now and the loading dialog has released remote focus.
+            if not self.fromWatchlist:
+                self.focusPlayButton()
+            else:
+                self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
+
+    @busy.dialog()
+    def loadVideoDetails(self):
+        if not self.hasResumeButtons:
+            self.focusPlayButton()
         self.watchlist_setup(self.video)
 
         util.DEBUG_LOG('PrePlay: Showing video info: {0}', self.video)
@@ -854,11 +863,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.checkIsWatchlisted(self.video)
 
         self.setInfo()
-        if self.hasResumeButtons and self.getProperty('in.progress'):
-            self.focusPlayButton()  # Play has made way for Resume now that setInfo() knows the video's progress
-        # a Discover film with the Watchlist off: no button in the row - the summary, else the first row
-        self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
         self.setBoolProperty("initialized", True)
+        if not self.hasResumeButtons:
+            self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
         self.batch_simple([(self.fillRoles, None, None),
                            (self.fillReviews, None, None),
                            (self.fillExtras, None, None),

@@ -634,10 +634,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     _previousSidebarFocus = None
     hasRail = False
     hasHero = False
-    _headerArt = None
     _heroTextures = None
     _lastPanelChange = 0.0
-    _headerAppearance = (None, None, None)
     _heroWritten = None  # the hero's properties as last written (setHeroInfo())
     # Hero items that get its text but not its art box: a playlist's art is its composite grid, not a backdrop
     HERO_NO_ART_TYPES = ('playlist',)
@@ -887,11 +885,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.hasHero = windowutils.hasControl(self, self.HERO_GROUP_ID)
         if self.hasHero and not util.useSolidBackground:
             self._heroTextures = header_art.HeroTexturePrefetch()
-            self._headerArt = header_art.HeaderArtSampler(self._showHeaderArt, util.vscale(1, 5), util.PROFILE)
-        if self.hasHero and util.useSolidBackground:
-            solid = self.getProperty('background_colour').lower()
-            rgb = solid[4:] if solid.startswith('0xff') else ''
-            self.setProperty('clock.solid_ink', header_art.solidInk(rgb))
+        if self.hasHero:
+            self.setupArtworkHeader(util.PROFILE)
         self.sectionList = kodigui.ManagedControlList(self, self.SECTION_LIST_ID, 7)
         self.serverList = kodigui.ManagedControlList(self, self.SERVER_LIST_ID, 10)
         self.userList = kodigui.ManagedControlList(self, self.USER_LIST_ID, 5)
@@ -2683,8 +2678,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def doClose(self, force=True):
         if self._heroTextures is not None:
             self._heroTextures.close()
-        if self._headerArt is not None:
-            self._headerArt.close()
         if self.closeOption != 'recompile':
             # Home closing for another session (sign out, another profile or server, an ended session, exit), not only
             # restarting with its new templates: a watch party, SyncPlay group or Plex room in progress ends for this Kodi
@@ -3077,6 +3070,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if not mli:
             return
         mode, section = mli.getProperty('content.mode'), mli.dataSource
+        if mode in ('library', 'collections', 'categories'):
+            self.commitSidebarSelection(section)
         if mode == 'library':
             self.processCommand(opener.sectionClicked(section, item_type=section.TYPE))
         elif mode == 'collections':
@@ -3096,14 +3091,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setHeroInfo(ds)
             return result or True
         return result
-
-    def _setHeaderInk(self, appearance):
-        for key, old, new in zip(('clock.ink', 'wordmark.ink', 'header.tint'), self._headerAppearance, appearance):
-            if old != new:
-                if key == 'header.tint' and new:
-                    self.setProperty('header.tint.texture', new)
-                self.setProperty(key, new)
-        self._headerAppearance = appearance
 
     def _prepareHeaderNeighbours(self, control, pos):
         if pos is None or not util.addonSettings.dynamicBackgrounds:
@@ -3133,16 +3120,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 delay = 0
             self._lastPanelChange = now
         super(HomeWindow, self)._restPanel(values, delay)
-
-    def windowSetBackground(self, value):
-        if self._headerArt is None:
-            return super(HomeWindow, self).windowSetBackground(value)
-        self._headerArt.select(value or '')
-        return value or ''
-
-    def _showHeaderArt(self, art, appearance):
-        self._setHeaderInk(appearance)
-        super(HomeWindow, self).windowSetBackground(art)
 
     def setHeroInfo(self, ds):
         """The hero's window properties for ds. Any hub item can be it, so every field is read defensively: not every
@@ -5685,6 +5662,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     return control
             self.setBoolProperty('no_hero_art', True)
 
+    def commitSidebarSelection(self, section):
+        self.cancelSectionChange()
+        # A preview already updating the rows must finish before the child window opens.
+        with self.lock:
+            self.lastSection = section
+
     def sectionClicked(self):
         item = self.sectionList.getSelectedItem()
         if not item:
@@ -5699,11 +5682,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if row is not None:
                 self.setFocusId(row.controlID)
             return
-        self.lastSection = section
+        if self.hasRail:
+            self.commitSidebarSelection(section)
+        else:
+            self.lastSection = section
 
         if section.type in ('show', 'movie', 'artist', 'photo', 'mixed'):
             self.processCommand(opener.sectionClicked(section))
-            self.cancelSectionChange()
+            if not self.hasRail:
+                self.cancelSectionChange()
         elif section.type in ('playlists',):
             self.processCommand(opener.handleOpen(playlists.PlaylistsWindow))
 

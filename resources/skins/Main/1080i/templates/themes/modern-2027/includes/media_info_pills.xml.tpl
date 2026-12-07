@@ -24,8 +24,9 @@
         <orientation>horizontal</orientation>
         <align>{% if align_left %}left{% else %}right{% endif %}</align>
         <itemgap>15</itemgap>
-        {% for prop, inset, icon in (('video.res', 12, ''), ('audio', 34, 'audio'), ('subtitles', 34, 'subtitle')) %}
-        {% with padding = inset + 12 %}
+        {% for prop, icon, size in (('video.res', 'home/type/show', 22), ('audio', 'media_info_pills/audio', 26), ('subtitles', 'media_info_pills/subtitle', 26)) %}
+        {% with top = (36 - size) / 2 %}
+        {% with padding = 54 %}
 
         {% if not measure %}
         <control type="grouplist">
@@ -51,17 +52,16 @@
                     <texturenofocus border="10" colordiffuse="E60A0F0D">{% if measure %}-{% else %}script.plex/white-square-rounded.png{% endif %}</texturenofocus>
                 </control>
         {% if not measure %}
-                {% if icon %}
                 <control type="image">
-                    <posx>12</posx>
-                    <posy>{{ vscale(10) }}</posy>
-                    <width>16</width>
-                    <height>{{ vscale(16) }}</height>
-                    <texture colordiffuse="DDFFFFFF">script.plex/media_info_pills/{{ icon }}.png</texture>
+                    <posx>{{ 22 - size / 2 }}</posx>
+                    <posy>{{ top|vscale }}</posy>
+                    <width>{{ size }}</width>
+                    <height>{{ vscale(size) }}</height>
+                    <aspectratio>keep</aspectratio>
+                    <texture colordiffuse="DDFFFFFF">script.plex/{{ icon }}.png</texture>
                 </control>
-                {% endif %}
                 <control type="label">
-                    <posx>{{ inset }}</posx>
+                    <posx>42</posx>
                     <width>{{ pill_width - padding }}</width>
                     <height>{{ vscale(36) }}</height>
                     <font>font8</font>
@@ -83,6 +83,7 @@
             </control>
         </control>
         {% endif %}
+        {% endwith %}
         {% endwith %}
         {% endfor %}
     </control>

@@ -303,6 +303,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     # the Modern (2027) theme's season tabs, in place of PM4K's row of the other seasons (useSeasonTabs())
     SEASON_TABS_LIST_ID = 205
+    resumeMenuOpen = False
     hasSeasonTabs = False
 
     OPTIONS_GROUP_ID = 200
@@ -468,6 +469,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         return self.playButtonClicked(force_episode=self.initialEpisode, from_auto_play=True, start_over=self.startOver)
 
     def onFirstInit(self):
+        if windowutils.hasControl(self, 9221):
+            self.setupArtworkHeader()
         self._onFirstInit()
 
         self.openedWithAutoPlay = False
@@ -592,13 +595,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     def selectPlayButton(self):
         """Where a season opens, once its selected episode has loaded: Play, or the Modern (2027) theme's episode list (its
         button row a Down away below it). Never once the user has moved."""
-        if self.closing:
+        if self.closing or self.resumeMenuOpen:
             return
 
         if self.hasSeasonTabs and not self.initialized:
             if not self.hadUserInteraction and self.episodeListControl.getSelectedItem():
                 kodigui.waitForVisibility(self.EPISODE_LIST_ID, amount=2)
-                if not self.hadUserInteraction:
+                if not self.hadUserInteraction and not self.resumeMenuOpen:
                     self.setCondFocusId(self.EPISODE_LIST_ID)
             return
 
@@ -1409,17 +1412,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             if resume_now and not force_resume_menu:
                 resume = True
             elif not util.getSetting('assume_resume') or force_resume_menu:
-                choice = dropdown.showDropdown(
-                    options=[
-                        {'key': 'resume', 'display': T(32429, 'Resume from {0}').format(util.timeDisplay(episode.viewOffset.asInt()).lstrip('0').lstrip(':'))},
-                        {'key': 'play', 'display': T(32317, 'Play from beginning')}
-                    ],
-                    pos=(660, "middle"),
-                    close_direction='none',
-                    set_dropdown_prop=False,
-                    header=T(32314, 'In Progress'),
-                    dialog_props=from_auto_play and self.dialogProps or None
-                )
+                self.resumeMenuOpen = True
+                try:
+                    choice = dropdown.showResumeMenu(
+                        episode.viewOffset.asInt(), self.hasSeasonTabs or (from_auto_play and kodigui.themeShipsTemplates()),
+                        (660, "middle"), dialog_props=self.dialogProps if from_auto_play else None)
+                finally:
+                    self.resumeMenuOpen = False
 
                 if not choice:
                     return
