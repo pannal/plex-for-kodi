@@ -182,7 +182,12 @@ class HomeSidebarTest(KodiTestCase):
         for window, list_id in [('home', '101'), ('pre_play', '9001')]:
             with self.subTest(window=window):
                 root = ET.parse(os.path.join(target, 'script-plex-{}.xml'.format(window)))
-                rail = root.find(".//control[@type='fixedlist'][@id='{}']".format(list_id))
+                rail = root.find(".//control[@id='{}']".format(list_id))
+                if window == 'home':
+                    self.assertEqual(rail.get('type'), 'list')
+                    self.assertEqual(rail.findtext('posy'), '206')
+                    continue
+                self.assertEqual(rail.get('type'), 'fixedlist')
                 rows = int(rail.findtext('height')) // int(rail.find('itemlayout').get('height'))
                 self.assertEqual(int(rail.findtext('focusposition')) + int(rail.findtext('movement')), rows - 1)
 

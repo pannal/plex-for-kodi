@@ -27,7 +27,7 @@
         <posx>61</posx>
         <posy>{{ vscale(175) }}</posy>
         <width>900</width>
-        <height>{{ vscale(30) }}</height>
+        <height>{{ vscale(32) }}</height>
         <align>left</align>
         <itemgap>0</itemgap>
         <orientation>horizontal</orientation>
@@ -73,20 +73,13 @@
             <visible>!String.IsEmpty(Window.Property(remainingTime)) + String.IsEmpty(Window.Property(unavailable))</visible>
             <!-- The fields' own 23px gap (the inner grouplist's itemgap above). -->
             <posx>23</posx>
+            <posy>{{ vscale(2) }}</posy>
             <width>auto</width>
-            <!-- 30 tall on white-square-rounded.png (on request, 2026-10-01): the pill fills its box,
-                 centred 15px down - on font20's digits, whose middle sits 14.9px below the text top
-                 (Inter at 20px) - with ~8px clear above and below them. Height follows the font: the
-                 centre of the digits is at 0.745 x the size below the text top, so 18px wanted 27.
-                 Was 30 on white-square-rounded-top-padded (the same corners, 3px clear at the top, so
-                 showing from 3 to 30): centred on font10's digits (17.1px down). The box stays at the
-                 row's top so its text, drawn from the box's top, stays level with the fields; moving
-                 the box up instead moved the text with it. textoffsetx 10, not 15, for the smaller
-                 text. -->
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
             <align>center</align>
             <aligny>top</aligny>
+            <textoffsety>{{ vscale(-2) }}</textoffsety>
             <focusedcolor>FFE5A00D</focusedcolor>
             <textcolor>FFE5A00D</textcolor>
             <textoffsetx>10</textoffsetx>

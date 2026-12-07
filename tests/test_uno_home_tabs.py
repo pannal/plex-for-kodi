@@ -12,7 +12,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from lib.util import T  # noqa: E402
-from lib.windows import genres, home, library, opener  # noqa: E402
+from lib.windows import genres, home, library, opener, windowutils  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 
@@ -55,6 +55,22 @@ class HomeTabsTest(KodiTestCase):
         self.assertEqual([mli.getLabel() for mli in win.tabList], labels)
         self.assertEqual([mli.getProperty('current') for mli in win.tabList], ['1', '', '', ''])
         self.assertEqual(win.props['hide.section_tabs'], '')
+
+    def test_leaving_each_header_parks_the_cursor_on_its_open_view(self):
+        for tab_id, active, count in [(320, i, 4) for i in range(4)] + [(205, 0, 9), (205, 8, 9)]:
+            with self.subTest(tab_id=tab_id, active=active):
+                tabs = Tabs()
+                for pos in range(count):
+                    tab = library.kodigui.ManagedListItem(str(pos))
+                    tab.setBoolProperty('current', pos == active)
+                    tabs.append(tab)
+                hovered = (active + 1) % count
+                tabs.selectItem(hovered)
+                for previous, focus in [(400, tab_id), (tab_id, tab_id), (tab_id, 7401), (7401, tab_id)]:
+                    self.assertFalse(windowutils.restoreActiveTabOnLeave(tabs, tab_id, previous, focus))
+                    self.assertIs(tabs.selected, tabs[hovered])
+                self.assertTrue(windowutils.restoreActiveTabOnLeave(tabs, tab_id, tab_id, 400))
+                self.assertIs(tabs.selected, tabs[active])
 
     def test_built_once_per_section(self):
         win = window()

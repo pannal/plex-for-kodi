@@ -1,9 +1,8 @@
 <control type="list" id="205">
     <visible>Integer.IsGreater(Container(205).NumItems,0)</visible>
-    <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
-    <posx>113</posx>
-    <posy>{{ vscale(33) }}</posy>
-    <width>1420</width>
+    <!-- The native list owns the remote cursor and scroll offset for the tab strip. -->
+    <posx>-2000</posx><posy>0</posy>
+    <width>600</width>
     <height>{{ vscale(60) }}</height>
     <orientation>horizontal</orientation>
     <onup>noop</onup>
@@ -17,37 +16,7 @@
     <ondown condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled))">400</ondown>
     <ondown>300</ondown>
     {% endif %}
-    {% for layout in ('itemlayout', 'focusedlayout') %}
-    <{{ layout }} width="176" height="{{ vscale(60) }}">
-        {% if layout == 'focusedlayout' %}
-        <control type="image">
-            <visible>Control.HasFocus(205)</visible>
-            <width>164</width>
-            <height>{{ vscale(60) }}</height>
-            <texture border="12" colordiffuse="55FFFFFF">script.plex/white-square-rounded.png</texture>
-        </control>
-        {% endif %}
-        <control type="label">
-            <posx>8</posx>
-            <width>148</width>
-            <height>{{ vscale(60) }}</height>
-            <font>font12</font>
-            <align>center</align>
-            <aligny>center</aligny>
-            <textcolor>FFFFFFFF</textcolor>
-            {% if layout == 'focusedlayout' %}
-            <scroll>true</scroll>
-            {% endif %}
-            <label>$INFO[ListItem.Label]</label>
-        </control>
-        <control type="image">
-            <visible>!String.IsEmpty(ListItem.Property(current))</visible>
-            <posx>50</posx>
-            <posy>{{ vscale(54) }}</posy>
-            <width>64</width>
-            <height>{{ vscale(3) }}</height>
-            <texture colordiffuse="FFE5A00D">script.plex/white-square.png</texture>
-        </control>
-    </{{ layout }}>
-    {% endfor %}
+    <itemlayout width="100" height="48"/>
+    <focusedlayout width="100" height="48"/>
 </control>
+{% include "includes/tab_layout.xml.tpl" with tab_id=205 & slots=6 %}

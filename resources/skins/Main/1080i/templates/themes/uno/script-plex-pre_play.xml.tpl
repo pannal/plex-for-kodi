@@ -179,9 +179,7 @@
                     onleft=309 & onright_cond="Control.IsVisible(325)" & onright=325 & onright_else=306
                 %}
                 {% include template with name="settings" & id=325 & overlay=True & visible="String.IsEmpty(Window.Property(unavailable)) + String.IsEmpty(Window.Property(disable_playback))" %}
-                {% include ol with id=3250 & visible="Control.HasFocus(325)" & name="settings" &
-                    string_id=35060 & label_width=190 & pill_width=252 & group_width=208 & onleft=325 & onright=306
-                %}
+                {% include "includes/media_settings_label.xml.tpl" with id=3250 & button_id=325 & onright=306 %}
                 <!-- Additional movie actions. -->
                 {% include template with name="more" & id=306 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback))" %}
                 {% include ol with id=3060 & visible="Control.HasFocus(306)" & name="more" &
@@ -295,7 +293,7 @@
                          transparent along its left edge (see default_background.xml.tpl), so text
                          overlapping that fade zone blends rather than crosses a hard image edge. -->
                     <posx>61</posx>
-                    <posy>{{ vscale(277) }}</posy>
+                    <posy>{{ vscale(265) }}</posy>
                     <width>813</width>
                     <height>{{ vscale(90) }}</height>
                     <font>font10</font>
@@ -311,7 +309,7 @@
             <control type="group">
                 <posy>{{ vscale(30) }}</posy>
             {% block streams %}
-                {% include "includes/media_info_pills.xml.tpl" with posx=61 & posy=380 & row_width=1722 %}
+                {% include "includes/media_info_pills.xml.tpl" with posx=61 & posy=355 & row_width=1300 & align_left=True %}
             {% endblock %}
             </control>
         </control>

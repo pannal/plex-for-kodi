@@ -388,6 +388,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        windowutils.restoreActiveTabOnLeave(self.seasonTabsControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID)
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
         self.setRowFocused(399 < controlID < 500)

@@ -40,9 +40,8 @@
          the season row got its own tier - redundant there anyway, since being focused in Related already
          proves it's visible. -->
     <animation type="Conditional" condition="Integer.IsGreater(Window.Property(hub.focus),0) + Control.IsVisible(500)" reversible="true">
-        <!-- -300 places the season row's own label: its rest y is 626 (group 50's 135 + the wrapper's 358 +
-             group 500's 103 + the label's 30), and 626 - 300 = 326. -->
-        <effect type="slide" end="0,{{ vscale(-300) }}" time="200" tween="quadratic" easing="out"/>
+        <!-- Compensate for the shelf position so its focused heading stays on the common baseline. -->
+        <effect type="slide" end="0,{{ vscale(-284) }}" time="200" tween="quadratic" easing="out"/>
     </animation>
 
     <animation type="Conditional" condition="Integer.IsGreater(Window.Property(hub.focus),1) + Control.IsVisible(501)" reversible="true">
@@ -184,7 +183,7 @@
             <!-- Matches Pre-play's own summary box exactly - single fixed position, no more poster-
                  shown/poster-hidden slide. -->
             <posx>61</posx>
-            <posy>{{ vscale(277) }}</posy>
+            <posy>{{ vscale(265) }}</posy>
             <width>813</width>
             <height>{{ vscale(90) }}</height>
             <font>font10</font>
@@ -211,7 +210,7 @@
                  dead-ending on a control that isn't there. -->
             <visible>!String.IsEmpty(Window.Property(summary))</visible>
             <posx>61</posx>
-            <posy>{{ vscale(277) }}</posy>
+            <posy>{{ vscale(265) }}</posy>
             <width>813</width>
             <height>{{ vscale(90) }}</height>
             <onup condition="Control.IsVisible(205)">205</onup>
@@ -248,9 +247,8 @@
         <posx>0</posx>
         <posy>{{ vscale(358) }}</posy>
         <width>1920</width>
-        <!-- 613 = 103 (season row's own posy below, see its comment) + 510 (season row's own height,
-             see id 500's own comment - grown 9px to match its content's own 9px drop). -->
-        <height>{{ vscale(613) }}</height>
+        <!-- Season shelf offset (87) plus its full height (510). -->
+        <height>{{ vscale(597) }}</height>
 
         {% block buttons %}
             <control type="grouplist" id="300">
@@ -361,10 +359,9 @@
         <!-- Seasons -->
         <control type="group" id="500">
             <visible>Integer.IsGreater(Container(400).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-            <!-- 103, not 0: sits below the button row (82 tall), moved up 29px on request from the
-                 102 that gave a plain 20px gap, then down 10px three more times on later requests. -->
+            <!-- Space from the buttons to the heading and posters. -->
             <posx>0</posx>
-            <posy>{{ vscale(103) }}</posy>
+            <posy>{{ vscale(87) }}</posy>
             <!-- 510 = 45 (list's own posy below) + 465 (list's own height, see its comment). Grew 9px
                  (from 501) to match the label + list both dropping 9px on request. -->
             <height>{{ vscale(510) }}</height>
@@ -589,13 +586,7 @@
     </control>
     <!-- SEASON ROW + BUTTONS -->
 
-    <!-- Roles/Extras/Related: supplementary info, unlike the season row and its buttons above. Stacks
-         immediately at the wrapper's own bottom edge, no extra gap - matching Episodes' identical
-         zero-gap transition from its button row into its own Roles/Extras/Related grouplist 60. 971 =
-         358 (season-row-+-buttons group's own start, moved up 35px on request) + 613 (its height, now
-         sized to the season row's actual focused-state content - see id 500's own comment - grown 30px
-         total to match that row's own three 10px moves down, then a further 9px to match the season
-         count label + list's own 9px drop). -->
+    <!-- Supplementary rows start at the bottom of the season wrapper (358 + 597). -->
     <!-- SHARED HUB-ROW RECIPE - every row in this grouplist is built to the same geometry, and so
          are the hub rows on the other three screens (Seasons/Episodes/Pre-play/Artist). Change it
          in all four together, not per row:
@@ -620,7 +611,7 @@
          86 + content height + 10 for their row height instead. -->
     <control type="grouplist" id="60">
         <posx>0</posx>
-        <posy>{{ vscale(971) }}</posy>
+        <posy>{{ vscale(955) }}</posy>
         <width>1920</width>
         <height>{{ vscale(1600) }}</height>
 

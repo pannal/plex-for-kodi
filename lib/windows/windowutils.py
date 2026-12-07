@@ -72,6 +72,21 @@ def hasControl(window, control_id):
     return True
 
 
+def restoreActiveTabOnLeave(tabs, tab_id, previous, focus):
+    """Park the native cursor on the open tab when focus leaves the header."""
+    # The visible, auto-width mouse buttons mirror the native list (tab_layout.xml.tpl).
+    buttons = range(7400, 7424)
+    if tabs is None or (previous != tab_id and previous not in buttons) or focus == tab_id or focus in buttons:
+        return False
+    selected = tabs.getSelectedItem()
+    if selected is None or not selected.getProperty('current'):
+        for position, tab in enumerate(tabs):
+            if tab.getProperty('current'):
+                tabs.selectItem(position)
+                break
+    return True
+
+
 def setSidebarFocus(value):
     """script.plex.sidebar_focus, which the sidebar's rows read (includes/sidebar.xml.tpl): "list" while its list has
     focus, "other" while one of its buttons has, else empty. A global property, as a list row's controls have no window

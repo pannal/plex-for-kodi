@@ -887,7 +887,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.hasHero = windowutils.hasControl(self, self.HERO_GROUP_ID)
         if self.hasHero and not util.useSolidBackground:
             self._heroTextures = header_art.HeroTexturePrefetch()
-            self._headerArt = header_art.HeaderArtSampler(self._setHeaderInk, util.vscale(1, 5))
+            self._headerArt = header_art.HeaderArtSampler(self._showHeaderArt, util.vscale(1, 5), util.PROFILE)
         if self.hasHero and util.useSolidBackground:
             solid = self.getProperty('background_colour').lower()
             rgb = solid[4:] if solid.startswith('0xff') else ''
@@ -930,7 +930,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     def onReInit(self):
         util.DEBUG_LOG("Home: On ReInit")
-        if self._ignoreReInit or time.time() < self._goRootHoldUntil:
+        if self._shuttingDown or self._closing or self._ignoreReInit or time.time() < self._goRootHoldUntil:
             return
 
         if player.PLAYER.bgmPlaying:
@@ -951,11 +951,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.lastSection = home_section
             self.lastHubs = home_section.key
             if self.hasRail:
+                self.sectionList.setSelectedItemByPos(0)
                 self.previewHomeFromSidebar(needs_hub_switch)
             elif needs_hub_switch:
                 self.showHubs(home_section)
             self.setFocusId(self.SECTION_LIST_ID)
-            self.sectionList.setSelectedItemByPos(0)
+            if not self.hasRail:
+                self.sectionList.setSelectedItemByPos(0)
             # somehow we need to do this as well.
             xbmc.executebuiltin('Control.SetFocus({0}, {1})'.format(self.SECTION_LIST_ID, 0))
             self.go_root = False
@@ -2682,7 +2684,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self._heroTextures is not None:
             self._heroTextures.close()
         if self._headerArt is not None:
-            self._headerArt.select(None)
+            self._headerArt.close()
         if self.closeOption != 'recompile':
             # Home closing for another session (sign out, another profile or server, an ended session, exit), not only
             # restarting with its new templates: a watch party, SyncPlay group or Plex room in progress ends for this Kodi
@@ -2761,11 +2763,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self._skipNextAction = False
                 return
 
-            if not controlID and not action == xbmcgui.ACTION_MOUSE_MOVE:
-                if self.lastFocusID:
+            isMouseMove = action == xbmcgui.ACTION_MOUSE_MOVE
+            if not isMouseMove:
+                if not controlID and self.lastFocusID:
                     self.setFocusId(self.lastFocusID)
-
-            if action != xbmcgui.ACTION_MOUSE_MOVE:
                 self._focusHomeOnLoad = False
 
             if controlID == self.SECTION_LIST_ID:
@@ -2978,6 +2979,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def onFocus(self, controlID):
         if self.hasRail:
             from . import windowutils
+            windowutils.restoreActiveTabOnLeave(self.tabList, self.TAB_LIST_ID, self._previousSidebarFocus, controlID)
             if controlID == self.SECTION_LIST_ID and self._previousSidebarFocus == self.SERVER_BUTTON_ID and self.sectionList:
                 self.sectionList.selectItem(self.bottomItem)
             self._previousSidebarFocus = controlID
@@ -3098,6 +3100,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def _setHeaderInk(self, appearance):
         for key, old, new in zip(('clock.ink', 'wordmark.ink', 'header.tint'), self._headerAppearance, appearance):
             if old != new:
+                if key == 'header.tint' and new:
+                    self.setProperty('header.tint.texture', new)
                 self.setProperty(key, new)
         self._headerAppearance = appearance
 
@@ -3107,7 +3111,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         items = control.items
         neighbours = [items[i].dataSource for i in (pos + 1, pos - 1) if 0 <= i < len(items)]
         artwork = [(self.heroArtFor(ds), ds) for ds in neighbours if ds is not None]
-        self._headerArt.prepare(art for art, _ in artwork)
+        ahead = [items[i].dataSource for i in (pos + 2, pos + 3) if i < len(items)]
+        self._headerArt.prepare([art for art, _ in artwork] + [self.heroArtFor(ds) for ds in ahead if ds is not None])
         if self._heroTextures is not None:
             textures = []
             for art, ds in artwork:
@@ -3132,10 +3137,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def windowSetBackground(self, value):
         if self._headerArt is None:
             return super(HomeWindow, self).windowSetBackground(value)
-        with self._heroLogoLock:
-            result = super(HomeWindow, self).windowSetBackground(value)
-            self._headerArt.select(self._bgURL)
-            return result
+        self._headerArt.select(value or '')
+        return value or ''
+
+    def _showHeaderArt(self, art, appearance):
+        self._setHeaderInk(appearance)
+        super(HomeWindow, self).windowSetBackground(art)
 
     def setHeroInfo(self, ds):
         """The hero's window properties for ds. Any hub item can be it, so every field is read defensively: not every
@@ -4377,11 +4384,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # already returned with the hub or the current page.
         container = getattr(page[0], 'container', None) if page else None
         total = getattr(container, 'totalSize', None) or hub.__dict__.get('_totalSize')
+        # Reserve several pages together. Kodi rebinds the native list on growth,
+        # even if its cursor was restored immediately afterwards.
+        chunk = 4 * HUB_PAGE_SIZE
+        capacity = ((loaded // chunk) + 1) * chunk
         try:
             total = int(total)
         except (ValueError, TypeError):
-            return HUB_PAGE_SIZE
-        return min(HUB_PAGE_SIZE, total - loaded) if total > loaded else 1
+            total = capacity
+        return max(1, min(total, capacity) - loaded)
 
     def _loadHubPage(self, control, mli):
         if not mli.getProperty('is.end') or mli.getProperty('is.updating') == '1':
@@ -4462,7 +4473,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                                       and item.dataSource is watchlist_section)
                     waiting = not show_watchlist and now - started < 2 and any(self.tasks)
                     ready = now >= deadline and not waiting
-                    if ready:
+                    if ready and not (self.hasRail and item is not None):
                         if not self.hasRail:
                             item = self.sectionList.getSelectedItem()
                         self.sectionChangeTimeout = None
@@ -4473,7 +4484,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.showBusy(busy)
 
                 if ready:
-                    if item is not None and self.lastSection != item.dataSource:
+                    if self.hasRail and item is not None:
+                        self._applySidebarPreview(item, deadline)
+                    elif item is not None and self.lastSection != item.dataSource:
                         self._sectionReallyChanged(item.dataSource)
                     started = time.monotonic()
                 elif util.MONITOR.waitFor():
@@ -4484,6 +4497,17 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.sectionChangeThread = None
                     if busy:
                         self.showBusy(False)
+
+    def _applySidebarPreview(self, item, deadline):
+        # OK or another move can supersede an expired timer while it waits for the Home rows.
+        with self.lock:
+            with self._sectionChangeLock:
+                if self.sectionChangeTimeout != deadline:
+                    return
+                self.sectionChangeTimeout = None
+            current = self.sectionList.getSelectedItem()
+            if current is not None and current.dataSource is item.dataSource and self.lastSection != current.dataSource:
+                self._sectionReallyChanged(current.dataSource)
 
     def _sectionReallyChanged(self, section):
         with self.lock:
@@ -5393,9 +5417,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if end < len(control.items):
                 pos = control.getSelectedPos()
                 for idx in range(len(control.items) - 1, end - 1, -1):
-                    control.removeItem(idx)
+                    control.removeItem(idx, reselect=False)
                 if end and pos is not None:
-                    control.selectItem(min(pos, end - 1))
+                    if pos >= end or control.getSelectedPos() != pos:
+                        control.selectItem(min(pos, end - 1))
                     if pos >= end and self.lastFocusID == index + 400:
                         self.updateBackgroundFrom(control[end - 1].dataSource)
             return
@@ -5507,7 +5532,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         loaded = end + len(items)
         if more:
             if self.hasRail:
-                for _ in range(self._hubReserve(hub, hubitems or hub.items, loaded)):
+                reserve = self._hubReserve(hub, hubitems or hub.items, loaded)
+                retained = min(reserve, max(0, control.size() - loaded)) if hubitems else 0
+                for _ in range(reserve - retained):
                     tile = self.createHubEndItem()
                     tile.setBoolProperty('is.placeholder', True)
                     items.append(tile)
@@ -5536,16 +5563,22 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # Fill the reserved native slots in place, then grow or trim the tail.
             selected = control.getSelectedPos()
             previous = control.size()
-            overlap = min(previous - end, len(items))
+            overlap = min(previous - end, loaded - end)
             for n in range(overlap):
                 control.replaceItem(end + n, items[n])
-            if overlap < len(items):
+            if len(items) > overlap:
                 control.addItems(items[overlap:])
-            for idx in range(previous - 1, end + len(items) - 1, -1):
-                control.removeItem(idx)
-            if reselect_pos is None and (end or items):
-                pos = min(end if selected is None else selected, end + len(items) - 1)
-                control.selectItem(pos)
+            capacity = loaded + reserve if more else loaded
+            for idx in range(previous - 1, capacity - 1, -1):
+                control.removeItem(idx, reselect=False)
+            if more:
+                control.items[-1].setBoolProperty('is.updating', False)
+            if reselect_pos is None and capacity:
+                pos = min(end if selected is None else selected, capacity - 1)
+                # Kodi posts the full-list rebind to its GUI queue. A synchronous
+                # cursor read can still see the position *before* that rebind.
+                if capacity != previous or selected != pos or control.getSelectedPos() != pos:
+                    control.selectItem(pos)
                 if pos >= end and self.lastFocusID == index + 400:
                     if pos < loaded:
                         self.updateBackgroundFrom(items[pos - end].dataSource)
@@ -5649,7 +5682,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     control.selectItem(0)
                     self._lastSelectedItem = None
                     self.backgroundSet = self.updateBackgroundFrom(control[0].dataSource)
-                    return
+                    return control
             self.setBoolProperty('no_hero_art', True)
 
     def sectionClicked(self):
@@ -5660,7 +5693,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         section = item.dataSource
         if self.hasRail and section is home_section:
             self.cancelSectionChange()
-            self.previewHomeFromSidebar(self.lastSection is not section or self.lastHubs != section.key)
+            with self.lock:
+                switch_section = self.lastSection is not section or self.lastHubs != section.key
+                row = self.previewHomeFromSidebar(switch_section)
+            if row is not None:
+                self.setFocusId(row.controlID)
             return
         self.lastSection = section
 

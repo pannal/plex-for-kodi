@@ -187,7 +187,8 @@ class UnoThemeTest(unittest.TestCase):
             sizes = []
             for index, row in enumerate(c for c in group.findall('control') if c.find('visible') is not None):
                 width = int(row.findtext('width'))
-                self.assertEqual(origin + int(group.findtext('posx')) + width, 1920 - 85)
+                self.assertEqual(origin + int(group.findtext('posx')), 113)
+                self.assertEqual(row.findtext('align'), 'left' if name == 'pre_play' else 'right')
                 probe = group.find("control[@id='{}']".format(7800 + index))
                 expected = []
                 if index:
@@ -215,7 +216,7 @@ class UnoThemeTest(unittest.TestCase):
                             self.assertEqual(measure.findtext(tag), background.findtext(tag))
                         self.assertEqual(measure.find('width').attrib, background.find('width').attrib)
                 sizes.append(limit)
-            self.assertEqual(width, 1722)
+            self.assertEqual(width, 1300 if name == 'pre_play' else 1722)
             self.assertLessEqual(max(a - b for a, b in zip(sizes, sizes[1:])), width // 12 + 3)
             self.assertEqual(sizes[0], width)
             self.assertEqual(sorted(sizes, reverse=True), sizes)

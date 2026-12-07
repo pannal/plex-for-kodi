@@ -160,7 +160,7 @@
         </control>
     </control>
     {% endif %}
-    <control type="fixedlist" id="{{ sidebar_list_id|default(9001) }}">
+    <control type="{% if sidebar_search_id %}list{% else %}fixedlist{% endif %}" id="{{ sidebar_list_id|default(9001) }}">
         <posx>0</posx>
         <!-- posy=118, barely changed from 120: with the 88-tall rows below (was 72), row 1's center
              lands at 118+44=162, matching official Plex's own measured first-icon (search) position.
@@ -177,10 +177,10 @@
         <ondown>{{ sidebar_server_id|default(9003) }}</ondown>
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
+        {% if not sidebar_search_id %}
         <focusposition>3</focusposition>
-        <!-- Kodi permits a cursor at itemsPerPage. Cap focusposition + movement at the last
-             visible index: 8 on Home (Search has its own button), 9 on the other screens. -->
-        <movement>{% if sidebar_search_id %}5{% else %}6{% endif %}</movement>
+        <movement>6</movement>
+        {% endif %}
         <pagecontrol>0</pagecontrol>
         <!-- SIDEBAR ITEM LAYOUT (unfocused list) -->
         <!-- height=88, not 72: measured against official Plex, icon-to-icon pitch is a very consistent

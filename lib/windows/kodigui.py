@@ -1397,12 +1397,14 @@ class ManagedControlList(object):
             return True
         return False
 
-    def removeItem(self, index):
+    def removeItem(self, index, reselect=True):
         old = self.items.pop(index)
         old.onDestroy()
         old.invalidate()
 
         self.control.removeItem(index)
+        if not reselect:
+            return
         top = self.control.size() - 1
         if top < 0:
             return

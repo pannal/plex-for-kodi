@@ -34,19 +34,52 @@ class HubViewportTest(KodiTestCase):
                     self.assertEqual(cards[0].findtext('visible'), 'String.IsEmpty(ListItem.Property(is.end)) | '
                                      '!String.IsEmpty(ListItem.Property(is.placeholder))')
 
-    def test_clock_outline_is_only_used_for_unknown_contrast(self):
+    def test_bold_clock_uses_outline_only_for_unknown_solid_background(self):
         for theme in ('uno', 'uno-compact'):
             clocks = [c for c in render(theme, 'home').iter('control') if c.findtext('label') == '$INFO[System.Time]']
+            self.assertTrue(all(c.findtext('font') == 'font25_title' for c in clocks))
             edges = [c for c in clocks if (c.findtext('right'), c.findtext('posy')) != ('175', '30')]
             fallback = edges
             self.assertEqual(len(fallback), 4)
             self.assertTrue(all(c.findtext('textcolor') == 'FF000000' for c in fallback))
             for c in fallback:
-                self.assertIn('String.IsEqual(Window.Property(clock.ink),outline)', c.findtext('visible'))
+                self.assertIn('!String.IsEmpty(Window.Property(use_solid_background))', c.findtext('visible'))
                 self.assertIn('String.IsEmpty(Window.Property(clock.solid_ink))', c.findtext('visible'))
             plain = [c for c in clocks if c not in edges]
             self.assertEqual([c.findtext('textcolor') for c in plain], ['FF000000', 'FFFFFFFF'])
             self.assertTrue(all('String.IsEqual(Window.Property(clock.ink),black)' in c.findtext('visible') for c in plain))
+
+    def test_tabs_share_a_content_aligned_underline_across_screens(self):
+        for theme in ('uno', 'uno-compact'):
+            for window, tab_id in [('home', '320'), ('posters', '320'), ('seasons', '205'), ('episodes', '205')]:
+                with self.subTest(theme=theme, window=window):
+                    root = render(theme, window)
+                    tabs = root.find(".//control[@id='{}']".format(tab_id))
+                    self.assertEqual(tabs.findtext('orientation'), 'horizontal')
+                    first = root.find(".//control[@id='7400']")
+                    strip = next(parent for parent in root.iter('control') if first in list(parent))
+                    self.assertEqual((strip.findtext('posx'), strip.findtext('posy')), ('113', '38'))
+                    buttons = strip.findall("control[@type='button']")
+                    self.assertEqual(len(buttons), (4 if tab_id == '320' else 6) * 4)
+                    for i, button in enumerate(buttons):
+                        self.assertEqual(button.findtext('width'), 'auto')
+                        self.assertEqual(button.findtext('align'), 'center')
+                        self.assertEqual(button.findtext('textoffsetx'), '10')
+                        self.assertIn('ListItemPosition({})'.format(i // 4), button.findtext('label'))
+                        self.assertEqual(button.findall('onclick')[0].text, 'SetFocus({},{})'.format(tab_id, i // 4))
+                    self.assertTrue(first.findtext('texturenofocus').endswith('tab-selected.png'))
+                    selected, both, hover, idle = buttons[:4]
+                    self.assertEqual(selected.find('texturenofocus').get('colordiffuse'), 'FFE5A00D')
+                    self.assertEqual(both.find('texturenofocus').get('colordiffuse'), 'FFFFCD60')
+                    self.assertEqual([b.findtext('textcolor') for b in buttons[:4]],
+                                     ['F2FFFFFF', 'FFFFFFFF', 'FFFFFFFF', 'B3FFFFFF'])
+                    self.assertTrue(hover.findtext('texturenofocus').endswith('tab-hover.png'))
+                    self.assertEqual(idle.findtext('texturenofocus'), '-')
+                    for b, current, focus in [(selected, True, False), (both, True, True),
+                                              (hover, False, True), (idle, False, False)]:
+                        visible = b.findall('visible')
+                        self.assertEqual(visible[1].text.startswith('!String.IsEmpty'), current)
+                        self.assertEqual(visible[2].text.startswith('[Control.HasFocus'), focus)
 
     def test_rows_use_the_hero_baseline_without_a_clipping_parent(self):
         for theme, anchor in [('uno', 486), ('uno-compact', 396)]:

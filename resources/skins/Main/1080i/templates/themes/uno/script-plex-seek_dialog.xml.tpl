@@ -60,7 +60,7 @@
         <control type="label">
             <posx>60</posx>
             <posy>{{ vscale(12) }}</posy>
-            <width>1720</width>
+            <width>1520</width>
             <height>{{ vscale(36) }}</height>
             <font>font30_title</font>
             <align>left</align>
@@ -73,7 +73,7 @@
         <control type="label">
             <posx>60</posx>
             <posy>{{ vscale(49) }}</posy>
-            <width>1720</width>
+            <width>1520</width>
             <height>{{ vscale(30) }}</height>
             <font>font10</font>
             <align>left</align>
@@ -81,17 +81,10 @@
             <textcolor>CCE9E6E7</textcolor>
             <label>$INFO[Window.Property(osd.subtitle)]</label>
         </control>
-        <control type="label">
-            <posx>1860</posx>
-            <posy>0</posy>
-            <width>300</width>
-            <height>{{ vscale(60) }}</height>
-            <font>font12</font>
-            <align>right</align>
-            <aligny>center</aligny>
-            <textcolor>FFFFFFFF</textcolor>
-            <label>$INFO[System.Time]</label>
-        </control>
+    </control>
+    <control type="label">
+        {% include "includes/clock_fields.xml.tpl" with dx=0 & dy=0 %}
+        <textcolor>FFFFFFFF</textcolor>
     </control>
 
     <!-- TIMES: the music player's (script-plex-music_player.xml.tpl, TIMES) - elapsed right-aligned

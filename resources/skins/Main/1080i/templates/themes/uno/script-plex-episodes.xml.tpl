@@ -171,7 +171,7 @@
             <posy>{{ vscale(155) }}</posy>
             <!-- 900, as includes/pp_meta_row.xml.tpl's -->
             <width>900</width>
-            <height>{{ vscale(30) }}</height>
+            <height>{{ vscale(32) }}</height>
             <align>left</align>
             <itemgap>0</itemgap>
             <orientation>horizontal</orientation>
@@ -217,11 +217,13 @@
                 <enable>false</enable>
                 <visible>!String.IsEmpty(Container(400).ListItem.Property(remainingTime)) + String.IsEmpty(Container(400).ListItem.Property(unavailable))</visible>
                 <posx>23</posx>
+                <posy>{{ vscale(2) }}</posy>
                 <width>auto</width>
                 <height>{{ vscale(30) }}</height>
                 <font>font20</font>
                 <align>center</align>
                 <aligny>top</aligny>
+                <textoffsety>{{ vscale(-2) }}</textoffsety>
                 <focusedcolor>FFE5A00D</focusedcolor>
                 <textcolor>FFE5A00D</textcolor>
                 <disabledcolor>FFE5A00D</disabledcolor>
@@ -819,9 +821,7 @@
                             onleft=309 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         {% include template with name="settings" & id=305 & overlay=True & visible="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(is.boundary))" %}
-                        {% include ol with id=3050 & visible="Control.HasFocus(305)" & name="settings" &
-                            string_id=35060 & label_width=190 & pill_width=252 & group_width=208 & onleft=305 & onright=303
-                        %}
+                        {% include "includes/media_settings_label.xml.tpl" with id=3050 & button_id=305 & onright=303 %}
                         <!-- Additional actions for the selected episode. -->
                         {% include template with name="more" & id=303 & overlay=True %}
                         {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="more" &

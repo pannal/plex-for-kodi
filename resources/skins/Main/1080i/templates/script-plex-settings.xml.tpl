@@ -663,25 +663,6 @@
             <info>Player.Progress</info>
         </control>
     </control>
-    <control type="label">
-        <right>213</right>
-        <posy>{{ vscale(35) }}</posy>
-        <width>200</width>
-        <height>{{ vscale(65) }}</height>
-        <font>font12</font>
-        <align>right</align>
-        <aligny>center</aligny>
-        <textcolor>FFFFFFFF</textcolor>
-        <label>$INFO[System.Time]</label>
-    </control>
-    <control type="image">
-        <posx>153r</posx>
-        <posy>{{ vscale(47.5) }}</posy>
-        <width>93</width>
-        <height>{{ vscale(43) }}</height>
-        <!-- the server type's wordmark (lib/providers.py SKIN_PROPERTY); Silo's and Jellyfin's are not Plex's shape -->
-        <aspectratio>keep</aspectratio>
-        <texture>script.plex/home/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
-    </control>
+    {% include "includes/clock_and_wordmark.xml.tpl" %}
 </control>
 {% endblock controls %}

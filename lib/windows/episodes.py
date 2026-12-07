@@ -1112,6 +1112,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 self.openItem(self.relatedListControl)
 
     def onFocus(self, controlID):
+        if self.hasSeasonTabs and windowutils.restoreActiveTabOnLeave(
+                self.seasonsListControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID):
+            self.manuallySelectedSeason = False
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
         # the uno theme's dim below the episodes (the episode row is this screen's own content)

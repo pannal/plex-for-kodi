@@ -93,6 +93,7 @@ class GenreBrowserWindow(kodigui.ControlledWindow, windowutils.UtilMixin, window
         self.processCommand(search.dialog(self, section_id=self.section.key))
 
     def onFocus(self, controlID):
+        windowutils.restoreActiveTabOnLeave(self.tabList, self.TAB_LIST_ID, self._previousSidebarFocus, controlID)
         self.trackSidebarFocus(controlID)
 
     def onAction(self, action):
