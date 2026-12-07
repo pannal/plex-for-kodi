@@ -6,7 +6,7 @@ import sys
 
 from lib.logging import log, KodiLogProxyHandler
 # noinspection PyUnresolvedReferences
-from lib.kodi_util import translatePath, xbmc, xbmcgui
+from lib.kodi_util import translatePath, xbmc, xbmcgui, ADDON_ID
 from lib.properties import getGlobalProperty, setGlobalProperty
 from tendo_singleton import SingleInstance, SingleInstanceException
 
@@ -45,7 +45,7 @@ try:
     if getGlobalProperty('running'):
         try:
             log('Main: script.plexmod: Trying to reactivate minimized addon')
-            xbmc.executebuiltin('NotifyAll({0},{1},{2})'.format('script.plexmod', 'RESTORE', '{}'))
+            xbmc.executebuiltin('NotifyAll({0},{1},{2})'.format(ADDON_ID, 'RESTORE', '{}'))
         except:
             log('Main: script.plexmod: Already running or faulty, couldn\'t reactivate other instance, exiting.')
         else:

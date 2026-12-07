@@ -20,7 +20,10 @@ METADATA_RELATED_OTHER = 12
 
 class MediaItem(plexobjects.PlexObject):
     def __eq__(self, other):
-        return self.ratingKey == other.ratingKey
+        # anything without a ratingKey isn't this item, None most of all: `x in items` runs this for every entry
+        if other is None:
+            return False
+        return self.ratingKey == getattr(other, 'ratingKey', None)
 
     def __ne__(self, other):
         return not self.__eq__(other)
@@ -197,8 +200,14 @@ class SubtitleStream(MediaPartStream):
     def init_auto_sync(self, part=None, video=None):
         if not (part or video):
             return
-        self._should_auto_sync = self.canAutoSync.asBool() and util.INTERFACE.playbackManager(
-            part.media).auto_sync if part and part.media else video.playbackSettings.auto_sync if video else util.INTERFACE.getPreference('auto_sync', user=True)
+        if part and part.media:
+            self._should_auto_sync = self.canAutoSync.asBool() and util.INTERFACE.playbackManager(part.media).auto_sync
+        elif video:
+            # a video from another server type has no Plex playback settings, and no Plex auto-sync
+            settings = getattr(video, 'playbackSettings', None)
+            self._should_auto_sync = settings.auto_sync if settings is not None else False
+        else:
+            self._should_auto_sync = util.INTERFACE.getPreference('auto_sync', user=True)
 
     @property
     def should_auto_sync(self):
@@ -261,6 +270,12 @@ class Mood(MediaTag):
     TYPE = 'Mood'
     FILTER = 'mood'
 
+
+
+class Rating(MediaTag):
+    """<Rating image="imdb://image.rating" value="5.9" type="audience"/>: one of possibly several per item (each agent's
+    critic or audience score). .image/.value/.type come from PlexObject._setData()'s generic attribute capture."""
+    TYPE = 'Rating'
 
 
 class Role(MediaTag):
@@ -380,12 +395,24 @@ class Role(MediaTag):
                                     url.split('/')[2], data.tag, [c.tag for c in data]))
                                 
                                 for elem in list(data.findall('Directory')) + list(data.findall('Metadata')) + list(data):
-                                    if elem.get('summary') or elem.get('birthDate'):
+                                    # Discover's dates are bornAt/diedAt: birthDate/deathDate, read alone, were
+                                    # never there
+                                    born = elem.get('bornAt') or elem.get('birthDate')
+                                    if elem.get('summary') or born:
                                         util.DEBUG_LOG('Found rich actor metadata!')
                                         result['summary'] = elem.get('summary', result.get('summary', ''))
-                                        result['birthDate'] = elem.get('birthDate', result.get('birthDate', ''))
-                                        result['deathDate'] = elem.get('deathDate', result.get('deathDate', ''))
+                                        result['birthDate'] = born or result.get('birthDate', '')
+                                        result['deathDate'] = (elem.get('diedAt') or elem.get('deathDate')
+                                                               or result.get('deathDate', ''))
                                         result['birthPlace'] = elem.get('birthPlace', result.get('birthPlace', ''))
+                                        # social links: [{'source': 'instagram', 'sourceTitle': 'Instagram', 'id':
+                                        # handle, 'url': profile}]
+                                        result['external'] = [dict(ext.attrib) for ext in elem.findall('External')]
+                                        # the 2:3 portrait the Modern (2027) theme's person screen shows: the same photo as
+                                        # thumb, framed wider
+                                        result['coverPoster'] = next(
+                                            (img.get('url') for img in elem.findall('Image')
+                                             if img.get('type') == 'coverPoster' and img.get('url')), '')
                                         if elem.get('thumb'):
                                             result['thumb'] = elem.get('thumb')
                                         break
@@ -597,13 +624,16 @@ class Role(MediaTag):
 
         return items
 
-    def getDiscoverCredits(self, credit_type=None):
+    def getDiscoverCredits(self, credit_type=None, titled=False):
         """
         Fetch full filmography from Plex's discover API (not just local library).
 
         Args:
             credit_type: None to return all credit groups, or a string like
                          'actor', 'director', 'producer' to filter to one group.
+            titled: with credit_type None, each group as (type_name, title, credits) - title being
+                    Discover's own name for it ('Appearances' for 'appeared'), as the Modern (2027) theme's
+                    filmography screen shows it.
 
         Returns:
             When credit_type is None: list of (type_name, credits) tuples for each
@@ -657,7 +687,9 @@ class Role(MediaTag):
             for group in credit_groups:
                 group_type = group.get('type', '')
                 credits = group.get('Credit', [])
-                if credits:
+                if credits and titled:
+                    result.append((group_type, group.get('title') or group_type.title(), credits))
+                elif credits:
                     result.append((group_type, credits))
             util.DEBUG_LOG('getDiscoverCredits: Found {0} credit groups for {1}: {2}'.format(
                 len(result), self.tag, [r[0] for r in result]))
@@ -806,6 +838,10 @@ class RelatedMixin(object):
     @property
     def related(self):
         return self.getRelated(0, 8)
+
+    def relatedKey(self, _max=36):
+        """getRelated()'s listing as one key, for a caller paging it itself (a See more grid)."""
+        return '/library/metadata/{}/{}?count={}'.format(self.ratingKey, self.related_source, _max)
 
     def getRelated(self, offset=None, limit=None, _max=36):
         path = '/library/metadata/{}/{}'.format(self.ratingKey, self.related_source)

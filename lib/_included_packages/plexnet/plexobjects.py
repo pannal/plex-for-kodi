@@ -168,7 +168,7 @@ class Checks(object):
 
 class PlexObject(Checks):
     __slots__ = ("initpath", "key", "server", "container", "mediaChoice", "titleSort", "deleted", "_reloaded", "data",
-                 "_not_cachable")
+                 "_not_cachable", "reloadFailed")
     TYPE = None
     cachable = False
     is_watchlist = False
@@ -186,6 +186,7 @@ class PlexObject(Checks):
         # items initialized by containers that shouldn't be cached get this special attribute set, which overrides
         # cachable
         self._not_cachable = kwargs.get('not_cachable', False)
+        self.reloadFailed = False  # the last reload() couldn't get this item (deleted, or the server unreachable)
         self.data = data
 
         if data is None:
@@ -245,7 +246,7 @@ class PlexObject(Checks):
             return
 
         if util.DEBUG_REQUESTS:
-            util.DEBUG_LOG("Clearing cache for: {0}, {1}".format(self, urls))
+            util.DEBUG_LOG("Clearing cache for: {0}, {1}".format(self, [util.cleanToken(url) for url in urls]))
 
         from .asyncadapter import Session
         s = Session()
@@ -253,10 +254,10 @@ class PlexObject(Checks):
             try:
                 s.cache.delete_url(url)
             except Exception as e:
-                util.LOG('Failed to delete cached URL {0}: {1}', url, e)
+                util.LOG('Failed to delete cached URL {0}: {1}', util.cleanToken(url), e)
 
-        # compact DB
-        s.cache.vacuum()
+        # No VACUUM, which rewrites the whole file: later responses reuse the freed pages, and the file is compacted
+        # at shutdown when enough of it is free (lib/plex.py's PlexInterface.shutdownCache())
 
         base = util.CACHED_PLEX_URLS.get(util.INTERFACE.getRCBaseKey(), {})
 
@@ -343,10 +344,12 @@ class PlexObject(Checks):
                     data = self.server.query(self.key, params=kwargs)
                 data = data[0]
                 self._reloaded = True
+                self.reloadFailed = False
             except Exception as e:
                 import traceback
                 traceback.print_exc()
                 util.ERROR(err=e)
+                self.reloadFailed = True
                 self.initpath = self.key
                 self.clearCache()
                 return self
@@ -367,7 +370,7 @@ class PlexObject(Checks):
     def getLibrarySectionId(self):
         ID = self.get('librarySectionID')
 
-        if not ID:
+        if not ID and self.container is not None:
             ID = self.container.get("librarySectionID", '')
 
         return ID
@@ -375,7 +378,7 @@ class PlexObject(Checks):
     def getLibrarySectionTitle(self):
         title = self.get('librarySectionTitle')
 
-        if not title:
+        if not title and self.container is not None:
             title = self.container.get("librarySectionTitle", '')
 
         if not title:
@@ -390,7 +393,7 @@ class PlexObject(Checks):
     def getLibrarySectionType(self):
         type_ = self.get('librarySectionType')
 
-        if not type_:
+        if not type_ and self.container is not None:
             type_ = self.container.get("librarySectionType", '')
 
         if not type_:
@@ -405,7 +408,9 @@ class PlexObject(Checks):
     def getLibrarySectionUuid(self):
         uuid = self.get("uuid") or self.get("librarySectionUUID")
 
-        if not uuid:
+        # an item built straight off an element rather than fetched from a listing has no container: nothing, not an
+        # AttributeError
+        if not uuid and self.container is not None:
             uuid = self.container.get("librarySectionUUID", "")
 
         return uuid
@@ -446,6 +451,13 @@ class PlexObject(Checks):
         elem = data.find('Session')
         if elem is not None:
             return PlexObject(elem, self.initpath, server=self.server)
+        return None
+
+    def _findUltraBlurColors(self, data):
+        """The server's per-corner colours for the item's art (<UltraBlurColors>), or None."""
+        elem = data.find('UltraBlurColors')
+        if elem is not None:
+            return elem.attrib
         return None
 
     def getAbsolutePath(self, attr):
