@@ -1301,13 +1301,15 @@ class ManagedControlList(object):
         self.control.addItems([i._takeListItem(self, self._nextID()) for i in managed_items])
 
     def replaceItem(self, pos, mli):
-        self[pos].onDestroy()
-        self[pos].invalidate()
+        old = self[pos]
+        shown = old.shownFields()
+        old.onDestroy()
+        old.invalidate()
         self.items[pos] = mli
         li = self.control.getListItem(pos)
         mli._manager = self
         mli._listItem = li
-        mli._updateListItem()
+        mli._updateListItem(shown)
 
     def replaceItems(self, managed_items):
         if not self.items:
