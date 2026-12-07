@@ -26,6 +26,7 @@ from . import playbacksettings
 from . import playersettings
 from . import search
 from . import videoplayer
+from . import watchtogether
 from . import windowutils
 from .mixins.seasons import SeasonsMixin
 from .mixins.spoilers import SpoilersMixin
@@ -71,6 +72,9 @@ class EpisodesReloadTask(backgroundthread.Task):
                                              checkFiles=1, includeChapters=1, includeMarkers=1)
                 rl_cnt = 0
                 for d in data:
+                    if self.isCanceled():
+                        # the screen closed: don't spend the next screen's CPU on these
+                        return
                     ep = epMap.get(d.attrib.get("ratingKey"), None)
                     if ep:
                         ep.reload(checkFiles=1, includeChapters=1, fromMediaChoice=ep.mediaChoice is not None, data=d)
@@ -277,6 +281,18 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
     ROLES_LIST_ID = 402
     EXTRA_LIST_ID = 403
     RELATED_LIST_ID = 404
+
+    # Back from the extras rows retracts to the episode row, not the button row below it; a further Back leaves
+    BACK_RETRACT_ID = EPISODE_LIST_ID
+
+    def handleBack(self):
+        return self.backToRowStartOrRetract()
+
+    def backResetRows(self):
+        # the episode row's selection is what the screen shows, and the seasons row marks the season shown
+        return {self.ROLES_LIST_ID: self.rolesListControl,
+                self.EXTRA_LIST_ID: self.extraListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
 
     OPTIONS_GROUP_ID = 200
 
@@ -765,6 +781,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
     def onAction(self, action):
         try:
+            if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) and \
+                    (self.debouncing or (not self.initialized and not self.currentItemLoaded)):
+                # Back always closes, even while the screen is still loading: the wait below drops every
+                # action that arrives during it, which lost Back presses
+                self.doClose()
+                return
+
             if self.debouncing:
                 util.DEBUG_LOG("Already waiting to work on previous input, debouncing.")
                 return
@@ -848,12 +871,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                         return
 
             elif action == xbmcgui.ACTION_NAV_BACK:
-                if (not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(
-                        self.OPTIONS_GROUP_ID)) or not controlID) and \
-                        not util.addonSettings.fastBack:
-                    if self.getProperty('on.extras'):
-                        self.setCondFocusId(self.OPTIONS_GROUP_ID)
-                        return
+                if self.handleBack():
+                    return
 
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 self.doClose()
@@ -1298,6 +1317,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             if mli.dataSource.isWatched or inProgress:
                 options.append({'key': 'mark_unwatched', 'display': T(32318, 'Mark Unplayed')})
 
+            if watchtogether.offers(mli.dataSource):
+                options.append({'key': 'watch_together', 'display': T(35260, 'Watch together')})
+
             # if True:
             #     options.append({'key': 'add_to_playlist', 'display': '[COLOR FF808080]Add To Playlist[/COLOR]'})
 
@@ -1357,6 +1379,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             self.toggleWatched(mli, state=True)
         elif choice['key'] == 'mark_unwatched':
             self.toggleWatched(mli, state=False)
+        elif choice['key'] == 'watch_together':
+            watchtogether.start(mli.dataSource, self)
         elif choice['key'] == 'mark_season_watched':
             self.toggleWatched(item=self.season, state=True)
         elif choice['key'] == 'mark_season_unwatched':

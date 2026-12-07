@@ -67,6 +67,7 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
         self.commonInit()
         self.updateProperties()
         self.play()
+        self.updateFromTrack(self.track)
         self.setFocusId(406)
 
     def doClose(self, **kwargs):
