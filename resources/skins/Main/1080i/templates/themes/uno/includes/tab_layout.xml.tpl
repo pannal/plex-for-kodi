@@ -9,7 +9,7 @@
     {% for i in range(slots) %}
     <control type="grouplist">
         <visible>Integer.IsGreater(Container({{ tab_id }}).NumItems,{{ i }})</visible>
-        <width>{% if tab_id == 320 %}331{% else %}178{% endif %}</width><height>{{ vscale(49) }}</height>
+        <width>{% if tab_id == 320 %}331{% else %}203{% endif %}</width><height>{{ vscale(49) }}</height>
         <orientation>horizontal</orientation><itemgap>0</itemgap>
         <control type="group">
             <width>1</width><height>{{ vscale(49) }}</height>
@@ -19,7 +19,7 @@
                 {% if state != 'idle' %}
                 <animation effect="fade" start="100" end="0" time="0" condition="![{% if state != 'hover' %}!String.IsEmpty(Container({{ tab_id }}).ListItemPosition({{ i }}).Property(current)){% else %}String.IsEmpty(Container({{ tab_id }}).ListItemPosition({{ i }}).Property(current)){% endif %}{% if state != 'active' %} + [[Control.HasFocus({{ tab_id }}) + Container({{ tab_id }}).Position({{ i }})] | Control.HasFocus({{ 7400 + i }})]{% endif %}]">Conditional</animation>
                 {% endif %}
-                <posx>1</posx><width min="32" max="{% if tab_id == 320 %}330{% else %}177{% endif %}">auto</width><height>{{ vscale(49) }}</height>
+                <posx>1</posx><width min="32" max="{% if tab_id == 320 %}330{% else %}202{% endif %}">auto</width><height>{{ vscale(49) }}</height>
                 <font>font12</font><textoffsetx>10</textoffsetx><align>center</align><aligny>center</aligny>
                 <disabledcolor>{{ ink }}</disabledcolor><shadowcolor>00000000</shadowcolor>
                 <label>$INFO[Container({{ tab_id }}).ListItemPosition({{ i }}).Label]</label>
@@ -35,7 +35,7 @@
             {% endfor %}
         </control>
         <control type="button" id="{{ 7400 + i }}">
-            <width min="32" max="{% if tab_id == 320 %}330{% else %}177{% endif %}">auto</width><height>{{ vscale(49) }}</height>
+            <width min="32" max="{% if tab_id == 320 %}330{% else %}202{% endif %}">auto</width><height>{{ vscale(49) }}</height>
             <font>font12</font><textoffsetx>10</textoffsetx><align>center</align><aligny>center</aligny>
             <textcolor>00000000</textcolor><focusedcolor>00000000</focusedcolor><shadowcolor>00000000</shadowcolor>
             <texturefocus>-</texturefocus><texturenofocus>-</texturenofocus>

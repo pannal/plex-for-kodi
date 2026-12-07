@@ -56,12 +56,14 @@ class HubViewportTest(KodiTestCase):
                     root = render(theme, window)
                     tabs = root.find(".//control[@id='{}']".format(tab_id))
                     self.assertEqual(tabs.findtext('orientation'), 'horizontal')
+                    if tab_id == '205':
+                        self.assertEqual(tabs.findtext('scrolltime'), '1')
                     for direction in ('onleft', 'onright'):
                         self.assertEqual([a.text for a in tabs.findall(direction)], [tab_id])
-                    self.assertEqual(int(tabs.findtext('width')) // 100, 4 if tab_id == '320' else 8)
+                    self.assertEqual(int(tabs.findtext('width')) // 100, 4 if tab_id == '320' else 7)
                     buttons = [c for c in root.iter('control') if c.get('id', '').isdigit()
-                               and 7400 <= int(c.get('id')) < 7408]
-                    self.assertEqual(len(buttons), 4 if tab_id == '320' else 8)
+                               and 7400 <= int(c.get('id')) < 7407]
+                    self.assertEqual(len(buttons), 4 if tab_id == '320' else 7)
                     for i, button in enumerate(buttons):
                         self.assertEqual(button.findtext('width'), 'auto')
                         self.assertEqual(button.findtext('onclick'), 'SetFocus({},{})'.format(tab_id, i))
