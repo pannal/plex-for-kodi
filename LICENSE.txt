@@ -1373,14 +1373,6 @@ None of them is the add-on's own logo or icon.
 
 -------------------------------------------------------------------------
 
-UM4K Kodi icon
-
-icon2.png shows the supported providers' marks beside the UM4K wordmark. The Jellyfin icon
-(branding/SVG/icon-transparent.svg) is from https://github.com/jellyfin/jellyfin-ux.
-Copyright the Jellyfin project, licensed under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/.
-The Silo mark is from the white wordmark credited above. The Plex chevron is from the Plex Logo Kit at
-https://www.plex.tv/press/brand/. The three marks were scaled and placed separately on the icon.
-
 Pendulum Kodi icon
 
 pendulum-soft-tips.png is the artwork generated for the Pendulum add-on.
