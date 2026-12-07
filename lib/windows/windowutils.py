@@ -75,7 +75,7 @@ def hasControl(window, control_id):
 def restoreActiveTabOnLeave(tabs, tab_id, previous, focus):
     """Park the native cursor on the open tab when focus leaves the header."""
     # The visible, auto-width mouse buttons mirror the native list (tab_layout.xml.tpl).
-    buttons = range(7400, 7406)
+    buttons = range(7400, 7408)
     if tabs is None or (previous != tab_id and previous not in buttons) or focus == tab_id or focus in buttons:
         return False
     selected = tabs.getSelectedItem()

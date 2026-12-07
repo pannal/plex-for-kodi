@@ -8,9 +8,8 @@
     <posx>-2000</posx><posy>0</posy>
     <width>400</width>
     <height>{{ vscale(60) }}</height>
-    <onleft>9000</onleft>
-    <onright condition="Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))">204</onright>
-    <onright>noop</onright>
+    <onleft>320</onleft>
+    <onright>320</onright>
     <onup>noop</onup>
     <ondown>{{ tab_ondown }}</ondown>
     <orientation>horizontal</orientation>
