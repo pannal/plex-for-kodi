@@ -509,7 +509,7 @@ class PlexServerManager(signalsmixin.SignalsMixin):
             'video': "supportsVideoTranscoding",
             'photo': "supportsPhotoTranscoding"
         }
-        transcodeSupport = transcodeMap[transcodeType]
+        transcodeSupport = transcodeMap.get(transcodeType)
 
         # Try to use a better transcoding server for synced or secondary servers
         if self.selectedServer.synced or self.selectedServer.isSecondary():
@@ -519,12 +519,12 @@ class PlexServerManager(signalsmixin.SignalsMixin):
             self.transcodeServer = None
             for server in self.getServers():
                 if not server.synced and server.isReachable() and self.compareServers(self.transcodeServer, server) < 0:
-                    if not transcodeSupport or server.transcodeSupport:
+                    if not transcodeSupport or getattr(server, transcodeSupport):
                         self.transcodeServer = server
 
             if self.transcodeServer:
                 transcodeTypeString = transcodeType or ''
-                util.LOG("Found a better {0} transcode server than {1}, using: {2}", transcodeTypeString, self.selectedserver, self.transcodeServer)
+                util.LOG("Found a better {0} transcode server than {1}, using: {2}", transcodeTypeString, self.selectedServer, self.transcodeServer)
                 return self.transcodeServer
 
         return self.selectedServer
@@ -676,15 +676,14 @@ class PlexServerManager(signalsmixin.SignalsMixin):
 
         # Remember the current server in case it's removed
         server = self.getSelectedServer()
-        activeConn = []
-        if server and server.activeConnection:
-            activeConn.append(server.activeConnection)
+        activeConn = server and server.activeConnection or None
 
         # Clear all manual connections
         self.updateFromConnectionType([], plexresource.ResourceConnection.SOURCE_MANUAL)
 
         # Reused the previous selected server if our manual connection has gone away
-        if not self.getSelectedServer() and activeConn.sources == plexresource.ResourceConnection.SOURCE_MANUAL:
+        if not self.getSelectedServer() and activeConn and \
+                activeConn.sources == plexresource.ResourceConnection.SOURCE_MANUAL:
             server.activeConnection = activeConn
             server.connections.append(activeConn)
             self.setSelectedServer(server, True)
