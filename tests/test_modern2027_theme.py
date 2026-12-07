@@ -40,7 +40,7 @@ MAY_BE_MISSING = {
     # PM4K's transport row (repeat, shuffle, prev, skip back, play/pause, stop, skip forward, next, playlist) and its
     # selection indicator group: Plex Uno's OSD has none - the Modern (2027) theme's player opens seekdialog_modern2027.Modern2027SeekDialog,
     # with Repeat and Shuffle as Settings rows and the play queue as a card row
-    "seek_dialog": {203, 401, 402, 404, 405, 406, 407, 408, 409, 410},
+    "seek_dialog": {203, 401, 402, 405, 406, 407, 408, 410},
 }
 THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "modern-2027")
 
