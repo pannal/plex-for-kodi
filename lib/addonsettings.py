@@ -27,7 +27,8 @@ class AddonSettings(object):
         ("intro_skip_early", False),
         ("show_media_ends_info", True),
         ("show_media_ends_label", True),
-        ("background_colour", None),
+        # Settings > User Interface's, not declared in settings.xml: true black until one is picked
+        ("background_colour", "ff000000"),
         ("custom_background_colour", None),
         ("skip_intro_button_show_early_threshold2", 120),
         ("requests_timeout_connect", 5.0),

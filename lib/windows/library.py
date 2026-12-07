@@ -24,11 +24,14 @@ from lib import util
 from lib import shuffle
 from lib.util import T
 from . import busy
+from . import collection
 from . import dropdown
+from . import itemmenu
 from . import kodigui
 from . import opener
 from . import videoplayer
 from . import optionsdialog
+from . import panel_colors
 from . import preplay
 from . import search
 from . import subitems
@@ -323,7 +326,13 @@ class ChunkRequestTask(backgroundthread.Task):
 
             if self.isCanceled():
                 return
+            # the Modern (2027) theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
+            # albums' and tracks' covers after (one request each)
+            panel_colors.warm(items)
+            if self.isCanceled():
+                return
             self.callback(items, self.start)
+            panel_colors.warmLater(items)
         except plexnet.exceptions.BadRequest:
             util.DEBUG_LOG('404 on section: {0}', repr(self.section.title))
 
@@ -348,6 +357,25 @@ class PhotoPropertiesTask(backgroundthread.Task):
 def realSection(section):
     """The library a section belongs to. Pinned top bar item-type views proxy one."""
     return section.__dict__.get('librarySection') or section
+
+
+# The Modern (2027) theme's section tabs, over a library's grid and its rows on Home (sectionTabModes())
+SECTION_TAB_LABELS = {'recommended': (35407, 'Recommended'), 'library': (35408, 'Library'),
+                      'collections': (32490, 'Collections'), 'categories': (34102, 'Categories')}
+
+
+def sectionTabModes(section):
+    """The tabs a section gets (SECTION_TAB_LABELS' keys): none for a pinned type's view, a virtual one or Home."""
+    if realSection(section) is not section:
+        return ()
+    kind = section.TYPE
+    if kind in ('movie', 'show'):
+        return 'recommended', 'library', 'collections', 'categories'
+    if kind == 'artist':
+        return 'recommended', 'library', 'collections'
+    if kind == 'photo':
+        return 'recommended', 'library'
+    return ()
 
 
 class LibrarySettings(object):
@@ -429,11 +457,18 @@ class LibrarySettings(object):
         self._saveSettings()
 
 
-class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, CommonMixin):
+class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, windowutils.SidebarMixin,
+                    CommonMixin):
     bgXML = 'script-plex-blank.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
     res = '1080i'
+
+    # The Modern (2027) theme's tabs over the grid (includes/section_tabs.xml.tpl): Recommended, the section's hubs on Home;
+    # Library, this grid; and where the section has them, its collections and its categories (genres)
+    TAB_LIST_ID = 320
+    SECTION_TAB_LABELS = SECTION_TAB_LABELS
+    tabList = None
 
     # Needs to be an even multiple of 6(posters) and 10(small posters) and 12(list)
     # so that we fill an entire row
@@ -483,6 +518,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     def reset(self):
         PlaybackBtnMixin.reset(self)
         util.setGlobalProperty('sort', '')
+        util.setGlobalProperty('sort.alpha', '')
         # Active boolean filters as {filter_key: True}. Start clean on upgrade: old
         # filter.unwatched/filter.hdr/filter.dovi keys are intentionally not read.
         self.boolFilters = self.librarySettings.getSetting('filter.bools', {}) or {}
@@ -503,12 +539,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             key = self.section.getLibrarySectionId()
         viewtype = util.getSetting('viewtype.{0}.{1}'.format(self.section.server.uuid, key))
 
-        if self.section.TYPE in ('artist', 'photo', 'photodirectory'):
-            self.setWindows(VIEWS_SQUARE.get('all'))
-            self.setDefault(VIEWS_SQUARE.get(viewtype))
-        else:
-            self.setWindows(VIEWS_POSTER.get('all'))
-            self.setDefault(VIEWS_POSTER.get(viewtype))
+        views = viewsFor(self.section)
+        self.setWindows(views.get('all'))
+        self.setDefault(views.get(viewtype))
 
     def setWatchlistDirty(self, *args, **kwargs):
         if self.section.TYPE == 'movies_shows':
@@ -524,6 +557,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.setupSectionTabs()
         pnUtil.APP.on("watchlist:modified", self.setWatchlistDirty)
         util.MONITOR.on("library.back_home", self.goHomeRoot)
         if self.showPanelControl and not self.refill:
@@ -549,6 +584,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.setProperty('no.options', self.section.TYPE != 'photodirectory' and '1' or '')
         self.setProperty('unwatched.hascount', self.section.TYPE == 'show' and '1' or '')
         util.setGlobalProperty('sort', self.sort)
+        self.updateSortIcon()
         # Seed the filter display from current state (value filter + any active booleans),
         # not just unwatched, since boolFilters persists across sessions.
         self.updateFilterDisplay()
@@ -639,7 +675,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.onAction(self, action)
 
     def onClick(self, controlID):
-        if controlID == self.HOME_BUTTON_ID:
+        if self.sidebarClicked(controlID):
+            return
+        if controlID == self.TAB_LIST_ID:
+            self.sectionTabClicked()
+        elif controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.POSTERS_PANEL_ID:
             self.showPanelClicked()
@@ -665,6 +705,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
 
         if controlID == self.KEY_LIST_ID:
@@ -697,10 +738,12 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if mli.dataSource is None:
             return True
 
+        if kodigui.themeShipsTemplates():
+            return self.modern2027ItemOptions(mli)
+
         if mli.dataSource.TYPE in ('episode', 'season', 'movie', 'show'):
             options = []
             ds = mli.dataSource
-            wl_ref = ds.show() if ds.TYPE in ('episode', 'season') else ds
 
             if self.section.TYPE != "movies_shows":
                 # we don't want mark watched for watchlist items
@@ -733,29 +776,48 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             )
 
             if choice and choice["key"] in ("mark_watched", "mark_unwatched", "remove_from_watchlist"):
-                if util.getSetting('home_confirm_actions'):
-                    button = optionsdialog.show(
-                        T(32319, "Mark Played") if choice["key"] == "mark_watched"
-                        else T(34011,"Remove from watchlist")
-                        if choice["key"] == "remove_from_watchlist" else T(32318, "Mark Unplayed"),
-                        label,
-                        T(32328, 'Yes'),
-                        T(32329, 'No'),
-                    )
-
-                    if button != 0:
-                        return True
-
-                if choice["key"] == "mark_watched":
-                    self.toggleWatched(mli, state=True)
-
-                elif choice["key"] == "mark_unwatched":
-                    self.toggleWatched(mli, state=False)
-
-                elif choice["key"] == "remove_from_watchlist":
-                    removeFromWatchlistBlind(wl_ref.guid, wl_ref)
-                    self.doRefill()
+                self.runItemChoice(mli, choice["key"], label)
             return True
+
+    def runItemChoice(self, mli, key, label):
+        """Mark Played/Unplayed or Remove from watchlist from the item menu, asked first when the setting's on."""
+        if util.getSetting('home_confirm_actions'):
+            button = optionsdialog.show(
+                T(32319, "Mark Played") if key == "mark_watched"
+                else T(34011, "Remove from watchlist")
+                if key == "remove_from_watchlist" else T(32318, "Mark Unplayed"),
+                label,
+                T(32328, 'Yes'),
+                T(32329, 'No'),
+            )
+
+            if button != 0:
+                return
+
+        if key == "mark_watched":
+            self.toggleWatched(mli, state=True)
+
+        elif key == "mark_unwatched":
+            self.toggleWatched(mli, state=False)
+
+        elif key == "remove_from_watchlist":
+            ds = mli.dataSource
+            wl_ref = ds.show() if ds.TYPE in ('episode', 'season') else ds
+            removeFromWatchlistBlind(wl_ref.guid, wl_ref)
+            self.doRefill()
+
+    def modern2027ItemOptions(self, mli):
+        """The Modern (2027) theme's item menu (itemmenu.py): PM4K's marking and Remove from watchlist, and Play/Shuffle and Go
+        to for the items PM4K's menu has nothing for."""
+        rows = itemmenu.options(mli, watchlist=self.section.TYPE == "movies_shows")
+        if not rows:
+            return True
+        choice = itemmenu.choose(mli, rows, self)
+        if choice in ("mark_watched", "mark_unwatched", "remove_from_watchlist"):
+            self.runItemChoice(mli, choice, itemmenu.heading(mli.dataSource))
+        elif choice:
+            itemmenu.run(self, mli, choice)
+        return True
 
 
     def updateKey(self, mli=None):
@@ -782,9 +844,65 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             return
         self.keyListControl.selectItem(li.pos())
 
+    def sidebarSectionKey(self):
+        section = getattr(self, 'section', None)
+        return getattr(section, 'key', None)
+
     def searchButtonClicked(self):
         # a pinned item-type view searches the library it belongs to
         self.processCommand(search.dialog(self, section_id=realSection(self.section).key))
+
+    def updateSortIcon(self):
+        """The sort button's direction, for the Modern (2027) theme's two buttons: a button's texture won't read a property."""
+        self.setProperty('sort.icon', self.sortDesc and 'desc' or 'asc')
+
+    def setKeyListItems(self, items):
+        """The letter scrubber's letters for this fill, and script.plex.sort.alpha, which shows it in the Modern (2027) theme:
+        only a fill that gave it letters does."""
+        self.keyListControl.reset()
+        if items:
+            self.keyListControl.addItems(items)
+        util.setGlobalProperty('sort.alpha', items and '1' or '')
+
+    def sectionTabModes(self):
+        return sectionTabModes(self.section)
+
+    def setupSectionTabs(self):
+        """In onFirstInit(): the Modern (2027) theme's tabs, where the template has them, the one showing marked (current)."""
+        from . import windowutils
+        if not windowutils.hasControl(self, self.TAB_LIST_ID):
+            return
+        modes = self.sectionTabModes()
+        self.setBoolProperty('hide.section_tabs', not modes)
+        if not modes:
+            return
+        active = 'collections' if ITEM_TYPE == 'collection' else 'library'
+        items = []
+        for mode in modes:
+            mli = kodigui.ManagedListItem(T(*self.SECTION_TAB_LABELS[mode]))
+            mli.setProperty('item', '1')
+            mli.setProperty('content.mode', mode)
+            mli.setBoolProperty('current', mode == active)
+            items.append(mli)
+        self.tabList = kodigui.ManagedControlList(self, self.TAB_LIST_ID, 5)
+        self.tabList.reset()
+        self.tabList.addItems(items)
+        self.tabList.selectItem(modes.index(active))
+
+    def sectionTabClicked(self):
+        mli = self.tabList and self.tabList.getSelectedItem()
+        if not mli:
+            return
+        mode = mli.getProperty('content.mode')
+        if mode == 'recommended':
+            # Home, on this section: its hubs, in place
+            self.goHome(self.section.key)
+        elif mode == 'categories':
+            self.browseGenres()
+        elif mode == 'collections':
+            self.switchItemType('collection')
+        elif ITEM_TYPE == 'collection':
+            self.switchItemType(self.section.TYPE)
 
     def browseGenres(self):
         from . import genres as genres_window
@@ -1018,6 +1136,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.browseGenres()
             return
 
+        self.switchItemType(choice)
+
+    def switchItemType(self, choice):
+        """The grid shows the section's items of this type ('collection', 'episode', ...)."""
         if choice == ITEM_TYPE:
             return
 
@@ -1050,6 +1172,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.reset()
         self.updateFilterDisplay()
         util.setGlobalProperty('sort', self.sort)
+        self.updateSortIcon()
 
         if not self.nextWindow(False):
             self.setProperty('media.type', TYPE_PLURAL.get(ITEM_TYPE or self.section.TYPE, self.section.TYPE))
@@ -1160,6 +1283,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.librarySettings.setSetting('sort.desc', self.sortDesc)
 
         util.setGlobalProperty('sort', choice)
+        self.updateSortIcon()
         self.setProperty('sort.display', result['title'])
 
         self.sortShowPanel(choice, True)
@@ -1363,6 +1487,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.librarySettings.setSetting('sort.desc', self.sortDesc)
 
         util.setGlobalProperty('sort', self.sort)
+        self.updateSortIcon()
         self.setProperty('sort.display', SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
 
     def updateFilterDisplay(self):
@@ -1417,7 +1542,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 updateUnwatchedAndProgress = True
         elif self.section.TYPE == 'movie' or mli.dataSource.TYPE == 'movie':
             datasource = mli.dataSource
-            if datasource.isDirectory():
+            if datasource.isDirectory() and kodigui.themeShipsTemplates():
+                # the Modern (2027) theme's folder screen
+                self.processCommand(opener.handleOpen(collection.subDirWindowFor(self.section),
+                                                      section=collection.buildSubDirSection(self.section, datasource)))
+            elif datasource.isDirectory():
                 cls = self.section.__class__
                 section = cls(self.section.data, self.section.initpath, self.section.server, self.section.container)
                 sectionId = section.key
@@ -1591,7 +1720,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             if not totalSize:
                 self.showPanelControl.reset()
-                self.keyListControl.reset()
+                self.setKeyListItems([])
 
                 if (self.filter or any(self.boolFilters.values())
                         or self.librarySettings.getItemType()):
@@ -1618,7 +1747,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             if not jumpList:
                 self.showPanelControl.reset()
-                self.keyListControl.reset()
+                self.setKeyListItems([])
 
                 if (self.filter or any(self.boolFilters.values())
                         or self.librarySettings.getItemType()):
@@ -1662,8 +1791,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         while backgroundthread.BGThreader.working() and not util.MONITOR.abortRequested():
             util.MONITOR.waitFor()
 
-        if jitems:
-            self.keyListControl.addItems(jitems)
+        self.setKeyListItems(jitems)
 
         self.showPanelControl.selectItem(0)
         self.setFocusId(self.POSTERS_PANEL_ID)
@@ -1799,10 +1927,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             litems.append(mli)
 
         self.showPanelControl.reset()
-        self.keyListControl.reset()
 
         self.showPanelControl.addItems(items)
-        self.keyListControl.addItems(litems)
+        self.setKeyListItems(litems)
 
         if keys:
             util.setGlobalProperty('key', keys[0])
@@ -1839,6 +1966,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             thumbDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie'])['thumb_dim']
             artDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie']).get('art_dim', (256, 256))
+            # the Modern (2027) theme's Other Videos tiles (16:9 art) and track list rows (viewsFor())
+            modern2027 = kodigui.themeShipsTemplates()
+            wide = modern2027 and collection.isOtherVideos(self.section)
+            trackRows = modern2027 and self.section.TYPE == 'artist'
 
             if not self.showPanelControl:
                 return
@@ -1885,6 +2016,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         mli.dataSource = obj
                         mli.setProperty('index', str(pos))
                         mli.setLabel(u'{0}\n{1}'.format(obj.parentTitle, obj.title))
+                        # the Modern (2027) theme's tile: the title, the artist dimmed under it
+                        mli.setProperty('album.title', obj.title)
+                        mli.setProperty('album.artist', obj.parentTitle)
+                        if trackRows:
+                            setTrackRow(mli, obj)
 
                         mli.setThumbnailImage(obj.defaultThumb.asTranscodedImageURL(*thumbDim))
 
@@ -1926,10 +2062,14 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         else:
                             if obj.TYPE == 'photodirectory' and obj.composite:
                                 mli.setThumbnailImage(obj.composite.asTranscodedImageURL(*thumbDim))
+                            elif wide and obj.TYPE == 'movie':
+                                mli.setThumbnailImage(wideThumb(obj))
                             else:
                                 mli.setThumbnailImage(obj.defaultThumb.asTranscodedImageURL(*thumbDim))
                         mli.dataSource = obj
                         mli.setProperty('summary', obj.get('summary'))
+                        if trackRows:
+                            setTrackRow(mli, obj)
 
                         # get secondary sort based info
                         sk_data = SORT_KEYS[self.section.TYPE].get(self.sort, {'subDisplay': None})
@@ -2088,3 +2228,66 @@ VIEWS_SQUARE = {
     'list': ListViewSquareWindow,
     'all': (SquaresWindow, ListViewSquareWindow)
 }
+
+
+class Ar16x9Window(PostersWindow):
+    """The Modern (2027) theme's grid of an Other Videos section (Plex Uno's): its 16:9 tiles, three to a row, and no other
+    view."""
+    xmlFile = 'script-plex-ar16x9.xml'
+    VIEWTYPE = 'panel'
+    MULTI_WINDOW_ID = 0
+    ROW_SIZE = 3
+
+
+VIEWS_AR16X9 = {
+    'panel': Ar16x9Window,
+    'all': (Ar16x9Window,)
+}
+
+
+class TrackListWindow(ListViewSquareWindow):
+    """The Modern (2027) theme's list view of a music section (Plex Uno's): the Artist screen's Popular Tracks rows - title,
+    artist under it, duration - without the detail pane (setTrackRow())."""
+    xmlFile = 'script-plex-listview-tracks.xml'
+
+
+# a music section's views under the Modern (2027) theme: the same keys, the list its track rows
+VIEWS_SQUARE_MUSIC = {
+    'panel': SquaresWindow,
+    'list': TrackListWindow,
+    'all': (SquaresWindow, TrackListWindow)
+}
+
+# an Other Videos tile's art (Plex Uno's library grid)
+THUMB_WIDE_DIM = util.scaleResolution(512, 288)
+
+
+def viewsFor(section):
+    """The section's views: under the Modern (2027) theme an Other Videos section's 16:9 grid alone and a music section's
+    track list; PM4K's otherwise."""
+    if kodigui.themeShipsTemplates():
+        if collection.isOtherVideos(section):
+            return VIEWS_AR16X9
+        if section.TYPE == 'artist':
+            return VIEWS_SQUARE_MUSIC
+    if section.TYPE in ('artist', 'photo', 'photodirectory'):
+        return VIEWS_SQUARE
+    return VIEWS_POSTER
+
+
+def wideThumb(obj):
+    """An Other Videos film's 16:9 tile: its art, or its thumb, a frame too."""
+    return (obj.defaultArt or obj.defaultThumb).asTranscodedImageURL(*THUMB_WIDE_DIM)
+
+
+def setTrackRow(mli, obj):
+    """A row of the Modern (2027) theme's track list (includes/track_row.xml.tpl): a track's title, artist and duration; an
+    album's or artist's title, and an album's artist, so they read as rows there too."""
+    if obj.TYPE == 'track':
+        mli.setProperty('track.title', obj.title or '')
+        mli.setProperty('track.artist', obj.grandparentTitle or '')
+        mli.setProperty('track.duration', util.simplifiedTimeDisplay(obj.duration.asInt()))
+    else:
+        mli.setProperty('track.title', obj.defaultTitle or '')
+        mli.setProperty('track.artist', obj.parentTitle if obj.TYPE == 'album' else '')
+        mli.setProperty('track.duration', '')
