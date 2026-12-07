@@ -1,7 +1,7 @@
 """
 default.py owns the add-on's start. The single-instance lock in Kodi's temp folder decides who runs; the Home window's
 session flags (running, started, waiting_for_start) only tell a launch that lost the lock what to do. Flags left behind
-by a run that died must not stop the next start.
+by a run that died must not stop the next start, and a launch that loses the lock says why in the log.
 """
 
 import logging
@@ -76,3 +76,14 @@ class StartFlagsTest(KodiTestCase):
         self.assertEqual(self.started, [])
         self.assertEqual(getGlobalProperty("waiting_for_start"), "")
         self.assertFalse(ENV.builtin_called("RESTORE"))
+
+    def test_a_launch_that_loses_the_lock_logs_why(self):
+        with self.hold_start_lock():
+            self.launch()
+        self.assertEqual(self.started, [])
+        self.assertFalse(ENV.builtin_called("RESTORE"))
+        self.assertTrue(
+            ENV.logged(
+                f"Main: {ADDON_ID}: Another instance is starting or stopping, exiting"
+            )
+        )

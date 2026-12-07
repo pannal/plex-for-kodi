@@ -106,6 +106,9 @@ except SingleInstanceException:
     elif getGlobalProperty('running'):
         log('Main: {}: Trying to reactivate minimized addon', ADDON_ID)
         xbmc.executebuiltin('NotifyAll({0},RESTORE,{{}})'.format(ADDON_ID))
+    else:
+        # The lock's owner has no window open yet, or no longer: it is still starting or already shutting down.
+        log('Main: {}: Another instance is starting or stopping, exiting', ADDON_ID)
 
 except SystemExit as e:
     if e.code not in (-1, 0):
