@@ -6,7 +6,6 @@ import atexit
 import threading
 import six
 import sys
-import logging
 import time
 
 try:
@@ -22,21 +21,28 @@ from kodi_six import xbmc
 sys.modules['_asyncio'] = None
 
 from . import plex
+from . import providers
 from . import localmode
 
 from plexnet import plexapp
+from plexnet.util import cleanToken
 from .templating import render_templates
 from .windows import background, userselect, home, windowutils, kodigui, busy
 from . import player
+from . import playback_sync
 from . import backgroundthread
 from . import util
-from .logging import KodiLogProxyHandler
+from .logging import logUrllib3
+from .kodi_util import ADDON_ID, INSTALLATION_ID
 from .data_cache import dcm
 
 BACKGROUND = None
 quitKodi = False
 restart = False
 skipEnsureLastUsed = False
+# a sign-out this session: exit skips ensure_lastused. Its RunAddon + Action(back) pair isn't synchronised, and after a
+# sign-out and sign-in Kodi is slow enough for the Back to land before the browser opens, leaving it up over black
+signedOut = False
 
 
 if six.PY2:
@@ -46,10 +52,7 @@ else:
 
 
 if util.addonSettings.debugRequests:
-    logger = logging.getLogger("urllib3")
-    logger.addHandler(KodiLogProxyHandler(level=logging.DEBUG,
-                                          log_func=lambda *a, **kw: util.log(*a, prepend_msg="[urllib3]", **kw)))
-    logger.setLevel(logging.DEBUG)
+    logUrllib3(cleanToken)
 
 
 def waitForThreads():
@@ -95,18 +98,27 @@ def realExit():
         xbmc.executebuiltin('Quit')
 
     elif restart:
-        xbmc.executebuiltin('RunScript(script.plexmod)')
+        xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
     else:
-        if not skipEnsureLastUsed and util.getSetting('ensure_lastused'):
+        if not skipEnsureLastUsed and not signedOut and util.getSetting('ensure_lastused'):
             updateLastUsedAddon()
 
 
+def pickServerType(focused):
+    """The server picker (first start, or a server type that didn't start), loaded only when it's needed."""
+    from .windows import serverpicker
+    return serverpicker.pick(focused)
+
+
 def signout():
-    util.setSetting('auth.token', '')
-    # signing out always leaves local mode - staying in it would bounce us straight
-    # back into an account-less local session, making the sign-out a visual no-op
-    if util.getSetting('local_mode', False):
-        util.setSetting('local_mode', False)
+    global signedOut
+    signedOut = True
+    if providers.active().id == providers.PLEX:
+        util.setSetting('auth.token', '')
+        # signing out always leaves local mode - staying in it would bounce us straight
+        # back into an account-less local session, making the sign-out a visual no-op
+        if util.getSetting('local_mode', False):
+            util.setSetting('local_mode', False)
         plexapp.util.LOCAL_MODE = False
     util.DEBUG_LOG('Main: Signing out...')
     plexapp.ACCOUNT.signOut()
@@ -115,7 +127,7 @@ exit_timer_started = False
 
 def hardExit():
     util.LOG('Main: script.plexmod: timer hit, triggering hard exit...')
-    xbmc.executebuiltin('StopScript(script.plexmod)')
+    xbmc.executebuiltin('StopScript({})'.format(ADDON_ID))
     interrupt_main()
 
 
@@ -127,6 +139,7 @@ def main(force_render=False):
     global BACKGROUND
 
     try:
+        util.setGlobalProperty('running.installation', INSTALLATION_ID)
         with kodigui.GlobalProperty('rendering'):
             render_templates(force=force_render)
 
@@ -147,6 +160,7 @@ def main(force_render=False):
                 util.LOG("Couldn't start main loop, exiting.")
     finally:
         try:
+            util.setGlobalProperty('running.installation', '')
             util.setGlobalProperty('ignore_spinner', '')
             util.setGlobalProperty('is_active', '')
             util.setGlobalProperty('osd_active', '')
@@ -163,7 +177,7 @@ def updateLastUsedAddon():
     """
     try:
         util.setGlobalProperty('ignore_spinner', '1', wait=True)
-        xbmc.executebuiltin("RunAddon(script.plexmod,stub)")
+        xbmc.executebuiltin("RunAddon({},stub)".format(ADDON_ID))
         xbmc.executebuiltin('Action(back)')
     finally:
         util.setGlobalProperty('ignore_spinner', '')
@@ -190,10 +204,15 @@ def _main():
                    util.NEEDS_SCALING)
     background.setSplash()
     util.setGlobalProperty('is_active', '1')
+    # a held picker dim (kodigui.holdDialogDim()) is only released by the run that held it
+    util.setGlobalProperty('dialog_dim', '')
 
     try:
+        previousServer = None  # the server Switch server left (Silo, Jellyfin): start-up falls back to it
         while not util.MONITOR.abortRequested():
-            if plex.init(local=util.getSetting('local_mode', False)):
+            ready = providers.start(pickServerType, previousServer)
+            previousServer = None
+            if ready:
                 background.setSplash(False)
                 fromSwitch = False
                 while not util.MONITOR.abortRequested():
@@ -204,7 +223,16 @@ def _main():
 
                     ):
                         oldAccID = plexapp.ACCOUNT.ID
-                        result = userselect.start(BACKGROUND._winID)
+                        if providers.activeId() == providers.JELLYFIN:
+                            from . import jellyfin
+                            from .windows import jellyfinuserselect
+
+                            result = jellyfinuserselect.start(BACKGROUND._winID)
+                            if result == jellyfin.SWITCH_SERVER:
+                                previousServer = plexapp.SERVERMANAGER.selectedServer.uuid
+                                break
+                        else:
+                            result = userselect.start(BACKGROUND._winID)
                         tries = 0
                         while result == 'retry' and tries < 2:
                             util.DEBUG_LOG("Main: User select: possibly wrong pin entered, retrying after refreshing home users ({}/2)", tries + 1)
@@ -314,6 +342,21 @@ def _main():
                             util.DEBUG_LOG('Main: Switching users...: {}', plexapp.ACCOUNT.ID)
                             plexapp.ACCOUNT.isAuthenticated = False
                             fromSwitch = True
+                        elif closeOption == 'verification_required':
+                            background.setBusy(True)
+                            fromSwitch = False  # Back must not reopen Home with an expired PIN session
+                        elif isinstance(closeOption, dict) and closeOption.get('server_type'):
+                            # Change server type: a fresh add-on run starts it, so nothing of this one survives
+                            providers.setPending(closeOption['server_type'])
+                            restart = True
+                            return
+                        elif closeOption == 'session_ended':
+                            # the server ended the session (Silo, Jellyfin): start up again, which signs in
+                            break
+                        elif isinstance(closeOption, dict) and closeOption.get('switch_server'):
+                            # another server picked (Silo, Jellyfin): start up again on it
+                            previousServer = closeOption['switch_server']
+                            break
                         elif isinstance(closeOption, dict):
                             if closeOption.get('fast_switch'):
                                 uid = closeOption['fast_switch']
@@ -372,6 +415,7 @@ def _main():
             plexapp.util.INTERFACE.shutdownCache()
             plexapp.util.INTERFACE.playbackManager.deinit()
             player.shutdown()
+            playback_sync.shutdown()
             plexapp.util.APP.preShutdown()
             util.CRON.stop()
             backgroundthread.BGThreader.shutdown()

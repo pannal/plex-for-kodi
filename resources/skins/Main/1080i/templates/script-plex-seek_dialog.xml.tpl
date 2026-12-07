@@ -217,7 +217,7 @@
             <align>center</align>
             <aligny>center</aligny>
             <textcolor>FFCC7B19</textcolor>
-            <label>[UPPERCASE]$ADDON[script.plexmod 32436][/UPPERCASE]</label>
+            <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32436][/UPPERCASE]</label>
         </control>-->
     </control>
 
