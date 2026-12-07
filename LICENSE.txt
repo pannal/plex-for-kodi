@@ -1370,3 +1370,9 @@ resources/skins/Main/media/script.plex/ holds the logos the screens show to name
   (https://github.com/jellyfin/jellyfin-ux, branding/SVG/banner-dark.svg), rendered and resized.
 Each keeps its source's owner and terms (Jellyfin's: CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/).
 None of them is the add-on's own logo or icon.
+
+-------------------------------------------------------------------------
+
+Pendulum Kodi icon
+
+pendulum-soft-tips.png is the artwork generated for the Pendulum add-on.

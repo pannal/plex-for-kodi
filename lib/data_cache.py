@@ -11,6 +11,7 @@ from kodi_six import xbmcvfs
 from plexnet import plexapp
 
 from . util import translatePath, ADDON, ERROR, DEBUG_LOG, LOG
+from .kodi_util import ADDON_ID
 
 
 class DataCacheManager(object):
@@ -113,7 +114,7 @@ class DataCacheManager(object):
                     dcf.write(d)
                 finally:
                     dcf.close()
-                LOG("Data cache written to: addon_data/script.plexmod/data_cache.json")
+                LOG("Data cache written to: addon_data/{}/data_cache.json", ADDON_ID)
             except:
                 ERROR("Couldn't write data_cache.json")
 

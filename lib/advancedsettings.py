@@ -3,6 +3,7 @@
 from kodi_six import xbmcvfs
 
 from lib.util import LOG, ERROR
+from lib.kodi_util import ADDON_ID
 
 
 class AdvancedSettings(object):
@@ -26,7 +27,7 @@ class AdvancedSettings(object):
                 finally:
                     f.close()
             except:
-                LOG('script.plexmod: No advancedsettings.xml found')
+                LOG('{}: No advancedsettings.xml found', ADDON_ID)
 
     def write(self, data=None):
         self._data = data = data or self._data

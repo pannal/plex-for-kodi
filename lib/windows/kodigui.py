@@ -17,6 +17,7 @@ from six.moves import zip
 from .. import panel_texture
 from . import panel_colors
 from .. import util
+from ..kodi_util import GLOBAL_PROP_BASE
 
 from plexnet import plexapp
 
@@ -1945,14 +1946,14 @@ class GlobalProperty():
         self.prop = prop
         self.val = val
         self.end = end
-        self.old = xbmc.getInfoLabel('Window(10000).Property(script.plex.{})'.format(prop))
+        self.old = xbmc.getInfoLabel('Window(10000).Property({})'.format(GLOBAL_PROP_BASE.format(prop)))
 
     def __enter__(self):
-        xbmcgui.Window(10000).setProperty('script.plex.{}'.format(self.prop), self.val)
+        xbmcgui.Window(10000).setProperty(GLOBAL_PROP_BASE.format(self.prop), self.val)
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
-        xbmcgui.Window(10000).setProperty('script.plex.{}'.format(self.prop), self.end or self.old)
+        xbmcgui.Window(10000).setProperty(GLOBAL_PROP_BASE.format(self.prop), self.end or self.old)
 
 
 def sleepForGui(seconds):

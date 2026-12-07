@@ -11,6 +11,7 @@ from .context import theme_lineage
 from .util import deep_update
 from lib import skin_fonts
 from ..util import PROFILE
+from ..kodi_util import GLOBAL_PROP_PREFIX, STOCK_PROP_PREFIX
 from .filters import *
 
 
@@ -131,6 +132,11 @@ class TemplateEngine(object):
         template = self.loader(fn)
         rendered = skin_fonts.apply(skin_fonts.fit_textboxes(template.render(data), self.line_heights,
                                                              self.vertical_scale(data)), self.font_map)
+        if GLOBAL_PROP_PREFIX != STOCK_PROP_PREFIX:
+            # the skin files read the stock add-on's global properties; a renamed copy reads its own
+            # (kodi_util.globalPropPrefix), also inside include arguments that {{ }} can't reach
+            rendered = rendered.replace('Window(10000).Property({}.'.format(STOCK_PROP_PREFIX),
+                                        'Window(10000).Property({}.'.format(GLOBAL_PROP_PREFIX))
         return rendered
 
     @staticmethod
