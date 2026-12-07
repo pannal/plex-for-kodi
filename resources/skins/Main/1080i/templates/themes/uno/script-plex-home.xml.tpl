@@ -265,7 +265,7 @@
     {% if not theme.compact_hubs %}
     <control type="textbox">
         <posx>61</posx>
-        <posy>{{ vscale(239) }}</posy>
+        <posy>{{ vscale(227) }}</posy>
         <width>813</width>
         <height>{{ vscale(90) }}</height>
         <font>font10</font>
@@ -290,32 +290,30 @@
     <control type="image">
         <visible>{{ art_visible }} + !String.IsEmpty(Window.Property(header.tint))</visible>
         <right>0</right><top>0</top><width>520</width><height>{{ vscale(190) }}</height>
-        <texture>script.plex/uno/masks/header-corner.png</texture>
-        <colordiffuse>$INFO[Window.Property(header.tint)]</colordiffuse>
+        {# Hold the outgoing texture until the bright frame has begun to recede. #}
+        <animation effect="fade" start="100" end="0" delay="100" time="175">Hidden</animation>
+        <animation effect="fade" start="0" end="100" time="120">Visible</animation>
+        <fadetime>250</fadetime>
+        <texture>script.plex/uno/masks/header-tints/t$INFO[Window.Property(header.tint.texture)].png</texture>
     </control>
     {% for dx, dy, ink in ((-1, 0, 'edge'), (1, 0, 'edge'), (0, -1, 'edge'), (0, 1, 'edge'), (0, 0, 'black'), (0, 0, 'white')) %}
     <control type="label"{% if ink == 'black' %} id="9221"{% elif ink == 'edge' and dx == -1 %} id="9222"{% endif %}>
         {% if ink == 'edge' %}
-        <visible>[!String.IsEmpty(Window.Property(use_solid_background)) + String.IsEmpty(Window.Property(clock.solid_ink))] | [{{ art_visible }} + String.IsEqual(Window.Property(clock.ink),outline)]</visible>
+        <visible>!String.IsEmpty(Window.Property(use_solid_background)) + String.IsEmpty(Window.Property(clock.solid_ink))</visible>
         {% elif ink == 'black' %}
         <visible>[{{ art_visible }} + String.IsEqual(Window.Property(clock.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)</visible>
         {% else %}
         <visible>![{{ art_visible }} + String.IsEqual(Window.Property(clock.ink),black)] + !String.IsEqual(Window.Property(clock.solid_ink),black)</visible>
         {% endif %}
-        <right>{{ 175 - dx }}</right>
-        <posy>{{ vscale(30) + dy }}</posy>
-        <width>125</width>
-        <height>{{ vscale(65) }}</height>
-        <font>font12</font>
-        <align>right</align>
-        <aligny>center</aligny>
+        {% if ink != 'edge' %}<animation effect="fade" start="0" end="100" time="140" reversible="true">VisibleChange</animation>{% endif %}
+        {% include "includes/clock_fields.xml.tpl" %}
         <textcolor>{% if ink == 'white' %}FFFFFFFF{% else %}FF000000{% endif %}</textcolor>
-        <label>$INFO[System.Time]</label>
     </control>
     {% endfor %}
     {% for provider in ('plex', 'jellyfin', 'silo') %}
     <control type="image">
         <visible>[[{{ art_visible }} + String.IsEqual(Window.Property(wordmark.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)] + String.IsEqual(Window(10000).Property(script.plex.server_type),{{ provider }})</visible>
+        <animation effect="fade" start="0" end="100" time="140" reversible="true">VisibleChange</animation>
         <posx>153r</posx><posy>{{ vscale(42) }}</posy>
         <width>93</width><height>{{ vscale(43) }}</height>
         <aspectratio scalediffuse="true">keep</aspectratio>
@@ -328,6 +326,7 @@
         <visible>Control.IsVisible(9222)</visible>
         <colordiffuse>FF000000</colordiffuse>
         {% else %}
+        <animation effect="fade" start="0" end="100" time="140" reversible="true">VisibleChange</animation>
         <visible>![[{{ art_visible }} + String.IsEqual(Window.Property(wordmark.ink),black)] | String.IsEqual(Window.Property(clock.solid_ink),black)]</visible>
         {% endif %}
         <posx>{{ 153 - dx }}r</posx><posy>{{ vscale(42) + dy }}</posy>

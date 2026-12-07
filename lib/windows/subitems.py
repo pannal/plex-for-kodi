@@ -195,6 +195,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         self.setProperty('duration', duration and util.durationToText(duration) or '')
         self.setProperty('info', '')
         self.setProperty('date', self.mediaItem.year)
+        if self.seasonTabsControl is not None:
+            self.setProperty('content.rating', util.classificationLabel(getattr(self.mediaItem, 'contentRating', '')))
         self.setSeasonCount()
         self.setBoolProperty('disable_playback', self.fromWatchlist)
         # Plex's "played" (every episode played): a re-watch in progress keeps the tick
@@ -388,6 +390,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        windowutils.restoreActiveTabOnLeave(self.seasonTabsControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID)
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
         self.setRowFocused(399 < controlID < 500)
@@ -398,7 +401,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             if controlID == self.RELATED_LIST_ID:
                 self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
 
-        if self.hasSummaryButton and not (399 < controlID < 500):
+        if (self.seasonTabsControl is not None or self.hasSummaryButton) and not (399 < controlID < 500):
             self.setProperty('hub.focus', '0')
             self.setProperty('on.extras', '')
             return
@@ -527,6 +530,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         items[0].setBoolProperty('current', True)
         items += [kodigui.ManagedListItem(mli.dataSource.title or '', data_source=mli.dataSource)
                   for mli in self.subItemListControl if mli.dataSource]
+        windowutils.prepareSeasonTabPages(items)
         self.seasonTabsControl.reset()
         self.seasonTabsControl.addItems(items)
 
@@ -680,7 +684,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
         pos = None
-        if self.hasSummaryButton:
+        if self.seasonTabsControl is not None or self.hasSummaryButton:
             choice = dropdown.showDetailMenu(options)
         else:
             pos = (880, 618)

@@ -179,6 +179,23 @@ class UnoThemeTest(unittest.TestCase):
                 self.assertEqual(len(labels), 6)
                 self.assertTrue(all(c.findtext('width') == 'auto' for c in labels))
 
+    def test_detail_ratings_and_classification_badges(self):
+        from lib import util
+        for raw, label in [('de/16', 'FSK 16'), ('FSK-12', 'FSK 12'), ('us/PG-13', 'PG-13'), ('16', '16'), ('', '')]:
+            self.assertEqual(util.classificationLabel(raw), label)
+        for name in ('pre_play', 'pre_play-wl', 'seasons', 'episodes'):
+            root = ET.fromstring(self.uno[name])
+            row = next(c for c in root.iter('control') if 'Property(ratings.1)' in c.findtext('visible', '')
+                       and 'Property(rating.stars)' in c.findtext('visible', ''))
+            self.assertEqual(row.findtext('posy'), '210' if name == 'episodes' else '224')
+            badge = next(c for c in root.iter('control') if 'Property(content.rating)' in c.findtext('label', ''))
+            self.assertEqual(badge.get('type'), 'button')
+            self.assertEqual(badge.findtext('enable'), 'false')
+            self.assertEqual(badge.findtext('width'), 'auto')
+            self.assertEqual(badge.findtext('font'), 'font20')
+            self.assertEqual(badge.findtext('aligny'), 'top')
+            self.assertEqual(int(badge.findtext('posy')) + int(badge.findtext('textoffsety')), 0)
+
     def test_codec_pills_share_the_row_before_scrolling(self):
         for name, origin, source in [('pre_play', 52, 'Window.Property'),
                                      ('episodes', 60, 'Container(400).ListItem.Property')]:
@@ -187,7 +204,8 @@ class UnoThemeTest(unittest.TestCase):
             sizes = []
             for index, row in enumerate(c for c in group.findall('control') if c.find('visible') is not None):
                 width = int(row.findtext('width'))
-                self.assertEqual(origin + int(group.findtext('posx')) + width, 1920 - 85)
+                self.assertEqual(origin + int(group.findtext('posx')), 113)
+                self.assertEqual(row.findtext('align'), 'left')
                 probe = group.find("control[@id='{}']".format(7800 + index))
                 expected = []
                 if index:
@@ -215,7 +233,7 @@ class UnoThemeTest(unittest.TestCase):
                             self.assertEqual(measure.findtext(tag), background.findtext(tag))
                         self.assertEqual(measure.find('width').attrib, background.find('width').attrib)
                 sizes.append(limit)
-            self.assertEqual(width, 1722)
+            self.assertEqual(width, 1300)
             self.assertLessEqual(max(a - b for a, b in zip(sizes, sizes[1:])), width // 12 + 3)
             self.assertEqual(sizes[0], width)
             self.assertEqual(sorted(sizes, reverse=True), sizes)
@@ -240,19 +258,30 @@ class UnoThemeTest(unittest.TestCase):
                 self.assertTrue(menu.call_args.kwargs['menu'])
                 self.assertTrue(menu.call_args.args[1])
 
-    def test_episode_badge_and_number_are_scaled_down_together(self):
-        root = ET.fromstring(self.uno['episodes'])
-        carousel = root.find(".//control[@id='400']")
-        for layout in ('itemlayout', 'focusedlayout'):
-            badge = next(c for c in carousel.find(layout).iter('control')
-                         if c.findtext('visible') == '!String.IsEmpty(ListItem.Property(episode.number))')
-            number = badge.find("control[@type='label']")
-            self.assertEqual(number.findtext('label'), '$INFO[ListItem.Property(episode.number)]')
-            self.assertEqual(number.find('animation').get('end'), '80')
-            self.assertEqual(number.findtext('font'), 'font10')
-            self.assertEqual((number.findtext('width'), number.findtext('height')), ('48', '27'))
-            self.assertEqual(int(badge.findtext('posx')) + int(number.findtext('width')), 512)
-            self.assertEqual(number.findtext('height'), badge.findtext("control[@type='image']/height"))
+    def test_episode_badges_share_home_height_and_leave_room_for_long_numbers(self):
+        from lib.templating.context import TEMPLATE_CONTEXTS
+        from lib.templating.core import prepare_template_data
+
+        context = copy.deepcopy(TEMPLATE_CONTEXTS)
+        context['indicators']['START'] = {'INHERIT': 'modern'}
+        engine = make_engine(tempfile.mkdtemp(prefix='um4k-episode-badges-'))
+        engine.prepare_loader([engine.theme_dir('uno'), engine.template_dir])
+        xml = ET.fromstring(engine.compile('script-plex-episodes.xml.tpl', prepare_template_data('uno', context)))
+        for name in ('itemlayout', 'focusedlayout'):
+            tiles = xml.find(".//control[@id='400']").find(name)
+            badge = next(c for c in tiles.iter('control') if c.findtext('visible') == '!String.IsEmpty(ListItem.Property(episode.number))')
+            watched = next(c for c in tiles.iter('control') if c.findtext('texture', '').endswith('/badge-mask-tr.png')
+                           and c.find('texture').get('flipx') is None)
+            self.assertEqual((watched.findtext('width'), watched.findtext('height')), ('40', '32'))
+            self.assertEqual([g.findtext("control[@type='image']/width") for g in badge.findall('control')],
+                             [watched.findtext('width'), '50', '60', '96'])
+            for group in badge.findall('control'):
+                bg, number = group.findall('control')
+                self.assertEqual(bg.findtext('height'), watched.findtext('height'))
+                self.assertEqual(bg.findtext('colordiffuse'), watched.findtext('colordiffuse'))
+                self.assertEqual(bg.find('texture').get('flipx'), 'true')
+                self.assertEqual(number.findtext('label'), '$INFO[ListItem.Property(episode.number)]')
+                self.assertEqual(number.findtext('font'), 'font32_title')
 
     def test_movie_action_row_lines_up_with_its_focus_highlight(self):
         for name in ('pre_play', 'pre_play-wl'):

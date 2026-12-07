@@ -595,6 +595,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if self.closing:
             return
 
+        if self.hasSeasonTabs and not self.initialized:
+            if not self.hadUserInteraction and self.episodeListControl.getSelectedItem():
+                kodigui.waitForVisibility(self.EPISODE_LIST_ID, amount=2)
+                if not self.hadUserInteraction:
+                    self.setCondFocusId(self.EPISODE_LIST_ID)
+            return
+
         if not self.fromWatchlist:
             selected = self.episodeListControl.getSelectedItem()
             if selected:
@@ -853,7 +860,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             elif action == xbmcgui.ACTION_PREV_ITEM:
                 self.prev()
 
-            if action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT):
+            if (action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT)
+                    or (self.hasSeasonTabs and action == xbmcgui.ACTION_MOVE_UP)):
                 self.hadUserInteraction = True
 
             if action == xbmcgui.ACTION_MOVE_UP and controlID in (self.EPISODE_LIST_ID, self.SEASONS_LIST_ID):
@@ -1009,21 +1017,25 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                              update=update, do_focus=not update or not self.manuallySelectedSeason, seasons=seasons)
 
     def fillSeasonTabs(self, seasons, preserve_selection=False):
-        """The uno theme's season tabs: Show, then every season, this one marked and selected; none for a show of one
-        season."""
+        """Build the Show tab and season tabs, keeping the open season marked on refresh."""
+        if not seasons and getattr(self.season, 'TYPE', None) == 'season':
+            seasons = [self.season]
         items = []
-        selected = self.seasonsListControl.getSelectedItem() if preserve_selection else None
-        target = getattr(selected.dataSource, 'ratingKey', None) if selected else self.season.ratingKey
         current = 0
-        if len(seasons) > 1:
+        if seasons:
             items.append(kodigui.ManagedListItem(T(35058, 'Show')))
+            selected = self.seasonsListControl.getSelectedItem() if preserve_selection else None
+            # Plex can return the show itself as the episode's parent for a flattened single season.
+            active_key = seasons[0].ratingKey if len(seasons) == 1 else self.season.ratingKey
+            target = getattr(selected.dataSource, 'ratingKey', None) if selected else active_key
             for season in seasons:
                 mli = kodigui.ManagedListItem(season.title or '', data_source=season)
-                if season.ratingKey == self.season.ratingKey:
+                if season.ratingKey == active_key:
                     mli.setBoolProperty('current', True)
                 if season.ratingKey == target:
                     current = len(items)
                 items.append(mli)
+        windowutils.prepareSeasonTabPages(items)
         self.seasonsListControl.reset()
         self.seasonsListControl.addItems(items)
         if items:
@@ -1083,7 +1095,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             if not mli:
                 return
             season = mli.dataSource
-            if self.hasSeasonTabs and season is not None and season.ratingKey == self.season.ratingKey:
+            if self.hasSeasonTabs and season is not None and mli.getProperty('current'):
                 self.setCondFocusId(self.EPISODE_LIST_ID)
             elif self.fromWatchlist:
                 self.processCommand(opener.open(season if season is not None else self.show_,
@@ -1112,6 +1124,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 self.openItem(self.relatedListControl)
 
     def onFocus(self, controlID):
+        if self.hasSeasonTabs and windowutils.restoreActiveTabOnLeave(
+                self.seasonsListControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID):
+            self.manuallySelectedSeason = False
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
         # the uno theme's dim below the episodes (the episode row is this screen's own content)
@@ -1803,7 +1818,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         # mli.setProperty('related.header', 'Related Shows')
         mli.setProperty('year', video.year)
-        mli.setProperty('content.rating', video.contentRating.split('/', 1)[-1])
+        mli.setProperty('content.rating', util.classificationLabel(video.contentRating) if self.hasSeasonTabs else video.contentRating.split('/', 1)[-1])
         mli.setProperty('genre', self.genre)
         mli.setProperty('genres.short', self.shortGenres)
         # the show's edition, which Plex gives each episode too: the uno meta row's pill

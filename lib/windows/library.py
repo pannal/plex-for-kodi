@@ -807,6 +807,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        windowutils.restoreActiveTabOnLeave(self.tabList, self.TAB_LIST_ID, self._previousSidebarFocus, controlID)
         self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
 

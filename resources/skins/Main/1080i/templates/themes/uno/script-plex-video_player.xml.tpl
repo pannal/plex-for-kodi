@@ -2,18 +2,7 @@
 {% block header %}
 <control type="group">
     <visible>!String.IsEmpty(Window.Property(post.play))</visible>
-    <control type="label">
-        <right>175</right>
-        <posy>{{ vscale(30) }}</posy>
-        <width>125</width>
-        <height>{{ vscale(65) }}</height>
-        <font>font12</font>
-        <align>right</align>
-        <aligny>center</aligny>
-        <textcolor>FFFFFFFF</textcolor>
-        <label>$INFO[System.Time]</label>
-    </control>
-    {% include "includes/header_wordmark.xml.tpl" with wordmark_y=42 %}
+    {% include "includes/clock_and_wordmark.xml.tpl" %}
 </control>
 {% endblock header %}
 

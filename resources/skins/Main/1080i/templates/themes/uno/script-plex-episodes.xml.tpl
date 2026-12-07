@@ -60,26 +60,8 @@
         <posy>0</posy>
         <width>1920</width>
         <height>{{ vscale(600) }}</height>
-        <!-- Clearlogo/episode-title/metadata row: matches Recommended's own "focused hub item is an
-             episode" treatment exactly (script-plex-recommended.xml.tpl's hero overlay - gated there on
-             hero.type==episode, unconditional here since this screen only ever shows episodes). Ratings
-             row and summary below match Seasons'/Pre-play's own instead (script-plex-seasons.xml.tpl).
-             All of it lands at absolute x=113, matching the episode row/Roles/Extras below (see their
-             own comments) rather than Recommended's/Seasons' own raw x=112/115 - group 50's own posx=60
-             here + each control's own posx=53 reaches that column. Same idea on the y axis: group 50's
-             own posy (145) is 20 more than Seasons'/Pre-play's/Home's (125) - see its own comment for
-             why it isn't simply matched - so every posy below is each reference screen's own raw
-             value minus 20 to land at the same absolute y those screens reach with theirs. -->
+        <!-- The show title and clearLogo use their usual header slots below the season tabs. -->
         <control type="label">
-            <!-- font45_title, not font45; height=61, not the old 109 (on request, matching Artist's/
-                 Seasons' own title control - script-plex-artist.xml.tpl/script-plex-seasons.xml.tpl).
-                 posy=28, not the old -20: aligny=bottom anchors text to the box's own BOTTOM edge,
-                 so shrinking height by 48px (109-61) while leaving posy alone would have pulled the
-                 text up 48px and left dead space below it, between the new bottom edge and the
-                 metadata row underneath (tuned against the old 109-tall box's own bottom) - moving
-                 posy down by that same 48px (-20+48=28) keeps the bottom edge (and the text anchored
-                 to it) exactly where it was. width=660, not the old 616 (on request) - now matches
-                 the clearlogo/episode-title lines' own width below instead of being the odd one out. -->
             <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>53</posx>
             <posy>{{ vscale(28) }}</posy>
@@ -93,11 +75,6 @@
             <textcolor>FFFFFFFF</textcolor>
             <label>$INFO[Container(400).ListItem.Property(show.title)]</label>
         </control>
-        <!-- 660x98, not the old 1440x106: matches Recommended's own episode-variant clearlogo box exactly
-             (CLEAR_LOGO_DIM_EPISODE, library.py) - leaves room for the episode-title line below it,
-             replacing the old small always-on episode-name line that used to sit above the logo.
-             Excludes the season card on a skipChildren show (is.skip.children.card,
-             createSeasonCardItem()) - see the full-size variant below for why. -->
         <control type="image">
             <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>53</posx>
@@ -107,45 +84,11 @@
             <aspectratio align="left" aligny="bottom">keep</aspectratio>
             <texture background="true">$INFO[Window.Property(clear.logo)]</texture>
         </control>
-        <!-- Full-size clearlogo, matching Seasons' own CLEAR_LOGO_DIM exactly (722x162,
-             script-plex-seasons.xml.tpl) - on request, for the season card on a skipChildren show
-             specifically: that show has no real season layer (self.season is self.show_ - see
-             createSeasonCardItem()'s own comment), so the reduced clearlogo + "Season X" title line
-             below it (the normal treatment, still used for a real episode or a season card on an
-             ordinary multi-season show) read as a redundant, wrong caption under a clearlogo that
-             already names the show. This is exactly what the season page itself
-             (script-plex-seasons.xml.tpl) shows for that same show. -->
-        <!-- Episode title, sitting under the show's clearlogo - matches Recommended's own episode-variant
-             title label exactly (position, size, font, color). Same skipChildren-season-card exclusion
-             as the reduced clearlogo above - the full-size variant replaces this line entirely rather
-             than just growing underneath it. -->
+        <!-- Use the Home hero's episode-title width in both logo states. -->
         <control type="label">
-            <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>53</posx>
             <posy>{{ vscale(97) }}</posy>
-            <width>660</width>
-            <height>{{ vscale(51) }}</height>
-            <font>font32_title</font>
-            <align>left</align>
-            <aligny>top</aligny>
-            <scroll>true</scroll>
-            <scrollspeed>35</scrollspeed>
-            <textcolor>FFD2CCCE</textcolor>
-            <label>$INFO[Container(400).ListItem.Property(title)]</label>
-        </control>
-        <!-- No-logo fallback's own episode title - on request, this used to have no episode-name line
-             at all (only the show-title label above it), unlike the clearlogo variant. Same
-             posy/font/color/scroll as that variant's own copy above; width normalized to 660 (on
-             request), matching the clearlogo variant's own copy below instead of the two disagreeing.
-             Same skipChildren-season-card exclusion as the clearlogo variant's own subtitle line
-             above - that show has no real season identity to caption, so its season card should
-             read as a single title line only, matching how its title shows on the season page itself
-             (script-plex-seasons.xml.tpl) with no clearlogo either. -->
-        <control type="label">
-            <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
-            <posx>53</posx>
-            <posy>{{ vscale(97) }}</posy>
-            <width>660</width>
+            <width>1120</width>
             <height>{{ vscale(51) }}</height>
             <font>font32_title</font>
             <align>left</align>
@@ -171,17 +114,18 @@
             <posy>{{ vscale(155) }}</posy>
             <!-- 900, as includes/pp_meta_row.xml.tpl's -->
             <width>900</width>
-            <height>{{ vscale(30) }}</height>
+            <height>{{ vscale(32) }}</height>
             <align>left</align>
             <itemgap>0</itemgap>
             <orientation>horizontal</orientation>
             <usecontrolcoords>true</usecontrolcoords>
             <control type="grouplist">
                 <width>900</width>
-                <height>{{ vscale(30) }}</height>
+                <height>{{ vscale(32) }}</height>
                 <itemgap>23</itemgap>
                 <orientation>horizontal</orientation>
-                {% for prop in ('duration', 'date', 'genres.short', 'content.rating') %}
+                <usecontrolcoords>true</usecontrolcoords>
+                {% for prop in ('duration', 'date', 'genres.short') %}
                 <control type="label">
                     <visible>String.IsEmpty(Container(400).ListItem.Property(unavailable)) + !String.IsEmpty(Container(400).ListItem.Property({{ prop }}))</visible>
                     <width>auto</width>
@@ -193,6 +137,7 @@
                     <label>$INFO[Container(400).ListItem.Property({{ prop }})]</label>
                 </control>
                 {% endfor %}
+            {% include "includes/classification_badge.xml.tpl" with source="Container(400).ListItem.Property" %}
             </control>
             <!-- the edition pill (includes/pp_meta_row.xml.tpl's): a show's edition, which Plex gives its seasons
                  and episodes too -->
@@ -217,11 +162,13 @@
                 <enable>false</enable>
                 <visible>!String.IsEmpty(Container(400).ListItem.Property(remainingTime)) + String.IsEmpty(Container(400).ListItem.Property(unavailable))</visible>
                 <posx>23</posx>
+                <posy>{{ vscale(2) }}</posy>
                 <width>auto</width>
                 <height>{{ vscale(30) }}</height>
                 <font>font20</font>
                 <align>center</align>
                 <aligny>top</aligny>
+                <textoffsety>{{ vscale(-2) }}</textoffsety>
                 <focusedcolor>FFE5A00D</focusedcolor>
                 <textcolor>FFE5A00D</textcolor>
                 <disabledcolor>FFE5A00D</disabledcolor>
@@ -249,55 +196,11 @@
             </control>
         </control>
 
-        <control type="grouplist">
-            <visible>{% for i in range(1, 7) %}{% if i > 1 %}| {% endif %}!String.IsEmpty(Container(400).ListItem.Property(ratings.{{ i }})){% endfor %}| !String.IsEmpty(Container(400).ListItem.Property(rating.stars))</visible>
-            <posx>53</posx>
-            <posy>{{ vscale(199) }}</posy>
-            <width>708</width>
-            <height>{{ vscale(32) }}</height>
-            <align>left</align>
-            <itemgap>5</itemgap>
-            <orientation>horizontal</orientation>
-            <usecontrolcoords>true</usecontrolcoords>
-            {% for i in range(1, 7) %}
-            <control type="grouplist">
-                <visible>!String.IsEmpty(Container(400).ListItem.Property(ratings.{{ i }}))</visible>
-                <orientation>horizontal</orientation>
-                <itemgap>7</itemgap>
-                <width>145</width>
-                <height>{{ vscale(32) }}</height>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>1</posy>
-                    <width>40</width>
-                    <height>{{ vscale(30) }}</height>
-                    <texture fallback="script.plex/ratings/other/image.rating.png">$INFO[Container(400).ListItem.Property(ratings.{{ i }}.image)]</texture>
-                    <aspectratio align="right">keep</aspectratio>
-                </control>
-                <control type="label">
-                    <posy>1</posy>
-                    <width min="1" max="98">auto</width>
-                    <height>{{ vscale(30) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFD2CCCE</textcolor>
-                    <label>$INFO[Container(400).ListItem.Property(ratings.{{ i }})]</label>
-                </control>
-            </control>
-            {% endfor %}
-            <control type="image">
-                <visible>!String.IsEmpty(Container(400).ListItem.Property(rating.stars))</visible>
-                <posy>6</posy>
-                <width>134</width>
-                <height>{{ vscale(22) }}</height>
-                <texture>script.plex/stars/$INFO[Container(400).ListItem.Property(rating.stars)].png</texture>
-            </control>
-        </control>
+        {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=210 & ratings_id=7850 %}
 
         <control type="textbox">
-            <!-- Matches Seasons'/Pre-play's own summary box exactly (position, size, font, color) - was
-                 60,200,1080x152,font12,FFFFFFFF,no shadow. -->
+            <!-- Balance the synopsis between metadata and streams when the ratings row is empty. -->
+            <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
             <posx>53</posx>
             <posy>{{ vscale(257) }}</posy>
             <width>813</width>
@@ -310,29 +213,16 @@
             <autoscroll delay="2000" time="2000" repeat="10000">true</autoscroll>
             <label>$INFO[Container(400).ListItem.Property(summary)]</label>
         </control>
-        <!-- The pills have their own line above the episode row, from the hero's left edge to the right inset. -->
-        {% include "includes/media_info_pills.xml.tpl" with posx=53 & posy=425 & row_width=1722 & propref="Container(400).ListItem.Property" %}
+        <!-- Match the movie's stream row at screen x=113, y=510, below the synopsis. -->
+        {% include "includes/media_info_pills.xml.tpl" with posx=53 & posy=365 & row_width=1300 & align_left=True & propref="Container(400).ListItem.Property" %}
 
     </control>
 
     <!-- EPISODES -->
-    <!-- The episode row and its play button row are core to the episode being viewed, not supplementary info
-         like Roles/Reviews/Extras below (grouplist 60, which auto-stacks by height and doesn't reliably honor
-         a child's own posy as extra gap - a nested grouplist attempt here caused Roles to overlap the episode
-         row instead of stacking after it). A plain group has none of that ambiguity: children always render
-         at exactly the posx/posy they declare, same as the title/summary panel above. This group is a sibling
-         of grouplist 60 within group 50 (matching pre_play/seasons, where grouplist 60 is likewise nested
-         inside group 50 rather than being a top-level control) - posy is relative to group 50's own origin
-         (155), not the window. 463 again, back up from the 443 it was dropped to on the previous
-         request (see git history for the fuller back-and-forth before that): an unfocused card's own
-         art (this row's own posy 0 + fixedlist's 18 + itemlayout's own outer group posy 4) tops out at
-         absolute y=640 (155 + 463 + 0 + 18 + 4 = 640) again. The button row below has its own separate
-         posy (see its own comment) - this time deliberately moved the opposite way to compensate, so
-         it stays at the same absolute position it was already at rather than moving with this group.
-         grouplist 60 (Roles) below was, again, deliberately left where it was. -->
+    <!-- Keep the episode artwork and its actions together below the media info pills. -->
     <control type="group">
         <posx>0</posx>
-        <posy>{{ vscale(463) }}</posy>
+        <posy>{{ vscale(447) }}</posy>
         <width>1920</width>
         <!-- 452 = 307 (button row's own posy below, see its comment) + 145 (buttons) -->
         <height>{{ vscale(452) }}</height>
@@ -464,21 +354,7 @@
                                 <texture>script.plex/masks/ar16x9-mask.png</texture>
                                 <colordiffuse>0A333333</colordiffuse>
                             </control>
-                            <!-- Dims every non-focused thumbnail so the fixed-center item pops; itemlayout only
-                                 renders for items that aren't focused, so no HasFocus condition is needed here.
-                                 colordiffuse tints this same masked draw directly rather than stacking a second
-                                 independently-masked overlay control on top - two separate draws each using
-                                 ar16x9-mask.png's own anti-aliased rounded corners left a thin seam where the
-                                 overlay's edge alpha didn't quite reach 1.0 while the bright art beneath it
-                                 still did, showing as a sliver of full-brightness bleed-through on colorful
-                                 corners. One draw means one edge falloff, so there's nothing left to mismatch.
-                                 FF333333, not FF404040: colordiffuse multiplies this control's own rendered
-                                 color (art * mask), it doesn't composite a second layer over it - alpha must
-                                 stay FF (fully opaque) or the result blends toward whatever's behind the card
-                                 instead of staying solid. RGB 0x33 (20% brightness) raises the dim strength to
-                                 80% on request, up from the 75% (0x40, 25% brightness) it was dropped to on
-                                 an earlier request - see git history for the further-back 90%/0x19 figure
-                                 this was originally derived from. -->
+                            <!-- Tint unfocused episode art in its existing texture draw. -->
                             <control type="image">
                                 <posx>0</posx>
                                 <posy>0</posy>
@@ -486,7 +362,7 @@
                                 <height>{{ vscale(288) }}</height>
                                 <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
                                 <aspectratio scalediffuse="false">scale</aspectratio>
-                                <colordiffuse>FF333333</colordiffuse>
+                                <colordiffuse>FF525252</colordiffuse>
                             </control>
                             <!-- Inset pill, not the old flush-bottom bar: matches Recommended's/Seasons' own
                                  poster progress bar exactly (includes/hub_itemlayout_poster.xml.tpl, itself
@@ -521,7 +397,7 @@
                             </control>
                             {% include "includes/episode_number.xml.tpl" %}
                             <control type="group">
-                                {% include "includes/watched_indicator.xml.tpl" with xoff=464 & uw_size=26 & wbg_w=26 & wbg_h=27 & force_nowbg=True %}
+                                {% include "includes/watched_indicator.xml.tpl" with xoff=512 & wbg_w=40 & wbg_h=32 & check_size=20 %}
                             </control>
 
                             <control type="group">
@@ -568,14 +444,8 @@
                         <posx>5</posx>
                         <posy>{{ vscale(4) }}</posy>
                         <control type="group">
-                            <!-- 259,147 = 3 (border offset, the inner group's own unchanged posx below,
-                                 not this outer group's) + half the new art size (512/2, 288/2) - was
-                                 227.5,130 for the old 445x250 art, same formula. Zoom itself dropped from
-                                 110% to 104%, not just the art size - matches Extras'/Roles' own focus zoom
-                                 exactly, on request, so the focused-state footprint (and the gap it eats
-                                 into neighboring cards) matches those rows too, not just the resting size. -->
-                            <animation effect="zoom" start="100" end="104" time="100" center="259,{{ vscale(147) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="259,{{ vscale(147) }}" reversible="false">UnFocus</animation>
+                            <!-- Grow the card from its leading artwork edge. -->
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(147) }}" reversible="false">Focus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <!-- Neither shadow is gated on Control.HasFocus(400), as the itemlayout's
@@ -634,7 +504,7 @@
                                 </control>
                                 {% include "includes/episode_number.xml.tpl" %}
                                 <control type="group">
-                                    {% include "includes/watched_indicator.xml.tpl" with xoff=464 & uw_size=26 & wbg_w=26 & wbg_h=27 & force_nowbg=True %}
+                                    {% include "includes/watched_indicator.xml.tpl" with xoff=512 & wbg_w=40 & wbg_h=32 & check_size=20 %}
                                 </control>
 
                                 <control type="group">
@@ -674,9 +544,9 @@
                             </control>
                             <control type="image">
                                 <visible>Control.HasFocus(400)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0.5</posy>
-                                <width>518</width>
+                                <width>512</width>
                                 <height>{{ vscale(294) }}</height>
                                 <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
@@ -720,13 +590,8 @@
                          tag stays the harmless "usually right" fallback, Info being the actual first
                          child only when Play/Resume/Restart are all hidden, e.g. mid-load). -->
                     <defaultcontrol always="true">301</defaultcontrol>
-                    <!-- 63, not the old 22: same re-derivation as this block's own posy comment above,
-                         applied to x instead of y - old absolute glyph center-x was
-                         60(group 50's own posx)+22+76.4(play.png's opaque center, scaled into the old
-                         152-wide box)=158.4; the outer offset (60) cancels out of the equation, so the
-                         new posx is just 22+76.4-35.44(same glyph center, scaled into the new 70-wide
-                         box)=62.96 - still matching pre_play's own no-poster button row x position. -->
-                    <posx>63</posx>
+                    <!-- The focus pill begins 8 units inside the first icon cell. -->
+                    <posx>45</posx>
                     <posy>0</posy>
                     <width>1000</width>
                     <height>{{ vscale(200) }}</height>
@@ -819,9 +684,7 @@
                             onleft=309 & onright_cond="Control.IsVisible(305)" & onright=305 & onright_else=303
                         %}
                         {% include template with name="settings" & id=305 & overlay=True & visible="!String.IsEmpty(Window.Property(current_item.loaded)) + String.IsEmpty(Container(400).ListItem.Property(is.boundary))" %}
-                        {% include ol with id=3050 & visible="Control.HasFocus(305)" & name="settings" &
-                            string_id=35060 & label_width=190 & pill_width=252 & group_width=208 & onleft=305 & onright=303
-                        %}
+                        {% include "includes/media_settings_label.xml.tpl" with id=3050 & visible="Control.HasFocus(305)" & button_id=305 & onright=303 %}
                         <!-- Additional actions for the selected episode. -->
                         {% include template with name="more" & id=303 & overlay=True %}
                         {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="more" &
@@ -1105,8 +968,8 @@
                         <posx>5</posx>
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
-                            <animation effect="zoom" start="100" end="104" time="100" center="259,{{ vscale(147) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="259,{{ vscale(147) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(147) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(147) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -1194,9 +1057,9 @@
                                  matches Seasons'/Pre-play's own Extras row exactly. -->
                             <control type="image">
                                 <visible>Control.HasFocus(403)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>518</width>
+                                <width>512</width>
                                 <height>{{ vscale(294) }}</height>
                                 <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>
@@ -1378,8 +1241,8 @@
                         <posy>{{ vscale(61) }}</posy>
                         <control type="group">
                             <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
+                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(183) }}" reversible="false">Focus</animation>
+                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                             <posx>0</posx>
                             <posy>0</posy>
                             <control type="image">
@@ -1451,9 +1314,9 @@
                             </control>
                             <control type="image">
                                 <visible>Control.HasFocus(404)</visible>
-                                <posx>0</posx>
+                                <posx>3</posx>
                                 <posy>0</posy>
-                                <width>246</width>
+                                <width>240</width>
                                 <height>{{ vscale(366) }}</height>
                                 <texture>script.plex/masks/ring-mask-poster.png</texture>
                                 <colordiffuse>FFE9A20D</colordiffuse>

@@ -97,10 +97,29 @@ class SeasonTabsTest(UnoTestCase, KodiTestCase):
         self.assertEqual(win.seasonsListControl[2].getProperty('current'), '1')
         show.seasons.assert_called_once_with()
 
-    def test_one_season_no_tabs(self):
-        win = window()
-        win.fillSeasonTabs([win.season])
-        self.assertEqual(list(win.seasonsListControl), [])
+    def test_season_pages_include_overflow_directions_and_absolute_click_targets(self):
+        for count in (7, 8, 14, 19):
+            items = [kodigui.ManagedListItem(str(i)) for i in range(count)]
+            items[-1].setBoolProperty('current', True)
+            episodes.windowutils.prepareSeasonTabPages(items)
+            for index, item in enumerate(items):
+                slot = int(item.getProperty('tab.focus'))
+                start = index - slot
+                self.assertEqual(item.getProperty('tab.label.{}'.format(slot)), str(index))
+                self.assertEqual(item.getProperty('tab.index.{}'.format(slot)), str(index))
+                self.assertEqual(bool(item.getProperty('tab.before')), start > 0)
+                self.assertEqual(bool(item.getProperty('tab.after')), start + 7 < count)
+            self.assertEqual(items[-1].getProperty('tab.active'), '6')
+
+    def test_single_season_keeps_show_and_active_season_tabs(self):
+        for parent_key in ('1', 'show'):
+            win = window()
+            win.season = season(parent_key)
+            win.fillSeasonTabs([season('1')])
+            tabs = win.seasonsListControl
+            self.assertEqual([tab.getLabel() for tab in tabs], [T(35058, 'Show'), 'Season 1'])
+            self.assertIs(tabs.selected, tabs[1])
+            self.assertEqual(tabs[1].getProperty('current'), '1')
 
     def test_the_show_tab_opens_the_show(self):
         win = window()
@@ -127,6 +146,20 @@ class SummaryTest(KodiTestCase):
 
 
 class RowDimTest(KodiTestCase):
+    def test_fresh_episode_focus_uses_the_selected_card(self):
+        win = window()
+        win.closing = win.initialized = win.hadUserInteraction = False
+        win.hasSeasonTabs = True
+        win.episodeListControl = mock.Mock()
+        win.setCondFocusId = mock.Mock()
+        win.selectPlayButton()
+        win.setCondFocusId.assert_called_once_with(win.EPISODE_LIST_ID)
+        win.episodeListControl.selectItem.assert_not_called()
+        win.setCondFocusId.reset_mock()
+        win.hadUserInteraction = True
+        win.selectPlayButton()
+        win.setCondFocusId.assert_not_called()
+
     def test_returning_to_the_episode_header_clears_all_scroll_offsets(self):
         win = window()
         win.hasSeasonTabs = True

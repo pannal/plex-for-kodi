@@ -72,6 +72,37 @@ def hasControl(window, control_id):
     return True
 
 
+def prepareSeasonTabPages(items):
+    """Prepare the seven labels around each page once. Kodi can then wrap without animating the text."""
+    count = len(items)
+    labels = [item.getLabel() for item in items]
+    active = next((i for i, item in enumerate(items) if item.getProperty('current')), -1)
+    for index, item in enumerate(items):
+        start = min(index // 7 * 7, max(0, count - 7))
+        item.setProperty('tab.focus', str(index - start))
+        item.setProperty('tab.active', str(active - start))
+        item.setBoolProperty('tab.before', start > 0)
+        item.setBoolProperty('tab.after', start + 7 < count)
+        for slot, label in enumerate(labels[start:start + 7]):
+            item.setProperty('tab.label.{}'.format(slot), label)
+            item.setProperty('tab.index.{}'.format(slot), str(start + slot))
+
+
+def restoreActiveTabOnLeave(tabs, tab_id, previous, focus):
+    """Park the native cursor on the open tab when focus leaves the header."""
+    # The visible, auto-width mouse buttons mirror the native list (tab_layout.xml.tpl).
+    buttons = range(7400, 7407)
+    if tabs is None or (previous != tab_id and previous not in buttons) or focus == tab_id or focus in buttons:
+        return False
+    selected = tabs.getSelectedItem()
+    if selected is None or not selected.getProperty('current'):
+        for position, tab in enumerate(tabs):
+            if tab.getProperty('current'):
+                tabs.selectItem(position)
+                break
+    return True
+
+
 def setSidebarFocus(value):
     """script.plex.sidebar_focus, which the sidebar's rows read (includes/sidebar.xml.tpl): "list" while its list has
     focus, "other" while one of its buttons has, else empty. A global property, as a list row's controls have no window

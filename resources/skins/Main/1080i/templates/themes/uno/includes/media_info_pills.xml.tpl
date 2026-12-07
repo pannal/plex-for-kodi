@@ -22,7 +22,7 @@
         <width>{{ row_width }}</width>
         <height>{{ vscale(36) }}</height>
         <orientation>horizontal</orientation>
-        <align>right</align>
+        <align>{% if align_left %}left{% else %}right{% endif %}</align>
         <itemgap>15</itemgap>
         {% for prop, inset, icon in (('video.res', 12, ''), ('audio', 34, 'audio'), ('subtitles', 34, 'subtitle')) %}
         {% with padding = inset + 12 %}

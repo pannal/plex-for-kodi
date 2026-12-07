@@ -306,12 +306,17 @@ class HomePagingTest(KodiTestCase):
         with mock.patch.object(home.util, 'getSetting', return_value=False), mock.patch.object(
                 home.plexapp.util.INTERFACE, 'getRCBaseKey', return_value='server', create=True):
             win._showHub(row, index=0, identifier='movies')
-            self.assertEqual(len(control.items), 20)
+            self.assertEqual(len(control.items), 40)
             self.assertTrue(all(tile.getProperty('is.placeholder') for tile in control.items[10:]))
             control.selectItem(15)
-            row._totalSize = 24
-            win._showHub(row, hubitems=films[10:20], index=0, identifier='movies')
-            self.assertEqual(len(control.items), 24)
+            last_reserved = control.items[-1]
+            with mock.patch.object(type(control), 'addItems', autospec=True) as grow, \
+                    mock.patch.object(control.control, 'selectItem', wraps=control.control.selectItem) as reselect:
+                win._showHub(row, hubitems=films[10:20], index=0, identifier='movies')
+                grow.assert_not_called()
+                reselect.assert_not_called()
+            self.assertIs(control.items[-1], last_reserved)
+            self.assertEqual(len(control.items), 40)
             self.assertIs(control.getSelectedItem().dataSource, films[15])
             win.updateBackgroundFrom.assert_called_once_with(films[15])
             self.assertEqual(win._loadedHubSize(control), 20)

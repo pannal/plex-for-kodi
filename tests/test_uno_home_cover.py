@@ -34,19 +34,120 @@ class HubViewportTest(KodiTestCase):
                     self.assertEqual(cards[0].findtext('visible'), 'String.IsEmpty(ListItem.Property(is.end)) | '
                                      '!String.IsEmpty(ListItem.Property(is.placeholder))')
 
-    def test_clock_outline_is_only_used_for_unknown_contrast(self):
+    def test_bold_clock_uses_outline_only_for_unknown_solid_background(self):
         for theme in ('uno', 'uno-compact'):
             clocks = [c for c in render(theme, 'home').iter('control') if c.findtext('label') == '$INFO[System.Time]']
+            self.assertTrue(all(c.findtext('font') == 'font25_title' for c in clocks))
             edges = [c for c in clocks if (c.findtext('right'), c.findtext('posy')) != ('175', '30')]
             fallback = edges
             self.assertEqual(len(fallback), 4)
             self.assertTrue(all(c.findtext('textcolor') == 'FF000000' for c in fallback))
             for c in fallback:
-                self.assertIn('String.IsEqual(Window.Property(clock.ink),outline)', c.findtext('visible'))
+                self.assertIn('!String.IsEmpty(Window.Property(use_solid_background))', c.findtext('visible'))
                 self.assertIn('String.IsEmpty(Window.Property(clock.solid_ink))', c.findtext('visible'))
             plain = [c for c in clocks if c not in edges]
             self.assertEqual([c.findtext('textcolor') for c in plain], ['FF000000', 'FFFFFFFF'])
             self.assertTrue(all('String.IsEqual(Window.Property(clock.ink),black)' in c.findtext('visible') for c in plain))
+
+    def test_tabs_share_a_content_aligned_underline_across_screens(self):
+        for theme in ('uno', 'uno-compact'):
+            for window, tab_id in [('home', '320'), ('posters', '320'), ('seasons', '205'), ('episodes', '205')]:
+                with self.subTest(theme=theme, window=window):
+                    root = render(theme, window)
+                    tabs = root.find(".//control[@id='{}']".format(tab_id))
+                    self.assertEqual(tabs.findtext('orientation'), 'horizontal')
+                    if tab_id == '205':
+                        self.assertEqual(tabs.findtext('scrolltime'), '1')
+                        strip = next(c for c in root.iter('control') if c.get('type') == 'grouplist' and c.findtext('visible') == 'Control.IsVisible(205)')
+                        children = strip.findall('control')
+                        self.assertEqual(strip.findtext('posx'), '113')
+                        self.assertEqual(strip.findtext('itemgap'), '28')
+                        for arrow, prop in ((children[0], 'tab.before'), (children[-1], 'tab.after')):
+                            self.assertIn(prop, arrow.findtext('visible'))
+                            self.assertEqual(arrow.findtext('width'), '14')
+                        for slot, cell in enumerate(children[1:-1]):
+                            target = cell.find("control[@type='button']")
+                            label = cell.find(".//control[@type='label']")
+                            self.assertEqual(target.findtext('label'), label.findtext('label'))
+                            self.assertIn('tab.label.{}'.format(slot), label.findtext('label'))
+                    for direction in ('onleft', 'onright'):
+                        self.assertEqual([a.text for a in tabs.findall(direction)], [tab_id])
+                    self.assertEqual(int(tabs.findtext('width')) // 100, 4 if tab_id == '320' else 7)
+                    buttons = [c for c in root.iter('control') if c.get('id', '').isdigit()
+                               and 7400 <= int(c.get('id')) < 7407]
+                    self.assertEqual(len(buttons), 4 if tab_id == '320' else 7)
+                    for i, button in enumerate(buttons):
+                        self.assertEqual(button.findtext('width'), 'auto')
+                        target = '$INFO[Container(205).ListItem.Property(tab.index.{})],absolute'.format(i) if tab_id == '205' else str(i)
+                        self.assertEqual(button.findtext('onclick'), 'SetFocus({},{})'.format(tab_id, target))
+                        slot = next(c for c in root.iter('control') if button in list(c))
+                        layers = slot.find("control[@type='group']").findall('control')
+                        self.assertEqual(len(layers), 4)
+                        self.assertFalse(any(c.find('visible') is not None for c in layers))
+                        self.assertIsNone(layers[0].find('animation'))
+                        self.assertTrue(layers[1].findtext('control/texturenofocus').endswith('tab-selected.png'))
+                        self.assertTrue(layers[2].findtext('control/texturenofocus').endswith('tab-hover.png'))
+                        self.assertEqual(layers[3].find('control/texturenofocus').get('colordiffuse'), 'FFFFCD60')
+
+    def test_episode_title_summary_and_art_spacing(self):
+        for theme in ('uno', 'uno-compact'):
+            root = render(theme, 'episodes')
+            labels = {c.findtext('label'): c for c in root.iter('control')}
+            title = labels['$INFO[Container(400).ListItem.Property(title)]']
+            self.assertEqual((title.findtext('width'), title.findtext('scroll')), ('1120', 'true'))
+            show = labels['$INFO[Container(400).ListItem.Property(show.title)]']
+            logo = next(c for c in root.iter('control') if c.findtext('texture') == '$INFO[Window.Property(clear.logo)]')
+            self.assertEqual((show.findtext('posy'), logo.findtext('posy')), ('28', '-20'))
+            self.assertEqual(logo.find('aspectratio').get('aligny'), 'bottom')
+            self.assertEqual(title.findtext('posy'), '97')
+            summary = labels['$INFO[Container(400).ListItem.Property(summary)]']
+            self.assertIsNotNone(root.find(".//control[@id='7850']"))
+            self.assertIsNotNone(summary.find("animation[@condition='!Control.IsVisible(7850)']"))
+            row = next(c for c in root.iter('control') if c.find("control[@id='500']") is not None)
+            self.assertEqual(row.findtext('posy'), '447')
+
+    def test_detail_action_pills_align_with_the_content_column(self):
+        for theme in ('uno', 'uno-compact'):
+            for window in ('episodes', 'seasons', 'pre_play', 'pre_play-wl'):
+                root = render(theme, window)
+                row = root.find(".//control[@id='300']")
+                origin = int(root.find(".//control[@id='50']/posx").text)
+                self.assertEqual(origin + int(row.findtext('posx')) + 8, 113)
+                if window == 'seasons':
+                    self.assertIsNone(root.find(".//control[@id='350']"))
+                    self.assertFalse(any(n.text == '350' for c in root.iter('control') for n in c if n.tag.startswith('on')))
+                    self.assertTrue(any(c.findtext('label') == '$INFO[Window.Property(summary)]' for c in root.iter('control')))
+
+    def test_movie_hero_spacing_applies_only_with_a_clear_logo(self):
+        for theme in ('uno', 'uno-compact'):
+            for window in ('pre_play', 'pre_play-wl'):
+                root = render(theme, window)
+                logo = next(c for c in root.iter('control') if c.findtext('texture') == '$INFO[Window.Property(clear.logo)]')
+                title = next(c for c in root.iter('control') if c.findtext('visible') == 'String.IsEmpty(Window.Property(clear.logo))'
+                             and c.get('type') == 'label')
+                self.assertEqual(logo.find('aspectratio').get('aligny'), 'bottom')
+                self.assertEqual((logo.findtext('posy'), title.findtext('posy')), ('0', '0'))
+                meta = next(c for c in root.iter('control') if c.get('type') == 'grouplist' and c.findtext('width') == '900'
+                            and c.find('usecontrolcoords') is not None)
+                self.assertEqual(meta.findtext('posy'), '175')
+                offset = meta.find('animation')
+                self.assertEqual((offset.get('end'), offset.get('condition')), ('0,5', '!String.IsEmpty(Window.Property(clear.logo))'))
+
+    def test_detail_row_focus_keeps_the_leading_artwork_edge(self):
+        for theme in ('uno', 'uno-compact'):
+            for window in ('episodes', 'seasons', 'pre_play', 'artist'):
+                root = render(theme, window)
+                layouts = [layout for row in root.iter('control') if row.get('type') == 'fixedlist'
+                           and 400 <= int(row.get('id', 0)) < 500 for layout in row.findall('focusedlayout')]
+                rings = [control for layout in layouts for control in layout.iter('control')
+                         if any(mask in control.findtext('texture', '') for mask in ('ring-mask-ar16x9', 'ring-mask-poster', 'ring-mask-square', 'role-selected-thin'))]
+                self.assertTrue(rings, (theme, window))
+                for ring in rings:
+                    self.assertEqual(ring.findtext('posx'), '3', (window, ring.findtext('texture')))
+                for layout in layouts:
+                    for animation in layout.iter('animation'):
+                        if animation.get('effect') == 'zoom' and animation.get('end') == '104':
+                            self.assertEqual(animation.get('center').split(',')[0], '3', window)
 
     def test_rows_use_the_hero_baseline_without_a_clipping_parent(self):
         for theme, anchor in [('uno', 486), ('uno-compact', 396)]:

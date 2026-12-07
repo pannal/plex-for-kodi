@@ -86,12 +86,14 @@ class SidebarHomePreviewTest(KodiTestCase):
         self.win.lastSection = home.home_section
         self.win.lastHubs = home.home_section.key
         self.win.cancelSectionChange = mock.Mock()
+        self.win.setFocusId = mock.Mock()
         self.win.sectionList = mock.Mock()
         self.win.sectionList.getSelectedItem.return_value.dataSource = home.home_section
         self.win.storeLastBG = mock.Mock()
         self.win.props.update({'hub.focus': '2', 'title': 'Old movie', 'background': 'Old art'})
         self.first = movie(title='First movie')
         self.row = mock.MagicMock()
+        self.row.controlID = 401
         self.row.__getitem__.return_value.dataSource = self.first
         self.win.hubControls = [[], self.row]
 
@@ -117,25 +119,45 @@ class SidebarHomePreviewTest(KodiTestCase):
         with mock.patch.object(self.win, 'setProperty') as write:
             self.win._setHeaderInk(('white', 'black', '52000000'))
             self.win._setHeaderInk(('white', 'black', '52000000'))
-        write.assert_called_once_with('header.tint', '52000000')
+        self.assertEqual(write.call_args_list, [mock.call('header.tint.texture', '52000000'),
+                                               mock.call('header.tint', '52000000')])
 
-    def test_selecting_home_updates_its_hero_before_entering_a_row(self):
-        self.assertPreview(self.win.sectionClicked)
+    def test_ok_on_open_home_leaves_the_sidebar_for_the_previewed_row(self):
+        self.win._ignoreInput = self.win.movingSection = False
+        self.assertPreview(lambda: self.win.onClick(self.win.SECTION_LIST_ID))
+        self.win.setFocusId.assert_called_once_with(401)
 
     def test_highlighting_the_active_home_entry_updates_the_preview(self):
         self.assertPreview(self.win.checkSectionItem)
+        self.win.setFocusId.assert_not_called()
 
     def test_selecting_home_before_its_debounce_finishes_loads_home_rows_first(self):
         self.win.lastSection = mock.Mock()
         self.win.hubControls = []
         self.win.showHubs = lambda section: self.win.hubControls.append(self.row)
         self.assertPreview(self.win.sectionClicked)
+        self.win.setFocusId.assert_called_once_with(401)
+
+    def test_home_ok_cancels_a_library_preview_already_claimed_by_the_worker(self):
+        win = self.win
+        win._sectionChangeLock = threading.Lock()
+        win.cancelSectionChange = home.HomeWindow.cancelSectionChange.__get__(win)
+        win.sectionChangeTimeout = 1.0
+        old_item = SimpleNamespace(dataSource=SimpleNamespace(key="movies"))
+        win._sectionReallyChanged = mock.Mock()
+        self.assertPreview(win.sectionClicked)
+        win.sectionList.getSelectedItem.return_value = old_item
+        win._applySidebarPreview(old_item, 1.0)
+        win._sectionReallyChanged.assert_not_called()
+        self.assertIsNone(win.sectionChangeTimeout)
+        win.setFocusId.assert_called_once_with(401)
 
     def test_empty_home_hides_previous_metadata_until_its_rows_arrive(self):
         self.win.hubControls = [[]]
         self.win.sectionClicked()
         self.assertEqual(self.win.props['no_hero_art'], '1')
         self.assertFalse(self.win.backgroundSet)
+        self.win.setFocusId.assert_not_called()
 
     def test_classic_home_click_keeps_its_existing_selection(self):
         self.win.hasRail = False
@@ -296,6 +318,7 @@ class SidebarScrollTest(KodiTestCase):
 
     def test_a_second_move_restarts_the_debounce_and_opens_only_the_latest_section(self):
         win = window()
+        win.lock = threading.RLock()
         win._shuttingDown = win._closing = False
         win.tasks = []
         win.sectionChangeThread = None
@@ -414,6 +437,7 @@ class RailTest(KodiTestCase):
         win.checkSectionItem = mock.Mock()
         win.onFocus(control_id)
 
+    @mock.patch('lib.windows.windowutils._SIDEBAR_FOCUS', [''])
     def test_focus_is_told_to_the_rail_rows(self):
         win = window()
         for control_id, expected in ((101, 'list'), (202, 'other'), (203, 'other'), (400, '')):
