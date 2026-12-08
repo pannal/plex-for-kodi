@@ -207,13 +207,88 @@ class EpisodesPaginator(pagination.MCLPaginator):
                 self.control.selectItem(items.index(self._currentEpisode) + (1 if more_left else 0))
 
 
+class ContinuousEpisodesPaginator(pagination.ContinuousRowMixin, EpisodesPaginator):
+    initialPageSize = EpisodesPaginator.initialPageSize
+    PREFETCH_DISTANCE = initialPageSize
+
+    @property
+    def initialPage(self):
+        episode = self.parentWindow.episode
+        if not episode or not self.leafCount:
+            return super(ContinuousEpisodesPaginator, self).initialPage
+        self.setEpisode(episode)
+        size = self.initialPageSize * 2
+        number = int(episode.index or 1)
+        last = (self.leafCount - 1) // size
+        page = min(last, max(0, number - 1) // size)
+        low, high = 0, last
+        checked = set()
+        remaining = iter(range(last + 1))
+        # Episode numbers can have gaps. Probe sorted seasons by number, then search any
+        # remaining pages for providers with a custom order. Keep only one response at a time.
+        for _ in range(last + 1):
+            checked.add(page)
+            start = page * size
+            rows = self.getData(start, size) or []
+            if episode in rows:
+                absolute = start + rows.index(episode)
+                self.offset = max(0, min(absolute - self.initialPageSize // 2, self.leafCount - self.initialPageSize))
+                if start <= self.offset and self.offset + self.initialPageSize <= start + len(rows):
+                    first = self.offset - start
+                    return rows[first:first + self.initialPageSize]
+                return self.getData(self.offset, self.initialPageSize)
+            if rows and number < int(rows[0].index or 0):
+                high = page - 1
+            elif rows and number > int(rows[-1].index or 0):
+                low = page + 1
+            else:
+                low, high = 1, 0
+            page = (low + high) // 2
+            if low > high or page in checked:
+                page = next((p for p in remaining if p not in checked), None)
+                if page is None:
+                    break
+        self.offset = 0
+        return self.getData(0, self.initialPageSize)
+
+    def preparePage(self, cards):
+        # Enrich detached cards together. Opening the row keeps its existing selected-item priority.
+        def apply(task, episodes, set_item_info=False):
+            for card in cards:
+                self.parentWindow._reloadItem(card)
+        if cards:
+            EpisodesReloadTask().setup([(card.dataSource, False) for card in cards], apply).run()
+
+    def wrap(self, mli, last_mli, action):
+        if self._pendingPage is not None or mli is not last_mli:
+            return
+        pos = self.control.getSelectedPos()
+        end = self.offset + self._currentAmount
+        if action == xbmcgui.ACTION_MOVE_RIGHT and end == self.leafCount and pos == self._currentAmount - 1:
+            target = 0
+        elif action == xbmcgui.ACTION_MOVE_LEFT and self.offset == 0 and pos == 0:
+            target = self.leafCount - 1
+        else:
+            return
+        if self.offset <= target < end:
+            self.control.selectItem(target - self.offset)
+            return
+        offset = max(0, target - self.pageSize + 1)
+        data = self.getData(offset, self.pageSize)
+        if not data:
+            return
+        self.offset = offset
+        items = self.populate(data)
+        self.control.selectItem(target - self.offset)
+        return items
+
+
 class RelatedPaginator(pagination.BaseRelatedPaginator):
     def getData(self, offset, amount):
         return self.parentWindow.show_.getRelated(offset=offset, limit=amount)
 
 
-# The Modern (2027) theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
-class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+class RelatedRowPaginator(pagination.ContinuousRowMixin, RelatedPaginator):
     pass
 
 
@@ -588,6 +663,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not self.hadUserInteraction and select_play_button:
             self.selectPlayButton()
         self.initialized = True
+        if isinstance(self.episodesPaginator, ContinuousEpisodesPaginator):
+            self.episodesPaginator.prefetch()
 
     def selectPlayButton(self):
         """Where a season opens, once its selected episode has loaded: Play, or the Modern (2027) theme's episode list (its
@@ -644,12 +721,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         (self.season or self.show_).reload(checkFiles=1, **VIDEO_RELOAD_KW)
 
         if not self.episodesPaginator:
-            self.episodesPaginator = EpisodesPaginator(self.episodeListControl,
-                                                       leaf_count=int(self.season.leafCount) if self.season else 0,
-                                                       parent_window=self)
+            cls = ContinuousEpisodesPaginator if pagination.continuousRows(self.fromWatchlist) else EpisodesPaginator
+            self.episodesPaginator = cls(self.episodeListControl,
+                                         leaf_count=int(self.season.leafCount) if self.season else 0,
+                                         parent_window=self)
 
         if not self.relatedPaginator:
-            cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+            cls = RelatedRowPaginator if pagination.continuousRows(self.fromWatchlist) else RelatedPaginator
             self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.show_.relatedCount),
                                         parent_window=self)
 
@@ -1115,13 +1193,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            if pagination.isMoreSelected(self.relatedListControl):
-                # its whole list in the poster grid (RelatedRowPaginator)
-                from . import see_more
-                see_more.openRowGrid(self, self.show_.server, self.show_.relatedKey(),
-                                     self.getProperty('related.header'), self.relatedListControl)
-            else:
-                self.openItem(self.relatedListControl)
+            self.openItem(self.relatedListControl)
 
     def onFocus(self, controlID):
         if self.hasSeasonTabs and windowutils.restoreActiveTabOnLeave(
@@ -1654,12 +1726,15 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def checkForHeaderFocus(self, action, initial=False):
         # don't continue if we're still waiting for tasks
-        if self.tasks or not self.episodesPaginator:
+        continuous = isinstance(self.episodesPaginator, ContinuousEpisodesPaginator)
+        if continuous and not initial and action in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT):
+            self.episodesPaginator.prefetch()
+        if not self.episodesPaginator or (self.tasks and not (continuous and self.initialized)):
             if self.tasks and not initial:
                 util.DEBUG_LOG("Episodes: Moving too fast through paginator, throttling.")
             return
 
-        if self.episodesPaginator.boundaryHit:
+        if not continuous and self.episodesPaginator.boundaryHit:
             items = self.episodesPaginator.paginate()
             self.reloadItems(items)
             return True
@@ -2072,7 +2147,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         for ep, with_progress in episodes:
             # todo: implement hashmap over datasource:mli?
             mli = self.episodeListControl.getListItemByDataSource(ep)
-            self._reloadItem(mli, with_progress=with_progress, set_item_info=set_item_info)
+            if mli is not None:
+                self._reloadItem(mli, with_progress=with_progress, set_item_info=set_item_info)
         try:
             task.episodes = None
             self.tasks.remove(task)
