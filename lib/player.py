@@ -15,6 +15,7 @@ from kodi_six import xbmcgui
 from iso639 import languages
 from . import backgroundthread
 from . import kodijsonrpc
+from .external_subtitle import ExternalSubtitleSelection
 from . import p3i_detector
 from . import colors
 from .windows import seekdialog, windowutils, blackoutdialog
@@ -409,6 +410,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.blackoutDialog = None
         self.blackoutShown = False
         self._blackoutLock = threading.Lock()
+        self._subtitleLock = threading.RLock()
         self.skipFixForNextSeek = False
         self.reportedSeekPlayerTime = None
         self.pausedForSeek = False
@@ -419,6 +421,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.reset()
 
     def reset(self):
+        self._pendingExternalSubtitle = None
         finishVideoStartup(self._videoStartup)
         with self._blackoutLock:
             if self.blackoutDialog:
@@ -461,6 +464,7 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def setup(self, duration, meta, offset, bif_url, title='', title2='', seeking=NO_SEEK, chapters=None,
               is_mapped=False):
+        self._pendingExternalSubtitle = None
         # Reset only cancels under the startup lock; native dismissal belongs
         # here, before capturing the next playback's volume and dialog.
         self._dismiss_blackout()
@@ -1146,6 +1150,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         if (self.seeking not in (self.SEEK_IN_PROGRESS, self.SEEK_REWIND, self.SEEK_PLAYLIST)
                 or self.stoppedManually or self.endedManually):
             self._dismiss_blackout(startup=startup)
@@ -1199,6 +1204,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         self._dismiss_blackout(startup=startup)
         if self.player.handler is not self or not startupCurrent(self, startup):
             return
@@ -1799,6 +1805,11 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def setSubtitles(self, do_sleep=True, honor_forced_subtitles_override=True, honor_deselect_subtitles=True,
                      ref="_current_subtitle_idx"):
+        with self._subtitleLock:
+            self._pendingExternalSubtitle = None
+            self._setSubtitles(do_sleep, honor_forced_subtitles_override, honor_deselect_subtitles, ref)
+
+    def _setSubtitles(self, do_sleep, honor_forced_subtitles_override, honor_deselect_subtitles, ref):
         util.DEBUG_LOG("SeekHandler: setSubtitles")
         if not self.player.video:
             util.LOG("Warning: SetSubtitles: no player.video object available")
@@ -1832,10 +1843,13 @@ class SeekPlayerHandler(BasePlayerHandler):
                         path = session.external_subtitle_url(subs.index.asInt())
             if self.isDirectPlay:
                 if path:
-                    self.player.showSubtitles(False)
                     util.DEBUG_LOG('Setting subtitle path: {0} ({1})', plexnetUtil.cleanToken(path), subs)
+                    request = ExternalSubtitleSelection(path, self.playbackID)
+                    if request.playbackID != self.playbackID:
+                        return
+                    self.player.showSubtitles(False)
                     self.player.setSubtitles(path)
-                    self.player.showSubtitles(True)
+                    self._pendingExternalSubtitle = request
                     self._lastSetEmbeddedSubIdx = None
 
                 else:
@@ -1862,6 +1876,31 @@ class SeekPlayerHandler(BasePlayerHandler):
         else:
             self.player.showSubtitles(False)
             self._lastSetEmbeddedSubIdx = None
+
+    def confirmExternalSubtitle(self, request):
+        state = request.read()
+        with self._subtitleLock:
+            if request is not self._pendingExternalSubtitle:
+                return
+            if (self.player.handler is not self or request.playbackID != self.playbackID
+                    or self.ended or not self.player.isPlayingVideo()):
+                self._pendingExternalSubtitle = None
+                return
+            action, index = request.observe(state)
+            if action == 'select':
+                # The Python setSubtitleStream binding also enables visibility.
+                # JSON-RPC can select the file while the visibility check is pending.
+                try:
+                    kodijsonrpc.rpc.Player.SetSubtitle(playerid=request.playerId, subtitle=index, enable=False)
+                except (kodijsonrpc.JSONRPCMethod.Exception, RuntimeError, ValueError):
+                    util.DEBUG_LOG('Kodi could not reselect external subtitle {}'.format(index))
+            elif action:
+                self._pendingExternalSubtitle = None
+                if action == 'show':
+                    self.player.showSubtitles(True)
+                elif action == 'timeout':
+                    current = (state or {}).get('currentsubtitle') or {}
+                    util.DEBUG_LOG('External subtitle confirmation timed out (Kodi index: {})'.format(current.get('index')))
 
     def _audioSwitchStallCheck(self):
         """Detect AMLogic codec stall after an audio track switch.
@@ -2029,6 +2068,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         # we might've crashed, make sure we set a correct volume again
         self._dismiss_blackout(startup=startup)
         if self.player.handler is not self or not startupCurrent(self, startup):
@@ -3781,6 +3821,11 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
             util.MONITOR.waitForAbort(0.1)
             if util.MONITOR.abortRequested() or self._closed:
                 break
+
+            handler = self.handler
+            request = getattr(handler, '_pendingExternalSubtitle', None)
+            if request is not None:
+                handler.confirmExternalSubtitle(request)
 
             if xbmc.getCondVisibility('Window.IsActive(videoosd)'):
                 if not self.hasOSD:
