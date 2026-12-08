@@ -857,6 +857,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         util.setGlobalBoolProperty('off.sections', '')
 
+    def _onInit(self):
+        if self._heroWritten is not None:
+            with self._heroLogoLock:
+                self._heroWritten.pop('no_hero_art', None)
+        super(HomeWindow, self)._onInit()
+
     def onFirstInit(self):
         # Migrate existing CE_VS10 users: inject video_show_vs10 into saved button list
         # if it was saved before the VS10 feature existed
@@ -3202,15 +3208,19 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             ('remainingTime', remaining),
         )
         with self._heroLogoLock:
-            if self._heroWritten is None:
-                self._heroWritten = {}
             for key, value in props:
                 self._writeHeroProperty(key, value)
 
             self._writeHeroProperty('clear.logo', self._heroLogoFor(ds))
-            self.setBoolProperty('no_hero_art', False)
+            self._writeHeroProperty('no_hero_art', '')
+
+    def _hideHero(self):
+        with self._heroLogoLock:
+            self._writeHeroProperty('no_hero_art', '1')
 
     def _writeHeroProperty(self, key, value):
+        if self._heroWritten is None:
+            self._heroWritten = {}
         if self._heroWritten.get(key) != value:
             self.setProperty(key, value)
             self._heroWritten[key] = value
@@ -4312,51 +4322,50 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     def checkHubItem(self, controlID, action=None):
         control = self.hubControls[controlID - 400]
-        mli = control.getSelectedItem()
-        is_valid_mli = mli and mli.getProperty('is.end') != '1'
-        is_last_item = is_valid_mli and control.isLastItem(mli)
-
         if action:
             self._anyItemAction = True
 
+        pos = control.getSelectedPos()
         if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
             if self.hasRail and util.getSetting('hubs_round_robin', False):
                 self.setFocusId(self.SECTION_LIST_ID)
                 return
-            pos = control.getSelectedPos()
             if pos is not None and pos > 0:
                 control.selectItem(0)
                 self.updateBackgroundFrom(control[0].dataSource)
                 return
             return True
 
+        mli = control.getItemByPos(pos) if pos is not None else None
+        is_valid_mli = mli and mli.getProperty('is.end') != '1'
         if (util.addonSettings.dynamicBackgrounds or self.hasHero) and is_valid_mli:
             self.updateBackgroundFrom(mli.dataSource)
             if self._headerArt is not None:
-                self._prepareHeaderNeighbours(control, control.getSelectedPos())
+                self._prepareHeaderNeighbours(control, pos)
 
         if self.hasRail and is_valid_mli and action == xbmcgui.ACTION_MOVE_RIGHT:
-            self._prefetchVisibleHub(control, control.getSelectedPos())
+            self._prefetchVisibleHub(control, pos)
 
         if not mli or not mli.getProperty('is.end') or mli.getProperty('is.updating') == '1':
             # round robining
             if mli and util.getSetting("hubs_round_robin", False):
-                mlipos = control.getManagedItemPosition(mli)
+                if pos >= len(control.items) or control.items[pos] is not mli:
+                    return  # A refresh replaced the focused tile while updating its art.
 
                 # in order to not round-robin when the next chunk is loading, implement our own cheap round-robining
                 # by storing the last selected item of the current control. if we've seen it twice, we need to wrap
                 # around
-                if not mli.getProperty('is.end') and is_last_item and action == xbmcgui.ACTION_MOVE_RIGHT:
-                    if (controlID, mlipos) == self._lastSelectedItem:
+                if not mli.getProperty('is.end') and pos == len(control.items) - 1 and action == xbmcgui.ACTION_MOVE_RIGHT:
+                    if (controlID, pos) == self._lastSelectedItem:
                         control.selectItem(0)
                         self._lastSelectedItem = (controlID, 0)
                         self.updateBackgroundFrom(control[0].dataSource)
                         return
-                elif (action == xbmcgui.ACTION_MOVE_LEFT and mlipos == 0
-                      and (controlID, mlipos) == self._lastSelectedItem):
+                elif (action == xbmcgui.ACTION_MOVE_LEFT and pos == 0
+                      and (controlID, pos) == self._lastSelectedItem):
                     self.wrapHubLeft(controlID, control)
                     return
-                self._lastSelectedItem = (controlID, mlipos)
+                self._lastSelectedItem = (controlID, pos)
             return
 
         self._loadHubPage(control, control.items[-1] if self.hasRail else mli)
@@ -4523,7 +4532,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.backgroundSet = False
             if self.hasHero:
                 # the last section's item stays hidden until this one's first hub is in
-                self.setBoolProperty('no_hero_art', True)
+                self._hideHero()
 
             util.DEBUG_LOG('Section changed ({0}): {1}', section.key, repr(section.title))
             self.lastSection = section
@@ -5674,7 +5683,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setHubFocus('')
             self.backgroundSet = False
             if switch_section:
-                self.setBoolProperty('no_hero_art', True)
+                self._hideHero()
                 self.lastSection = home_section
                 self.showHubs(home_section)
             for control in self.hubControls:
@@ -5683,7 +5692,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self._lastSelectedItem = None
                     self.backgroundSet = self.updateBackgroundFrom(control[0].dataSource)
                     return control
-            self.setBoolProperty('no_hero_art', True)
+            self._hideHero()
 
     def sectionClicked(self):
         item = self.sectionList.getSelectedItem()

@@ -219,7 +219,23 @@ class HeroTest(KodiTestCase):
         self.assertIn('summary', writes)
         del writes[:]
         win.setHeroInfo(movie(title='Ronin', year=V('1998')))
-        self.assertEqual(writes, ['title', 'date', 'no_hero_art'])
+        self.assertEqual(writes, ['title', 'date'])
+
+    def test_hero_visibility_follows_sidebar_and_window_reinitialization(self):
+        win = window()
+        win.hubControls = []
+        win.lock = threading.RLock()
+        with mock.patch.object(win, 'setProperty', wraps=win.setProperty) as write:
+            win.previewHomeFromSidebar(False)
+            win.previewHomeFromSidebar(False)
+            win.setHeroInfo(movie())
+            win.setHeroInfo(movie())
+            with mock.patch.object(kodigui.BaseWindow, '_onInit'):
+                win._onInit()
+            win.setHeroInfo(movie())
+            win.previewHomeFromSidebar(False)
+        values = [value for (key, value), _ in write.call_args_list if key == 'no_hero_art']
+        self.assertEqual(values, ['1', '', '', '1'])
 
     def test_a_long_summary_is_cut_to_the_box(self):
         win = window()
@@ -356,8 +372,10 @@ class HubWrapNavigationTest(KodiTestCase):
         self.win.setFocusId = mock.Mock()
         self.row = mock.MagicMock()
         self.row.__len__.return_value = 4
-        self.row.getSelectedItem.return_value.getProperty.return_value = ''
-        self.row.getManagedItemPosition.return_value = 0
+        self.row.items = [mock.Mock() for _ in range(4)]
+        self.row.items[0].getProperty.return_value = ''
+        self.row.getSelectedPos.return_value = 0
+        self.row.getItemByPos.side_effect = self.row.items.__getitem__
         self.row.dataSource.more.asInt.return_value = 0
         self.win.hubControls = [self.row]
         self.win._lastSelectedItem = (400, 0)

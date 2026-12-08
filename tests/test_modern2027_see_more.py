@@ -211,6 +211,8 @@ class HomePagingTest(KodiTestCase):
         pill = win.createHubEndItem()
         control = mock.Mock()
         control.getSelectedItem.return_value = pill
+        control.getSelectedPos.return_value = 0
+        control.getItemByPos.side_effect = lambda pos: control.items[pos]
         control.dataSource = row
         control.items = [pill]
         win.hubControls = [control]
@@ -241,12 +243,11 @@ class HomePagingTest(KodiTestCase):
         control.getSelectedPos.return_value = 3
         control.getViewPosition.return_value = 2
         win.getProperty = mock.Mock(return_value='poster')
-        control.getSelectedItem.return_value = tile
         win.cleanTasks = win.updateBackgroundFrom = mock.Mock()
         win.tasks = []
         with mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as added:
             win.checkHubItem(400, home.xbmcgui.ACTION_MOVE_RIGHT)
-            control.getSelectedItem.return_value = pill
+            control.getSelectedPos.return_value = 10
             win.checkHubItem(400, home.xbmcgui.ACTION_MOVE_RIGHT)
         added.assert_called_once_with(win.tasks[0])
         control.selectItem.assert_not_called()
