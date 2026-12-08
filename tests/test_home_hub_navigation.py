@@ -71,6 +71,29 @@ class MovingTest(NavigationTestCase):
         self.assertEqual((jumped, at_first, self.native.selected), (None, True, 0))
         self.win.updateBackgroundFrom.assert_called_once_with('film-0')
 
+    def test_art_and_page_prefetch_use_the_same_live_selection_once_per_action(self):
+        self.win.hasHero = self.win.hasRail = True
+        self.win._headerArt = object()
+        self.win._prepareHeaderNeighbours = mock.Mock()
+        self.win._prefetchVisibleHub = mock.Mock()
+        control = self.row(4)
+        with mock.patch.object(self.native, 'getSelectedPosition', wraps=self.native.getSelectedPosition) as read:
+            self.on(2, RIGHT)
+            self.on(1, RIGHT)
+            self.assertEqual(read.call_count, 2)
+        self.assertEqual(self.win.updateBackgroundFrom.call_args_list, [mock.call('film-2'), mock.call('film-1')])
+        calls = [mock.call(control, 2), mock.call(control, 1)]
+        self.assertEqual(self.win._prepareHeaderNeighbours.call_args_list, calls)
+        self.assertEqual(self.win._prefetchVisibleHub.call_args_list, calls)
+
+    def test_invalid_native_position_falls_back_to_last_item_or_empty(self):
+        self.win.hasHero = True
+        control = self.row(2)
+        self.on(-1, RIGHT)
+        control.reset()
+        self.on(99, RIGHT)
+        self.win.updateBackgroundFrom.assert_called_once_with('film-1')
+
     def test_the_focused_item_sets_the_hero(self):
         self.win.hasHero = True
         self.row(2, more=True)
@@ -131,6 +154,18 @@ class WrapAroundTest(NavigationTestCase):
 
         self.assertEqual((arrived, self.native.selected, self.win._lastSelectedItem), (3, 0, (ROW, 0)))
         self.win.updateBackgroundFrom.assert_called_once_with('film-0')
+
+    def test_a_replaced_tile_does_not_wrap_the_new_row(self):
+        control = self.row(3)
+        self.win.hasHero = True
+        self.win._lastSelectedItem = (ROW, 2)
+        replacement = kodigui.ManagedListItem('Replacement', data_source='new')
+        self.win.updateBackgroundFrom.side_effect = lambda _: control.replaceItems([replacement])
+
+        self.on(2, RIGHT)
+
+        self.win.updateBackgroundFrom.assert_called_once_with('film-2')
+        self.assertIs(control.items[0], replacement)
 
     def test_left_past_the_first_item_wraps_to_the_last(self):
         self.row(4)
