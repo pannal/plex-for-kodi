@@ -5,6 +5,7 @@ import hashlib
 from xml.etree import ElementTree
 
 from . import plexapp
+from . import http
 from . import myplexrequest
 from . import locks
 from . import callback
@@ -333,6 +334,7 @@ class MyPlexAccount(object):
             request = myplexrequest.MyPlexRequest("/users/account")
             context = request.createRequestContext("account", callback.Callable(self.onAccountResponse),
                                                    timeout=util.PLEXTV_TIMEOUT)
+            context.requestToken = self.authToken
             context.background = background
             util.APP.startRequest(request, context)
         else:
@@ -406,6 +408,8 @@ class MyPlexAccount(object):
             self.isPlexPass = ret
 
     def onAccountResponse(self, request, response, context):
+        if getattr(context, 'requestToken', None) and context.requestToken != self.authToken:
+            return  # A previous profile's verification completed after a switch.
         oldId = self.ID
         wasOffline = self.isOffline
         status = response.getStatus()
@@ -420,7 +424,7 @@ class MyPlexAccount(object):
             self.title = data.attrib.get('title')
             self.username = data.attrib.get('username')
             self.email = data.attrib.get('email')
-            self.thumb = data.attrib.get('thumb').split("?")[0]
+            self.thumb = (data.attrib.get('thumb') or '').split("?")[0]
             self.authToken = data.attrib.get('authenticationToken')
             self.isPlexPass = self.isPlexPass or \
                 (data.find('subscription') is not None and
@@ -573,6 +577,7 @@ class MyPlexAccount(object):
         request = myplexrequest.MyPlexRequest("/users/sign_in.xml")
         context = request.createRequestContext("sign_in", callback.Callable(self.onAccountResponse),
                                                timeout=util.PLEXTV_TIMEOUT)
+        context.requestToken = token
         if self.isOffline:
             context.timeout = self.isOffline and asyncadapter.AsyncTimeout(1).setConnectTimeout(1)
         util.APP.startRequest(request, context, {})
@@ -662,14 +667,17 @@ class MyPlexAccount(object):
         if self.isOffline:
             localUser = self.loadLocalUsers().get(str(userId), {})
             homeUser = self.getHomeUser(userId)
-            token = localUser.get('token') or self.authToken
+            token = localUser.get('token') or (self.authToken if userId == self.ID else None)
+            accountLess = not self.authToken and not self.isSignedIn
+            if userId != self.ID and (homeUser is None or not (accountLess or token or localUser.get('serverTokens'))):
+                return False
 
             if homeUser is not None and userId != self.ID:
                 protected = homeUser.isProtected
             else:
                 protected = self.isProtected
 
-            granted = not protected or self.isAuthenticated
+            granted = not protected or (userId == self.ID and self.isAuthenticated)
             if not granted and pin and token:
                 hashed = hashlib.sha256((pin + token).encode('utf-8')).hexdigest()
                 granted = bool(localUser.get('pinHash')) and localUser.get('pinHash') == hashed
@@ -680,12 +688,7 @@ class MyPlexAccount(object):
                 self.isAuthenticated = True
                 self.serverTokens = localUser.get('serverTokens', {})
 
-                # account-less local mode has no plex.tv token at all; the profile's server
-                # token (if any) is the whole identity there
-                accountLess = not self.authToken and not self.isSignedIn
-                hasIdentity = bool(localUser.get('token') or localUser.get('serverTokens'))
-
-                if (hasIdentity or accountLess) and userId != self.ID and homeUser is not None:
+                if userId != self.ID:
                     # real switch: adopt the harvested identity/token; the PMS validates home user
                     # tokens against its own database, no plex.tv needed
                     self.ID = userId
@@ -696,21 +699,11 @@ class MyPlexAccount(object):
                     self.isManaged = homeUser.isManaged
                     self.isProtected = homeUser.isProtected
 
-                if token:
-                    self.validateToken(token, True)
-                    # the transport block answers the validation synchronously, so
-                    # onAccountResponse has already consumed switchUser; restore it -
-                    # callers check it to detect an actual switch
-                    self.switchUser = True
-                    # only save after validateToken has adopted the token - saving earlier
-                    # persists the new identity paired with the previous user's token
-                    self.saveState()
-                else:
-                    # nothing to validate against plex.tv - announce the switch ourselves
-                    self.switchUser = True
-                    self.saveState()
-                    util.APP.trigger("change:user", account=self, reallyChanged=oldId != self.ID)
-                    plexapp.refreshResources(True)
+                self.authToken = token
+                self.switchUser = True
+                self.saveState()
+                util.APP.trigger("change:user", account=self, reallyChanged=oldId != self.ID)
+                plexapp.refreshResources(True)
                 return True
         else:
             # build path and post to myplex to switch the user
@@ -724,16 +717,29 @@ class MyPlexAccount(object):
             except:
                 return False
 
-            if data.attrib.get('authenticationToken'):
+            token = data.attrib.get('authenticationToken')
+            if token:
+                # Validate the candidate on its own request. A timeout must leave the
+                # active profile and its token together and cannot complete a switch later.
+                verify = myplexrequest.MyPlexRequest("/users/account")
+                verify.url = verify.server.buildUrl(verify.path, includeToken=False)
+                verify.addHeader("X-Plex-Token", token)
+                response = http.HttpResponse(verify.getPostWithTimeout(timeout=util.PLEXTV_TIMEOUT))
+                if not response.isSuccess():
+                    return False
+                try:
+                    details = response.getBodyXml()
+                except ElementTree.ParseError:
+                    return False
+                if details.attrib.get('id') != userId or not details.attrib.get('authenticationToken'):
+                    return False
+                self.cacheLocalUser(userId, token=token, pin=pin or None,
+                                    serverTokens=self.fetchServerTokens(token))
                 self.isAuthenticated = True
-                # keep the per-user token/PIN cache fresh for local mode
-                self.cacheLocalUser(userId, token=data.attrib.get('authenticationToken'), pin=pin or None,
-                                    serverTokens=self.fetchServerTokens(data.attrib.get('authenticationToken')))
-                # validate the token (trigger change:user) on user change or channel startup
-                if userId != self.ID or not locks.LOCKS.isLocked("idleLock"):
-                    self.revalidatePlexPass = True
-                    self.validateToken(data.attrib.get('authenticationToken'), True,
-                                       force_resource_refresh=plexapp.SERVERMANAGER.reachabilityNeverTested)
+                self.switchUser = True
+                self.revalidatePlexPass = True
+                self.forceResourceRefresh = plexapp.SERVERMANAGER.reachabilityNeverTested
+                self.onAccountResponse(verify, response, http.RequestContext())
                 return True
 
         return False
