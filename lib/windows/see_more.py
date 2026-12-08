@@ -5,8 +5,7 @@ under the row's title, with the grid's own caption lines (grid_labels.py). On co
 beside the sidebar, no sort or filter. A subclass per tile shape, each its own template (see_more.xml.tpl's children).
 
 Such a list runs to hundreds, so it's the library grid's way: every position an empty tile at once (setup()), the items
-fetched a chunk at a time, the first where focus starts and the rest as it moves (_requestAround()). A screen's own
-poster row (Related, a collection: pagination.RowMaxMixin) opens the poster grid the same way (openRowGrid()).
+fetched a chunk at a time, the first where focus starts and the rest as it moves (_requestAround()).
 """
 from __future__ import absolute_import
 
@@ -327,27 +326,6 @@ class CreditsGridWindow(SeeMoreWindow):
                 self.showGroup(index)
             return
         SeeMoreWindow.onClick(self, controlID)
-
-
-class RowList(object):
-    """A screen's own poster row (pre-play's Related and collections, the show and episodes screens' Related:
-    pagination.RowMaxMixin) as the hub PosterGridWindow takes: its listing (key, on server), the title its row shows
-    and the items it holds (the fallback art is the first's type). No hubIdentifier, so the grid's captions are each
-    item type's own (grid_labels)."""
-    hubIdentifier = ''
-
-    def __init__(self, server, key, title, items):
-        self.server = server
-        self.key = key
-        self.title = title
-        self.items = items
-
-
-def openRowGrid(window, server, key, title, control):
-    """A poster row's "See more" (is.more): its whole list in the poster grid, under the row's title. control: the
-    row's list, for the items it holds."""
-    items = [mli.dataSource for mli in control if mli.dataSource is not None]
-    window.openWindow(PosterGridWindow, hub=RowList(server, key, title, items), title=title)
 
 
 def hubGridWindow(display_type, base):

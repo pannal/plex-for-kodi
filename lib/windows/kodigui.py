@@ -2,6 +2,7 @@
 from __future__ import absolute_import
 
 import collections
+import copy
 import functools
 import threading
 import time
@@ -1327,9 +1328,53 @@ class ManagedControlList(object):
         self.items.append(managed_item)
         self.control.addItem(managed_item._takeListItem(self, self._nextID()))
 
-    def addItems(self, managed_items):
+    def addItems(self, managed_items, preserve_selection=False):
+        native = [i._takeListItem(self, self._nextID()) for i in managed_items]
+        selected = self.getSelectedPos() if preserve_selection else None
         self.items += managed_items
-        self.control.addItems([i._takeListItem(self, self._nextID()) for i in managed_items])
+        self.control.addItems(native)
+        if selected is not None:
+            self.control.selectItem(selected)
+
+    def extendWindow(self, new_items, left, right, prepend):
+        """Prepare the destination cards before moving focus across a bounded row's native slots."""
+        # Keep the fields of the overlapping cards. replaceItem invalidates the displaced manager
+        # object; its copy shares episode metadata but keeps its own properties and native slot.
+        kept = []
+        for original in self.items[left:right]:
+            card = copy.copy(original)
+            card.properties = original.properties.copy()
+            card._ID = None
+            kept.append(card)
+        target = new_items + kept if prepend else kept + new_items
+        distance = len(new_items) if prepend else -left
+        selected = self.getSelectedPos()
+        if selected is None or not left <= selected < right:
+            return False
+        extra = len(target) - self.size()
+        if extra > 0:
+            self.addItems([ManagedListItem('') for _ in range(extra)], preserve_selection=True)
+
+        # A reselect is asynchronous. Bind the destination viewport first so both cursor
+        # positions show the same episode while Kodi handles it. Re-read focus after preparing
+        # the cards; input may have advanced during that work.
+        prepared = set()
+        while True:
+            destination = selected + distance
+            for index in range(max(0, destination - 3), min(len(target), destination + 8)):
+                if index not in prepared:
+                    self.replaceItem(index, target[index])
+                    prepared.add(index)
+            live = self.getSelectedPos()
+            live = selected if live is None else max(left, min(right - 1, live))
+            selected = live
+            if selected + distance in prepared:
+                break
+        self.selectItem(selected + distance)
+        for index, card in enumerate(target):
+            if index not in prepared:
+                self.replaceItem(index, card)
+        return True
 
     def replaceItem(self, pos, mli):
         old = self[pos]
