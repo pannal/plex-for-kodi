@@ -54,7 +54,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 DEF_THEME = "modern-2027"
 MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
-THEME_VERSION = 166
+THEME_VERSION = 169
 
 # The Modern (2027) themes' IDs before the rename, and the IDs they became
 LEGACY_THEME_IDS = {"uno": DEF_THEME, "uno-compact": "modern-2027-compact"}

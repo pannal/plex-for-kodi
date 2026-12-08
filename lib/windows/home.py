@@ -15,6 +15,7 @@ from six.moves import range
 
 from lib.kodi_util import INSTALLATION_ID
 from lib import backgroundthread
+from lib import panel_texture
 from lib import player
 from lib import providers
 from lib import util
@@ -638,6 +639,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     hasHero = False
     _heroTextures = None
     _lastPanelChange = 0.0
+    STEPPED_PANEL_CONTROL = 2110
+    PANEL_TEXTURE_CONTROLS = kodigui.BaseWindow.PANEL_TEXTURE_CONTROLS + (STEPPED_PANEL_CONTROL,)
     _heroWritten = None  # the hero's properties as last written (setHeroInfo())
     # Hero items that get its text but not its art box: a playlist's art is its composite grid, not a backdrop
     HERO_NO_ART_TYPES = ('playlist',)
@@ -2685,6 +2688,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.startPathMappingProbe()
 
     def doClose(self, force=True):
+        with kodigui._PANEL_LOCK:
+            if self._panelControlID == self.STEPPED_PANEL_CONTROL and self._panelTimer is not None:
+                self._panelTimer.cancel()
+                self._panelTimer = None
         if self._heroTextures is not None:
             self._heroTextures.close()
         if self.closeOption != 'recompile':
@@ -3133,6 +3140,30 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 delay = 0
             self._lastPanelChange = now
         super(HomeWindow, self)._restPanel(values, delay)
+
+    def _paintRested(self, values):
+        if self._panelControlID != self.STEPPED_PANEL_CONTROL:
+            return super(HomeWindow, self)._paintRested(values)
+
+        timer = threading.current_thread()
+        with kodigui._PANEL_LOCK:
+            if self._panelTimer is not timer or self._panelColors != values:
+                return False
+            source = self._panelTexture  # May be an intermediate frame from a reversed fade.
+            target = panel_texture.textureFor(values)
+        if source == target or not target:
+            return False
+
+        started = time.monotonic()
+        for step, path in enumerate(panel_texture.fadeFrames(source, target), 1):
+            deadline = started + self.PANEL_FADE * step / panel_texture.FADE_STEPS
+            if timer.finished.wait(max(0.0, deadline - time.monotonic())):
+                break
+            with kodigui._PANEL_LOCK:
+                if self._panelTimer is not timer:
+                    break
+                self._paintPanelTexture(path)
+        return False  # The stepped control uses the skin's classic dither mask.
 
     def setHeroInfo(self, ds):
         """The hero's window properties for ds. Any hub item can be it, so every field is read defensively: not every

@@ -32,11 +32,16 @@
     <colordiffuse>FF111111</colordiffuse>
 </control>
 {% endif %}
+{# On Home the classic dither stays on one opaque draw during each of the five colour steps. #}
+{% if home_panel and core.panel_crossfade and core.panel_dither == "classic" %}
+<control type="image" id="2110">
+{% else %}
 <control type="image" id="2109">
+    {% if not static and core.panel_crossfade %}<fadetime>200</fadetime>{% endif %}
+{% endif %}
     <posx>0</posx>
     <posy>0</posy>
     <width>1920</width>
     <height>1080</height>
-    {% if not static and core.panel_crossfade %}<fadetime>200</fadetime>{% endif %}
     {% if core.panel_dither == "classic" %}<texture diffuse="script.plex/masks/panel-dither.png"></texture>{% elif core.panel_dither == "none" %}<texture></texture>{% else %}<texture dither="true"></texture>{% endif %}
 </control>
