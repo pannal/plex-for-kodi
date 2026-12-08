@@ -251,11 +251,13 @@ class ContinuousEpisodesPaginator(pagination.ContinuousRowMixin, EpisodesPaginat
         self.offset = 0
         return self.getData(0, self.initialPageSize)
 
-    def preparePage(self, cards):
-        # Enrich detached cards together. Opening the row keeps its existing selected-item priority.
+    def pageLoaded(self, cards):
+        # Publish navigable cards first. The same worker enriches the page in one batch;
+        # stream metadata and chapter lookups must not hold up the next episode thumbnail.
         def apply(task, episodes, set_item_info=False):
             for card in cards:
-                self.parentWindow._reloadItem(card)
+                if card and self.parentWindow.episodesPaginator is self:
+                    self.parentWindow._reloadItem(card)
         if cards:
             EpisodesReloadTask().setup([(card.dataSource, False) for card in cards], apply).run()
 

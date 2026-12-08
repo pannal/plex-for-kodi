@@ -356,7 +356,6 @@ class ContinuousRowMixin(object):
             if data is None:
                 return
             cards = self._cards(data, start)
-            self.preparePage(cards)
             with self._pageLock:
                 if self._pendingPage is not token or not self.control.items or self.control.items[0] is not first:
                     return
@@ -366,15 +365,17 @@ class ContinuousRowMixin(object):
                 if not before and len(cards) < count:
                     self.leafCount = start + len(cards)
                 if cards:
-                    self._extend(start, cards, before)
+                    if not self._extend(start, cards, before):
+                        return
                 elif not before:
                     self.control.items[-1].setBoolProperty('last.item', True)
+            self.pageLoaded(cards)
         finally:
             with self._pageLock:
                 if self._pendingPage is token:
                     self._pendingPage = None
 
-    def preparePage(self, cards):
+    def pageLoaded(self, cards):
         pass
 
     def _extend(self, start, cards, before):
@@ -390,6 +391,7 @@ class ContinuousRowMixin(object):
             left = 0 if before else trim
             right = len(current) - trim if before else len(current)
             if not self.control.extendWindow(cards, left, right, before):
-                return  # Focus reversed while fetching. Keep the newly focused end.
+                return False  # Focus reversed while fetching. Keep the newly focused end.
             self.offset = start if before else self.offset + trim
         self._currentAmount = len(self.control.items)
+        return True
