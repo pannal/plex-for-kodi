@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.unimod"
-       name="PM4K"
+       name="Pendulum"
        version="2.0.2"
        provider-name="pannal">
     <requires>
