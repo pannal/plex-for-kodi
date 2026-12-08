@@ -39,6 +39,7 @@ def section(kind='movie', key='7'):
 
 def window():
     win = home.HomeWindow.__new__(home.HomeWindow)
+    win.lastFocusID = None
     win.props = {}
     win.setProperty = lambda key, value: win.props.__setitem__(key, value)
     win.tabList = Tabs()
