@@ -419,7 +419,8 @@ class TemplateTest(unittest.TestCase):
             context = copy.deepcopy(TEMPLATE_CONTEXTS)
             context['core']['panel_dither'] = mode
             xml = cls.engine.compile('script-plex-home.xml.tpl', prepare_template_data('modern-2027', context))
-            return ET.fromstring(xml).find(".//control[@id='2109']/texture")
+            control = 2110 if mode == panel_texture.CLASSIC else 2109
+            return ET.fromstring(xml).find(".//control[@id='{}']/texture".format(control))
 
         cls.texture = staticmethod(texture)
 

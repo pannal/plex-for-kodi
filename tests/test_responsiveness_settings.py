@@ -59,7 +59,8 @@ class TemplateTest(unittest.TestCase):
             context = copy.deepcopy(TEMPLATE_CONTEXTS)
             context['core'].update(core)
             xml = engine.compile('script-plex-home.xml.tpl', prepare_template_data('modern-2027', context))
-            return ET.fromstring(xml).find(".//control[@id='2109']")
+            root = ET.fromstring(xml)
+            return next(c for c in root.iter('control') if c.get('id') in ('2109', '2110'))
 
         cls.panel = staticmethod(panel)
 
@@ -68,7 +69,10 @@ class TemplateTest(unittest.TestCase):
         shutil.rmtree(cls.target, ignore_errors=True)
 
     def test_crossfade_by_default_none_when_turned_off(self):
-        self.assertEqual(self.panel().findtext('fadetime'), '200')
+        self.assertEqual(self.panel().get('id'), '2110')
+        self.assertIsNone(self.panel().find('fadetime'))
+        self.assertEqual(self.panel(panel_dither=panel_texture.BAKE).findtext('fadetime'), '200')
+        self.assertEqual(self.panel(panel_crossfade=False).get('id'), '2109')
         self.assertIsNone(self.panel(panel_crossfade=False).find('fadetime'))
 
     def test_no_dithering_draws_the_panel_plain(self):

@@ -102,7 +102,8 @@ class BaseFunctions(object):
     # The panel's own crossfade, its <fadetime> (includes/background_panel.xml.tpl), in seconds
     PANEL_FADE = 0.2
 
-    PANEL_TEXTURE_CONTROL = 2109
+    PANEL_TEXTURE_CONTROLS = (2109,)
+    _panelControlID = PANEL_TEXTURE_CONTROLS[0]
     PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
     # The Modern (2027) theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
     # right lifted a touch with a faint cool cast (setNeutralPanel())
@@ -117,11 +118,14 @@ class BaseFunctions(object):
                 return False
             self._hasPanel = False
             if themeShipsTemplates():
-                try:
-                    self.getControl(self.PANEL_TEXTURE_CONTROL)
+                for control_id in self.PANEL_TEXTURE_CONTROLS:
+                    try:
+                        self.getControl(control_id)
+                    except RuntimeError:
+                        continue
+                    self._panelControlID = control_id
                     self._hasPanel = True
-                except RuntimeError:
-                    pass
+                    break
         return self._hasPanel
 
     def updatePanelFrom(self, ds):
@@ -214,7 +218,7 @@ class BaseFunctions(object):
         if not self.hasPanel():
             return  # not loaded yet (repaintPanel() at first init), or PM4K's template
         try:
-            self.getControl(self.PANEL_TEXTURE_CONTROL).setImage(self._panelTexture, False)
+            self.getControl(self._panelControlID).setImage(self._panelTexture, False)
         except (RuntimeError, TypeError):
             pass  # The window may have closed since hasPanel() checked its control.
 

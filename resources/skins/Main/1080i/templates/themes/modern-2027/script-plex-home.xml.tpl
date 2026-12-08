@@ -6,6 +6,7 @@
     scroll; here they are PM4K's: one row per hub, scrolled by Kodi, the focused one placed below the hero by
     the rows' slides (Window.Property(hub.focus)). -#}
 {% block headers %}<defaultcontrol>50</defaultcontrol>{% endblock %}
+{% block background %}{% include "includes/default_background.xml.tpl" with home_panel=True %}{% endblock %}
 {% block content %}
 <!-- Place each row relative to the hero baseline. A clipping grouplist can't bound children
      translated by a skin animation: its software clip uses their unanimated origins. -->
