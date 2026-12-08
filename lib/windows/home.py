@@ -628,6 +628,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     HERO_GROUP_ID = 9100
     RAIL_BUTTON_IDS = (OPTIONS_GROUP_ID, SERVER_BUTTON_ID, USER_BUTTON_ID, SEARCH_BUTTON_ID)
     _openingSidebarSection = False
+    _sidebarReturnSection = None
     _focusHomeOnLoad = False
     _watchlistTask = None
     sidebarRevision = 0
@@ -971,6 +972,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.serverRefresh()
             self._reloadOnReinit = False
             self._recheckPD = False
+
+        if self._sidebarReturnSection is not None:
+            section_key = self._sidebarReturnSection
+            self._sidebarReturnSection = None
+            self.selectRecommended(section_key, focus_sidebar=True)
+            self._refreshDirtyOnDeckHubs()
+            return
 
         if self.lastFocusID:
             # try focusing the last focused ID. if that's a hub, and it's empty (=not focusable), try focusing the
@@ -3040,7 +3048,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.setBoolProperty('hide.section_tabs', not modes)
         library.fillSectionTabs(self.tabList, section, modes, 'recommended')
 
-    def selectRecommended(self, section_key):
+    def selectRecommended(self, section_key, focus_sidebar=False):
         """Prepare the destination before Home is shown, including when a child grid is still closing."""
         self.go_root = False
         self._goRootHoldUntil = 0
@@ -3054,6 +3062,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.showSectionTabs(item.dataSource)
                 if self.tabList:
                     self.tabList.selectItem(0)
+                if focus_sidebar:
+                    self.lastFocusID = self.SECTION_LIST_ID
+                    self.setFocusId(self.SECTION_LIST_ID)
+                elif self.tabList:
                     self.lastFocusID = self.TAB_LIST_ID
                     self.setFocusId(self.TAB_LIST_ID)
                 return

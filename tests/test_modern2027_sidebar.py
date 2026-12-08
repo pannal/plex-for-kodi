@@ -28,6 +28,7 @@ class Screen(windowutils.SidebarMixin):
         self.controls = {windowutils.SIDEBAR_LIST_ID: mock.Mock()} if sidebar else {}
         self._section_key = section_key
         self._props = {}
+        self.goRecommended = mock.Mock()
         self.goHome = mock.Mock()
         self.goHomeRoot = mock.Mock()
         self.searchButtonClicked = mock.Mock()
@@ -117,7 +118,7 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
             elif expected[1] is None:
                 screen.goHomeRoot.assert_called_once_with()  # Home's root, its own section
             else:
-                screen.goHome.assert_called_once_with(expected[1])
+                screen.goRecommended.assert_called_once_with(expected[1], focus_sidebar=True)
         screen.goHome.reset_mock()
         self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_USER_BUTTON_ID))
         screen.goHome.assert_called_once_with('@user')
