@@ -69,6 +69,14 @@ class ContinuousRowTest(KodiTestCase):
         fn(*args)
         self.assertEqual(len(self.control.items), 20)
 
+    def test_next_page_is_navigable_before_detail_enrichment(self):
+        def enrich(cards):
+            for card in cards:
+                self.assertIs(self.control.getListItem(card.dataSource), card)
+        with mock.patch.object(self.pages, 'pageLoaded', side_effect=enrich) as loaded:
+            self.move(15)
+        loaded.assert_called_once()
+
     def test_failed_fetch_can_retry(self):
         self.control.selectItem(15)
         with mock.patch.object(self.pages, 'getData', return_value=None):
