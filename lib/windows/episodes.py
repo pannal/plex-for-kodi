@@ -827,6 +827,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.episode = None
 
     def onAction(self, action):
+        if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) and getattr(self, '_closing', False):
+            self.dismiss()
+            return
         if self.backFromSidebar(action):
             return
         try:
@@ -834,7 +837,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                     (self.debouncing or (not self.initialized and not self.currentItemLoaded)):
                 # Back always closes, even while the screen is still loading: the wait below drops every
                 # action that arrives during it, which lost Back presses
-                self.doClose()
+                self.dismiss()
                 return
 
             if self.debouncing:
@@ -932,7 +935,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                     return
 
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
-                self.doClose()
+                self.dismiss()
                 return
         except:
             util.ERROR()
@@ -1131,6 +1134,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 self.seasonsListControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID):
             self.manuallySelectedSeason = False
         self.trackSidebarFocus(controlID)
+        if self.sidebarHasFocus(controlID):
+            return
         self.lastFocusID = controlID
         # the Modern (2027) theme's dim below the episodes (the episode row is this screen's own content)
         self.setRowFocused(401 < controlID < 500)

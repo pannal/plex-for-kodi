@@ -21,15 +21,16 @@
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
             <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
+            <posx>3</posx>
+            <posy>3</posy>
+            <!-- The shadow starts three pixels outside the artwork, as in the focused layout. -->
             <control type="image">
-                <posx>0</posx>
-                <posy>0</posy>
+                <posx>-3</posx>
+                <posy>-3</posy>
                 <width>536</width>
                 <height>{{ vscale(312) }}</height>
                 <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
             </control>
-            <posx>3</posx>
-            <posy>3</posy>
             <control type="image">
                 <!-- Fill for is.photo's letterboxed thumb below - photos keep their full frame
                      (no crop) so this shows through wherever the image doesn't reach. -->

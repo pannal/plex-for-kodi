@@ -627,6 +627,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     # from the template; PM4K's own has neither.
     HERO_GROUP_ID = 9100
     RAIL_BUTTON_IDS = (OPTIONS_GROUP_ID, SERVER_BUTTON_ID, USER_BUTTON_ID, SEARCH_BUTTON_ID)
+    _openingSidebarSection = False
     _focusHomeOnLoad = False
     _watchlistTask = None
     sidebarRevision = 0
@@ -5093,6 +5094,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 focused_selection = self._hubSelection(control)
 
         for hub in hubs:
+            if self._openingSidebarSection:
+                # The rail's onReInit rebuilds this section when Back returns to it.
+                self.lastHubs = False
+                return
             # Check if we've used all available slots
             if hub_index >= len(self.hubControls):
                 break
@@ -5664,9 +5669,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     def commitSidebarSelection(self, section):
         self.cancelSectionChange()
-        # A preview already updating the rows must finish before the child window opens.
-        with self.lock:
-            self.lastSection = section
+        # A running sidebar preview owns the Home controls. Let it yield between
+        # rows before opening the grid, instead of drawing the rest behind it.
+        self._openingSidebarSection = self.lastFocusID == self.SECTION_LIST_ID
+        try:
+            with self.lock:
+                self.lastSection = section
+        finally:
+            self._openingSidebarSection = False
 
     def sectionClicked(self):
         item = self.sectionList.getSelectedItem()

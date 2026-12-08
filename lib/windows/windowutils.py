@@ -220,6 +220,10 @@ class SidebarMixin(object):
         self.goHomeRoot()
         return True
 
+    def sidebarHasFocus(self, controlID):
+        return self.sidebarList is not None and controlID in (
+            SIDEBAR_GROUP_ID, SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID)
+
     def trackSidebarFocus(self, controlID):
         """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""
         if controlID == SIDEBAR_LIST_ID:

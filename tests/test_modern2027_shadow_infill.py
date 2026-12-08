@@ -34,6 +34,27 @@ class ShadowInfillTest(KodiTestCase):
         return [(name, texture) for name, root in self.windows.items()
                 for texture in root.iter('texture') if (texture.text or '').strip() == SHADOW]
 
+    def test_hub_art_is_inset_from_the_shadow_in_both_focus_states(self):
+        home = self.windows['home']
+        for tag in ('itemlayout', 'focusedlayout'):
+            for shape in ('poster', 'square', 'ar16x9'):
+                layout = next(n for n in home.iter(tag) if n.get('condition', '').endswith(',' + shape + ')'))
+                parents = {child: parent for parent in layout.iter() for child in parent}
+
+                def origin(texture):
+                    x = y = 0
+                    node = parents[texture]
+                    while node is not layout:
+                        x += float(node.findtext('posx', '0'))
+                        y += float(node.findtext('posy', '0'))
+                        node = parents[node]
+                    return x, y
+
+                shadow = next(t for t in layout.iter('texture') if t.text == SHADOW)
+                art = next(t for t in layout.iter('texture') if t.get('diffuse') and 'Thumb' in (t.text or ''))
+                x, y = origin(shadow)
+                self.assertEqual(origin(art), (x + 3, y + 3), (tag, shape))
+
     def test_the_shadow_plate_never_draws_its_centre(self):
         shadows = self.shadows()
         self.assertTrue(shadows)

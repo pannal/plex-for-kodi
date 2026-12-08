@@ -4,9 +4,6 @@
 <control type="group">
     <posx>{{ posx }}</posx>
     <posy>{{ posy|vscale }}</posy>
-    {% if propref %}
-    <animation effect="slide" end="-220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
-    {% endif %}
     {% with source = propref|default("Window.Property") %}
     {% for tier in range(9) %}
     {# Interpolate between full width and three equal pills plus two gaps. #}

@@ -1999,28 +1999,53 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         placeholders_ready = threading.Event()
         filled = False
 
+        page_end = min(self.CHUNK_SIZE, totalSize)
+        # Fill the visible rows before parsing up to 540 movies or shows. Keep
+        # subsequent pages aligned with the user's configured chunk size.
+        poster_grid = self.sidebarList is not None and ITEM_TYPE in ('movie', 'show')
+        initial_size = min(24, page_end) if poster_grid else self.CHUNK_SIZE
+
         def apply_first_page(items, start):
             placeholders_ready.wait()
-            if filled:
-                self._chunkCallback(items, start, generation=generation)
+            if not filled:
+                return
+            self._chunkCallback(items, start, generation=generation)
+            if initial_size < page_end and items and len(items) < page_end:
+                with self.lock:
+                    if self.closing or generation != self._listGeneration:
+                        return
+                    remainder = self._chunkRequest(len(items), size=page_end - len(items))
+                    self.tasks.add(remainder)
+                    backgroundthread.BGThreader.addTasksToFront([remainder])
 
-        first_page = self._chunkRequest(0, callback=apply_first_page)
+        first_page = self._chunkRequest(0, callback=apply_first_page, size=initial_size)
         self.tasks.add(first_page)
         retrieve_all = util.addonSettings.retrieveAllMediaUpFront
         if not retrieve_all:
             self.finalChunkPosition = ((totalSize - 1) // self.CHUNK_SIZE) * self.CHUNK_SIZE
             self.alreadyFetchedChunkList.add(0)
         backgroundthread.BGThreader.addTasksToFront([first_page])
-        # Fetch the first page while these offscreen placeholders are made. Bind in order on the window thread.
+        # Each native addItems rebinds the entire grid. Assemble the alphabetical
+        # ranges offscreen, then bind them together before the first page is applied.
+        first_of_key = {}
+
+        def collect_placeholders(batch, key, first):
+            items.extend(batch)
+            if first is not None:
+                first_of_key[key] = first
+
         try:
             for task in tasks:
                 if self.closing or generation != self._listGeneration or util.MONITOR.abortRequested():
                     return
-                task.callback = partial(task.callback, generation=generation)
+                task.callback = collect_placeholders if poster_grid else partial(task.callback, generation=generation)
                 task.run()
             with self.lock:
                 if self.closing or generation != self._listGeneration:
                     return
+                if poster_grid:
+                    self.firstOfKeyItems.update(first_of_key)
+                    self.showPanelControl.addItems(items)
                 self.setKeyListItems(jitems)
                 self.showPanelControl.selectItem(0)
                 self.setFocusId(self.POSTERS_PANEL_ID)
@@ -2346,10 +2371,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             self.setBoolProperty('content.filling', False)
 
-    def _chunkRequest(self, start, callback=None):
+    def _chunkRequest(self, start, callback=None, size=None):
         callback = callback or partial(self._chunkCallback, generation=self._listGeneration)
         return ChunkRequestTask().setup(
-            self.section, start, self.CHUNK_SIZE, callback, filter_=self.getFilterOpts(),
+            self.section, start, size if size is not None else self.CHUNK_SIZE, callback, filter_=self.getFilterOpts(),
             sort=self.getSortOpts(), subDir=self.subDir, bool_filters=self.boolFilters,
         )
 

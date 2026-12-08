@@ -44,3 +44,21 @@ class EpisodesBackTest(KodiTestCase):
             win.onAction(xbmcgui.ACTION_PREVIOUS_MENU)
         win.doClose.assert_called_once_with()
         wait_for.assert_not_called()
+
+    def test_android_back_removes_loaded_episode_window_from_kodi_stack(self):
+        win = self.window(initialized=True, loaded=True)
+        win.handleBack = Mock(return_value=False)
+        win.isWatchedAction = Mock(return_value=False)
+        with patch.object(xbmcgui.WindowXML, 'close', create=True) as native:
+            win.onAction(xbmcgui.ACTION_NAV_BACK)
+        win.doClose.assert_called_once_with()
+        native.assert_called_once_with(win)
+
+    def test_repeated_back_on_closed_controls_never_reads_the_row(self):
+        win = self.window(initialized=True, loaded=True)
+        win._closing = True
+        win.handleBack = Mock(side_effect=AssertionError('read a closed control'))
+        with patch.object(xbmcgui.WindowXML, 'close', create=True) as native:
+            win.onAction(xbmcgui.ACTION_NAV_BACK)
+        win.handleBack.assert_not_called()
+        native.assert_called_once_with(win)

@@ -13,15 +13,16 @@
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
             <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
+            <posx>3</posx>
+            <posy>3</posy>
+            <!-- The shadow starts three pixels outside the artwork, as in the focused layout. -->
             <control type="image">
-                <posx>0</posx>
-                <posy>0</posy>
+                <posx>-3</posx>
+                <posy>-3</posy>
                 <width>264</width>
                 <height>{{ vscale(384) }}</height>
                 <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
             </control>
-            <posx>3</posx>
-            <posy>3</posy>
             <!-- The placeholder card under the art: the 4% fill the thumb_fallbacks images have, through the art's
                  own mask. fallback= alone (below) shows only while a tile has no URL yet (the grid's placeholder
                  items) or its art failed: a tile first drawn with its URL shows nothing until the art is in (Kodi's

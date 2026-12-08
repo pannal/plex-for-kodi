@@ -126,7 +126,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
     def onFirstInit(self):
         if windowutils.hasControl(self, 9221):
             self.setupArtworkHeader()
-        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.dismissOnClose = self.setupSidebar()
         self.setupSummary()
         self.focusPlayButton()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
@@ -394,6 +394,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
     def onFocus(self, controlID):
         windowutils.restoreActiveTabOnLeave(self.seasonTabsControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID)
         self.trackSidebarFocus(controlID)
+        if self.sidebarHasFocus(controlID):
+            return
         self.lastFocusID = controlID
         self.setRowFocused(399 < controlID < 500)
 

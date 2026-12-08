@@ -132,6 +132,36 @@ class LibraryOpenTest(KodiTestCase):
         self.assertEqual(events[:2], [('request', 0), ('bind', 2)])
         shared_queue.assert_not_called()
 
+    def test_modern_tv_grid_fills_visible_posters_before_the_rest_of_the_page(self):
+        win = window('show')
+        win.section.type = 'show'
+        win.section.all = mock.Mock(return_value=SimpleNamespace(totalSize=library.plexobjects.PlexValue(526)))
+        win.sectionFoundEmpty = win.setKeyListItems = win.setFocusId = mock.Mock()
+        win.keyListControl = win.showPanelControl = mock.Mock()
+        win.sidebarList = mock.Mock()
+        win.getFilterOpts = win.getSortOpts = lambda: None
+        win.sort, win.boolFilters = 'addedAt', {}
+        win.subDir = win.closing = False
+        win._listGeneration = 0
+        win.lock = library.threading.Lock()
+        win.tasks = library.backgroundthread.Tasks()
+        win._chunkCallback = mock.Mock()
+        scheduled = []
+        with mock.patch.object(library, 'ITEM_TYPE', 'show'), mock.patch.object(library.busy.BusyWindow, 'create'), \
+                mock.patch.object(library.backgroundthread.BGThreader, 'addTasksToFront', side_effect=scheduled.extend):
+            win._fillShows()
+            first = scheduled[0]
+            self.assertEqual((first.start, first.size), (0, 24))
+            page = list(range(24))
+            first.callback(page, 0)
+            win._chunkCallback.assert_called_once_with(page, 0, generation=win._listGeneration)
+            tail = next(task for task in scheduled if task.start == 24)
+            self.assertEqual(tail.start + tail.size, win.CHUNK_SIZE)
+            win._cancelGridTasks()
+            count = len(scheduled)
+            first.callback(page, 0)
+            self.assertEqual(len(scheduled), count)
+
 
 class TabsTest(Modern2027TestCase, KodiTestCase):
     def tabs(self, win):

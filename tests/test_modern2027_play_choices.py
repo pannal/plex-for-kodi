@@ -68,3 +68,29 @@ class PlayChoicesTest(KodiTestCase):
             win.onAction(Act(xbmcgui.ACTION_CONTEXT_MENU))
         menu.assert_not_called()
         win.playVideo.assert_called_once_with(force_resume_menu=True)
+
+    def test_choosing_the_second_file_updates_the_movie_or_episode(self):
+        for cls in (preplay.PrePlayWindow, episodes.EpisodesWindow):
+            with self.subTest(cls=cls):
+                win = self.prepare(cls, cls.RESUME_BUTTON_ID)
+                del win.mediaButtonClicked
+                media = [mock.Mock(id='hd'), mock.Mock(id='uhd')]
+                video = mock.Mock(media=media)
+                video.mediaChoice.media = media[0]
+                win.video = video
+                win.episodeListControl.getSelectedItem.return_value.dataSource = video
+                win.setInfo = win.setPostReloadItemInfo = mock.Mock()
+
+                def choose(rows, **kwargs):
+                    if kwargs.get('heading') == 'Choose Version':
+                        self.assertTrue(rows[0]['indicator'])
+                        self.assertFalse(rows[1]['indicator'])
+                        return rows[1]
+                    return next(row for row in rows if row['display'] == 'Choose Version')
+
+                with mock.patch.object(dropdown, 'showDetailMenu', side_effect=choose), \
+                        mock.patch.object(preplay.pnUtil.INTERFACE, 'playbackManager') as remember:
+                    win.onAction(Act(xbmcgui.ACTION_CONTEXT_MENU))
+                video.setMediaChoice.assert_called_once_with(media[1])
+                remember.assert_called_once_with(video, key='media_version', value='uhd')
+                win.onClick.assert_not_called()
