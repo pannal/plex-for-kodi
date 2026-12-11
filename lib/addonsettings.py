@@ -42,6 +42,7 @@ class AddonSettings(object):
         ("skip_marker_timer_immediate", False),
         ("low_drift_timer", True),
         ("player_show_buffer", True),
+        ("player_info_hotkey", True),
         ("buffer_wait_max", 120),
         ("buffer_insufficient_wait", 10),
         ("continue_use_thumb", True),
