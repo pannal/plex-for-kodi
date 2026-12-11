@@ -234,7 +234,7 @@
                     <textoffsetx>15</textoffsetx>
                     <texturefocus colordiffuse="FFAC3223" border="8">script.plex/white-square-rounded-top-padded.png</texturefocus>
                     <texturenofocus colordiffuse="FFAC3223" border="8">script.plex/white-square-rounded-top-padded.png</texturenofocus>
-                    <label>$ADDON[script.plexmod 32312]</label>
+                    <label>$ADDON[{{ core.addon_id }} 32312]</label>
                 </control>
             </control>
 
@@ -335,7 +335,7 @@
                             <textoffsetx>15</textoffsetx>
                             <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded-top-padded.png</texturefocus>
                             <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded-top-padded.png</texturenofocus>
-                            <label>[UPPERCASE]$ADDON[script.plexmod 32048][/UPPERCASE]</label>
+                            <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32048][/UPPERCASE]</label>
                         </control>
                         <control type="label">
                             <width max="1360">auto</width>
@@ -361,7 +361,7 @@
                             <textoffsetx>15</textoffsetx>
                             <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded-top-padded.png</texturefocus>
                             <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded-top-padded.png</texturenofocus>
-                            <label>[UPPERCASE]$ADDON[script.plexmod 32396][/UPPERCASE]</label>
+                            <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32396][/UPPERCASE]</label>
                         </control>
                         <control type="label">
                             <visible>!String.IsEmpty(Window.Property(subtitles))</visible>
@@ -573,7 +573,7 @@
                 <align>left</align>
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
-                <label>[UPPERCASE]$ADDON[script.plexmod 32953][/UPPERCASE]</label>
+                <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32953][/UPPERCASE]</label>
             </control>
             <control type="list" id="401">
                 <posx>0</posx>
@@ -745,7 +745,7 @@
                 <align>left</align>
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
-                <label>[UPPERCASE]$ADDON[script.plexmod 32305][/UPPERCASE]</label>
+                <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32305][/UPPERCASE]</label>
             </control>
             <control type="list" id="402">
                 <posx>0</posx>

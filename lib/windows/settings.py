@@ -3,6 +3,7 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 
 import json
+import math
 import sys
 import datetime
 import types
@@ -15,10 +16,14 @@ from threading import Timer
 from iso639 import languages
 
 import lib.cache
+from lib import kodi_util
 from lib import util
 from lib import genres
+from lib import skin_fonts
 from lib import actions
+from lib import providers
 from lib.util import T
+from . import dialog
 from . import kodigui
 from . import windowutils
 
@@ -211,6 +216,13 @@ class OptionsSetting(BasicSetting):
     def __init__(self, ID, label, default, options, **kwargs):
         BasicSetting.__init__(self, ID, label, default, **kwargs)
         self.options = options
+        self.optionDescs = {}
+
+    def optionDescriptions(self, descs):
+        """Help for single options, {option ID: text}: shown in the description's place while that option has focus in
+        the options list (script-plex-settings.xml.tpl), the setting's own otherwise."""
+        self.optionDescs = descs
+        return self
 
     def translate(self, val):
         for ID, label in self.options:
@@ -227,6 +239,79 @@ class OptionsSetting(BasicSetting):
                 return i
 
         return 0
+
+
+def hexColour(text):
+    """A colour typed as a hex code - RRGGBB or AARRGGBB, with or without a leading # or 0x - as Kodi's lowercase
+    AARRGGBB, opaque when no alpha is given; None when it isn't one."""
+    code = (text or '').strip().lower()
+    for prefix in ('#', '0x'):
+        if code.startswith(prefix):
+            code = code[len(prefix):]
+            break
+    if len(code) not in (6, 8) or any(c not in '0123456789abcdef' for c in code):
+        return None
+    return code if len(code) == 8 else 'ff' + code
+
+
+def _hexLabel(code):
+    """Kodi's AARRGGBB as it's typed: #RRGGBB when opaque, #AARRGGBB otherwise."""
+    return '#' + (code[2:] if code.startswith('ff') else code).upper()
+
+
+class BackgroundColourSetting(OptionsSetting):
+    """
+    The plain background's colour, with dynamic background art off: dark presets, or any colour typed as a hex code.
+    A typed colour is kept in custom_background_colour, which kodigui uses over background_colour whenever it's set,
+    so picking a preset clears it.
+    """
+    CUSTOM = '-'
+    CUSTOM_ID = 'custom_background_colour'
+
+    def __init__(self, ID, label, default, **kwargs):
+        OptionsSetting.__init__(self, ID, label, default, (
+            ('ff000000', T(35428, 'Black')),
+            ('ff111111', T(35429, 'Near black')),
+            ('ff1c1c1c', T(35430, 'Charcoal')),
+            ('ff1a2027', T(35431, 'Dark slate')),
+            ('ff0a1428', T(35432, 'Midnight blue')),
+            (self.CUSTOM, T(35433, 'Custom hex code...')),
+        ), **kwargs)
+
+    def custom(self):
+        return hexColour(util.getSetting(self.CUSTOM_ID, ''))
+
+    def translate(self, val):
+        custom = self.custom()
+        if custom:
+            return _hexLabel(custom)
+        label = OptionsSetting.translate(self, val)
+        if label is None and hexColour(val):
+            # a colour picked from Kodi's own colour list, before this setting moved here
+            return _hexLabel(hexColour(val))
+        return label
+
+    def optionIndex(self):
+        if self.custom():
+            return len(self.options) - 1
+        return OptionsSetting.optionIndex(self)
+
+    def set(self, val, skip_get=False):
+        if val == self.CUSTOM:
+            current = self.custom()
+            typed = xbmcgui.Dialog().input(T(35434, 'Background colour as a hex code (RRGGBB)'),
+                                           current and _hexLabel(current) or '', xbmcgui.INPUT_ALPHANUM)
+            if not typed:
+                return
+            code = hexColour(typed)
+            if not code:
+                xbmcgui.Dialog().notification(T(33200, 'Background Color'),
+                                              T(35435, 'Not a hex colour: {0}').format(typed))
+                return
+            util.setSetting(self.CUSTOM_ID, code)
+        else:
+            util.setSetting(self.CUSTOM_ID, '')
+        return OptionsSetting.set(self, val, skip_get=skip_get)
 
 
 DEFAULT = "__DEFAULT__"
@@ -436,6 +521,10 @@ class KeySetting(BasicSetting):
         if code is not None and code != "None":
             ak = actions.ActionKey(int(code))
             return ak
+
+# the Modern (2027) theme's video player (seekdialog_modern2027.py): its spoiler option hides previews rather than blurring them
+MODERN2027_PLAYER = kodigui.themeShipsTemplates()
+
 
 class Settings(object):
     SETTINGS = {
@@ -678,6 +767,8 @@ class Settings(object):
                         ('modern-dotted', T(32986, 'Modern (dotted)')),
                         ('modern-colored', T(32989, 'Modern (colored)')),
                         ('classic', T(32987, 'Classic')),
+                        ('modern-2027', T(35400, 'Modern (2027)')),
+                        ('modern-2027-compact', T(35440, 'Modern (2027) Compact')),
                         #('custom', T(32988, 'Custom')),
                     ), theme_relevant=True
                 ).description(
@@ -705,6 +796,29 @@ class Settings(object):
                     'scale_indicators', T(33077, ''), True, theme_relevant=True
                 ).description(
                     T(33078, "")
+                ),
+                BoolSetting(
+                    'dynamic_backgrounds', T(32468, 'Show dynamic background art'), True
+                ).description(
+                    T(35177, "The focused item's art at the top right and the colour panel behind it. Off, every "
+                             "screen has a plain background in the colour set below. Needs an addon restart.")
+                ),
+                BackgroundColourSetting(
+                    'background_colour', T(33200, 'Background Color'), 'ff000000'
+                ).description(
+                    T(35436, "The plain background's colour, used when dynamic background art is off. Black suits "
+                             "OLED screens. Pick Custom hex code to type any colour as RRGGBB, for example 101820. "
+                             "Needs an addon restart.")
+                ),
+                BoolSetting(
+                    'ui_no_crossfade', T(35424, 'Increase responsiveness: no crossfade'), False, theme_relevant=True
+                ).description(
+                    T(35425, '')
+                ),
+                BoolSetting(
+                    'ui_no_dither', T(35426, 'Increase responsiveness: no dithering'), False, theme_relevant=True
+                ).description(
+                    T(35427, '')
                 ),
                 OptionsSetting(
                     'hub_count',
@@ -760,11 +874,17 @@ class Settings(object):
                         ('no_unwatched_episode_titles', T(33012, '')),
                         ('blur_images', T(33706, '')),
                         ('blur_resume_images', T(33707, '')),
-                        ('blur_chapters', T(33081, '')),
+                        # stored as blur_chapters, its name when it blurred them: the Modern (2027) theme's player hides the
+                        # previews and covers the chapter images, PM4K's blurs them
+                        ('blur_chapters', T(35190, 'Hide preview thumbnails and chapter images') if MODERN2027_PLAYER
+                         else T(33081, '')),
                         ('hide_summary', T(33708, '')),
                         ('hide_ratings', T(33705, '')),
                     )
-                ).description(T(33007, "")),
+                ).description(T(35193, "") if MODERN2027_PLAYER else T(33007, "")).optionDescriptions({
+                    'no_unwatched_episode_titles': T(35192, ''),
+                    'blur_chapters': T(35191, ''),
+                } if MODERN2027_PLAYER else {}),
                 MultiOptionsSetting(
                     'spoilers_allowed_genres2', T(33016, ''),
                     ["Reality", "Game Show", "Documentary", "Sport"],
@@ -803,7 +923,9 @@ class Settings(object):
                 BoolSetting(
                     'hubs_round_robin', T(33043, ''), False
                 ).description(
-                    T(33044, "").format(util.addonSettings.hubsRrMax)
+                    T(33044, "").format(util.addonSettings.hubsRrMax) + (
+                        " " + T(35439, "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar.")
+                        if util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES else "")
                 ),
                 BoolSetting(
                     'hubs_linear', T(34091, 'Linear Hubs'), False
@@ -1181,8 +1303,9 @@ class Settings(object):
                             util.translatePath("special://profile")),
                 InfoSetting('service_status', T(33689, 'Service running'),
                             lambda: "{} ({})".format(
-                                util.getGlobalProperty("service.started") and T(32328, "Yes") or T(32329, "No"),
-                                util.getGlobalProperty("service.version"))),
+                                util.getGlobalProperty(kodi_util.SERVICE_STARTED_PROP) and T(32328, "Yes")
+                                or T(32329, "No"),
+                                util.getGlobalProperty(kodi_util.SERVICE_VERSION_PROP))),
                 InfoSetting('i_last_update_check', T(33690, "Last update check"),
                             lambda: util.getGlobalProperty('last_update_check', datetime.datetime.fromtimestamp(0).strftime('%Y-%m-%dT%H:%M:%S.%f'))),
             )
@@ -1285,7 +1408,10 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
 
     def showSections(self):
         items = []
+        hidden = providers.active().hiddenSections
         for sectionID in self.settings.SECTION_IDS:
+            if sectionID in hidden:
+                continue
             label = self.settings[sectionID][0]
             item = kodigui.ManagedListItem(label, data_source=sectionID)
             items.append(item)
@@ -1299,8 +1425,9 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
             return self.settingsList.reset()
 
         items = []
+        hidden = providers.active().hiddenSettings
         for setting in settings:
-            if setting is None or not setting.should_show():
+            if setting is None or setting.ID in hidden or not setting.should_show():
                 continue
 
             item = kodigui.ManagedListItem(setting.label, setting.type != 'BOOL' and setting.valueLabel() or '',
@@ -1385,7 +1512,8 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
                 items.append(kodigui.ManagedListItem(label))
         elif setting.type in ('OPTIONS', 'MULTI'):
             for ID, label in setting.options:
-                items.append(kodigui.ManagedListItem(label, data_source=ID))
+                items.append(kodigui.ManagedListItem(label, data_source=ID,
+                                                     properties={'description': setting.optionDescs.get(ID, '')}))
 
         self.optionsList.reset()
         self.optionsList.addItems(items)
@@ -1612,6 +1740,308 @@ def showQualityDialog(video):
     video.settings.setPrefOverride('online_quality2', choice)
 
 
+class SettingsPickerDialog(dialog.SelectDialog):
+    """
+    The add-on's Settings in the Modern (2027) theme, as pickers (script-plex-settings_picker.xml.tpl): the option picker beside
+    the sidebar - the sections, a section's settings over them and a setting's values over those (SettingsPickers) -
+    with the focused row's description (its 'description' property) in a panel to the right, as tall as its text.
+    on_context: called with the focused row's choice on Stop or the context menu (a key setting's clear), returning
+    (options, selected_idx) to show, or None.
+    """
+    xmlFile = 'script-plex-settings_picker.xml'
+
+    _aboutValue = ''
+    DESC_BACKDROP_ID = 301
+    DESC_SHADOW_ID = 302
+    DESC_TEXT_ID = 303
+    # font10's 28 a line, 4 past the last for its descenders; 20 above and below; at most the frame's 876
+    LINE_HEIGHT = 28
+    DESCENDER_ROOM = 4
+    PAD = 20
+    MAX_LINES = 29
+
+    # the pickers open now, the topmost last: each hides the panel of the one under it, whose place its own takes
+    _open = []
+
+    def __init__(self, *args, **kwargs):
+        dialog.SelectDialog.__init__(self, *args, **kwargs)
+        self.onContext = kwargs.get('on_context')
+        self._desc = ''
+        self._descHeight = None
+        self._descLines = {}
+
+    def onFirstInit(self):
+        if self._open:
+            self._open[-1].setProperty('covered', '1')
+        self._open.append(self)
+        dialog.SelectDialog.onFirstInit(self)
+
+    def onClosed(self):
+        if self in self._open:
+            self._open.remove(self)
+        if self._open:
+            self._open[-1].setProperty('covered', '')
+        dialog.SelectDialog.onClosed(self)
+
+    def onAction(self, action):
+        if action == xbmcgui.ACTION_MOVE_LEFT:
+            self.doClose()
+            return
+        if action == xbmcgui.ACTION_MOVE_RIGHT and self.getFocusId() == self.OPTIONS_LIST_ID:
+            row = self.optionsList.getSelectedItem()
+            if row and row.getProperty('more'):
+                self.setChoice()
+            return
+        if action in (xbmcgui.ACTION_STOP, xbmcgui.ACTION_CONTEXT_MENU):
+            if self.onContext and self.getFocusId() == self.OPTIONS_LIST_ID:
+                refreshed = self.onContext(self.options[self.optionsList.getSelectedPosition()][0])
+                if refreshed is not None:
+                    self.options, self.selectedIdx = refreshed
+                    self.showOptions()
+            return
+
+        dialog.SelectDialog.onAction(self, action)
+        self.fitDescription()
+
+    def setChoice(self):
+        item = self.optionsList.getSelectedItem()
+        if item and not item.getProperty('disabled'):
+            super(SettingsPickerDialog, self).setChoice()
+
+    def showOptions(self):
+        if not self.optionsList.size():
+            dialog.SelectDialog.showOptions(self)
+        else:
+            # a refresh (a change, or back from a value picker): the rows updated in place, so the list keeps its
+            # scroll and the row stays where it was
+            self.optionsList.replaceItems(self.optionItems())
+            self.fitFrame(len(self.options))
+            self.selectOption()
+        self.fitDescription()
+
+    def fitDescription(self):
+        """The panel for the row focus is going to (lastSelectedItem: a selectItem() of the list's is queued), its
+        description: the box sized to it first, then the text, so the textbox lays its lines out in the new size.
+        Nothing changed, no GUI calls: this runs on every move."""
+        if self._closing:
+            return
+        pos = self.lastSelectedItem
+        option = self.options[pos] if 0 <= pos < len(self.options) else ()
+        props = option[3] if len(option) > 3 else {}
+        value = props.get('about.value', '')
+        if value != self._aboutValue:
+            self.setProperty('about.value', value)
+            self._aboutValue = value
+        desc = props.get('description', '')
+        if desc == self._desc:
+            return
+        self._desc = desc
+        if desc:
+            lines = self._descLines.get(desc)
+            if lines is None:
+                lines = self._descLines[desc] = max(1, min(util.wrappedLines(desc), self.MAX_LINES))
+            # the skin's own lines, where they are taller than Inter's
+            text = int(math.ceil(lines * skin_fonts.line_height('font10', self.LINE_HEIGHT)))
+            height = text + 2 * self.PAD
+            if height != self._descHeight:
+                self._descHeight = height
+                try:
+                    self.getControl(self.DESC_TEXT_ID).setHeight(util.vscalei(text + self.DESCENDER_ROOM))
+                    self.getControl(self.DESC_BACKDROP_ID).setHeight(util.vscalei(height))
+                    self.getControl(self.DESC_SHADOW_ID).setHeight(util.vscalei(height + 80))
+                except (RuntimeError, SystemError) as e:
+                    util.LOG('SettingsPickerDialog: no description panel to fit: {}', e)
+        self.setProperty('description', desc)
+
+
+class SettingsPickers(object):
+    """
+    The add-on's Settings in the Modern (2027) theme (openWindow()): a picker of the sections, a section's settings over it,
+    and a setting's values over that, each Back to the one under it. A setting's row: its name over its value, ticked
+    when it's a switch that's on, a chevron when it opens a picker of values. A change is saved as it's made, and each
+    picker under it shows it on return. The server type's hidden sections and settings stay hidden, as in the
+    Settings window.
+    """
+    def __init__(self):
+        self.settings = Settings()
+        # settings kept per Plex Home user say so (a line heading the description) when there's more than one user
+        account = plexnet.plexapp.ACCOUNT
+        multiUser = bool(account and len(account.homeUsers or ()) > 1)
+        self.userNote = multiUser and T(35179, 'Saved for this user ({0}) only.').format(
+            account.title or account.username) or ''
+
+    @staticmethod
+    def picker(heading, options, **kwargs):
+        return dialog.showOptionsDialog(heading, options, non_playback=True, trim=False, beside_sidebar=True,
+                                        cls=SettingsPickerDialog, **kwargs)
+
+    def show(self):
+        hidden = providers.active().hiddenSections
+        sectionIDs = [sectionID for sectionID in self.settings.SECTION_IDS if sectionID not in hidden]
+        sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
+
+        def onSection(sectionID):
+            if self.showSection(sectionID):
+                return None  # Close the section picker before Home recompiles its XML.
+            return sections, sectionIDs.index(sectionID)
+
+        self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
+
+    def showSection(self, sectionID):
+        label, settings = self.settings[sectionID]
+        hidden = providers.active().hiddenSettings
+
+        def rows():
+            return [self.settingRow(s) for s in settings if s is not None and s.ID not in hidden and s.should_show()]
+
+        def refreshed(setting):
+            options = rows()
+            return options, next((i for i, o in enumerate(options) if o[0] is setting), 0)
+
+        def onSetting(setting):
+            previous_theme = setting.get() if setting.ID == 'theme' else None
+            self.editSetting(setting)
+            if setting.ID == 'theme' and setting.get() != previous_theme:
+                return None
+            return refreshed(setting)
+
+        def onContext(setting):
+            if setting.type != 'STRING':
+                return None
+            self.editString(setting, clear=True)
+            return refreshed(setting)
+
+        choice = self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
+        return choice is not None and choice.ID == 'theme'
+
+    @staticmethod
+    def unavailable():
+        return {'disabled': '1', 'description': T(35441, 'Unavailable in the current theme.')}
+
+    def settingRow(self, setting):
+        props = {}
+        desc = setting.desc or ''
+        if setting.userAware and self.userNote:
+            # the note first, on its own line, in bold white over the description's grey
+            note = u'[B][COLOR FFFFFFFF]{0}[/COLOR][/B]'.format(self.userNote)
+            desc = u'{0}\n{1}'.format(note, desc) if desc else note
+        if desc:
+            props['description'] = desc
+        if setting.type in ('LIST', 'OPTIONS', 'MULTI'):
+            props['more'] = '1'
+
+        if setting.ID in ('video_show_playlist', 'hubs_bifurcation_lines'):
+            props = self.unavailable()
+
+        value = ''
+        if setting.type != 'BOOL':
+            value = setting.valueLabel()
+            value = u'{0}'.format(value) if value not in (None, '') else ''
+        if setting.type == 'INFO' and value:
+            props['about.value'] = value
+        return (setting, (setting.label, value) if value else setting.label,
+                setting.type == 'BOOL' and bool(setting.get()), props)
+
+    def editSetting(self, setting):
+        if setting.type == 'BOOL':
+            setting.set(not setting.get())
+        elif setting.type in ('LIST', 'OPTIONS'):
+            self.chooseValue(setting)
+        elif setting.type == 'MULTI':
+            self.chooseValues(setting)
+        elif setting.type == 'IP':
+            self.editIP(setting)
+        elif setting.type == 'INTEGER':
+            self.editInteger(setting)
+        elif setting.type == 'STRING':
+            self.editString(setting)
+        # INFO (About's): nothing to change
+
+    def chooseValue(self, setting):
+        if setting.type == 'LIST':
+            values = list(enumerate(setting.optionLabels()))
+        else:
+            values = list(setting.options)
+        idx = setting.optionIndex()
+        options = [(value, label, i == idx) for i, (value, label) in enumerate(values)]
+        choice = self.picker(setting.label, options, selected_idx=idx)
+        if choice is not None:
+            setting.set(choice)
+
+    def chooseValues(self, setting):
+        """A multiple choice: Select ticks and unticks a value, saved as it's made; Back is done."""
+        def options():
+            current = setting.get()
+            rows = []
+            for value, label in setting.options:
+                row = (value, label, value in current)
+                if setting.ID == 'player_show_buttons' and value in ('video_show_ffwdrwd', 'video_show_repeat',
+                                                                    'video_show_shuffle'):
+                    row += (self.unavailable(),)
+                rows.append(row)
+            return rows
+
+        def onToggle(value):
+            values = list(setting.get())
+            if value in values:
+                values.remove(value)
+            else:
+                values.append(value)
+            setting.set(values)
+            refreshed = options()
+            return refreshed, next((i for i, o in enumerate(refreshed) if o[0] == value), 0)
+
+        ticked = setting.optionIndex()
+        self.picker(setting.label, options(), on_choice=onToggle, selected_idx=ticked[-1] if ticked else None)
+
+    def editIP(self, setting):
+        current = setting.get()
+        edit = True
+        if current:
+            edit = xbmcgui.Dialog().yesno(
+                T(32412, 'Edit Or Clear'),
+                T(32413, 'Edit IP address or clear the current setting?'),
+                nolabel=T(32414, 'Clear'),
+                yeslabel=T(32415, 'Edit')
+            )
+
+        if edit:
+            result = xbmcgui.Dialog().input(T(32416, 'Enter IP Address'), current, xbmcgui.INPUT_IPADDRESS)
+            if not result:
+                return
+        else:
+            result = ''
+
+        setting.set(result)
+
+    def editInteger(self, setting):
+        result = xbmcgui.Dialog().input(T(32417, 'Enter Port Number'), str(setting.get()), xbmcgui.INPUT_NUMERIC)
+        if not result:
+            return
+        setting.set(int(result))
+
+    def editString(self, setting, clear=False):
+        if clear:
+            setting.set(None)
+            return
+        if hasattr(setting, "value_setter"):
+            result = setting.value_setter()
+            if result is not None:
+                setting.set(result.code)
+            return
+        result = xbmcgui.Dialog().input(T(32417, 'Enter Port Number'), str(setting.get()), xbmcgui.INPUT_STRING)
+        if result is None:
+            return
+        elif result == -1:
+            setting.set(None)
+            return
+        setting.set(result)
+
+
 def openWindow():
+    if kodigui.themeShipsTemplates():
+        # the Modern (2027) theme's settings pickers, beside the sidebar
+        SettingsPickers().show()
+        return
     w = SettingsWindow.open()
     del w

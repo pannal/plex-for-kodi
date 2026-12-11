@@ -7,9 +7,10 @@ from pprint import pformat
 from kodi_six import xbmcvfs, xbmc
 from ibis.context import ContextDict
 from lib.logging import log as LOG, log_error as ERROR
+from .context import theme_lineage
 from .util import deep_update
+from lib import skin_fonts
 from ..util import PROFILE
-from lib.os_utils import fast_iglob
 from .filters import *
 
 
@@ -30,7 +31,7 @@ def prepare_template_data(thm, context):
     theme_data = {"INHERIT": thm}
 
     # data stack
-    data_stack = build_stack(theme_data, context.pop("themes"))
+    data_stack = build_stack(theme_data, context["themes"])
 
     # build inheritance stack
     while data_stack:
@@ -42,7 +43,7 @@ def prepare_template_data(thm, context):
             data_stack.append(context[ctx])
         else:
             # overrides with inheritance
-            data_stack = build_stack(context[ctx]["START"], context[ctx])
+            data_stack = build_stack(context[ctx]["START"].copy(), context[ctx])
         template_context[ctx] = ContextDict()
         while data_stack:
             deep_update(template_context[ctx], data_stack.pop())
@@ -59,6 +60,9 @@ class TemplateEngine(object):
     context = None
     debug_log = None
     TEMPLATES = None
+    # {font name the active skin lacks: its substitute}, {font name: the skin's line height} (skin_fonts.load_active())
+    font_map = None
+    line_heights = None
 
     def init(self, target_dir, template_dir, custom_template_dir):
         self.target_dir = target_dir
@@ -90,11 +94,34 @@ class TemplateEngine(object):
         self.prepare_loader(paths)
         self.initialized = True
 
+    @staticmethod
+    def templates_in(folder):
+        """The window templates directly in folder (not in its subfolders, where themes keep their own)."""
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return []
+        return sorted(f[len("script-plex-"):-len(".xml.tpl")] for f in names
+                      if f.startswith("script-plex-") and f.endswith(".xml.tpl"))
+
     def get_available_templates(self):
-        tpls = []
-        for f in fast_iglob(os.path.join(self.template_dir, "script-plex-*.xml.tpl")):
-            tpls.append(f.split("script-plex-")[1].split(".xml.tpl")[0])
-        self.TEMPLATES = tpls
+        self.TEMPLATES = self.templates_in(self.template_dir)
+
+    def templates_for(self, theme):
+        """The windows apply() writes for theme: the base templates plus those only the theme has."""
+        templates = list(self.TEMPLATES)
+        for theme_dir in self.theme_dirs(theme):
+            templates += [t for t in self.templates_in(theme_dir) if t not in templates]
+        return templates
+
+    def theme_dir(self, theme):
+        """A theme's own templates and includes (templates/themes/<theme>/), searched before the base ones."""
+        path = os.path.join(self.template_dir, "themes", theme)
+        return path if os.path.isdir(path) else None
+
+    def theme_dirs(self, theme):
+        paths = (self.theme_dir(name) for name in theme_lineage(theme, self.context["themes"]))
+        return [path for path in paths if path]
 
     def prepare_loader(self, fns):
         self.loader = ibis.loaders.FileLoader(*fns)
@@ -102,7 +129,17 @@ class TemplateEngine(object):
 
     def compile(self, fn, data):
         template = self.loader(fn)
-        return template.render(data)
+        rendered = skin_fonts.apply(skin_fonts.fit_textboxes(template.render(data), self.line_heights,
+                                                             self.vertical_scale(data)), self.font_map)
+        return rendered
+
+    @staticmethod
+    def vertical_scale(data):
+        """What vscale() multiplies the templates' heights by (1 at 16:9)."""
+        try:
+            return vscale(1000, context=data) / 1000.0
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return 1.0
 
     def write(self, template, data, retry=0):
         def ensure_file_exists(file_name, expected_size):
@@ -113,10 +150,22 @@ class TemplateEngine(object):
             return False
 
         leeway = 50
-        expected_len = len(data)
+        # bytes, not characters: ensure_file_exists() compares against st_size, and a template with a non-ASCII
+        # character would otherwise never match (retrying ~5 s, then failing the render)
+        expected_len = len(data.encode('utf-8'))
         # write final file
         count = 0
         fn = os.path.join(self.target_dir, "script-plex-{}.xml".format(template))
+        if not retry and ensure_file_exists(fn, expected_len):
+            try:
+                existing = xbmcvfs.File(fn)
+                try:
+                    if existing.read() == data:
+                        return True
+                finally:
+                    existing.close()
+            except (OSError, UnicodeError):
+                pass
         f = xbmcvfs.File(fn, "w")
 
         try:
@@ -143,7 +192,9 @@ class TemplateEngine(object):
         return True
 
     def apply(self, theme, update_callback, templates=None):
-        templates = self.TEMPLATES if templates is None else templates
+        if templates is None:
+            templates = self.templates_for(theme)
+        self.prepare_loader([self.custom_template_dir] + self.theme_dirs(theme) + [self.template_dir])
         template_context = prepare_template_data(theme, self.context)
         self.debug_log("Final template context: {}".format(pformat(template_context)))
 
