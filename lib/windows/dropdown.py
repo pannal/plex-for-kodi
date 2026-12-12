@@ -18,6 +18,8 @@ class DropdownDialog(kodigui.BaseDialog):
     width = 1920
     height = 1080
     optionHeight = util.vscalei(66)
+    # rows shown before the list scrolls (the templates size the scrollbar to match)
+    maxRows = 14
     separatorHeight = util.vscalei(2)
     dropWidth = 360
     borderOff = -20
@@ -37,6 +39,10 @@ class DropdownDialog(kodigui.BaseDialog):
         self.closeDirection = kwargs.get('close_direction')
         self.setDropdownProp = kwargs.get('set_dropdown_prop', False)
         self.withIndicator = kwargs.get('with_indicator', False)
+        # The indicator on the right of the row rather than the left, and option rows can be headings
+        # ('heading': shown, never selected), set in under one ('inset'), or show their indicator
+        # dimmed ('indicator_dim'). The header dropdown's template only.
+        self.indicatorRight = kwargs.get('indicator_right', False)
         self.suboptionCallback = kwargs.get('suboption_callback')
         self.closeOnPlaybackEnded = kwargs.get('close_on_playback_ended', False)
         self.closeOnlyWithBack = kwargs.get('close_only_with_back', False)
@@ -75,10 +81,11 @@ class DropdownDialog(kodigui.BaseDialog):
         self.setProperty('header', self.header)
         optLen = len(list(filter(lambda x: x != SEPARATOR, self.options)))
         separators = len(list(filter(lambda x: x == SEPARATOR, self.options)))
-        self.setBoolProperty('scroll', optLen > 14)
-        self.optionsList = kodigui.ManagedControlList(self, self.OPTIONS_LIST_ID, 14)
+        self.setBoolProperty('scroll', optLen > self.maxRows)
+        self.optionsList = kodigui.ManagedControlList(self, self.OPTIONS_LIST_ID, self.maxRows)
         openSubList = self.showOptions()
-        height = min(self.optionHeight * 14, optLen * self.optionHeight + separators * self.separatorHeight) + util.vscalei(86)
+        height = min(self.optionHeight * self.maxRows,
+                     optLen * self.optionHeight + separators * self.separatorHeight) + util.vscalei(86)
         ol_height = height - util.vscalei(86)
         y = self.y
 
@@ -93,12 +100,9 @@ class DropdownDialog(kodigui.BaseDialog):
             self.getControl(111).setHeight(height + 6)
         else:
             shadowControl.setHeight(height)
+        # The scrollbar is sized in the templates: Kodi's getControl() can't return one, so resizing
+        # it here always raised (and logged an EXCEPTION), leaving it 8 rows high beside 14.
         self.optionsList.setHeight(ol_height)
-        if self.getBoolProperty('scroll'):
-            try:
-                self.getControl(self.SCROLLBAR_ID).setHeight(ol_height)
-            except:
-                pass
 
         if y == "middle":
             y = util.vperci(util.vscale(ol_height))
@@ -178,7 +182,7 @@ class DropdownDialog(kodigui.BaseDialog):
                     self.lastSelectedItem = to_pos
                     return
 
-                self.lastSelectedItem = self.optionsList.control.getSelectedPosition()
+                self.lastSelectedItem = self._skipHeadings(self.optionsList.control.getSelectedPosition(), action)
         elif self.suboptionCallback and action == xbmcgui.ACTION_MOVE_RIGHT:
             if self.optionsList.getSelectedItem().dataSource.get("is_sub_list"):
                 self.setChoice()
@@ -192,6 +196,30 @@ class DropdownDialog(kodigui.BaseDialog):
             return
 
         kodigui.BaseDialog.onAction(self, action)
+
+    def _skipHeadings(self, pos, action):
+        """Kodi has already moved the list (a Python window's onAction runs after the control's):
+        if that landed on a heading, carry on in the same direction to the next row that isn't
+        one, or back the other way at the end of the list."""
+        items = self.optionsList.items
+
+        def heading(i):
+            return 0 <= i < len(items) and items[i].getProperty('heading')
+
+        if not heading(pos):
+            return pos
+        step = -1 if action == xbmcgui.ACTION_MOVE_UP else 1
+        target = pos
+        while heading(target):
+            target += step
+        if not 0 <= target < len(items):
+            target = pos
+            while heading(target):
+                target -= step
+        if 0 <= target < len(items):
+            self.optionsList.setSelectedItemByPos(target)
+            return target
+        return pos
 
     def enterMoveMode(self, mli, skip_first_select=True):
         """Enter moving mode for the given list item."""
@@ -319,6 +347,17 @@ class DropdownDialog(kodigui.BaseDialog):
     def playbackSessionEnded(self, **kwargs):
         self.doClose()
 
+    def modal(self, aggressive=False):
+        try:
+            kodigui.BaseDialog.modal(self, aggressive=aggressive)
+        finally:
+            # doClose() disconnects this too, but Back closes the dropdown without it, and the
+            # player's signal then kept every OSD dropdown alive for the session (see
+            # BaseDialog.modal()).
+            if self.closeOnPlaybackEnded:
+                from lib import player
+                player.PLAYER.off('session.ended', self.playbackSessionEnded)
+
     def doClose(self, **kw):
         if self.closeOnPlaybackEnded:
             from lib import player
@@ -393,6 +432,9 @@ class DropdownDialog(kodigui.BaseDialog):
             elif result == 'enter_move_mode_sub':
                 self.enterMoveMode(mli, skip_first_select=False)  # came via sub-menu
                 return
+            if result == 'close':
+                self.doClose()
+                return
             # Check if callback wants to close and reopen the dialog
             if result == 'close_and_reopen':
                 self.choice = {'reopen': True}
@@ -439,6 +481,12 @@ class DropdownDialog(kodigui.BaseDialog):
                 item.setProperty('with.indicator', self.withIndicator and '1' or '')
                 item.setProperty('has.submenu', '1' if o.get('has_submenu') else '')
                 item.setProperty('align', self.alignItems)
+                item.setProperty('indicator.right', self.indicatorRight and '1' or '')
+                item.setProperty('heading', '1' if o.get('heading') else '')
+                item.setProperty('inset', '1' if o.get('inset') else '')
+                item.setProperty('indicator.dim', '1' if o.get('indicator_dim') else '')
+                for key, value in (o.get('properties') or {}).items():
+                    item.setProperty(key, value)
                 items.append(item)
                 options.append(o)
             else:
@@ -495,6 +543,100 @@ class DropdownHeaderDialog(DropdownDialog):
     dropWidth = 660
 
 
+class CardListDialog(DropdownHeaderDialog):
+    """A list of rows as cards, each row up to three controls: the row itself (open), and two tiles
+    on the right - a toggle (pin: the Libraries picker's pin, Manage Hubs' shown/hidden) and Move.
+    A list row can't hold focusable controls, so Left and Right step between them (picker.column;
+    the focused row shows the chosen one in the focus grey), and the choice stays from row to row.
+    `columns` says which a dialog has, in order, the first chosen to start: the Libraries picker all
+    three, Manage Hubs the two tiles. Select on Move picks the row up (the dropdown's move mode: Up
+    and Down carry it, Select drops it, Back puts it back). A row without the tiles (Reset order)
+    just acts; one that can't move ('nomove') shows no Move icon. options_callback gets the column
+    in the row's dataSource ('column')."""
+    xmlFile = 'script-plex-card_list.xml'
+    OPEN = 'open'
+    PIN = 'pin'
+    MOVE = 'move'
+    COLUMNS = (OPEN, PIN, MOVE)
+
+    # The settings and pickers' frame (dialog.SelectDialog): 876 high from 103 - the 66 heading, then the list -
+    # its shadow 40 past it all round. Across the screen it keeps its own place (pos).
+    FRAME_TOP = 103
+    FRAME_HEIGHT = 876
+    # The template's two lists: the pickers' rows (61 apart, 13 to the 793), or, when a row has a second line (a
+    # library's server), 84 apart, 9 to 756 - a list's rows are all one height
+    SHORT = (250, 61, 13)
+    TALL = (251, 84, 9)
+    # each list's scrollbar (script-plex-card_list.xml.tpl)
+    SCROLLBARS = {250: 1152, 251: 1153}
+
+    def __init__(self, *args, **kwargs):
+        DropdownHeaderDialog.__init__(self, *args, **kwargs)
+        self.columns = tuple(kwargs.get('columns') or self.COLUMNS)
+        tall = any(o and (o.get('properties') or {}).get('subtitle') for o in self.options)
+        listID, rowHeight, self.maxRows = self.TALL if tall else self.SHORT
+        self.OPTIONS_LIST_ID = listID
+        self.optionHeight = util.vscalei(rowHeight)
+        # before it's shown, so the other list never shows
+        self.setProperty('tall', tall and '1' or '')
+        # Over an open picker (a sidebar menu's Manage recommended rows) its dim is already behind this: none of its own
+        if xbmc.getCondVisibility('Window.IsVisible(script-plex-settings_picker.xml)'):
+            self.setProperty('nested', '1')
+
+    @property
+    def y(self):
+        """The list's top: under the frame's 66 heading."""
+        return util.vscalei(self.FRAME_TOP + 66)
+
+    def onFirstInit(self):
+        self.column = self.columns[0]
+        self.setProperty('picker.column', self.column)
+        DropdownHeaderDialog.onFirstInit(self)
+        # the frame its fixed height, whatever the rows (DropdownDialog sized it to them)
+        height = util.vscalei(self.FRAME_HEIGHT)
+        self.getControl(111).setHeight(height)
+        self.getControl(110).setHeight(height + util.vscalei(80))
+
+    def onAction(self, action):
+        if (self.movingItem is None and action in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT)
+                and self.getFocusId() == self.OPTIONS_LIST_ID):
+            step = -1 if action == xbmcgui.ACTION_MOVE_LEFT else 1
+            index = self.columns.index(self.column) + step
+            if index >= len(self.columns):
+                # Right past the last column: the scrollbar, as Right from the other pickers' lists goes to theirs -
+                # only while there is one (the list scrolls: Kodi refuses focus to a hidden one). Its Left comes
+                # back (the template's onleft), to the column it left from.
+                bar = self.SCROLLBARS[self.OPTIONS_LIST_ID]
+                if xbmc.getCondVisibility('Control.IsVisible({0})'.format(bar)):
+                    self.setFocusId(bar)
+                return
+            self.column = self.columns[max(0, index)]
+            self.setProperty('picker.column', self.column)
+            return
+        DropdownHeaderDialog.onAction(self, action)
+
+    def setChoice(self):
+        mli = self.optionsList.getSelectedItem() if self.optionsList else None
+        if mli and mli.dataSource is not None:
+            mli.dataSource['column'] = self.column
+        DropdownHeaderDialog.setChoice(self)
+
+
+def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None):
+    """Show plain detail actions using the Modern option cards. Keep each action's original payload."""
+    from . import dialog
+    rows = []
+    divider = False
+    for option in options:
+        if option is SEPARATOR:
+            divider = bool(rows)
+            continue
+        rows.append((option, option['display'], bool(option.get('indicator')), {'divider': '1'} if divider else {}))
+        divider = False
+    return dialog.showOptionsDialog(heading or util.T(33021, 'Choose action'), rows, menu=True, trim=False,
+                                    non_playback=non_playback, selected_idx=selected_idx)
+
+
 def showDropdown(
     options, pos=None,
     pos_is_bottom=False,
@@ -513,10 +655,30 @@ def showDropdown(
     is_sub_list=False,
     onclose_callback=None,
     dialog_props=None,
-    move_mode_callback=None
+    move_mode_callback=None,
+    indicator_right=False,
+    dialog_class=None,
+    columns=None
 ):
 
-    if header:
+    if dialog_class is not None:
+        w = dialog_class.open(
+            columns=columns, options=options, pos=pos or (660, 400),
+            pos_is_bottom=pos_is_bottom,
+            close_on_playback_ended=close_on_playback_ended,
+            close_direction=close_direction,
+            set_dropdown_prop=set_dropdown_prop,
+            with_indicator=with_indicator,
+            close_only_with_back=close_only_with_back,
+            align_items=align_items,
+            options_callback=options_callback,
+            header=header,
+            select_index=select_index,
+            dialog_props=dialog_props,
+            move_mode_callback=move_mode_callback,
+            indicator_right=indicator_right,
+        )
+    elif header:
         pos = pos or (660, 400)
         w = DropdownHeaderDialog.open(
             options=options, pos=pos,
@@ -537,6 +699,7 @@ def showDropdown(
             onclose_callback=onclose_callback,
             dialog_props=dialog_props,
             move_mode_callback=move_mode_callback,
+            indicator_right=indicator_right,
         )
     else:
         pos = pos or (810, 400)
@@ -559,9 +722,10 @@ def showDropdown(
             onclose_callback=onclose_callback,
             dialog_props=dialog_props,
             move_mode_callback=move_mode_callback,
+            indicator_right=indicator_right,
         )
     choice = w.choice
-    w = None
+    ref = util.windowRef(w)
     del w
-    util.garbageCollect()
+    util.collectIfAlive(ref)
     return choice

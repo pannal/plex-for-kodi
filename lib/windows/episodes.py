@@ -26,6 +26,7 @@ from . import playbacksettings
 from . import playersettings
 from . import search
 from . import videoplayer
+from . import watchtogether
 from . import windowutils
 from .mixins.seasons import SeasonsMixin
 from .mixins.spoilers import SpoilersMixin
@@ -71,6 +72,9 @@ class EpisodesReloadTask(backgroundthread.Task):
                                              checkFiles=1, includeChapters=1, includeMarkers=1)
                 rl_cnt = 0
                 for d in data:
+                    if self.isCanceled():
+                        # the screen closed: don't spend the next screen's CPU on these
+                        return
                     ep = epMap.get(d.attrib.get("ratingKey"), None)
                     if ep:
                         ep.reload(checkFiles=1, includeChapters=1, fromMediaChoice=ep.mediaChoice is not None, data=d)
@@ -105,7 +109,7 @@ class EpisodesPaginator(pagination.MCLPaginator):
         return mli
 
     def prepareListItem(self, data, mli):
-        mli.setBoolProperty('watched', mli.dataSource.isFullyWatched)
+        mli.setBoolProperty('watched', mli.dataSource.isPlayed)
         if not mli.dataSource.isWatched:
             mli.setProperty('unwatched.count', str(mli.dataSource.unViewedLeafCount))
             mli.setBoolProperty('unwatched.count.large', mli.dataSource.unViewedLeafCount.asInt() > 999)
@@ -207,6 +211,11 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.show_.getRelated(offset=offset, limit=amount)
 
 
+# The Modern (2027) theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
+class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+    pass
+
+
 class RedirectToEpisode(Exception):
     episode = None
     season = None
@@ -250,7 +259,8 @@ def clearVideoProgress(item):
             del VIDEO_PROGRESS[show_key]
 
 
-class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, RatingsMixin, SpoilersMixin,
+class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, SeasonsMixin,
+                     RatingsMixin, SpoilersMixin,
                      RolesMixin, PlaybackBtnMixin, ThemeMusicMixin, WatchlistUtilsMixin, CommonMixin, TasksMixin,
                      playbacksettings.PlaybackSettingsMixin, PlaybackReturnMixin):
     xmlFile = 'script-plex-episodes.xml'
@@ -278,6 +288,22 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
     EXTRA_LIST_ID = 403
     RELATED_LIST_ID = 404
 
+    # Back from the extras rows retracts to the episode row, not the button row below it; a further Back leaves
+    BACK_RETRACT_ID = EPISODE_LIST_ID
+
+    def handleBack(self):
+        return self.backToRowStartOrRetract()
+
+    def backResetRows(self):
+        # the episode row's selection is what the screen shows, and the seasons row marks the season shown
+        return {self.ROLES_LIST_ID: self.rolesListControl,
+                self.EXTRA_LIST_ID: self.extraListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
+
+    # the Modern (2027) theme's season tabs, in place of PM4K's row of the other seasons (useSeasonTabs())
+    SEASON_TABS_LIST_ID = 205
+    hasSeasonTabs = False
+
     OPTIONS_GROUP_ID = 200
 
     HOME_BUTTON_ID = 201
@@ -293,6 +319,12 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
     OPTIONS_BUTTON_ID = 303
     INFO_BUTTON_ID = 304
     SETTINGS_BUTTON_ID = 305
+    # the Modern (2027) theme's Resume and Restart, in place of Play for a part-watched episode;
+    # 318/319, the ids its media info pills (310-322) leave free
+    RESUME_BUTTON_ID = 318
+    RESTART_BUTTON_ID = 319
+    # off until __init__ decides (the Modern (2027) theme): PM4K's row
+    modern2027Buttons = False
     MEDIA_BUTTON_ID = 307
 
     SEASONS_CONTROL_ATTR = "seasonsListControl"
@@ -310,6 +342,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.parentList = kwargs.get('parentList')
         self.cameFrom = kwargs.get('came_from')
         self.fromWatchlist = kwargs.get('from_watchlist')
+        # the Modern (2027) theme's button row (Resume/Restart)
+        self.modern2027Buttons = kodigui.themeShipsTemplates()
         self.directlyFromWatchlist = kwargs.get('directly_from_watchlist')
         self.is_watchlisted = kwargs.get('is_watchlisted', False)
         self.startOver = kwargs.get('start_over')
@@ -399,9 +433,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
     @busy.dialog(delay_time=2.5)
     def _onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.episodeListControl = kodigui.ManagedControlList(self, self.EPISODE_LIST_ID, 5)
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
 
+        self.useSeasonTabs()
         self.seasonsListControl = kodigui.ManagedControlList(self, self.SEASONS_LIST_ID, 5)
         self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
         self.extraListControl = kodigui.ManagedControlList(self, self.EXTRA_LIST_ID, 5)
@@ -453,6 +489,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
     def _reinit(self):
         self.playBtnClicked = False
         self.themeMusicReinit(self.show_)
+        # asked for now if the watchlist has just come on (the account back online): checkIsWatchlisted() further
+        # down isn't always reached
+        if self.watchlist_reinit(self.show_):
+            self.checkIsWatchlisted(self.show_)
         if not self.tasks:
             self.tasks = backgroundthread.Tasks()
 
@@ -540,8 +580,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.reloadItems(items=reload_items, with_progress=True, skip_progress_for=skip_progress_for,
                          set_item_info=True)
         if not self._playbackReturning:
-            self.postpone_simple(self.fillSeasons, self.show_, seasonsFilter=lambda x: len(x) > 1,
-                                 selectSeason=self.season, update=True, do_focus=not self.manuallySelectedSeason)
+            self.postpone_simple(self.fillEpisodeSeasons, self.show_, update=True)
 
     def postSetup(self, select_play_button=True):
         self.checkForHeaderFocus(xbmcgui.ACTION_MOVE_DOWN, initial=True)
@@ -550,19 +589,38 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.initialized = True
 
     def selectPlayButton(self):
+        """Where a season opens, once its selected episode has loaded: Play, or the Modern (2027) theme's episode list (its
+        button row a Down away below it). Never once the user has moved."""
         if self.closing:
+            return
+
+        if self.hasSeasonTabs and not self.initialized:
+            if not self.hadUserInteraction and self.episodeListControl.getSelectedItem():
+                kodigui.waitForVisibility(self.EPISODE_LIST_ID, amount=2)
+                if not self.hadUserInteraction:
+                    self.setCondFocusId(self.EPISODE_LIST_ID)
             return
 
         if not self.fromWatchlist:
             selected = self.episodeListControl.getSelectedItem()
             if selected:
+                if self.modern2027Buttons:
+                    if not self.hadUserInteraction:
+                        self.setCondFocusId(self.EPISODE_LIST_ID)
+                    return
                 set_focus = self.getPlayButtonID(selected, base=not self.currentItemLoaded
                                                  and self.PLAY_BUTTON_DISABLED_ID or None)
                 if self.getFocusId() == set_focus or self.hadUserInteraction:
                     return
 
                 kodigui.waitForVisibility(set_focus, amount=2)
-                self.setCondFocusId(set_focus)
+                if xbmc.getCondVisibility('Control.IsVisible({0})'.format(set_focus)):
+                    self.setCondFocusId(set_focus)
+                else:
+                    # never visible in time (a slow reload): focus forced onto it anyway is refused by Kodi, which
+                    # left the window with no focused control at all - the episode list instead
+                    util.DEBUG_LOG("Episodes: Play button {0} never became visible, focusing the episode list", set_focus)
+                    self.setCondFocusId(self.EPISODE_LIST_ID)
 
     @busy.dialog()
     def setup(self):
@@ -590,8 +648,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                                                        parent_window=self)
 
         if not self.relatedPaginator:
-            self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.show_.relatedCount),
-                                                     parent_window=self)
+            cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+            self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.show_.relatedCount),
+                                        parent_window=self)
 
         self.watchlist_setup(self.show_)
         self.updateProperties()
@@ -600,7 +659,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
         # postpone less important tasks
         self.batch_simple([
-            (self.fillSeasons, (self.show_,), dict(seasonsFilter=lambda x: len(x) > 1, selectSeason=self.season)),
+            (self.fillEpisodeSeasons, (self.show_,), None),
             (self.fillExtras, None, None),
             (self.fillRelated, None, None),
             (self.fillRoles, None, None),
@@ -668,8 +727,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                             self.setUserItemInfo(mli, fully_watched=True)
 
                         elif progress > 60000:
-                            # ep has progress
-                            mli.setProperty('watched', '')
+                            # ep has progress - the tick stays if it was played before (a re-watch)
+                            mli.setProperty('watched', mli.dataSource.isPlayed and '1' or '')
                             mli.setProperty('progress', util.getProgressImage(mli.dataSource, view_offset=progress))
                             mli.dataSource.set('viewOffset', progress)
                             self.setUserItemInfo(mli, watched=True)
@@ -730,7 +789,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                 self.setProgress(mli, view_offset=0)
         elif self.season.isFullyWatched and not self.episode:
             self.episodeListControl.selectItem(mli.pos())
-            self.episodesPaginator.setEpisode(mli)
+            self.episodesPaginator.setEpisode(mli.dataSource)
             self.lastItem = mli
 
         if from_reinit and had_progress_data:
@@ -764,7 +823,16 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.episode = None
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
+            if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) and \
+                    (self.debouncing or (not self.initialized and not self.currentItemLoaded)):
+                # Back always closes, even while the screen is still loading: the wait below drops every
+                # action that arrives during it, which lost Back presses
+                self.doClose()
+                return
+
             if self.debouncing:
                 util.DEBUG_LOG("Already waiting to work on previous input, debouncing.")
                 return
@@ -791,7 +859,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             elif action == xbmcgui.ACTION_PREV_ITEM:
                 self.prev()
 
-            if action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT):
+            if (action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT)
+                    or (self.hasSeasonTabs and action == xbmcgui.ACTION_MOVE_UP)):
                 self.hadUserInteraction = True
 
             if action == xbmcgui.ACTION_MOVE_UP and controlID in (self.EPISODE_LIST_ID, self.SEASONS_LIST_ID):
@@ -833,6 +902,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             if controlID == self.LIST_OPTIONS_BUTTON_ID and self.checkOptionsAction(action):
                 return
             elif action == xbmcgui.ACTION_CONTEXT_MENU:
+                if self.hasSeasonTabs and controlID in (self.PLAY_BUTTON_ID, self.RESUME_BUTTON_ID, self.RESTART_BUTTON_ID):
+                    item = self.episodeListControl.getSelectedItem()
+                    if item:
+                        self.showPlayChoices(in_progress=controlID != self.PLAY_BUTTON_ID,
+                                             streams=not item.getProperty('is.boundary'),
+                                             multiple=bool(item.getProperty('media.multiple')))
+                    return
                 if controlID in (self.PLAY_BUTTON_ID, self.PLAY_BUTTON_ID + 1000) and util.getSetting('assume_resume'):
                     self.playButtonClicked(force_resume_menu=True)
                     return
@@ -848,12 +924,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                         return
 
             elif action == xbmcgui.ACTION_NAV_BACK:
-                if (not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(
-                        self.OPTIONS_GROUP_ID)) or not controlID) and \
-                        not util.addonSettings.fastBack:
-                    if self.getProperty('on.extras'):
-                        self.setCondFocusId(self.OPTIONS_GROUP_ID)
-                        return
+                if self.handleBack():
+                    return
 
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 self.doClose()
@@ -927,15 +999,82 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
         return False
 
+    def useSeasonTabs(self):
+        """The Modern (2027) theme's season tabs (205) stand in for PM4K's row of the other seasons (401): the seasons list is
+        whichever the template has."""
+        if windowutils.hasControl(self, self.SEASON_TABS_LIST_ID):
+            self.hasSeasonTabs = True
+            self.SEASONS_LIST_ID = self.SEASON_TABS_LIST_ID
+
+    def fillEpisodeSeasons(self, show, update=False, seasons=None):
+        if self.hasSeasonTabs:
+            if seasons is None:
+                seasons = show.seasons()
+            self.fillSeasonTabs(seasons or [], preserve_selection=update and self.manuallySelectedSeason)
+        else:
+            self.fillSeasons(show, seasonsFilter=lambda rows: len(rows) > 1, selectSeason=self.season,
+                             update=update, do_focus=not update or not self.manuallySelectedSeason, seasons=seasons)
+
+    def fillSeasonTabs(self, seasons, preserve_selection=False):
+        """Build the Show tab and season tabs, keeping the open season marked on refresh."""
+        if not seasons and getattr(self.season, 'TYPE', None) == 'season':
+            seasons = [self.season]
+        items = []
+        current = 0
+        if seasons:
+            items.append(kodigui.ManagedListItem(T(35058, 'Show')))
+            selected = self.seasonsListControl.getSelectedItem() if preserve_selection else None
+            # Plex can return the show itself as the episode's parent for a flattened single season.
+            active_key = seasons[0].ratingKey if len(seasons) == 1 else self.season.ratingKey
+            target = getattr(selected.dataSource, 'ratingKey', None) if selected else active_key
+            for season in seasons:
+                mli = kodigui.ManagedListItem(season.title or '', data_source=season)
+                if season.ratingKey == active_key:
+                    mli.setBoolProperty('current', True)
+                if season.ratingKey == target:
+                    current = len(items)
+                items.append(mli)
+        windowutils.prepareSeasonTabPages(items)
+        self.seasonsListControl.reset()
+        self.seasonsListControl.addItems(items)
+        if items:
+            self.seasonsListControl.setSelectedItemByPos(current)
+
+    def goToShow(self):
+        """The show's screen, from the Modern (2027) theme's Show tab."""
+        self.cameFrom = "show"
+        self.processCommand(opener.open(self.show_.ratingKey, came_from=self.season.ratingKey,
+                                        server=self.show_.server))
+
+    def episodeSummaryClicked(self):
+        """The Modern (2027) theme's summary popup: the selected episode's summary (as shown, so spoiler settings apply), under
+        the show's title and the episode's."""
+        mli = self.episodeListControl.getSelectedItem()
+        if not mli:
+            return
+        from . import info
+        info.showSummary(self.show_.title, mli.getProperty('summary'), subtitle=mli.getProperty('title'))
+
+    def sidebarSectionKey(self):
+        return windowutils.librarySectionKey(getattr(self, 'show_', None))
+
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.episodeSummaryClicked()
         elif controlID == self.EPISODE_LIST_ID:
             self.episodeListClicked()
         elif controlID == self.PLAYER_STATUS_BUTTON_ID:
             self.showAudioPlayer()
         elif controlID in (self.PLAY_BUTTON_ID, self.PLAY_BUTTON_ID+1000):
             self.playButtonClicked()
+        elif controlID == self.RESUME_BUTTON_ID:
+            self.playButtonClicked(resume_now=True)
+        elif controlID == self.RESTART_BUTTON_ID:
+            self.playButtonClicked(start_over=True)
         elif controlID in (self.SHUFFLE_BUTTON_ID, self.SHUFFLE_BUTTON_ID+1000):
             self.shuffleButtonClicked()
         elif controlID in (self.OPTIONS_BUTTON_ID, self.OPTIONS_BUTTON_ID+1000):
@@ -949,13 +1088,21 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         elif controlID == self.SEARCH_BUTTON_ID:
             self.searchButtonClicked()
         elif controlID == self.SEASONS_LIST_ID:
-            if self.fromWatchlist:
+            if self.fromWatchlist and not self.hasSeasonTabs:
                 return
             mli = self.seasonsListControl.getSelectedItem()
             if not mli:
                 return
-            item = mli.dataSource
-            if item != self.season:
+            season = mli.dataSource
+            if self.hasSeasonTabs and season is not None and mli.getProperty('current'):
+                self.setCondFocusId(self.EPISODE_LIST_ID)
+            elif self.fromWatchlist:
+                self.processCommand(opener.open(season if season is not None else self.show_,
+                                                from_watchlist=True, is_watchlisted=self.is_watchlisted,
+                                                directly_from_watchlist=self.directlyFromWatchlist))
+            elif season is None:
+                self.goToShow()
+            elif season != self.season:
                 self.openItem(self.seasonsListControl, came_from=self.season.parentRatingKey)
             else:
                 self.setCondFocusId(self.EPISODE_LIST_ID)
@@ -967,16 +1114,36 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            self.openItem(self.relatedListControl)
+            if pagination.isMoreSelected(self.relatedListControl):
+                # its whole list in the poster grid (RelatedRowPaginator)
+                from . import see_more
+                see_more.openRowGrid(self, self.show_.server, self.show_.relatedKey(),
+                                     self.getProperty('related.header'), self.relatedListControl)
+            else:
+                self.openItem(self.relatedListControl)
 
     def onFocus(self, controlID):
+        if self.hasSeasonTabs and windowutils.restoreActiveTabOnLeave(
+                self.seasonsListControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID):
+            self.manuallySelectedSeason = False
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
+        # the Modern (2027) theme's dim below the episodes (the episode row is this screen's own content)
+        self.setRowFocused(401 < controlID < 500)
 
         # we allow hidden focus on the play button when we're in multiple video files mode. in that case focus the
         # correct play button after the hidden one has been focused
-        if controlID == self.PLAY_BUTTON_ID and xbmc.getCondVisibility(
+        if not self.hasSeasonTabs and controlID == self.PLAY_BUTTON_ID and xbmc.getCondVisibility(
                 '!String.IsEmpty(Container(400).ListItem.Property(media.multiple))'):
             self.setCondFocusId(self.PLAY_BUTTON_ID + 1000)
+            return
+
+        if self.hasSeasonTabs:
+            lower_row = controlID in (self.ROLES_LIST_ID, self.EXTRA_LIST_ID, self.RELATED_LIST_ID)
+            self.setProperty('hub.focus', str(controlID - 400) if lower_row else '0')
+            self.setProperty('on.extras', '1' if lower_row else '')
+            if controlID == self.RELATED_LIST_ID:
+                self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
             return
 
         if 399 < controlID < 500:
@@ -1117,7 +1284,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.processCommand(search.dialog(self, section_id=section_id or None))
 
     def playButtonClicked(self, shuffle=False, force_episode=None, from_auto_play=False, force_resume_menu=False,
-                          start_over=False):
+                          start_over=False, resume_now=False):
         if shuffle:
             seasonOrShow = self.season or self.show_
             items = seasonOrShow.all()
@@ -1130,14 +1297,15 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
         else:
             return self.episodeListClicked(force_episode=force_episode, from_auto_play=from_auto_play,
-                                           force_resume_menu=force_resume_menu, start_over=start_over)
+                                           force_resume_menu=force_resume_menu, start_over=start_over,
+                                           resume_now=resume_now)
 
     def shuffleButtonClicked(self):
         self.playButtonClicked(shuffle=True)
 
     def settingsButtonClicked(self):
         mli = self.episodeListControl.getSelectedItem()
-        if not mli or mli.getProperty("is.boundary"):
+        if not mli or mli.dataSource is None or mli.getProperty("is.boundary"):
             return
 
         episode = mli.dataSource
@@ -1154,6 +1322,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             return
 
         episode = mli.dataSource
+
+        if kodigui.themeShipsTemplates():
+            # the Modern (2027) theme's media details popup: the screen behind shows the rest
+            info.showMediaDetails(episode, hide_chapter_names=self.noTitles and self.hideSpoilers(episode))
+            return
 
         if episode.index:
             subtitle = u'{0} {1}'.format(T(32303, 'Season').format(episode.parentIndex),
@@ -1178,7 +1351,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.cameFrom = "info"
 
     def episodeListClicked(self, force_episode=None, from_auto_play=False, force_resume_menu=False,
-                           start_over=False):
+                           start_over=False, resume_now=False):
+        """resume_now: the Modern (2027) theme's Resume - an episode with a resume point resumes, without asking. start_over:
+        Restart."""
 
         if self._returnRefreshFailed and not from_auto_play:
             self._returnRefreshFailed = False
@@ -1230,7 +1405,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
         resume = False
         if episode.viewOffset.asInt() and not start_over:
-            if not util.getSetting('assume_resume') or force_resume_menu:
+            if resume_now and not force_resume_menu:
+                resume = True
+            elif not util.getSetting('assume_resume') or force_resume_menu:
                 choice = dropdown.showDropdown(
                     options=[
                         {'key': 'resume', 'display': T(32429, 'Resume from {0}').format(util.timeDisplay(episode.viewOffset.asInt()).lstrip('0').lstrip(':'))},
@@ -1286,8 +1463,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         options = []
 
         mli = self.episodeListControl.getSelectedItem()
+        # the episode selected; None on a paging marker, whose menu is the season's and show's
+        episode = mli.dataSource if mli and not mli.getProperty("is.boundary") else None
 
-        if mli and not mli.getProperty("is.boundary"):
+        if episode is not None:
             inProgress = mli.dataSource.viewOffset.asInt()
             if inProgress and util.getSetting('assume_resume'):
                 options.append({'key': 'play_startover', 'display': T(32317, 'Play from beginning')})
@@ -1297,6 +1476,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                 options.append({'key': 'mark_watched', 'display': T(32319, 'Mark Played')})
             if mli.dataSource.isWatched or inProgress:
                 options.append({'key': 'mark_unwatched', 'display': T(32318, 'Mark Unplayed')})
+
+            if watchtogether.offers(mli.dataSource):
+                options.append({'key': 'watch_together', 'display': T(35260, 'Watch together')})
 
             # if True:
             #     options.append({'key': 'add_to_playlist', 'display': '[COLOR FF808080]Add To Playlist[/COLOR]'})
@@ -1320,7 +1502,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         if plexapp.ACCOUNT.isAdmin:
             options.append({'key': 'refresh', 'display': T(33719, 'Refresh metadata')})
 
-            if mli.dataSource.server.allowsMediaDeletion:
+            if episode is not None and episode.server.allowsMediaDeletion:
                 options.append({'key': 'delete', 'display': T(32322, 'Delete')})
 
         # if xbmc.getCondVisibility('Player.HasAudio') and self.section.TYPE == 'artist':
@@ -1336,18 +1518,21 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         if 'items' in util.getSetting('cache_requests'):
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
-        pos = (500, util.vscalei(620))
-        bottom = False
-        if from_item:
-            viewPos = self.episodeListControl.getViewPosition()
-            optsLen = len(list(filter(None, options)))
-            # dropDown handles any overlap with the right window boundary, so we don't need to care here
-            pos = (
-                (((viewPos + 1) * 359) - 100),
-                util.vscalei(649) if optsLen < 7 else 649 - util.vscalei(66) * (optsLen - 6))
+        pos = None
+        if self.hasSeasonTabs:
+            choice = dropdown.showDetailMenu(options)
+        else:
+            pos = (500, util.vscalei(620))
+            if from_item:
+                viewPos = self.episodeListControl.getViewPosition()
+                optsLen = len(list(filter(None, options)))
+                # dropDown handles any overlap with the right window boundary, so we don't need to care here
+                pos = (
+                    (((viewPos + 1) * 359) - 100),
+                    util.vscalei(649) if optsLen < 7 else 649 - util.vscalei(66) * (optsLen - 6))
 
-        choice = dropdown.showDropdown(options, pos, pos_is_bottom=bottom, close_direction='left',
-                                       set_dropdown_prop=False)
+            choice = dropdown.showDropdown(options, pos, close_direction='left',
+                                           set_dropdown_prop=False)
         if not choice:
             return
 
@@ -1357,40 +1542,41 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             self.toggleWatched(mli, state=True)
         elif choice['key'] == 'mark_unwatched':
             self.toggleWatched(mli, state=False)
+        elif choice['key'] == 'watch_together':
+            watchtogether.start(mli.dataSource, self)
         elif choice['key'] == 'mark_season_watched':
             self.toggleWatched(item=self.season, state=True)
         elif choice['key'] == 'mark_season_unwatched':
             self.toggleWatched(item=self.season, state=False)
         elif choice['key'] == 'to_show':
             self.cameFrom = "show"
-            self.processCommand(opener.open(
-                mli.dataSource.show().ratingKey,
-                came_from=mli.dataSource.season().ratingKey,
-                server=mli.dataSource.server)
-            )
+            show = episode.show() if episode is not None else self.show_
+            season = episode.season() if episode is not None else (self.season or self.show_)
+            self.processCommand(opener.open(show.ratingKey, came_from=season.ratingKey, server=show.server))
         elif choice['key'] == 'to_section':
             self.cameFrom = "library"
-            section = plexlibrary.LibrarySection.fromFilter(mli.dataSource.show())
-            self.processCommand(opener.sectionClicked(section,
-                came_from=mli.dataSource.show().ratingKey)
-            )
+            show = episode.show() if episode is not None else self.show_
+            section = plexlibrary.LibrarySection.fromFilter(show)
+            self.processCommand(opener.sectionClicked(section, came_from=show.ratingKey))
         elif choice['key'] == 'delete':
             self.delete(mli.dataSource)
             self.episodesPaginator.leafCount = int(self.season.leafCount) if self.season else 0
             self.fillEpisodes()
         elif choice['key'] == 'playback_settings':
-            self.playbackSettings(self.show_, pos, bottom)
+            self.playbackSettings(self.show_, pos)
         elif choice['key'] == 'refresh':
-            mli.dataSource.refresh()
-            self.updateItems(mli)
+            # a paging marker's: the season's (updateItems() with no item rebuilds the list)
+            (episode or self.season or self.show_).refresh()
+            self.updateItems(mli if episode is not None else None)
         elif choice['key'] == 'play_startover':
             self.episodeListClicked(start_over=True)
         elif choice["key"] == "cache_reset":
             try:
-                util.DEBUG_LOG('Clearing requests cache for {}...', mli.dataSource)
-                mli.dataSource.clearCache()
-                mli.dataSource.reload()
-                self.updateItems(mli)
+                target = episode or self.season or self.show_
+                util.DEBUG_LOG('Clearing requests cache for {}...', target)
+                target.clearCache()
+                target.reload()
+                self.updateItems(mli if episode is not None else None)
             except Exception as e:
                 util.DEBUG_LOG("Couldn't clear cache: {}", e)
 
@@ -1403,7 +1589,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             if ds.mediaChoice and media.id == ds.mediaChoice.media.id:
                 ind = 'script.plex/home/device/check.png'
             options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
-        choice = dropdown.showDropdown(options, header=T(32450, 'Choose Version'), with_indicator=True)
+        heading = T(32450, 'Choose Version')
+        if self.hasSeasonTabs:
+            choice = dropdown.showDetailMenu(options, heading=heading)
+        else:
+            choice = dropdown.showDropdown(options, header=heading, with_indicator=True)
         if not choice:
             return False
 
@@ -1499,7 +1689,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.setProperty('season.thumb', (self.season or self.show_).thumb.asTranscodedImageURL(*self.POSTER_DIM))
         self.setProperty('show.title', showTitle)
         # the heading here is the show's, and the server points an episode's clearLogo at the show anyway
-        self.setProperty('clear.logo', util.clearLogoFrom(self.show_ or self.season, *self.CLEAR_LOGO_DIM))
+        tall_logo = self.hasSeasonTabs
+        logo_size = util.scaleResolution(660, 98) if tall_logo else self.CLEAR_LOGO_DIM
+        self.setProperty('clear.logo', util.clearLogoFrom(self.show_ or self.season, *logo_size, allow_tall=tall_logo))
         self.setProperty('season.title', (self.season or self.show_).title)
 
         if self.season:
@@ -1514,13 +1706,15 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.setProperty('seasons.header',
                          u'{0} \u2022 {1}'.format(showTitle, T(32942, 'Seasons')))
         self.setProperty('related.header', T(32306, 'Related Shows'))
-        self.genre = self.show_.genres() and self.show_.genres()[0].tag or ''
+        genres = [g.tag for g in self.show_.genres()][:2]
+        self.genre = genres[0] if genres else ''
+        self.shortGenres = u', '.join(genres)
 
     @busy.dialog()
     def updateItems(self, item=None):
         if item:
             item.setProperty('unwatched', not item.dataSource.isWatched and '1' or '')
-            item.setProperty('watched', item.dataSource.isFullyWatched and '1' or '')
+            item.setProperty('watched', item.dataSource.isPlayed and '1' or '')
             self.setProgress(item)
             item.setProperty('progress', util.getProgressImage(item.dataSource))
             (self.season or self.show_).reload()
@@ -1611,15 +1805,18 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
 
         # mli.setProperty('related.header', 'Related Shows')
         mli.setProperty('year', video.year)
-        mli.setProperty('content.rating', video.contentRating.split('/', 1)[-1])
+        mli.setProperty('content.rating', util.classificationLabel(video.contentRating) if self.hasSeasonTabs else video.contentRating.split('/', 1)[-1])
         mli.setProperty('genre', self.genre)
+        mli.setProperty('genres.short', self.shortGenres)
+        # the show's edition, which Plex gives each episode too: the Modern (2027) meta row's pill
+        mli.setProperty('edition', u'{0}'.format(video.get('editionTitle') or ''))
         self.populateRatings(video, mli, hide_ratings=self.hideSpoilers(video) and self.noRatings)
 
     def setPostReloadItemInfo(self, video, mli):
         if not self.fromWatchlist:
             self.setItemAudioAndSubtitleInfo(video, mli)
             mli.setProperty('unwatched', not video.isWatched and '1' or '')
-            mli.setProperty('watched', video.isFullyWatched and '1' or '')
+            mli.setProperty('watched', video.isPlayed and '1' or '')
             mli.setProperty('video.res', video.resolutionString())
             mli.setProperty('audio.codec', video.audioCodecString())
             mli.setProperty('video.codec', video.videoCodecString())
@@ -1652,6 +1849,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                 )
             else:
                 mli.setProperty('audio', sas and sas.getTitle(metadata.apiTranslate) or T(32309, 'None'))
+        else:
+            mli.setProperty('audio', '')
 
         sss = video.selectedSubtitleStream(forced_subtitles_override=
                                            util.getSetting("forced_subtitles_override") and pnUtil.ACCOUNT.subtitlesForced == 0,
@@ -1681,8 +1880,14 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         if view_offset:
             mli.setProperty('remainingTime', T(33615,
                                                "{time} left").format(time=video._remainingTimeString(view_offset)))
+            # the Modern (2027) theme's Resume/Restart in place of Play (getPlayButtonID()), Resume's label its time left
+            mli.setBoolProperty('in.progress', True)
+            mli.setProperty('resume.timeleft', T(33615, "{time} left").format(
+                time=util.remainingTimeToShortText(video.duration.asInt() - view_offset)))
         else:
             mli.setProperty('remainingTime', '')
+            mli.setBoolProperty('in.progress', False)
+            mli.setProperty('resume.timeleft', '')
 
     def createListItem(self, episode):
         if episode.index:
@@ -1700,7 +1905,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         mli.setProperty('episode.number', str(episode.index) or '')
         mli.setProperty('episode.duration', util.durationToText(episode.duration.asInt()))
         mli.setProperty('unwatched', not episode.isWatched and '1' or '')
-        mli.setProperty('watched', episode.isFullyWatched and '1' or '')
+        mli.setProperty('watched', episode.isPlayed and '1' or '')
         # mli.setProperty('progress', util.getProgressImage(obj))
         return mli
 
@@ -1814,10 +2019,14 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
     def onPlaybackReturnSeasons(self, data):
         seasons = plexobjects.listItems(self.show_.server, str(self.show_.key), libtype='season',
                                         data=data, container=self.show_)
-        self.fillSeasons(self.show_, seasonsFilter=lambda x: len(x) > 1, selectSeason=self.season,
-                         update=True, do_focus=not self.manuallySelectedSeason, seasons=seasons)
+        self.fillEpisodeSeasons(self.show_, update=True, seasons=seasons)
 
     def getPlayButtonID(self, mli, base=None):
+        if self.modern2027Buttons:
+            # one button row: Resume, not Play, for a part-watched episode (base - the still-loading Play - first)
+            if not base and mli.getProperty('in.progress'):
+                base = self.RESUME_BUTTON_ID
+            return base or self.PLAY_BUTTON_ID
         return (base and base or self.PLAY_BUTTON_ID) + (mli.getProperty('media.multiple') and 1000 or 0)
 
     @close_safe
@@ -1905,7 +2114,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         items = []
         idx = 0
 
-        ds = self.episodeListControl.getSelectedItem().dataSource
+        selected = self.episodeListControl.getSelectedItem()
+        # a paging marker has no episode: the show's cast
+        ds = selected and selected.dataSource or self.show_
 
         if not ds.roles:
             self.rolesListControl.reset()

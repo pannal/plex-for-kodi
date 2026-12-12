@@ -67,6 +67,7 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
         self.commonInit()
         self.updateProperties()
         self.play()
+        self.updateFromTrack(self.track)
         self.setFocusId(406)
 
     def doClose(self, **kwargs):
@@ -89,7 +90,7 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
             if not self.is_current_window:
                 return
         elif not self.ignoreStopCommands:
-            if not self.is_current_window and action != xbmcgui.ACTION_STOP:
+            if not self.is_current_window and action.getId() != xbmcgui.ACTION_STOP:
                 return
         try:
             if action == xbmcgui.ACTION_STOP:
@@ -119,18 +120,8 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
             self.stopButtonClicked()
 
     def repeatButtonClicked(self):
-        if self.playlist and self.playlist.isRemote:
-            if xbmc.getCondVisibility('Playlist.IsRepeatOne'):
-                xbmc.executebuiltin('PlayerControl(RepeatOff)')
-            elif self.playlist.isRepeat:
-                self.playlist.setRepeat(False)
-                self.playlist.refresh(force=True)
-                xbmc.executebuiltin('PlayerControl(RepeatOne)')
-            else:
-                self.playlist.setRepeat(True)
-                self.playlist.refresh(force=True)
-        else:
-            xbmc.executebuiltin('PlayerControl(Repeat)')
+        # as the play queue screen's (CurrentPlaylistWindow.cycleRepeat()): this copy told Kodi nothing for repeat-all
+        self.cycleRepeat(self.playlist)
 
     def skipPrevButtonClicked(self):
         if not xbmc.getCondVisibility('MusicPlayer.HasPrevious') and self.playlist and self.playlist.isRemote:
@@ -139,7 +130,7 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
                 return
 
         self.onAudioStarting()
-        xbmc.executebuiltin('PlayerControl(Previous)')
+        self.playerSkip('Previous')
 
     def skipNextButtonClicked(self):
         if not xbmc.getCondVisibility('MusicPlayer.HasNext') and self.playlist and self.playlist.isRemote:
@@ -148,7 +139,7 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
                 return
 
         self.onAudioStarting()
-        xbmc.executebuiltin('PlayerControl(Next)')
+        self.playerSkip('Next')
 
     def showPlaylist(self):
         self.processCommand(opener.handleOpen(currentplaylist.CurrentPlaylistWindow, winID=self._winID))
@@ -161,8 +152,9 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
         if self.playlist:
             if self.playlist.isRemote:
                 self.setProperty('pq.isRemote', '1')
-                self.setProperty('pq.hasnext', self.playlist.allowSkipNext and '1' or '')
-                self.setProperty('pq.hasprev', self.playlist.allowSkipPrev and '1' or '')
+                # see CurrentPlaylistWindow.updateProperties()
+                self.setProperty('pq.hasnext', self.playlist.hasNext() and '1' or '')
+                self.setProperty('pq.hasprev', self.playlist.hasPrev() and '1' or '')
                 self.setProperty('pq.repeat', self.playlist.isRepeat and '1' or '')
                 self.setProperty('pq.shuffled', self.playlist.isShuffled and '1' or '')
             else:

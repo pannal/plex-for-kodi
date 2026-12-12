@@ -15,6 +15,17 @@ from lib.exceptions import NoDataException
 from six.moves import map
 
 
+def sortArg(sort):
+    """ The sort= value for a (key, direction) pair. The direction goes on the leading
+        component only, so a compound key from /sorts ('artist.titleSort,album.titleSort,
+        album.index,...') becomes 'artist.titleSort:desc,album.titleSort,album.index,...' -
+        the shape of the server's own descKey for it. A plain key is just 'key:dir'.
+    """
+    key, direction = sort
+    first, sep, rest = key.partition(',')
+    return '{0}:{1}{2}{3}'.format(first, direction, sep, rest)
+
+
 class Library(plexobjects.PlexObject):
     def __repr__(self):
         return '<Library:{0}>'.format(self.title1.encode('utf8'))
@@ -97,7 +108,7 @@ class LibrarySection(plexobjects.PlexObject):
     isLibraryPQ = True
 
     def __init__(self, data, initpath=None, server=None, container=None):
-        self.locations = []
+        self._locations = None
         self._isMapped = None
         self._settings = None
         self._filtersCache = {}
@@ -109,9 +120,26 @@ class LibrarySection(plexobjects.PlexObject):
 
     def _setData(self, data):
         super(LibrarySection, self)._setData(data)
-        for loc in plexobjects.PlexItemList(data, media.Location, media.Location.TYPE, server=self.server):
-            sep = norm_sep(loc.path)
-            self.locations.append(loc.path if loc.path.endswith(sep) else loc.path + sep)
+        paths = [loc.path for loc in plexobjects.PlexItemList(data, media.Location, media.Location.TYPE,
+                                                             server=self.server)]
+        # none listed: the server's own list, asked when first needed (locations)
+        self._locations = self._withSeparator(paths) if paths else None
+
+    @staticmethod
+    def _withSeparator(paths):
+        return [p if p.endswith(norm_sep(p)) else p + norm_sep(p) for p in paths]
+
+    @property
+    def locations(self):
+        """The library's folders on the server, each ending in its separator: its <Location>s, else what the server
+        lists for it (a Silo or Jellyfin server's libraryLocations(), whose sections list none)."""
+        if self._locations is None:
+            fetch = getattr(self.server, 'libraryLocations', None)
+            found = fetch(self.key) if fetch else []
+            if found is None:
+                return []  # the server couldn't say now: asked again next time
+            self._locations = self._withSeparator(found)
+        return self._locations
 
     @property
     def cachable(self):
@@ -286,7 +314,7 @@ class LibrarySection(plexobjects.PlexObject):
             args['includeCollections'] = 1
 
         if sort:
-            args['sort'] = '{0}:{1}'.format(*sort)
+            args['sort'] = sortArg(sort)
 
         if type_:
             args['type'] = str(type_)
@@ -313,7 +341,7 @@ class LibrarySection(plexobjects.PlexObject):
             args['includeCollections'] = 1
 
         if sort:
-            args['sort'] = '{0}:{1}'.format(*sort)
+            args['sort'] = sortArg(sort)
 
         if type_:
             args['type'] = str(type_)
@@ -372,19 +400,36 @@ class LibrarySection(plexobjects.PlexObject):
             section default if that errors or returns nothing. Results are cached
             per (key, libtype). Returns a possibly-empty list.
         """
+        return self._listSectionMeta('filters', libtype)
+
+    def listSorts(self, libtype=None):
+        """ Return the sorts the server accepts for this section as a list of Directory
+            items (each has .key, .title, .defaultDirection, .descKey; the section's
+            default one also has .default). .key is the full server key and can be
+            compound ('artist.titleSort,album.titleSort,album.index,...') - see sortArg().
+            Same libtype handling and caching as listFilters(). Returns a possibly-empty list.
+
+            includeAdvanced=1 matters: without it the server trims the list to a basic
+            subset (9 of 15 for movies on PMS 1.43.4 - no Year/Rating/Content Rating/
+            Progress/Plays/Bitrate). It's what Plex Web sends.
+        """
+        return self._listSectionMeta('sorts', libtype, {'includeAdvanced': 1})
+
+    def _listSectionMeta(self, endpoint, libtype, extra_args=None):
         cache = getattr(self, '_filtersCache', None)
         if cache is None:
             cache = self._filtersCache = {}
-        if libtype in cache:
-            return cache[libtype]
+        ck = (endpoint, libtype)
+        if ck in cache:
+            return cache[ck]
 
         if self.key.startswith('/'):
-            base = '{0}/filters'.format(self.key)
+            base = '{0}/{1}'.format(self.key, endpoint)
         else:
-            base = '/library/sections/{0}/filters'.format(self.key)
+            base = '/library/sections/{0}/{1}'.format(self.key, endpoint)
 
         def _fetch(with_type):
-            args = {}
+            args = dict(extra_args or {})
             if with_type and libtype is not None:
                 args['type'] = plexobjects.searchType(libtype)
             return plexobjects.listItems(self.server, '{0}{1}'.format(base, util.joinArgs(args)), bytag=True)
@@ -399,15 +444,15 @@ class LibrarySection(plexobjects.PlexObject):
             try:
                 result = _fetch(False)
             except exceptions.BadRequest:
-                util.ERROR('listFilters() request error for section {0}'.format(repr(self.key)))
+                util.ERROR('{0}() request error for section {1}'.format(endpoint, repr(self.key)))
                 return []
         except Exception:
-            util.ERROR('listFilters() unexpected error for section {0}'.format(repr(self.key)))
+            util.ERROR('{0}() unexpected error for section {1}'.format(endpoint, repr(self.key)))
             return []
 
         # Only successful results are cached, so a transient failure doesn't poison
         # the cache for the rest of the session.
-        cache[libtype] = result
+        cache[ck] = result
         return result
 
     def search(self, title=None, sort=None, maxresults=999999, libtype=None, **kwargs):
@@ -554,12 +599,12 @@ class WatchlistSection(LibrarySection):
     }
 
     def __init__(self, data, initpath=None, server=None, container=None):
-        self.locations = []
         self._settings = {}
         data = server.query(self.key+"/all", offset=0, limit=0, type=99, **self.DEFAULT_URL_ARGS) # type: ignore
         self.type = "mixed"
         super(LibrarySection, self).__init__(data, initpath=initpath, server=server, container=self)
         self.server = server
+        self._locations = []  # the Watchlist has no folders: no server is asked for them
 
     def has_data(self):
         return self.totalSize and self.totalSize > 0
@@ -609,6 +654,20 @@ class Collection(media.MediaItem):
     def __repr__(self):
         title = self.title.replace(' ', '.')[0:20]
         return '<{0}:{1}:{2}>'.format(self.__class__.__name__, self.key, title)
+
+    def _setData(self, data):
+        media.MediaItem._setData(self, data)
+        self.ultraBlurColors = self._findUltraBlurColors(data)
+        # its <Image> children (clearLogo among them): only Video._setData() built self.images, so a collection's
+        # clearLogo always answered None
+        self.images = plexobjects.PlexItemList(data, media.Image, media.Image.TYPE, server=self.server)
+
+    @property
+    def clearLogo(self):
+        for image in self.images:
+            if image.type == 'clearLogo':
+                return image.url
+        return None
 
     def all(self, start=None, size=None, filter_=None, sort=None, unwatched=False, type_=None, **kwargs):
         items = plexobjects.listItems(self.server, self.key, offset=start, limit=size)
@@ -772,7 +831,9 @@ class Hub(BaseHub):
         self.items = []
         self._totalSize = None
 
-        container = plexobjects.PlexContainer(data, self.key, self.server, self.key or '')
+        # a search's hubs have no key: '/hubs', the path their items are built with, not '' - which PlexContainer
+        # logged as FATAL ("not an expected path") once per hub with results, every search
+        container = plexobjects.PlexContainer(data, self.key, self.server, self.key or '/hubs')
 
         if container.totalSize:
             self._totalSize = container.totalSize.asInt()
@@ -786,6 +847,12 @@ class Hub(BaseHub):
         else:
             for elem in data:
                 if elem.tag == "Meta":
+                    continue
+                if self.type == 'collection' and elem.attrib.get('type') == 'tag':
+                    # a search's collection is its tag (type="tag": the tag's id and a filter key, not the
+                    # collection's ratingKey), which buildItem() has no class for and dropped - the Modern (2027) theme's
+                    # Search finds the collection itself to open it (search.resolveCollections())
+                    self.items.append(media.Collection(elem, initpath='/hubs', server=self.server, container=container))
                     continue
                 try:
                     self.items.append(plexobjects.buildItem(self.server, elem, '/hubs', container=container, tag_fallback=True, not_cachable=not_cachable or self.is_external))

@@ -87,6 +87,26 @@ def getFriendlyName():
     return fn or 'Kodi'
 
 
+# The share of the requests cache's file that must be free pages for shutdownCache() to compact it. A VACUUM rewrites
+# the whole file, so the deletes that leave free pages (stale responses, expired ones) don't run it: later responses
+# reuse the pages, and a file left much bigger than what it holds is compacted when Kodi is done with it.
+REQUESTS_CACHE_COMPACT_SHARE = 0.25
+
+
+def compactRequestsCache(cache):
+    """VACUUM the requests cache's database if at least REQUESTS_CACHE_COMPACT_SHARE of its pages are free. Logs, never
+    raises: it runs on the way out."""
+    try:
+        with cache.responses.connection() as con:
+            free = con.execute('PRAGMA freelist_count').fetchone()[0]
+            pages = con.execute('PRAGMA page_count').fetchone()[0]
+        if pages and free >= pages * REQUESTS_CACHE_COMPACT_SHARE:
+            cache.vacuum()
+            util.LOG('PlexInterface: Compacted the requests cache ({0} of {1} pages were free).', free, pages)
+    except Exception as e:
+        util.LOG('PlexInterface: Could not compact the requests cache: {0}', e)
+
+
 class PlexInterface(plexapp.AppInterface):
     _regs = {
         None: {},
@@ -215,6 +235,7 @@ class PlexInterface(plexapp.AppInterface):
             s.cache.other["item_states"] = util.HUB_ITEM_STATES
             s.cache.other["last_shutdown_successful"] = True
             s.remove_expired_responses()
+            compactRequestsCache(s.cache)
             util.LOG('PlexInterface: Stored cached urls.')
         else:
             self.clearRequestsCache()
@@ -548,41 +569,39 @@ def requirePlexPass():
 
 
 def authorize():
-    from .windows import signin, background
+    from .windows import signin, background, optionsdialog
 
     background.setSplash(False)
 
     back = signin.SignInBackground.create()
-
-    pre = signin.PreSignInWindow.open()
-    try:
-        if pre.goLocal:
-            back.doClose()
-            return 'go_local'
-        if not pre.doSignin:
-            return None
-    finally:
-        del pre
+    leaving = False  # Use a local server or Change server type: start-up goes on elsewhere, without the busy screen
 
     try:
         while True:
             pinLoginWindow = signin.PinLoginWindow.create()
             try:
-                pl = myplex.PinLogin()
-            except requests.ConnectionError:
-                util.ERROR()
-                util.messageDialog(util.T(32427, 'Failed'), util.T(32449, 'Sign-in failed. Cound not connect to plex.tv'))
-                return
+                try:
+                    pl = myplex.PinLogin()
+                except requests.ConnectionError:
+                    util.ERROR()
+                    # Use a local server needs no plex.tv: still on offer
+                    choice = optionsdialog.show(util.T(32427, 'Failed'),
+                                                util.T(32449, 'Sign-in failed. Cound not connect to plex.tv'),
+                                                util.T(35022, 'Use a local server'), util.T(32337, 'Cancel'))
+                    leaving = choice == 0
+                    return 'go_local' if leaving else None
 
-            pinLoginWindow.setPin(pl.pin)
-
-            try:
+                pinLoginWindow.setPin(pl.pin)
                 pl.startTokenPolling()
                 while not pl.finished():
-                    if pinLoginWindow.abort:
+                    if pinLoginWindow.abort or pinLoginWindow.goLocal or pinLoginWindow.changeType:
                         util.DEBUG_LOG('SIGN IN: Pin login aborted')
                         pl.abort()
-                        return None
+                        leaving = pinLoginWindow.goLocal or pinLoginWindow.changeType
+                        if pinLoginWindow.changeType:
+                            from . import providers
+                            raise providers.ChangeServerType()
+                        return 'go_local' if pinLoginWindow.goLocal else None
                     xbmc.sleep(100)
                 else:
                     if not pl.expired():
@@ -607,5 +626,6 @@ def authorize():
     finally:
         back.doClose()
         del back
-        background.setBusy()
-        util.MONITOR.trigger("background.activate")
+        if not leaving:
+            background.setBusy()
+            util.MONITOR.trigger("background.activate")
