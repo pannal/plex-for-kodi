@@ -874,7 +874,6 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RatingsMixi
             if not self.trailer and extra.extraType.asInt() == media.METADATA_RELATED_TRAILER:
                 self.trailer = extra
                 self.setProperty('trailer.button', '1')
-                continue
 
             mli = self.createListItem(extra)
             if mli:
