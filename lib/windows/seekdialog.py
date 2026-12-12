@@ -916,11 +916,13 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     # Alt-right
                     builtin.PlayerControl('tempoup')
                 elif action == xbmcgui.ACTION_NEXT_ITEM:
-                    self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
-                    self.player.trigger("action", action="next")
+                    if not self.handler.queuingNext and self.handler.hasNext():
+                        self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
+                        self.player.trigger("action", action="next")
                 elif action == xbmcgui.ACTION_PREV_ITEM:
-                    self.prepareNewPlayback(ignore_tick=True)
-                    self.player.trigger("action", action="prev")
+                    if self.handler.hasPrev():
+                        self.prepareNewPlayback(ignore_tick=True)
+                        self.player.trigger("action", action="prev")
 
                 if action in cancelActions + (xbmcgui.ACTION_SELECT_ITEM,):
                     if action in cancelActions:
@@ -1074,11 +1076,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         elif controlID == self.SHUFFLE_BUTTON_ID:
             self.shuffleButtonClicked()
         elif controlID == self.PREV_BUTTON_ID:
-            self.prepareNewPlayback(ignore_tick=True)
-            self.player.trigger("action", action="prev")
+            if self.handler.hasPrev():
+                self.prepareNewPlayback(ignore_tick=True)
+                self.player.trigger("action", action="prev")
         elif controlID == self.NEXT_BUTTON_ID:
-            if not self.handler.queuingNext:
-                self.sendTimeline(state=self.player.STATE_STOPPED, ensureFinalTimelineEvent=True)
+            if not self.handler.queuingNext and self.handler.hasNext():
                 self.prepareNewPlayback(queuing_next=True, ignore_tick=True, ignore_input=True)
                 self.player.trigger("action", action="next")
             return
@@ -1113,6 +1115,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.handler.queuingNext = queuing_next
         self.handler.queuingSpecific = queuing_specific
         self.killTimeKeeper()
+
+    def cancelNewPlayback(self):
+        self._ignoreTick = False
+        self._ignoreInput = False
+        self.handler.queuingNext = False
+        self.handler.queuingSpecific = False
+        self.handler.ignoreTimelines = False
+        self.syncTimeKeeper()
 
     def doClose(self, delete=False, **kw):
         util.DEBUG_LOG("SeekDialog: Closing")

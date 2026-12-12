@@ -27,6 +27,7 @@ class PlaybackDialog(seekdialog.SeekDialog):
         kodigui.BaseDialog.__init__(self)
         self.handler = SimpleNamespace(
             queuingNext=False, queuingSpecific=False,
+            hasNext=Mock(return_value=True), hasPrev=Mock(return_value=True),
             player=SimpleNamespace(STATE_STOPPED='stopped', STATE_PLAYING='playing',
                                    playState='playing', trigger=Mock()))
         self.focus = self.NO_OSD_BUTTON_ID
@@ -126,6 +127,21 @@ class DialogIdentityTest(KodiTestCase):
                 self.assertEqual(dialog._winID, SEEK_ID)
                 self.assertEqual(kodigui.BaseFunctions.lastDialogID, SEEK_ID)
         self.assertFalse(ENV.logged('Missing window'))
+
+    def test_next_and_prev_at_playlist_boundaries_do_not_queue(self):
+        dialog = PlaybackDialog()
+        self.addCleanup(kodigui.BaseDialog.doClose, dialog)
+        dialog.show()
+        dialog.handler.hasNext.return_value = False
+        dialog.handler.hasPrev.return_value = False
+
+        dialog.onClick(dialog.NEXT_BUTTON_ID)
+        dialog.onClick(dialog.PREV_BUTTON_ID)
+
+        self.assertFalse(dialog.handler.queuingNext)
+        self.assertFalse(dialog._ignoreInput)
+        self.assertFalse(dialog._ignoreTick)
+        dialog.player.trigger.assert_not_called()
 
     def test_first_init_replaces_provisional_id_then_reinit_keeps_own_id(self):
         dialog = PlaybackDialog()
