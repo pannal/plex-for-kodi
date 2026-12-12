@@ -13,6 +13,7 @@ from __future__ import absolute_import
 from xml.etree import ElementTree as ET
 
 from plexnet import plexstream, video
+from plexnet.mixins import EAC3JOC_STR
 from plexnet.plexstream import NoneStream, PlexStream
 
 from .base import KodiTestCase, ensure_plex_interface, fixture
@@ -268,6 +269,27 @@ class NoneStreamTest(KodiTestCase):
         part = movie_part()
         audio = part.getStreamsOfType(PlexStream.TYPE_AUDIO)
         self.assertFalse(any(isinstance(s, NoneStream) for s in audio))
+
+
+class AudioCodecLabelTest(KodiTestCase):
+    """The audio codec label comes from the Plex stream profile, not the bitrate."""
+
+    def label(self, **attrs):
+        return stream(streamType=PlexStream.TYPE_AUDIO, title="", **attrs).translateAudioCodec()
+
+    def test_eac3_with_a_joc_profile_is_labelled_as_such(self):
+        self.assertEqual("DD+ " + EAC3JOC_STR.capitalize(),
+                         self.label(codec="eac3", profile="dolby digital plus + dolby " + EAC3JOC_STR))
+
+    def test_high_bitrate_eac3_without_a_joc_profile_stays_eac3(self):
+        self.assertEqual("EAC3", self.label(codec="eac3", bitrate=1024, profile="dolby digital plus"))
+
+    def test_truehd_with_a_joc_profile_is_labelled_as_such(self):
+        self.assertEqual("TrueHD " + EAC3JOC_STR.capitalize(),
+                         self.label(codec="truehd", profile="dolby truehd + dolby " + EAC3JOC_STR))
+
+    def test_plain_truehd(self):
+        self.assertEqual("TrueHD", self.label(codec="truehd"))
 
 
 class FixtureStreamTest(KodiTestCase):

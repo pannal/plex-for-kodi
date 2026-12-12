@@ -14,6 +14,7 @@ import os
 
 from lib import util
 from lib.seamless_branching import SeamlessBranchingManager
+from plexnet.mixins import EAC3JOC_STR
 
 from .base import KodiTestCase
 from . import REPO_ROOT
@@ -33,10 +34,16 @@ class FakeBitrate(object):
 
 
 class FakeStream(object):
-    def __init__(self, codec, bitrate=None):
+    def __init__(self, codec, bitrate=None, profile=None):
         self.codec = codec
         if bitrate is not None:
             self.bitrate = FakeBitrate(bitrate)
+        if profile is not None:
+            self.profile = profile
+
+
+# Plex reports object-based Dolby audio in the stream profile.
+EAC3_JOC_PROFILE = "dolby digital plus + dolby " + EAC3JOC_STR
 
 
 class FakeGuid(object):
@@ -141,19 +148,24 @@ class AudioDetectionTest(KodiTestCase):
         self.assertTrue(self.mgr._is_truehd_or_tms(FakeStream("truehd")))
         self.assertTrue(self.mgr._is_truehd_or_tms(FakeStream("TrueHD")))
 
-    def test_high_bitrate_eac3_counts_as_tms(self):
-        self.assertTrue(self.mgr._is_truehd_or_tms(FakeStream("eac3", bitrate=768)))
+    def test_eac3_with_a_joc_profile_counts_as_tms(self):
+        self.assertTrue(self.mgr._is_truehd_or_tms(FakeStream("eac3", profile=EAC3_JOC_PROFILE)))
+        self.assertTrue(self.mgr._is_truehd_or_tms(FakeStream("EAC3", bitrate=640,
+                                                              profile=EAC3_JOC_PROFILE.upper())))
 
-    def test_the_threshold_is_inclusive(self):
-        threshold = SeamlessBranchingManager.TMS_EAC3_MIN_BITRATE
-        self.assertTrue(self.mgr._is_truehd_or_tms(FakeStream("eac3", bitrate=threshold)))
-        self.assertFalse(self.mgr._is_truehd_or_tms(FakeStream("eac3", bitrate=threshold - 1)))
+    def test_high_bitrate_eac3_without_a_joc_profile_does_not_count(self):
+        # Bitrate alone is not evidence of JOC: plain 5.1/7.1 DD+ is often 768 kbps or more.
+        for bitrate in (768, 1024, 1536):
+            with self.subTest(bitrate=bitrate):
+                self.assertFalse(self.mgr._is_truehd_or_tms(
+                    FakeStream("eac3", bitrate=bitrate, profile="dolby digital plus")))
 
     def test_ordinary_eac3_does_not_count(self):
         self.assertFalse(self.mgr._is_truehd_or_tms(FakeStream("eac3", bitrate=640)))
 
-    def test_eac3_without_a_bitrate_does_not_count(self):
+    def test_eac3_without_a_profile_does_not_count(self):
         self.assertFalse(self.mgr._is_truehd_or_tms(FakeStream("eac3")))
+        self.assertFalse(self.mgr._is_truehd_or_tms(FakeStream("eac3", bitrate=768, profile="")))
 
     def test_other_codecs_never_count(self):
         for codec in ("ac3", "dca", "flac", "aac", "dts"):
