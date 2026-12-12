@@ -544,11 +544,14 @@ class ControlledWindow(ControlledBase, BaseWindow):
         try:
             if action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
                 self.doClose()
-                if self.dismissOnClose:
+                if self.dismissOnClose and self.is_current_window:
                     # genuine NAV_BACK on an opted-in window: the wait()-loop close only sets a
                     # flag, so the window can linger on the stack and swallow input. Force the
                     # real Kodi dismiss. Scoped to back-out, so go-home/playback teardown paths
                     # (different actions / non-opted windows) are never force-closed.
+                    # Only while this window is the active one: WindowXML.close() makes Kodi
+                    # go back from whichever window is active, so a Back that is delivered
+                    # after the window has already closed must not close its parent.
                     try:
                         xbmcgui.WindowXML.close(self)
                     except Exception:
