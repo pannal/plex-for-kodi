@@ -3150,8 +3150,8 @@ msgid "OSD hide-delay"
 msgstr "OSD Versteck-Verzögerung"
 
 msgctxt "#33716"
-msgid "How long to wait until hiding the OSD. Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
-msgstr "Nach wieviel Sekunden das OSD automatisch versteckt werden soll. Funktioniert nur mit dem Plextuary Skin oder anderen Skins mit konfigurierbarer OSD Verzögerung. Standard: 4s (+/- 1s)"
+msgid "How long to wait until hiding the OSD (0 = never auto-hide). Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
+msgstr "Nach wieviel Sekunden das OSD automatisch versteckt werden soll (0 = nie automatisch verstecken). Funktioniert nur mit dem Plextuary Skin oder anderen Skins mit konfigurierbarer OSD Verzögerung. Standard: 4s (+/- 1s)"
 
 msgctxt "#33718"
 msgid "Played"

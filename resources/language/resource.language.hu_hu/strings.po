@@ -3175,8 +3175,8 @@ msgstr "OSD elrejtés-késleltetés"
 
 #: 
 msgctxt "#33716"
-msgid "How long to wait until hiding the OSD. Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
-msgstr "Mennyi ideig kell várni az OSD elrejtéséig. Csak a Plextuary felszín vagy más, konfigurálható OSD időkorlátozással rendelkező felszínekkel működik. Alapértelmezett: 4s (+/- 1s)"
+msgid "How long to wait until hiding the OSD (0 = never auto-hide). Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
+msgstr "Mennyi ideig kell várni az OSD elrejtéséig (0 = soha nem rejti el automatikusan). Csak a Plextuary felszín vagy más, konfigurálható OSD időkorlátozással rendelkező felszínekkel működik. Alapértelmezett: 4s (+/- 1s)"
 
 #: 
 msgctxt "#33717"
