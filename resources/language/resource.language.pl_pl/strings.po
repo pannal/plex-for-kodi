@@ -3151,7 +3151,7 @@ msgstr ""
 
 #: 
 msgctxt "#33716"
-msgid "How long to wait until hiding the OSD. Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
+msgid "How long to wait until hiding the OSD (0 = never auto-hide). Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
 msgstr ""
 
 #: 

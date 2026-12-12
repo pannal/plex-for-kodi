@@ -3174,8 +3174,8 @@ msgstr "OSD 隐藏延迟"
 
 #: 
 msgctxt "#33716"
-msgid "How long to wait until hiding the OSD. Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
-msgstr "要等待多长时间才能隐藏 OSD。仅适用于 Plextuary 皮肤或其他具有可配置 OSD 超时的皮肤。默认值：4 秒 （+/- 1 秒）"
+msgid "How long to wait until hiding the OSD (0 = never auto-hide). Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
+msgstr "要等待多长时间才能隐藏 OSD（0 = 从不自动隐藏）。仅适用于 Plextuary 皮肤或其他具有可配置 OSD 超时的皮肤。默认值：4 秒 （+/- 1 秒）"
 
 #: 
 msgctxt "#33717"
