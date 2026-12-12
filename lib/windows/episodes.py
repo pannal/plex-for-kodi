@@ -856,9 +856,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
                         self.setCondFocusId(self.OPTIONS_GROUP_ID)
                         return
 
-            if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
-                self.doClose()
-                return
+            # NAV_BACK/PREVIOUS_MENU fall through to ControlledWindow.onAction, which closes
+            # the window and, as dismissOnClose is set, also closes it in Kodi
         except:
             util.ERROR()
 
