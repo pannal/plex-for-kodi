@@ -540,19 +540,24 @@ class ControlledWindow(ControlledBase, BaseWindow):
     # GC/parent re-activate and windows with their own teardown (video player) stay untouched.
     dismissOnClose = False
 
+    def dismiss(self, force=False):
+        self.doClose()
+        if (self.dismissOnClose or force) and self.is_current_window:
+            # genuine close on an opted-in window: the wait()-loop close only sets a
+            # flag, so the window can linger on the stack and swallow input. Force the
+            # real Kodi dismiss. Only while this window is the active one:
+            # WindowXML.close() makes Kodi go back from whichever window is active, so a
+            # Back that is delivered after the window has already closed must not close
+            # its parent.
+            try:
+                xbmcgui.WindowXML.close(self)
+            except Exception:
+                pass
+
     def onAction(self, action):
         try:
             if action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
-                self.doClose()
-                if self.dismissOnClose:
-                    # genuine NAV_BACK on an opted-in window: the wait()-loop close only sets a
-                    # flag, so the window can linger on the stack and swallow input. Force the
-                    # real Kodi dismiss. Scoped to back-out, so go-home/playback teardown paths
-                    # (different actions / non-opted windows) are never force-closed.
-                    try:
-                        xbmcgui.WindowXML.close(self)
-                    except Exception:
-                        pass
+                self.dismiss()
                 return
         except:
             traceback.print_exc()
