@@ -126,6 +126,8 @@ class KodiEnv(object):
         self.builtins = []
         # xbmc.sleep() durations, in ms
         self.sleeps = []
+        # xbmc.getGlobalIdleTime(): seconds since the last user input
+        self.idle_time = 0
         # xbmc.shutdown()/restart() call counters
         self.power_calls = []
 
@@ -221,6 +223,7 @@ class KodiEnv(object):
         "filecache.memorysize": 20,       # MB
         "filecache.readfactor": 400,      # percent; lib.cache divides by 100
         "services.devicename": "Kodi",
+        "screensaver.mode": "screensaver.xbmc.builtin.dim",
     }
 
     def _default_setting_value(self, params):

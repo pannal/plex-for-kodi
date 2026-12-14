@@ -454,6 +454,17 @@ class Settings(object):
                 ).description(
                     T(32100, 'Skip user selection and pin entry on startup.')
                 ),
+                OptionsSetting(
+                    'idle_user_select', T(35500, 'Return to user selection on idle after'),
+                    0,
+                    ((0, T(32033, 'Never')), (300, '5m'), (600, '10m'), (900, '15m'), (1200, '20m'), (1800, '30m'),
+                     (2700, '45m'), (3600, '1h'), (7200, '2h'))
+                ).description(
+                    T(35501, 'After this long without input, go back to the Plex Home user selection, so the next '
+                             'person picks their own profile and enters its PIN. Never interrupts playback, even '
+                             'when paused, or a photo slideshow. Only applies to Plex Home accounts with more than '
+                             'one user, or with a PIN.')
+                ),
                 BoolSetting(
                     'ensure_lastused', T(34062, 'Ensure Kodi Addon position'), True
                 ).description(

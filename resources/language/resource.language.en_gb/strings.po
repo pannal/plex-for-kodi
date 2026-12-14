@@ -3360,3 +3360,11 @@ msgstr ""
 msgctxt "#35050"
 msgid "Plex is temporarily limiting Watchlist requests. Try again in {} seconds."
 msgstr ""
+
+msgctxt "#35500"
+msgid "Return to user selection on idle after"
+msgstr ""
+
+msgctxt "#35501"
+msgid "After this long without input, go back to the Plex Home user selection, so the next person picks their own profile and enters its PIN. Never interrupts playback, even when paused, or a photo slideshow. Only applies to Plex Home accounts with more than one user, or with a PIN."
+msgstr ""

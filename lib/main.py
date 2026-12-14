@@ -14,7 +14,7 @@ try:
 except:
     from thread import interrupt_main
 
-from kodi_six import xbmc
+from kodi_six import xbmc, xbmcgui
 
 #import cProfile, pstats, io
 #from pstats import SortKey
@@ -196,6 +196,7 @@ def _main():
             if plex.init(local=util.getSetting('local_mode', False)):
                 background.setSplash(False)
                 fromSwitch = False
+                idleSwitch = False
                 while not util.MONITOR.abortRequested():
                     if (
                         (not plexapp.ACCOUNT.isOffline or plexapp.util.LOCAL_MODE) and not
@@ -219,6 +220,12 @@ def _main():
                         elif result == 'signin':
                             break
                         elif result in ('cancel', 'retry') and fromSwitch:
+                            if idleSwitch and plexapp.ACCOUNT.isProtected:
+                                # after idle, user selection works as a lock: don't hand a PIN protected user
+                                # back without the PIN
+                                util.DEBUG_LOG('Main: User selection canceled after idle, previous user is protected, '
+                                               'showing user selection again')
+                                continue
                             if result == 'retry':
                                 util.LOG("Main: User select failed multiple times possibly due to wrong pin entry.")
                             util.DEBUG_LOG('Main: User selection canceled, reusing previous user')
@@ -309,11 +316,12 @@ def _main():
                             util.DEBUG_LOG('Main: Going online...')
                             util.setSetting('local_mode', False)
                             break
-                        elif closeOption == 'switch':
+                        elif closeOption in ('switch', 'idle_switch'):
                             background.setBusy(True)
-                            util.DEBUG_LOG('Main: Switching users...: {}', plexapp.ACCOUNT.ID)
+                            util.DEBUG_LOG('Main: Switching users ({})...: {}', closeOption, plexapp.ACCOUNT.ID)
                             plexapp.ACCOUNT.isAuthenticated = False
                             fromSwitch = True
+                            idleSwitch = closeOption == 'idle_switch'
                         elif isinstance(closeOption, dict):
                             if closeOption.get('fast_switch'):
                                 uid = closeOption['fast_switch']
@@ -347,7 +355,13 @@ def _main():
                                 exit_timer.start()
                             exit_timer_started = True
                         windowutils.shutdownHome()
-                        BACKGROUND.activate()
+                        if closeOption == 'idle_switch' and xbmcgui.getCurrentWindowId() != BACKGROUND._winID:
+                            # Windows above Home or a minimize/restore can leave Home or Kodi's home active here.
+                            # The ReplaceWindow built-in would then wake the screensaver/display (and the TV over
+                            # CEC); nobody is watching after an idle switch.
+                            BACKGROUND.show()
+                        else:
+                            BACKGROUND.activate()
                         background.setShutdown()
                         gc.collect(2)
 

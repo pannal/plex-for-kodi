@@ -453,10 +453,15 @@ class PhotoWindow(kodigui.BaseWindow):
             xbmc.executebuiltin('InhibitScreensaver(true)')
 
         self.resetSlideshowTimeout()
-        while not util.MONITOR.waitForAbort(0.1) and self.slideshowRunning:
-            if not self.slideshowNext or time.time() < self.slideshowNext:
-                continue
-            self.next()
+        # lets Home's idle return to user selection treat the slideshow as activity
+        util.setGlobalProperty('slideshow_running', '1')
+        try:
+            while not util.MONITOR.waitForAbort(0.1) and self.slideshowRunning:
+                if not self.slideshowNext or time.time() < self.slideshowNext:
+                    continue
+                self.next()
+        finally:
+            util.setGlobalProperty('slideshow_running', '')
 
         if util.KODI_VERSION_MAJOR > 18:
             xbmc.executebuiltin('InhibitScreensaver(false)')

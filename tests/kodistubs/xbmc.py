@@ -31,6 +31,10 @@ def sleep(timemillis):
     ENV.sleeps.append(timemillis)
 
 
+def getGlobalIdleTime():
+    return ENV.idle_time
+
+
 def getInfoLabel(cLine):
     # Window(<id>).Property(<key>) is how PM4K reads its own global properties
     if cLine.startswith("Window(") and ").Property(" in cLine:
