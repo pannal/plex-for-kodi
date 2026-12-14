@@ -714,6 +714,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self._lastReachabilityCheck = 0
         self._lastPathMappingProbe = 0
         self._pathMappingTargets = []
+        self._idleUserSelectPending = False
+        # last time we saw playback; Kodi's idle time keeps counting while something plays
+        self._idleActivitySince = time.time()
 
         from . import windowutils
         windowutils.HOME = self
@@ -2412,6 +2415,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             util.DEBUG_LOG("Home: Not ticking, shutdown flag set")
             return
 
+        # before the _ignoreTick check: the screensaver sets it, and an idle box usually has its screensaver up
+        if self.checkIdleUserSelect():
+            return
+
         if self.movingSection:
             util.DEBUG_LOG("Home: Not ticking, currently moving a section")
             return
@@ -2451,6 +2458,91 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 now - self._lastPathMappingProbe > PATH_MAPPING_PROBE_INTERVAL):
             self.startPathMappingProbe()
 
+    def idleUserSelectApplies(self):
+        # the same condition main uses to decide whether to show user selection at all; without it a switch
+        # would only reload Home
+        account = plexapp.ACCOUNT
+        if account.isOffline and not plexapp.util.LOCAL_MODE:
+            return False
+        return len(account.homeUsers) > 1 or bool(account.isProtected)
+
+    def idleUserSelectBlocked(self):
+        # Something is on top of our windows: a modal dialog (any add-on's, e.g. a screensaver's) or another
+        # window (e.g. a screensaver add-on's). Changing windows under it can leave it stuck on top, or end the
+        # screensaver, which can wake the TV over CEC; so can stopping theme music.
+        if (xbmcgui.getCurrentWindowDialogId() > 9999 or
+                xbmcgui.getCurrentWindowId() != kodigui.BaseFunctions.lastWinID):
+            return True
+
+        screensaver = xbmc.getCondVisibility('System.ScreenSaverActive')
+        if player.PLAYER.bgmPlaying and (screensaver or xbmc.getCondVisibility('System.DPMSActive')):
+            return True
+
+        if not screensaver:
+            return False
+
+        # Kodi's Dim/Black stay up over user selection. An add-on screensaver opens its window a moment after it
+        # starts, too late for the window check above.
+        try:
+            mode = util.rpc.Settings.GetSettingValue(setting='screensaver.mode')['value']
+        except Exception:
+            return True
+        return mode not in ('', 'screensaver.xbmc.builtin.dim', 'screensaver.xbmc.builtin.black')
+
+    def checkIdleUserSelect(self):
+        timeout = util.getSetting('idle_user_select', 0)
+        if not timeout:
+            self._idleUserSelectPending = False
+            return False
+
+        now = time.time()
+        if ((xbmc.Player().isPlaying() and not player.PLAYER.bgmPlaying) or
+                util.getGlobalProperty('slideshow_running')):
+            # playback (paused included) and our photo slideshow count as activity. Kodi's idle time doesn't
+            # reset during playback, so without this a film watched without touching the remote would end on
+            # user selection. A switch that's already waiting happens once it's over.
+            self._idleActivitySince = now
+            return False
+
+        idle = min(xbmc.getGlobalIdleTime(), now - self._idleActivitySince)
+        if idle < timeout and not self._idleUserSelectPending:
+            return False
+
+        # minimized, already closing (e.g. skin reload), waking up, or nothing to select
+        if (util.getGlobalProperty('is_active') != '1' or self.closeOption or self._restarting or
+                self._ignoreInput or util.MONITOR.device_sleeping or not self.idleUserSelectApplies()):
+            return False
+
+        # if something is in the way, switch once it's gone, even though the key press that ends it resets
+        # Kodi's idle time
+        if self.idleUserSelectBlocked():
+            self._idleUserSelectPending = True
+            return False
+
+        if self._idleUserSelectPending:
+            util.LOG("Home: Went idle while something was on top, returning to user selection")
+        else:
+            util.LOG("Home: No input for {}s, returning to user selection", int(idle))
+        self.idleUserSelect()
+        return True
+
+    def idleUserSelect(self):
+        # as in onWake's restart: Home is going away, but closing the windows above it re-inits it, and onReInit
+        # would put this user's art back into LAST_BG_URL, recompile templates or refresh hubs
+        self._ignoreReInit = True
+        self._restarting = True
+        self._shuttingDown = True
+        if player.PLAYER.bgmPlaying:
+            # we're not coming back to Home, which would stop theme music in onReInit
+            player.PLAYER.stopAndWait(fade=util.addonSettings.themeMusicFade, deferred=True)
+
+        plexapp.util.APP.trigger('close.dialogs')
+        self.closeOption = "idle_switch"
+        kodigui.LAST_BG_URL = None
+        self.windowSetBackground(None)
+        # also closes any windows above Home
+        self.doClose()
+
     def doClose(self, force=True):
         util.DEBUG_LOG("Home: doClose called, triggering close.windows")
         plexapp.util.APP.trigger('close.windows')
@@ -2476,7 +2568,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         util.DEBUG_LOG("Home: unhooking signals")
         self.unhookSignals()
-        if (self.closeOption != "switch" and
+        if (self.closeOption not in ("switch", "idle_switch") and
                 (not isinstance(self.closeOption, dict) or (isinstance(self.closeOption, dict) and not self.closeOption.get('fast_switch')))):
             self.storeLastBG()
         util.DEBUG_LOG("Home: exiting shutdown method")

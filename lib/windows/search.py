@@ -318,7 +318,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin):
 
             self.processCommand(command)
         finally:
-            if not self.exitCommand:
+            # don't come back over a Home that's closing, e.g. returning to user selection after idle
+            if not self.exitCommand and not (windowutils.HOME and windowutils.HOME.closeOption):
                 self.show()
             else:
                 self.isActive = False
