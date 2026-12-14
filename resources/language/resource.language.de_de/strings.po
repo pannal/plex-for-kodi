@@ -3718,3 +3718,11 @@ msgstr "Der lokale Modus erreicht deinen Server über einfaches HTTP, daher wurd
 msgctxt "#35050"
 msgid "Plex is temporarily limiting Watchlist requests. Try again in {} seconds."
 msgstr "Plex begrenzt vorübergehend die Anfragen an die Watchlist. Versuche es in {} Sekunden erneut."
+
+msgctxt "#35500"
+msgid "Return to user selection on idle after"
+msgstr "Bei Inaktivität zur Benutzerauswahl zurückkehren nach"
+
+msgctxt "#35501"
+msgid "After this long without input, go back to the Plex Home user selection, so the next person picks their own profile and enters its PIN. Never interrupts playback, even when paused, or a photo slideshow. Only applies to Plex Home accounts with more than one user, or with a PIN."
+msgstr "Nach dieser Zeit ohne Eingabe zur Plex-Home-Benutzerauswahl zurückkehren, damit die nächste Person ihr eigenes Profil wählt und dessen PIN eingibt. Unterbricht nie eine Wiedergabe, auch keine pausierte, und keine Diashow. Gilt nur für Plex-Home-Konten mit mehr als einem Benutzer oder mit PIN."
