@@ -35,6 +35,8 @@ HUBS_REFRESH_INTERVAL = 300  # 5 Minutes
 REACHABILITY_CHECK_INTERVAL = 600  # 10 Minutes
 PATH_MAPPING_PROBE_INTERVAL = 60  # 1 Minute
 HUB_PAGE_SIZE = 10
+# Items of the previous page asked for again when a hub is extended; see ExtendHubTask
+HUB_PAGE_OVERLAP = 5
 
 MOVE_SET = frozenset(
     (
@@ -236,8 +238,13 @@ class ExtendHubTask(backgroundthread.Task):
                 if pos == -1:
                     # we need the full hub if we want to round-robin
                     size = util.addonSettings.hubsRrMax
+            # The server's list can change between two pages (an item added, removed or re-dated), and the
+            # first page often comes from a different request than the following ones. Asking again for the
+            # end of the previous page keeps the item on the boundary from being skipped; the row drops what
+            # it already shows.
             start = self.hub.offset.asInt() + self.hub.size.asInt()
-            items = self.hub.extend(start=start, size=size)
+            overlap = min(start, HUB_PAGE_OVERLAP)
+            items = self.hub.extend(start=start - overlap, size=size + overlap)
             if self.isCanceled():
                 if self.canceledCallback:
                     self.canceledCallback(self.hub)
@@ -4485,12 +4492,23 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # Clear display type property for this hub slot
             self.setProperty('hub.display.4{0:02d}'.format(i), '')
 
+    @staticmethod
+    def hubItemKey(obj):
+        """What tells two hub items apart; None for an item that has nothing to tell it by."""
+        return obj.get('ratingKey') or obj.get('key') or None
+
     def _showHub(self, hub, hubitems=None, reselect_pos=None, identifier=None, index=None, with_progress=False,
                  with_art=False, ar16x9=False, text2lines=False, **kwargs):
         control = self.hubControls[index]
         control.dataSource = hub
 
-        if not hub.items and not hubitems:
+        # a further page of an extended hub; it starts with items the row already shows (see ExtendHubTask)
+        extending = bool(hubitems)
+        if extending:
+            shown = set(self.hubItemKey(mli.dataSource) for mli in control if mli.dataSource) - set([None])
+            hubitems = [obj for obj in hubitems if self.hubItemKey(obj) not in shown]
+
+        if not hub.items and not extending:
             control.reset()
             if self.lastFocusID == index + 400 and not self._anyItemAction:
                 util.DEBUG_LOG("Hub {} was focused but is gone.", identifier)
@@ -4498,7 +4516,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.focusFirstValidHub(hubControlIndex)
             return
 
-        if not hubitems:
+        if not extending:
             hub.reset()
 
         display_title = hub.__dict__.get('_displayTitle') or hub.title or kwargs.get('title')
@@ -4531,7 +4549,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         hub_is_watchlist = hub.is_watchlist
 
-        for obj in hubitems or hub.items:
+        for obj in (hubitems if extending else hub.items):
             if not self.backgroundSet and not use_reselect_pos:
                 if self.updateBackgroundFrom(obj):
                     self.backgroundSet = True
@@ -4596,12 +4614,16 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             end.setBoolProperty('is.end', True)
             items.append(end)
 
-        if hubitems:
+        if extending:
             end = control.size() - 1
-            control.replaceItem(end, items[0])
-            control.addItems(items[1:])
+            if items:
+                control.replaceItem(end, items[0])
+                control.addItems(items[1:])
+            else:
+                # nothing new and nothing more: the row ends with what it shows
+                control.removeItem(end)
             if reselect_pos is None:
-                control.selectItem(end)
+                control.selectItem(min(end, control.size() - 1))
         else:
             control.replaceItems(items)
 
