@@ -356,7 +356,10 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
     def updateBackgroundFrom(self, ds):
         if util.addonSettings.dynamicBackgrounds and ds:
-            return self.windowSetBackground(util.backgroundFromArt(ds.get('art', ds.get('parentArt', ds.get('grandparentArt', None))), width=self.width, height=self.height))
+            # no None defaults: get() wraps them in a PlexValue, which turns None into the truthy string "None"
+            art = ds.get('art') or ds.get('parentArt') or ds.get('grandparentArt')
+            if art:
+                return self.windowSetBackground(util.backgroundFromArt(art, width=self.width, height=self.height))
 
     def windowSetBackground(self, value):
         if not util.addonSettings.dbgCrossfade:
