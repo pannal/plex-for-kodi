@@ -38,6 +38,8 @@ class WatchlistPlaybackTest(KodiTestCase):
             patch.object(watchlist.util, 'getUserSetting', side_effect=self.setting),
             patch.object(watchlist.pnUtil, 'ACCOUNT', SimpleNamespace(isOffline=False)),
             patch.object(watchlist, 'removeFromWatchlistBlind', self.removal),
+            # the shows here have ended: a show still airing stays on (test_watchlist_show_ended.py)
+            patch.object(watchlist, 'showFinished', return_value=True),
         ]
         for patcher in patches:
             patcher.start()

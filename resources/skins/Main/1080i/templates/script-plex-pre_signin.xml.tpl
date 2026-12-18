@@ -50,6 +50,6 @@
     <texturenofocus>-</texturenofocus>
     <textoffsetx>0</textoffsetx>
     <textoffsety>0</textoffsety>
-    <label>$ADDON[script.plexmod 35022]</label>
+    <label>$ADDON[{{ core.addon_id }} 35022]</label>
 </control>
 {% endblock controls %}

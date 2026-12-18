@@ -87,6 +87,26 @@ def getFriendlyName():
     return fn or 'Kodi'
 
 
+# The share of the requests cache's file that must be free pages for shutdownCache() to compact it. A VACUUM rewrites
+# the whole file, so the deletes that leave free pages (stale responses, expired ones) don't run it: later responses
+# reuse the pages, and a file left much bigger than what it holds is compacted when Kodi is done with it.
+REQUESTS_CACHE_COMPACT_SHARE = 0.25
+
+
+def compactRequestsCache(cache):
+    """VACUUM the requests cache's database if at least REQUESTS_CACHE_COMPACT_SHARE of its pages are free. Logs, never
+    raises: it runs on the way out."""
+    try:
+        with cache.responses.connection() as con:
+            free = con.execute('PRAGMA freelist_count').fetchone()[0]
+            pages = con.execute('PRAGMA page_count').fetchone()[0]
+        if pages and free >= pages * REQUESTS_CACHE_COMPACT_SHARE:
+            cache.vacuum()
+            util.LOG('PlexInterface: Compacted the requests cache ({0} of {1} pages were free).', free, pages)
+    except Exception as e:
+        util.LOG('PlexInterface: Could not compact the requests cache: {0}', e)
+
+
 class PlexInterface(plexapp.AppInterface):
     _regs = {
         None: {},
@@ -215,6 +235,7 @@ class PlexInterface(plexapp.AppInterface):
             s.cache.other["item_states"] = util.HUB_ITEM_STATES
             s.cache.other["last_shutdown_successful"] = True
             s.remove_expired_responses()
+            compactRequestsCache(s.cache)
             util.LOG('PlexInterface: Stored cached urls.')
         else:
             self.clearRequestsCache()

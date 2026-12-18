@@ -19,6 +19,7 @@ from . import opener
 from . import search
 from . import videoplayer
 from . import windowutils
+from .mixins.spoilers import SpoilersMixin
 
 PLAYLIST_PAGE_SIZE = 500
 
@@ -57,7 +58,8 @@ class ChunkRequestTask(backgroundthread.Task):
             util.DEBUG_LOG('404 on playlist: {0}', lambda: repr(self.WINDOW.playlist.title))
 
 
-class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmixin.SignalsMixin):
+class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin,
+                     signalsmixin.SignalsMixin, SpoilersMixin):
     xmlFile = 'script-plex-playlist.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -76,6 +78,7 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
 
     LI_AR16X9_THUMB_DIM = util.scaleResolution(178, 100)
     LI_SQUARE_THUMB_DIM = util.scaleResolution(100, 100)
+    LI_POSTER_THUMB_DIM = util.scaleResolution(53, 80)
 
     ALBUM_THUMB_DIM = util.scaleResolution(630, 630)
 
@@ -84,14 +87,20 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
     def __init__(self, *args, **kwargs):
         kodigui.ControlledWindow.__init__(self, *args, **kwargs)
         signalsmixin.SignalsMixin.__init__(self)
+        # episodes' titles and stills (createEpisodeListItem())
+        SpoilersMixin.__init__(self)
         self.playlist = kwargs.get('playlist')
         self.exitCommand = None
         self.tasks = backgroundthread.Tasks()
         self.isPlaying = False
         self.video_progress = {}
+        self.seenPoster = False
+        self.seenWide = False
         ChunkRequestTask.WINDOW = self
 
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.setupSummary()
         self.playlistListControl = kodigui.ManagedControlList(self, self.PLAYLIST_LIST_ID, 5)
         self.setProperties()
         player.PLAYER.on('new.video', self.onNewVideo)
@@ -138,7 +147,12 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
 
         kodigui.ControlledWindow.onAction(self, action)
 
+    def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
+
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.PLAYLIST_LIST_ID:
@@ -149,6 +163,8 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
             self.playlistListClicked(no_item=True, shuffle=False, play=True)
         elif controlID == self.SHUFFLE_BUTTON_ID:
             self.playlistListClicked(no_item=True, shuffle=True, play=True)
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.showFullSummary(self.playlist.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
         elif controlID == self.SEARCH_BUTTON_ID:
@@ -195,6 +211,10 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
             self.playlistListClicked(resume=False, play=True)
         elif choice['key'] == 'resume':
             self.playlistListClicked(resume=True, play=True)
+
+    def sidebarSectionKey(self):
+        from . import home
+        return home.playlists_section.key
 
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self))
@@ -301,13 +321,35 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
             xbmc.executebuiltin('PlayerControl(Next)')
 
     def setProperties(self):
-        self.setProperty(
-            'background',
-            util.backgroundFromArt(self.playlist.composite, width=self.width, height=self.height)
-        )
-        self.setProperty('playlist.thumb', self.playlist.composite.asTranscodedImageURL(*self.ALBUM_THUMB_DIM))
+        if self.hasPanel():
+            # the Modern (2027) theme's colour panel alone, no hero art: the composite is the cover
+            self.updatePanelFrom(self.playlist)
+            self.windowSetBackground('')
+        else:
+            self.setProperty(
+                'background',
+                util.backgroundFromArt(self.playlist.composite, width=self.width, height=self.height)
+            )
+        fallback = self.thumbFallback()
+        self.setProperty('playlist.thumb.fallback', fallback)
+        # an empty playlist has no composite: the stand-in by its own path, or the cover stays blank
+        if self.playlist.composite:
+            thumb = self.playlist.composite.asTranscodedImageURL(*self.ALBUM_THUMB_DIM)
+        else:
+            thumb = util.standInThumb(fallback)
+        self.setProperty('playlist.thumb', thumb)
         self.setProperty('playlist.title', self.playlist.title)
         self.setProperty('playlist.duration', util.durationToText(self.playlist.duration.asInt()))
+        # cleared: a reused window id can carry another playlist's; noteArtShape() sets it as the rows fill
+        self.setProperty('playlist.mixed', '')
+        self.setProperty('playlist.meta', T(35159, 'Smart playlist') if self.playlist.smart.asBool() else '')
+        self.setSummary(self.playlist.get('summary'))
+
+    def thumbFallback(self, name=None):
+        """A stand-in image's skin path: by the art's shape (music, movie, movie16x9), else by the playlist's type."""
+        if name is None:
+            name = 'music' if self.playlist.playlistType == 'audio' else 'movie16x9'
+        return 'script.plex/thumb_fallbacks/{0}.png'.format(name)
 
     def updateListItem(self, idx, pi, mli=None):
         mli = mli or self.playlistListControl.getListItem(idx)
@@ -315,6 +357,8 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
         mli.setProperty('track.ID', pi.ratingKey)
         mli.setProperty('track.number', str(idx + 1))
         mli.dataSource = pi
+        mli.setProperty('thumb.fallback', self.thumbFallback({'track': 'music', 'movie': 'movie'}.get(pi.type,
+                                                                                                     'movie16x9')))
 
         if pi.type == 'track':
             self.createTrackListItem(mli, pi)
@@ -325,8 +369,23 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
 
         if pi.type in ('episode', 'movie', 'clip'):
             mli.setProperty('progress', util.getProgressImage(mli.dataSource))
+            self.noteArtShape(poster=pi.type == 'movie')
 
         return mli
+
+    def noteArtShape(self, poster):
+        """Sets playlist.mixed once the rows have shown both a film's poster and 16:9 art: the Modern (2027) theme then moves
+        the poster rows' text to the 16:9 rows' column, so the list's text lines up."""
+        if poster:
+            if self.seenPoster:
+                return
+            self.seenPoster = True
+        else:
+            if self.seenWide:
+                return
+            self.seenWide = True
+        if self.seenPoster and self.seenWide:
+            self.setProperty('playlist.mixed', '1')
 
     def createTrackListItem(self, mli, track):
         mli.setLabel2(u'{0} / {1}'.format(track.grandparentTitle, track.parentTitle))
@@ -339,19 +398,34 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
                                                                T(32311, 'E').format(episode.index))
         )
         mli.setLabel2(label2)
-        mli.setThumbnailImage(episode.thumb.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM))
+        # an episode the spoiler settings cover: its title hidden and its still blurred, as on the Episodes screen;
+        # redone if its show's genres had to be fetched (_episodeSpoilerKnown())
+        covered = ((self.noTitles or self.noImages)
+                   and self.spoilerCovered(episode, on_known=lambda ep, mli=mli: self._episodeSpoilerKnown(mli, ep)))
+        if covered and self.noTitles:
+            mli.setLabel(T(33008, '[Spoilers removed]'))
+        opts = covered and self.noImages and {'blur': util.addonSettings.episodeNoSpoilerBlur} or {}
+        mli.setThumbnailImage(episode.thumb.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM, **opts))
         mli.setProperty('track.duration', util.durationToShortText(episode.duration.asInt()))
         mli.setProperty('video', '1')
-        mli.setProperty('watched', episode.isFullyWatched and '1' or '')
+        mli.setProperty('watched', episode.isPlayed and '1' or '')
         mli.setProperty('unwatched', episode.isFullyWatched and '' or '1')
+
+    def _episodeSpoilerKnown(self, mli, episode):
+        """episode's show genres are in (spoilerCovered()): its row again, if it still holds it."""
+        if mli.dataSource is episode:
+            mli.setLabel(episode.title)
+            self.createEpisodeListItem(mli, episode)
 
     def createMovieListItem(self, mli, movie):
         mli.setLabel(movie.defaultTitle)
         mli.setLabel2(movie.year)
         mli.setThumbnailImage(movie.art.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM))
+        if movie.type == 'movie':
+            mli.setProperty('poster', movie.thumb.asTranscodedImageURL(*self.LI_POSTER_THUMB_DIM))
         mli.setProperty('track.duration', util.durationToShortText(movie.duration.asInt()))
         mli.setProperty('video', '1')
-        mli.setProperty('watched', movie.isWatched and '1' or '')
+        mli.setProperty('watched', movie.isPlayed and '1' or '')
         mli.setProperty('unwatched', movie.isWatched and '' or '1')
 
 
@@ -380,6 +454,10 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, signalsmix
 
         if total < len(self.playlist):
             total = actualPlaylistLength
+
+        # here, not in setProperties(): total is the real count, not the clamped leafCount
+        self.setProperty('playlist.subtitle', util.playlistSubtitle(self.playlist.playlistType, total,
+                                                                    self.playlist.duration.asInt()))
 
         endoffirst = min(util.addonSettings.playlistMaxSize, PLAYLIST_PAGE_SIZE, total)
         items = [self.updateListItem(i, pi, kodigui.ManagedListItem()) for i, pi in enumerate(self.playlist.extend(0, endoffirst))]

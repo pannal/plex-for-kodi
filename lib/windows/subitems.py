@@ -7,6 +7,7 @@ from kodi_six import xbmcgui
 from plexnet import playlist, util as pnUtil, plexapp, plexlibrary
 
 from lib import metadata
+from lib import player
 from lib import util
 from lib.util import T
 from lib.language_util import getNativeLanguages
@@ -18,6 +19,7 @@ from . import kodigui
 from . import musicplayer
 from . import opener
 from . import pagination
+from . import panel_colors
 from . import playbacksettings
 from . import search
 from . import tracks
@@ -39,9 +41,14 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.mediaItem.getRelated(offset=offset, limit=amount)
 
 
-class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, DeleteMediaMixin, RatingsMixin,
-                 RolesMixin, PlaybackBtnMixin, WatchlistUtilsMixin, ThemeMusicMixin, CommonMixin, TasksMixin,
-                 playbacksettings.PlaybackSettingsMixin):
+# The Modern (2027) theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
+class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+    pass
+
+
+class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.SidebarMixin, SeasonsMixin,
+                 DeleteMediaMixin, RatingsMixin, RolesMixin, PlaybackBtnMixin, WatchlistUtilsMixin, ThemeMusicMixin,
+                 CommonMixin, TasksMixin, playbacksettings.PlaybackSettingsMixin):
     xmlFile = 'script-plex-seasons.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -59,6 +66,19 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
     ROLES_LIST_ID = 401
     EXTRA_LIST_ID = 402
     RELATED_LIST_ID = 403
+
+    def handleBack(self):
+        return self.backToRowStartOrRetract()
+
+    def backResetRows(self):
+        # the season posters (SUB_ITEM_LIST_ID) are this screen's own content: Back from them leaves at once
+        return {self.ROLES_LIST_ID: self.rolesListControl,
+                self.EXTRA_LIST_ID: self.extraListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
+
+    # the Modern (2027) theme's season tabs over the screen (fillSeasonTabs())
+    SEASON_TABS_LIST_ID = 205
+    seasonTabsControl = None
 
     OPTIONS_GROUP_ID = 200
 
@@ -104,11 +124,15 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
         TasksMixin.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.setupSummary()
         self.focusPlayButton()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
         self.extraListControl = kodigui.ManagedControlList(self, self.EXTRA_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
+        if windowutils.hasControl(self, self.SEASON_TABS_LIST_ID):
+            self.seasonTabsControl = kodigui.ManagedControlList(self, self.SEASON_TABS_LIST_ID, 5)
 
         self.progressImageControl = self.getControl(self.PROGRESS_IMAGE_ID)
 
@@ -118,6 +142,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
 
     def onReInit(self):
         PlaybackBtnMixin.onReInit(self)
+        # the account may have come back online meanwhile; its watchlisted state is asked for below
+        self.watchlist_reinit(self.mediaItem)
         self.wl_auto_remove(self.mediaItem)
         self.checkIsWatchlisted(self.mediaItem)
         self.themeMusicReinit(self.mediaItem)
@@ -127,8 +153,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
             # fixme, multiple? choice?
             self.mediaItem.related_source = "more-from-credits"
         self.mediaItem.reload(includeExtras=1, includeExtrasCount=10, includeOnDeck=1)
-        self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
-                                                 parent_window=self)
+        cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+        self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
+                                    parent_window=self)
 
         self.watchlist_setup(self.mediaItem)
         if self.fromWatchlist:
@@ -139,6 +166,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
             self.setBoolProperty("is_watchlisted", self.is_watchlisted)
 
         self.updateProperties()
+        # a Discover show with the Watchlist off: no button in the row - the summary, else the seasons
+        self.focusWithoutWatchlist(fallback=self.SUB_ITEM_LIST_ID)
         self.setBoolProperty("initialized", True)
         self.batch_simple([(self.fill, None, None),
                            (self.fillExtras, None, None),
@@ -148,18 +177,20 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
     def updateProperties(self):
         self.setProperty('title', self.mediaItem.title)
         self.setProperty('clear.logo', util.clearLogoFrom(self.mediaItem, *self.CLEAR_LOGO_DIM))
-        self.setProperty('summary', self.mediaItem.summary)
+        self.setSummary(self.mediaItem.summary)
         self.setProperty('thumb', self.mediaItem.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[self.mediaItem.type]['main.thumb']))
         self.updateBackgroundFrom(self.mediaItem)
         self.setProperty('duration', util.durationToText(self.mediaItem.fixedDuration()))
         self.setProperty('info', '')
         self.setProperty('date', self.mediaItem.year)
+        self.setSeasonCount()
         self.setBoolProperty('disable_playback', self.fromWatchlist)
-        if not self.mediaItem.isWatched:
+        # Plex's "played" (every episode played): a re-watch in progress keeps the tick
+        if not self.mediaItem.isPlayed:
             self.setProperty('unwatched.count', str(self.mediaItem.unViewedLeafCount) or '')
             self.setBoolProperty('unwatched.count.large', self.mediaItem.unViewedLeafCount > 999)
         else:
-            self.setBoolProperty('watched', self.mediaItem.isWatched)
+            self.setBoolProperty('watched', self.mediaItem.isPlayed)
 
         self.setProperty('extras.header', T(32305, 'Extras'))
         self.setProperty('related.header', T(32306, 'Related Shows') if not self.fromWatchlist else T(34018, 'Related Media'))
@@ -175,6 +206,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
 
         genres = self.mediaItem.genres()
         self.setProperty('info', genres and (u' / '.join([g.tag for g in genres][:3])) or '')
+        # a show's edition, the Modern (2027) meta row's pill
+        self.setProperty('edition', u'{0}'.format(self.mediaItem.get('editionTitle') or ''))
 
         if self.fromWatchlist and not self.wl_availability:
             self.setProperty('wl_server_availability_verbose',
@@ -252,13 +285,15 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
                 self.toggleWatched(item.dataSource)
                 return
 
-            elif action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_CONTEXT_MENU):
+            elif action == xbmcgui.ACTION_NAV_BACK:
+                if self.handleBack():
+                    return
+
+            elif action == xbmcgui.ACTION_CONTEXT_MENU:
                 if not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(
-                        self.OPTIONS_GROUP_ID)) and \
-                        (not util.addonSettings.fastBack or action == xbmcgui.ACTION_CONTEXT_MENU):
-                    if self.getProperty('on.extras'):
-                        self.setFocusId(self.OPTIONS_GROUP_ID)
-                        return
+                        self.OPTIONS_GROUP_ID)) and self.getProperty('on.extras'):
+                    self.setFocusId(self.OPTIONS_GROUP_ID)
+                    return
 
             if action == xbmcgui.ACTION_LAST_PAGE and xbmc.getCondVisibility('ControlGroup(300).HasFocus(0)'):
                 next(self)
@@ -291,25 +326,28 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
         kodigui.ControlledWindow.onAction(self, action)
 
     def onClick(self, controlID):
+        if self.sidebarClicked(controlID):
+            return
         if controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.SUB_ITEM_LIST_ID:
-            if not self.fromWatchlist:
-                self.subItemListClicked()
-            else:
-                mli = self.subItemListControl.getSelectedItem()
-                if not mli:
-                    return
-                if self.wl_availability:
-                    self.wl_item_opener(mli.dataSource, self.openItem)
-                else:
-                    self.openItem(item=mli.dataSource, inherit_from_watchlist=False)
+            mli = self.subItemListControl.getSelectedItem()
+            if mli:
+                self.seasonClicked(mli)
+        elif controlID == self.SEASON_TABS_LIST_ID:
+            self.seasonTabClicked()
         elif controlID == self.PLAYER_STATUS_BUTTON_ID:
             self.showAudioPlayer()
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            self.openItem(self.relatedListControl)
+            if pagination.isMoreSelected(self.relatedListControl):
+                # its whole list in the poster grid (RelatedRowPaginator)
+                from . import see_more
+                see_more.openRowGrid(self, self.mediaItem.server, self.mediaItem.relatedKey(),
+                                     self.getProperty('related.header'), self.relatedListControl)
+            else:
+                self.openItem(self.relatedListControl)
         elif controlID == self.ROLES_LIST_ID:
             if not self.roleClicked():
                 return
@@ -324,16 +362,20 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
             self.waitAndSetFocus(self.WL_BTN_STATE_WATCHLISTED if is_watchlisted else self.WL_BTN_STATE_NOT_WATCHLISTED)
         elif controlID == self.SHUFFLE_BUTTON_ID:
             self.shuffleButtonClicked()
+        elif controlID == windowutils.SUMMARY_BUTTON_ID:
+            self.showFullSummary(self.mediaItem.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
         elif controlID == self.SEARCH_BUTTON_ID:
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
+        self.setRowFocused(399 < controlID < 500)
 
         if 399 < controlID < 500:
-            self.setProperty('hub.focus', str(controlID - 400))
+            self.setProperty('hub.focus', str(self.hubFocusTier(controlID)))
 
             if controlID == self.RELATED_LIST_ID:
                 self.updateBackgroundFrom(self.relatedListControl.getSelectedItem().dataSource)
@@ -342,6 +384,11 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
             self.setProperty('on.extras', '')
         elif xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + !ControlGroup(300).HasFocus(0)'):
             self.setProperty('on.extras', '1')
+
+    def hubFocusTier(self, controlID):
+        """hub.focus for a row's list: the row's place from the top, which the template's slides key on - from 1 at
+        the season row in the Modern (2027) theme's template (the one with season tabs), from 0 in PM4K's."""
+        return controlID - (399 if self.seasonTabsControl is not None else 400)
 
     def toggleWatched(self, item, state=None, **kw):
         watched = super(ShowWindow, self).toggleWatched(item, state=state, **kw)
@@ -426,6 +473,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
 
         return True
 
+    def sidebarSectionKey(self):
+        return windowutils.librarySectionKey(getattr(self, 'mediaItem', None))
+
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self, section_id=self.mediaItem.getLibrarySectionId() or None))
 
@@ -439,8 +489,44 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
         self.processCommand(opener.open(item, from_watchlist=self.fromWatchlist if inherit_from_watchlist else False,
                                         server=server, is_watchlisted=is_watchlisted, **kw))
 
-    def subItemListClicked(self):
-        mli = self.subItemListControl.getSelectedItem()
+    def setSeasonCount(self):
+        """season.count, the Modern (2027) theme's header line: "3 Seasons"."""
+        count = self.mediaItem.childCount
+        words = (T(34006, '{} season') if int(count or 0) == 1 else T(34003, '{} seasons')).format(count).split(' ')
+        words[-1] = words[-1].capitalize()
+        self.setProperty('season.count', ' '.join(words))
+
+    def fillSeasonTabs(self):
+        """The Modern (2027) theme's season tabs: this screen's own (Show, marked current), then a tab per season in the row."""
+        if self.seasonTabsControl is None:
+            return
+        items = [kodigui.ManagedListItem(T(35058, 'Show'))]
+        items[0].setBoolProperty('current', True)
+        items += [kodigui.ManagedListItem(mli.dataSource.title or '', data_source=mli.dataSource)
+                  for mli in self.subItemListControl if mli.dataSource]
+        self.seasonTabsControl.reset()
+        self.seasonTabsControl.addItems(items)
+
+    def seasonTabClicked(self):
+        """A season's tab opens it as its poster in the season row does; the Show tab is this screen."""
+        tab = self.seasonTabsControl.getSelectedItem()
+        if not tab or not tab.dataSource:
+            return
+        for mli in self.subItemListControl:
+            if mli.dataSource is tab.dataSource:
+                self.seasonClicked(mli)
+                return
+
+    def seasonClicked(self, mli):
+        if not self.fromWatchlist:
+            self.subItemListClicked(mli)
+        elif self.wl_availability:
+            self.wl_item_opener(mli.dataSource, self.openItem)
+        else:
+            self.openItem(item=mli.dataSource, inherit_from_watchlist=False)
+
+    def subItemListClicked(self, mli=None):
+        mli = mli or self.subItemListControl.getSelectedItem()
         if not mli:
             return
 
@@ -643,6 +729,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
     @busy.dialog()
     def fill(self, update=False):
         self.fillSeasons(self.mediaItem, update=update, do_focus=not self.manuallySelectedSeason)
+        self.fillSeasonTabs()
 
     def fillExtras(self):
         items = []
@@ -687,7 +774,13 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMixin, 
 
         return True
 
+    def creditsItem(self):
+        return self.mediaItem
+
     def fillRoles(self):
+        if kodigui.themeShipsTemplates():
+            # Discover's whole list, the first 20 and See more (RolesMixin.fillCreditsRow())
+            return self.fillCreditsRow()
         items = []
         idx = 0
         if not self.mediaItem.roles:
@@ -716,15 +809,70 @@ class ArtistWindow(ShowWindow):
     EXTRA_LIST_ID = None
     ROLES_LIST_ID = None
     RELATED_LIST_ID = 401
+    POPULAR_TRACKS_LIST_ID = 402
+
+    # the Modern (2027) theme's rows under Albums, one per album type: (Artist attribute, list id, header property, string)
+    ALBUM_TYPE_ROWS = (
+        ('liveAlbums', 404, 'live_albums.header', 35066, 'Live Albums'),
+        ('compilationAlbums', 405, 'compilation_albums.header', 35067, 'Compilations'),
+        ('singleAlbums', 406, 'single_albums.header', 35068, 'Singles & EPs'),
+        ('soundtrackAlbums', 407, 'soundtrack_albums.header', 35069, 'Soundtracks'),
+        ('demoAlbums', 408, 'demo_albums.header', 35070, 'Demos'),
+        ('remixAlbums', 409, 'remix_albums.header', 35071, 'Remixes'),
+    )
+    # hub.focus by row, top to bottom, in the Modern (2027) theme (its rows' slides key on it): Popular Tracks comes first
+    HUB_FOCUS_TIERS = {402: 1, 400: 2, 404: 3, 405: 4, 406: 5, 407: 6, 408: 7, 409: 8, 401: 9}
+
+    hasTypeRows = False  # the template has Popular Tracks and a row per album type (the Modern (2027) theme)
+
+    def backResetRows(self):
+        # no Roles or Extras here; the albums are one row among others, not the screen's main selection
+        rows = {self.SUB_ITEM_LIST_ID: self.subItemListControl,
+                self.RELATED_LIST_ID: self.relatedListControl}
+        if self.hasTypeRows:
+            rows[self.POPULAR_TRACKS_LIST_ID] = self.popularTracksListControl
+            rows.update(self.albumTypeListControls)
+        return rows
 
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.setupSummary()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
+        self.hasTypeRows = windowutils.hasControl(self, self.POPULAR_TRACKS_LIST_ID)
+        if self.hasTypeRows:
+            self.popularTracksListControl = kodigui.ManagedControlList(self, self.POPULAR_TRACKS_LIST_ID, 5)
+            self.albumTypeListControls = dict((cid, kodigui.ManagedControlList(self, cid, 5))
+                                              for _attr, cid, _header, _string, _default in self.ALBUM_TYPE_ROWS)
+            player.PLAYER.on('started.audio', self.updatePopularPlayingHere)
 
         self.setup()
         self.initialized = True
 
         self.setFocusId(self.PLAY_BUTTON_ID)
+
+    def onReInit(self):
+        ShowWindow.onReInit(self)
+        if self.hasTypeRows:
+            self.updatePopularPlayingHere()
+
+    def doClose(self, **kw):
+        if self.hasTypeRows:
+            player.PLAYER.off('started.audio', self.updatePopularPlayingHere)
+        ShowWindow.doClose(self, **kw)
+
+    def onClick(self, controlID):
+        if self.hasTypeRows:
+            if controlID == self.POPULAR_TRACKS_LIST_ID:
+                return self.popularTrackClicked()
+            if controlID in self.albumTypeListControls:
+                return self.albumListClicked(self.albumTypeListControls[controlID])
+        ShowWindow.onClick(self, controlID)
+
+    def hubFocusTier(self, controlID):
+        if self.hasTypeRows:
+            return self.HUB_FOCUS_TIERS.get(controlID, 0)
+        return ShowWindow.hubFocusTier(self, controlID)
 
     def setup(self):
         self.relatedPaginator = RelatedPaginator(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
@@ -732,27 +880,75 @@ class ArtistWindow(ShowWindow):
         self.updateProperties()
         self.fill()
         self.fillRelated()
+        if self.hasTypeRows:
+            self.fillTypeRows()
+            self.updatePopularPlayingHere()
+        # the albums' covers' colours (panel_colors.py), ready for the Album screens they open
+        rows = [self.subItemListControl] + list(getattr(self, 'albumTypeListControls', {}).values())
+        panel_colors.warmLater([mli.dataSource for control in rows for mli in control if mli.dataSource is not None])
 
     def playButtonClicked(self, shuffle=False):
         pl = playlist.LocalPlaylist(self.mediaItem.all(), self.mediaItem.getServer(), self.mediaItem)
         pl.startShuffled = shuffle
         self.processCommand(opener.handleOpen(musicplayer.MusicPlayerWindow, track=pl.current(), playlist=pl))
 
+    def popularTrackClicked(self):
+        """Plays the Popular Tracks from the one picked, as a list built from the artist's popular tracks listing."""
+        mli = self.popularTracksListControl.getSelectedItem()
+        if not mli:
+            return
+        pl = playlist.LocalPlaylist(list(self.mediaItem.popularTracks), self.mediaItem.getServer())
+        pl.sourcePath = self.mediaItem.popularTracksKey or ''
+        self.processCommand(opener.handleOpen(musicplayer.MusicPlayerWindow, track=mli.dataSource, playlist=pl))
+
+    def updatePopularPlayingHere(self, *args, **kwargs):
+        """popular.playing.here: the music playing comes from the Popular Tracks. The Modern (2027) theme's rows need it as well
+        as the track's id, so a popular track playing from its album isn't marked as playing here."""
+        self.setBoolProperty('popular.playing.here', player.PLAYER.isPlayingAudioFrom(self.mediaItem.popularTracksKey))
+
+    def albumListClicked(self, control):
+        mli = control.getSelectedItem()
+        if not mli:
+            return
+        tracks.AlbumWindow.open(album=mli.dataSource, parent_list=control)
+        if not mli.dataSource.exists():
+            control.removeItem(mli.pos())
+
     def updateProperties(self):
-        self.setProperty('summary', self.mediaItem.summary)
+        self.setSummary(self.mediaItem.summary)
         self.setProperty('thumb', self.mediaItem.defaultThumb.asTranscodedImageURL(*self.THUMB_DIMS[self.mediaItem.type]['main.thumb']))
         self.setProperty('related.header', T(32960, 'Similar Artists'))
+        if self.hasTypeRows:
+            self.setProperty('popular_tracks.header', T(35065, 'Popular Tracks'))
+            self.setProperty('albums.header', T(35072, 'Albums'))
+            for _attr, _cid, header, string, default in self.ALBUM_TYPE_ROWS:
+                self.setProperty(header, T(string, default))
         self.updateBackgroundFrom(self.mediaItem)
 
     @busy.dialog()
     def fill(self):
-        self.mediaItem.reload(includeRelated=1, includeRelatedCount=20)
+        if self.hasTypeRows:
+            # the other album types get their own rows (fillTypeRows())
+            self.mediaItem.reload(includeRelated=1, includeRelatedCount=20, includePopularLeaves=1)
+            albums = self.mediaItem.albums()
+        else:
+            self.mediaItem.reload(includeRelated=1, includeRelatedCount=20)
+            albums = self.mediaItem.albums() + list(self.mediaItem.otherAlbums)
+        # again from the full artist: one from the music grid comes without its biography
+        self.setSummary(self.mediaItem.summary)
         self.setProperty('artist.title', self.mediaItem.title)
         genres = u' / '.join([g.tag for g in util.removeDups(self.mediaItem.genres())][:6])
         self.setProperty('artist.genre', genres)
+        # the Modern (2027) theme's rows keep the server's order (fillAlbumRow()); PM4K's one row merges every type, by year
+        self.fillAlbumRow(self.subItemListControl, albums, by_year=not self.hasTypeRows)
+
+    def fillAlbumRow(self, control, albums, by_year=False):
+        """by_year: sorted by year. Otherwise the server's order: the library's own "How to sort the albums for
+        artists" (albumSort - newest first, oldest first or by name), which /children honours; a local sort overrode
+        it."""
         items = []
         idx = 0
-        for album in sorted(self.mediaItem.albums() + list(self.mediaItem.otherAlbums), key=lambda x: x.year):
+        for album in (sorted(albums, key=lambda x: x.year) if by_year else albums):
             mli = self.createListItem(album)
             if mli:
                 mli.setProperty('index', str(idx))
@@ -761,5 +957,22 @@ class ArtistWindow(ShowWindow):
                 items.append(mli)
                 idx += 1
 
-        self.subItemListControl.reset()
-        self.subItemListControl.addItems(items)
+        control.reset()
+        control.addItems(items)
+
+    def fillTypeRows(self):
+        """The Modern (2027) theme's rows: one per album type, and the Popular Tracks, each with its album under it."""
+        for attr, cid, _header, _string, _default in self.ALBUM_TYPE_ROWS:
+            self.fillAlbumRow(self.albumTypeListControls[cid], getattr(self.mediaItem, attr))
+
+        items = []
+        for idx, track in enumerate(self.mediaItem.popularTracks):
+            mli = kodigui.ManagedListItem(track.title or '', data_source=track)
+            mli.setProperty('index', str(idx))
+            mli.setProperty('track.ID', track.ratingKey)
+            mli.setProperty('track.album', track.parentTitle or '')
+            mli.setProperty('track.duration', util.simplifiedTimeDisplay(track.duration.asInt()))
+            items.append(mli)
+
+        self.popularTracksListControl.reset()
+        self.popularTracksListControl.addItems(items)
