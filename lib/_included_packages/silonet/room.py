@@ -13,7 +13,8 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from . import ws
+from lib import ws
+
 from .client import log
 from .errors import SiloError
 from .items import epoch
@@ -237,7 +238,7 @@ class RoomSocket:
     def _connect(self):
         try:
             ticket = self.room.ticket(self.client)
-            sock = self.socketFactory(self.url, [PROTOCOL, 'silo.ticket.' + ticket])
+            sock = self.socketFactory(self.url, protocols=[PROTOCOL, 'silo.ticket.' + ticket])
             sock.open()
         except SiloError as e:
             log(f'room ticket refused: {e.status} {e.type}')

@@ -108,7 +108,7 @@ class LibrarySection(plexobjects.PlexObject):
     isLibraryPQ = True
 
     def __init__(self, data, initpath=None, server=None, container=None):
-        self.locations = []
+        self._locations = None
         self._isMapped = None
         self._settings = None
         self._filtersCache = {}
@@ -120,9 +120,26 @@ class LibrarySection(plexobjects.PlexObject):
 
     def _setData(self, data):
         super(LibrarySection, self)._setData(data)
-        for loc in plexobjects.PlexItemList(data, media.Location, media.Location.TYPE, server=self.server):
-            sep = norm_sep(loc.path)
-            self.locations.append(loc.path if loc.path.endswith(sep) else loc.path + sep)
+        paths = [loc.path for loc in plexobjects.PlexItemList(data, media.Location, media.Location.TYPE,
+                                                             server=self.server)]
+        # none listed: the server's own list, asked when first needed (locations)
+        self._locations = self._withSeparator(paths) if paths else None
+
+    @staticmethod
+    def _withSeparator(paths):
+        return [p if p.endswith(norm_sep(p)) else p + norm_sep(p) for p in paths]
+
+    @property
+    def locations(self):
+        """The library's folders on the server, each ending in its separator: its <Location>s, else what the server
+        lists for it (a Silo or Jellyfin server's libraryLocations(), whose sections list none)."""
+        if self._locations is None:
+            fetch = getattr(self.server, 'libraryLocations', None)
+            found = fetch(self.key) if fetch else []
+            if found is None:
+                return []  # the server couldn't say now: asked again next time
+            self._locations = self._withSeparator(found)
+        return self._locations
 
     @property
     def cachable(self):
@@ -582,12 +599,12 @@ class WatchlistSection(LibrarySection):
     }
 
     def __init__(self, data, initpath=None, server=None, container=None):
-        self.locations = []
         self._settings = {}
         data = server.query(self.key+"/all", offset=0, limit=0, type=99, **self.DEFAULT_URL_ARGS) # type: ignore
         self.type = "mixed"
         super(LibrarySection, self).__init__(data, initpath=initpath, server=server, container=self)
         self.server = server
+        self._locations = []  # the Watchlist has no folders: no server is asked for them
 
     def has_data(self):
         return self.totalSize and self.totalSize > 0

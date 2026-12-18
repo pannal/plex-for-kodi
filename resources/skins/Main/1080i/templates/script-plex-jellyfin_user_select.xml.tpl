@@ -187,6 +187,7 @@
         <texturefocus colordiffuse="FF2A3549" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus colordiffuse="FF47505C" border="10">script.plex/white-outline-rounded.png</texturenofocus>
         <onup>402</onup>
+        <ondown>404</ondown>
         <label>$INFO[Window.Property(label.switch)]</label>
     </control>
     <control type="image">
@@ -196,6 +197,33 @@
         <width>1608</width>
         <height>{{ vscale(84) }}</height>
         <texture colordiffuse="FF2563EB" border="10">script.plex/white-outline-rounded.png</texture>
+    </control>
+    <!-- Change server type: until someone signs in (not the user picker of someone signed in) -->
+    <control type="group">
+        <visible>!String.IsEmpty(Window.Property(change.type))</visible>
+        <control type="button" id="404">
+            <posx>160</posx>
+            <posy>{{ vscale(864) }}</posy>
+            <width>1600</width>
+            <height>{{ vscale(76) }}</height>
+            <font>font12</font>
+            <align>center</align>
+            <aligny>center</aligny>
+            <textcolor>FFFFFFFF</textcolor>
+            <focusedcolor>FFFFFFFF</focusedcolor>
+            <texturefocus colordiffuse="FF2A3549" border="10">script.plex/white-square-rounded.png</texturefocus>
+            <texturenofocus colordiffuse="FF47505C" border="10">script.plex/white-outline-rounded.png</texturenofocus>
+            <onup>403</onup>
+            <label>$INFO[Window.Property(label.changetype)]</label>
+        </control>
+        <control type="image">
+            <visible>Control.HasFocus(404)</visible>
+            <posx>156</posx>
+            <posy>{{ vscale(860) }}</posy>
+            <width>1608</width>
+            <height>{{ vscale(84) }}</height>
+            <texture colordiffuse="FF2563EB" border="10">script.plex/white-outline-rounded.png</texture>
+        </control>
     </control>
 </control>
 

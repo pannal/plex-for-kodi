@@ -120,6 +120,7 @@
         <texturefocus colordiffuse="FF2A3549" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus colordiffuse="FF47505C" border="10">script.plex/white-outline-rounded.png</texturenofocus>
         <onup>203</onup>
+        <ondown>205</ondown>
         <label>$INFO[Window.Property(label.cancel)]</label>
     </control>
     <control type="image">
@@ -129,6 +130,33 @@
         <width>1608</width>
         <height>{{ vscale(84) }}</height>
         <texture colordiffuse="FF2563EB" border="10">script.plex/white-outline-rounded.png</texture>
+    </control>
+    <!-- Change server type: start-up only (Switch server reuses this screen) -->
+    <control type="group">
+        <visible>!String.IsEmpty(Window.Property(change.type))</visible>
+        <control type="button" id="205">
+            <posx>160</posx>
+            <posy>{{ vscale(716) }}</posy>
+            <width>1600</width>
+            <height>{{ vscale(76) }}</height>
+            <font>font12</font>
+            <align>center</align>
+            <aligny>center</aligny>
+            <textcolor>FFFFFFFF</textcolor>
+            <focusedcolor>FFFFFFFF</focusedcolor>
+            <texturefocus colordiffuse="FF2A3549" border="10">script.plex/white-square-rounded.png</texturefocus>
+            <texturenofocus colordiffuse="FF47505C" border="10">script.plex/white-outline-rounded.png</texturenofocus>
+            <onup>204</onup>
+            <label>$INFO[Window.Property(label.changetype)]</label>
+        </control>
+        <control type="image">
+            <visible>Control.HasFocus(205)</visible>
+            <posx>156</posx>
+            <posy>{{ vscale(712) }}</posy>
+            <width>1608</width>
+            <height>{{ vscale(84) }}</height>
+            <texture colordiffuse="FF2563EB" border="10">script.plex/white-outline-rounded.png</texture>
+        </control>
     </control>
 </control>
 <control type="group">

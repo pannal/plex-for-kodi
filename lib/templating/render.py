@@ -72,6 +72,7 @@ def render_templates(theme=None, templates=None, force=False):
                     "hub_count": hub_count,
                     "addon_id": ADDON.getAddonInfo('id'),
                     "panel_dither": panelDither,
+                    "panel_crossfade": not getSetting('ui_no_crossfade', False),
                 },
                 "indicators": {
                     "START": {

@@ -1,7 +1,8 @@
 """
-A small WebSocket client (RFC 6455) for Silo's watch-together room socket (decision D26): Kodi's Python has none, and
-the add-on bundles no library for it. Text frames only, which is all the room protocol uses; frames out are masked,
-pings are answered, a close ends the connection. Credentials travel in a subprotocol, never the URL.
+A small WebSocket client (RFC 6455) for the watch-together rooms: Silo's room socket (decision D26), Jellyfin's
+/socket (SyncPlay) and Plex's syncplay relay. Kodi's Python has none, and the add-on bundles no library for it. Text
+frames only, which is all the rooms use; frames out are masked, pings are answered, a close ends the connection.
+Credentials travel in an upgrade header or a subprotocol, never the URL, and are never logged.
 """
 
 import base64
@@ -27,9 +28,21 @@ class HandshakeError(Exception):
         self.status, self.body = status, body
 
 
+def _headerLine(name, value):
+    name, value = str(name), str(value)
+    if any(c in name + value for c in '\r\n'):
+        raise ValueError('invalid control character in WebSocket header')
+    return f'{name}: {value}'
+
+
 class WebSocket:
-    def __init__(self, url, protocols, timeout=10, connect=socket.create_connection):
-        self.url, self.protocols, self.timeout, self._connect = url, list(protocols), timeout, connect
+    """protocols: the subprotocols offered, in order; the server must choose the first (a later one may carry a
+    credential, as Silo's ticket does). headers: extra upgrade headers (Jellyfin's Authorization, the relay's Origin)."""
+
+    def __init__(self, url, headers=None, protocols=None, timeout=10, connect=socket.create_connection):
+        self.url, self.timeout, self._connect = url, timeout, connect
+        self.headers = dict(headers or {})
+        self.protocols = list(protocols or ())
         self.protocol = None
         self.closeCode = None
         self._sock = None
@@ -41,6 +54,8 @@ class WebSocket:
         parts = urlsplit(self.url)
         secure = parts.scheme == 'wss'
         host = parts.hostname
+        if not host:
+            raise HandshakeError('no host to connect to')
         port = parts.port or (443 if secure else 80)
         sock = self._connect((host, port), timeout=self.timeout)
         try:
@@ -59,20 +74,21 @@ class WebSocket:
                 'Connection: Upgrade',
                 'Sec-WebSocket-Key: ' + key,
                 'Sec-WebSocket-Version: 13',
-                'Sec-WebSocket-Protocol: ' + ', '.join(self.protocols),
             ]
+            if self.protocols:
+                lines.append('Sec-WebSocket-Protocol: ' + ', '.join(self.protocols))
+            lines += [_headerLine(name, value) for name, value in self.headers.items()]
             sock.sendall(('\r\n'.join(lines) + '\r\n\r\n').encode())
             status, headers, body = self._response()
             if status != 101:
-                self.close(send=False)
                 raise HandshakeError(f'upgrade refused: {status}', status, body)
             expected = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
             chosen = headers.get('sec-websocket-protocol')
-            if headers.get('sec-websocket-accept') != expected or chosen not in self.protocols[:1]:
-                self.close(send=False)
+            if headers.get('sec-websocket-accept') != expected or (self.protocols and chosen != self.protocols[0]):
                 raise HandshakeError('upgrade answered wrongly')
         except BaseException:
-            # no upgrade: no open socket left behind (closing one that close() above closed already does nothing)
+            # no upgrade: no open socket left behind
+            self._closed = True
             sock.close()
             raise
         self.protocol = chosen
@@ -103,6 +119,8 @@ class WebSocket:
         self._frame(TEXT, text.encode('utf-8'))
 
     def _frame(self, opcode, payload):
+        if self._sock is None:
+            raise OSError('WebSocket is not open')
         head = bytes([0x80 | opcode])
         n = len(payload)
         if n < 126:
@@ -164,7 +182,7 @@ class WebSocket:
                 if fin and kind == TEXT:
                     return message.decode('utf-8', 'replace')
                 if fin:
-                    message, kind = b'', None  # binary: not part of the room protocol
+                    message, kind = b'', None  # binary: no room sends it
         except (EOFError, OSError, ValueError):
             self.close(send=False)
             return None
@@ -182,4 +200,7 @@ class WebSocket:
             self._sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
-        self._sock.close()
+        try:
+            self._sock.close()
+        except OSError:
+            pass

@@ -4,6 +4,7 @@ run without a network or a Jellyfin server.
 """
 
 import json as json_lib
+import threading
 
 from requests.structures import CaseInsensitiveDict
 
@@ -77,3 +78,58 @@ class FakeSession:
         if isinstance(response, Exception):
             raise response
         return response
+
+
+class RoutedSession:
+    """
+    A stand-in for requests.Session that answers by request instead of in order, for code that asks Jellyfin several
+    things at once (Home's rows, the A-Z jump bar). Routes are keyed 'METHOD /path' (no query string). A route's
+    answer is a FakeResponse, an exception to raise, a JSON body (answered 200), or a callable taking the request's
+    params and returning one of those. An unrouted request fails the test.
+    """
+
+    def __init__(self, base_url, routes=None):
+        self.base_url = base_url.rstrip('/')
+        self.routes = dict(routes or {})
+        self.calls = []
+        self.closed = False
+        self._lock = threading.Lock()
+
+    def close(self):
+        self.closed = True
+
+    def put(self, url, **kwargs):
+        return self.request('PUT', url, **kwargs)
+
+    def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+        if not url.startswith(self.base_url):
+            raise AssertionError(f'request outside the server: {method} {url}')
+        path = url[len(self.base_url) :].partition('?')[0]
+        with self._lock:
+            self.calls.append(
+                {
+                    'method': method,
+                    'path': path,
+                    'url': url,
+                    'params': dict(params or {}),
+                    'json': json,
+                    'headers': dict(headers or {}),
+                    'timeout': timeout,
+                }
+            )
+        key = f'{method} {path}'
+        if key not in self.routes:
+            raise AssertionError(f'unexpected request: {key}')
+        answer = self.routes[key]
+        if callable(answer) and not isinstance(answer, FakeResponse):
+            answer = answer(dict(params or {}))
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, FakeResponse):
+            return answer
+        return FakeResponse(200, answer)
+
+    def asked(self, key):
+        """The params of every request made to 'METHOD /path', in order."""
+        method, _, path = key.partition(' ')
+        return [call['params'] for call in self.calls if call['method'] == method and call['path'] == path]

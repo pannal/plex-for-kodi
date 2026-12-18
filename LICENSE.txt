@@ -1356,3 +1356,17 @@ resources/skins/Main/media/script.plex/server_picker/ holds the server picker's 
 - plex-logo.png is the Plex logo (https://commons.wikimedia.org/wiki/File:Plex_logo_2022.svg) with white letters for
   a dark background. Plex is a trademark of Plex, Inc., shown with permission to name the server type.
 None of them is the add-on's own logo or icon.
+
+-------------------------------------------------------------------------
+
+Server type logos
+
+resources/skins/Main/media/script.plex/ holds the logos the screens show to name the server type in use:
+- home/silo.png and home/jellyfin.png are the server picker's silo-logo.png and jellyfin-logo.png above, resized.
+- home/device/silo.png and home/device/jellyfin.png put Silo's mark (from that wordmark) and the Jellyfin icon above
+  (jellyfin/logo.png) on a dark disc, like home/device/plex.png.
+- user_select/silo.png, user_select/jellyfin.png, splash/silo.png and splash/jellyfin.png are Silo's white wordmark
+  (https://siloserver.org/brand/silo-wordmark-white.svg) and Jellyfin's banner for dark backgrounds
+  (https://github.com/jellyfin/jellyfin-ux, branding/SVG/banner-dark.svg), rendered and resized.
+Each keeps its source's owner and terms (Jellyfin's: CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/).
+None of them is the add-on's own logo or icon.

@@ -12,7 +12,8 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import quote
 
-from . import ws
+from lib import ws
+
 from .client import log
 from .errors import JellyfinError
 from .items import seconds_to_ticks
