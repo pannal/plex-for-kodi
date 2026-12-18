@@ -321,3 +321,30 @@ class PlaybackTransitionTest(KodiTestCase):
         self.assertEqual(backdrop.closed, 0)
         VideoPlayerWindow.sessionEnded(backdrop, session_id='new')
         self.assertEqual(backdrop.closed, 1)
+
+
+    def test_time_zero_is_a_valid_time_and_the_monitor_keeps_polling(self):
+        # Paused at the very start, or a stream that hasn't advanced yet: getTime() answers 0.0. The monitor must
+        # take that as the time and go on to its normal wait, OSD checks and ticks instead of re-reading at once.
+        class ZeroTime(Playback):
+            reads = 0
+
+            def getTime(self):
+                self.reads += 1
+                if self.reads > 1000:
+                    # a monitor spinning on 0.0 never waits: end it so the assertions below can report it
+                    self.abort = True
+                if self.reads == 1:
+                    raise RuntimeError('Not ready')
+                return 0.0
+
+        p = ZeroTime()
+        checked, ticks = [], []
+        visible = p.visible
+        p.visible = lambda condition: checked.append(condition) or visible(condition)
+        p.handler.tick = lambda: ticks.append(1)
+        self.runMonitor(p, [lambda: None] * 20)
+        self.assertLess(p.reads, 40)
+        self.assertEqual(p.currentTime, 0.0)
+        self.assertIn('Window.IsActive(videoosd)', checked)
+        self.assertTrue(ticks)
