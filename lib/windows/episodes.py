@@ -26,6 +26,7 @@ from . import playbacksettings
 from . import playersettings
 from . import search
 from . import videoplayer
+from . import watchtogether
 from . import windowutils
 from .mixins.seasons import SeasonsMixin
 from .mixins.spoilers import SpoilersMixin
@@ -1308,6 +1309,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             if mli.dataSource.isWatched or inProgress:
                 options.append({'key': 'mark_unwatched', 'display': T(32318, 'Mark Unplayed')})
 
+            if watchtogether.offers(mli.dataSource):
+                options.append({'key': 'watch_together', 'display': T(35260, 'Watch together')})
+
             # if True:
             #     options.append({'key': 'add_to_playlist', 'display': '[COLOR FF808080]Add To Playlist[/COLOR]'})
 
@@ -1367,6 +1371,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
             self.toggleWatched(mli, state=True)
         elif choice['key'] == 'mark_unwatched':
             self.toggleWatched(mli, state=False)
+        elif choice['key'] == 'watch_together':
+            watchtogether.start(mli.dataSource, self)
         elif choice['key'] == 'mark_season_watched':
             self.toggleWatched(item=self.season, state=True)
         elif choice['key'] == 'mark_season_unwatched':

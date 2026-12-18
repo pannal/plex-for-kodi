@@ -99,8 +99,12 @@ class PlexPlayer(BasePlayer):
         return self._build(directPlay, "playback_remux" in features, features=features)
 
     def _build(self, directPlay=None, directStream=True, currentPartIndex=None, features=None):
-        if hasattr(self.item.getServer(), 'startPlayback'):
-            return self._buildSilo(self.item.getServer())
+        server = self.item.getServer()
+        if hasattr(server, 'startPlayback'):
+            # a provider's own playback: Jellyfin's PlaybackInfo decision, or a Silo attempt
+            if getattr(server, 'platform', None) == 'jellyfin':
+                return self._buildJellyfin(server)
+            return self._buildSilo(server)
         isForced = directPlay is not None
         if isForced:
             util.LOG(directPlay and "Forced Direct Play" or "Forced Transcode; allowDirectStream={0}".format(directStream))
@@ -295,6 +299,78 @@ class PlexPlayer(BasePlayer):
             obj.subtitleConfig = {'TrackName': "mkv/" + str(subtitle.index.asInt() + 1)}
         self.metadata = obj
         util.LOG("Constructed Silo video item for playback: {0}", util.cleanObjTokens(dict(obj)))
+        return self.metadata
+
+    def _buildJellyfin(self, server):
+        """A Jellyfin server's playback decision (jellynet.playback): POST /Items/{itemId}/PlaybackInfo yields
+        a direct play URL for files Kodi plays natively (D11), or a transcode/remux URL when quality is capped
+        or a format isn't direct-playable."""
+        from jellynet.errors import JellyfinError
+
+        part = self.choice.part or self.media.parts[0]
+        position = self.seekValue
+        if position > 0:
+            position = max(0, position + self.item.settings.getPreference("resume_offset", -3500))
+        audio = self.choice.audioStream
+        subtitle = None if self.shouldSuppressSubtitleForAudioLanguage() else self.choice.subtitleStream
+        audio_index = audio.index.asInt() if audio and audio.index else None
+        if subtitle is not None and subtitle.index:
+            subtitle_index = subtitle.index.asInt()
+        elif any(s.streamType.asInt() == 3 for s in (getattr(part, 'streams', None) or ())):
+            # Explicitly tell Jellyfin subtitles are off so PlaybackInfo does not fall back to DefaultSubtitleStreamIndex
+            subtitle_index = -1
+        else:
+            subtitle_index = None
+        # the Quality setting (decision D12): Original leaves bitrate uncapped, a lower one caps MaxStreamingBitrate
+        quality = self.item.settings.getQualityIndex(self.item.getQualityType(server))
+        bitrates = self.item.settings.getGlobal("transcodeVideoBitrates")
+        cap = int(bitrates[quality]) if 0 <= quality < len(bitrates) else 0
+        try:
+            session = server.startPlayback(
+                self.item,
+                part,
+                position / 1000.0,
+                audio_index,
+                subtitle_index,
+                bandwidthCap=cap or None,
+                hdr=not self.item.settings.getPreference("disable_hdr", False),
+            )
+        except JellyfinError as e:
+            raise DecisionFailure(str(e.status), e.message or str(e.status))
+
+        # the played file's skip markers and chapters, which the player reads off the item (decision D16)
+        self.item.markers, chapters = server.watchInfo(self.item, part.id)
+        if chapters:
+            self.item.chapters = chapters
+        if server.hasPreviews(part.id):
+            # its seek-bar previews: the preview store asks the server for them (SiloServer.trickplayIndex())
+            part.set('indexes', 'sd')
+
+        obj = util.AttributeDict()
+        obj.duration = self.media.duration.asInt()
+        obj.fullHD = self.media.getVideoResolution() >= 1080
+        obj.streamQualities = obj.fullHD and ["HD"] or ["SD"]
+        obj.live = False
+        obj.partIndex = 0
+        obj.startOffset = 0
+        obj.partDuration = part.duration.asInt() or obj.duration
+        obj.path = ''
+        obj.size = part.size and int(part.size) or ''
+        obj.isMapped = False
+        obj.isRequestToServer = True
+        obj.isTranscoded = session.is_transcoded
+        obj.streamUrls = [session.url]
+        # path mapping: direct play straight from the Kodi source its folder maps to (path_mapping.json);
+        # a remux or transcode is never the file itself
+        mapped = session.is_direct_play and part.getPathMappedUrl()
+        if mapped:
+            obj.streamUrls, obj.isMapped, obj.isRequestToServer = [mapped], True, False
+        obj.playStart = int(session.start_seconds)
+        if subtitle and session.is_direct_play \
+                and self.choice.subtitleDecision == self.choice.SUBTITLES_SOFT_DP:
+            obj.subtitleConfig = {'TrackName': "mkv/" + str(subtitle.index.asInt() + 1)}
+        self.metadata = obj
+        util.LOG("Constructed Jellyfin video item for playback: {0}", util.cleanObjTokens(dict(obj)))
         return self.metadata
 
     @property

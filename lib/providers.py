@@ -61,4 +61,20 @@ def init(provider_id, previous=None):
         return plex.init(local=util.getSetting('local_mode', False))
 
     module = load(provider_id)
-    return module.initAfterSwitch(previous) if previous else module.init()
+    ready = module.initAfterSwitch(previous) if previous else module.init()
+    if ready:
+        _announce()
+    return ready
+
+
+def _announce():
+    """Tell PM4K's playback settings and data cache the server and account a Silo or Jellyfin start set up
+    (plexapp.SERVERMANAGER, plexapp.ACCOUNT): Plex's server manager sends change:selectedServer itself. Its account's
+    change:user is not sent, as Plex's server manager would answer it with a plex.tv refresh."""
+    from plexnet import plexapp
+
+    server = getattr(plexapp.SERVERMANAGER, 'selectedServer', None)
+    if server is not None:
+        plexapp.util.APP.trigger('change:selectedServer', server=server)
+    if plexapp.ACCOUNT is not None:
+        plexapp.util.INTERFACE.playbackManager.setUserID(plexapp.ACCOUNT, reallyChanged=True)
