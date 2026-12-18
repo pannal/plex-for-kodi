@@ -11,6 +11,7 @@ from kodi_six import xbmcvfs
 from plexnet import plexapp
 
 from . util import translatePath, ADDON, ERROR, DEBUG_LOG, LOG
+from .kodi_util import ADDON_ID
 
 
 class DataCacheManager(object):
@@ -64,31 +65,25 @@ class DataCacheManager(object):
         plexapp.util.APP.off('change:selectedServer', self.setServerUUID)
         plexapp.util.APP.off('change:tempServer', self.setServerUUID)
 
-    def getCacheData(self, context, identifier):
-        ret = self.DATA_CACHES["cache"].get(self._currentServerUUID, {}).get(context, {}).get(identifier, {})
+    def getCacheData(self, context, identifier, server_uuid=None):
+        server_key = server_uuid[-8:] if server_uuid else self._currentServerUUID
+        entries = self.DATA_CACHES["cache"].get(server_key, {}).get(context, {})
+        ret = entries.get(identifier, {})
         if "data" in ret and ret["data"]:
             # purge old data (> X days last updated)
             if ret["updated"] < time.time() - self.DC_LRUP_TIMEOUT * 3600 * 24:
-                del self.DATA_CACHES["cache"][self._currentServerUUID][context][identifier]
+                entries.pop(identifier, None)
                 return None
 
-            self.DATA_CACHES["cache"][self._currentServerUUID][context][identifier]["last_access"] = time.time()
+            ret["last_access"] = time.time()
             return ret["data"]
 
-    def setCacheData(self, context, identifier, value):
-        if self._currentServerUUID not in self.DATA_CACHES["cache"]:
-            self.DATA_CACHES["cache"][self._currentServerUUID] = {}
-        if context not in self.DATA_CACHES["cache"][self._currentServerUUID]:
-            self.DATA_CACHES["cache"][self._currentServerUUID][context] = {}
-        if identifier not in self.DATA_CACHES["cache"][self._currentServerUUID][context]:
-            self.DATA_CACHES["cache"][self._currentServerUUID][context][identifier] = {}
+    def setCacheData(self, context, identifier, value, server_uuid=None):
+        server_key = server_uuid[-8:] if server_uuid else self._currentServerUUID
+        entries = self.DATA_CACHES["cache"].setdefault(server_key, {}).setdefault(context, {})
         t = time.time()
         self.DATA_CACHES["general"]["updated"] = t
-        self.DATA_CACHES["cache"][self._currentServerUUID][context][identifier] = {
-            "updated": t,
-            "last_access": t,
-            "data": value
-        }
+        entries[identifier] = {"updated": t, "last_access": t, "data": value}
 
     def setServerUUID(self, server=None, **kwargs):
         if not server and not plexapp.SERVERMANAGER.selectedServer:
@@ -119,7 +114,7 @@ class DataCacheManager(object):
                     dcf.write(d)
                 finally:
                     dcf.close()
-                LOG("Data cache written to: addon_data/script.plexmod/data_cache.json")
+                LOG("Data cache written to: addon_data/{}/data_cache.json", ADDON_ID)
             except:
                 ERROR("Couldn't write data_cache.json")
 

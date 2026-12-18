@@ -1,3 +1,4 @@
+# coding=utf-8
 from __future__ import absolute_import
 import datetime
 import os
@@ -108,6 +109,7 @@ class Video(media.MediaItem, AudioCodecMixin):
     def _setData(self, data):
         media.MediaItem._setData(self, data)
         self.images = plexobjects.PlexItemList(data, media.Image, media.Image.TYPE, server=self.server)
+        self.ultraBlurColors = self._findUltraBlurColors(data)
 
     @property
     def clearLogo(self):
@@ -336,6 +338,8 @@ class Video(media.MediaItem, AudioCodecMixin):
         return stream
 
     def findSubtitles(self, language="en", hearing_impaired=0, forced=0):
+        if hasattr(self.server, 'searchSubtitles'):
+            return self.server.searchSubtitles(self, language, hearing_impaired, forced)
         data = self.server.query('%s/subtitles' % self.key, language=language, hearingImpaired=hearing_impaired,
                                  forced=forced)
         if data:
@@ -343,6 +347,9 @@ class Video(media.MediaItem, AudioCodecMixin):
         return []
 
     def downloadSubtitles(self, key):
+        if hasattr(self.server, 'downloadSubtitle'):
+            # a Silo server's download comes back as the selected subtitle stream, or None
+            return self.server.downloadSubtitle(self, key)
         self.server.query('%s/subtitles' % self.key, key=key, codec="srt", method=self.server.session.put)
 
     @property
@@ -395,8 +402,11 @@ class Video(media.MediaItem, AudioCodecMixin):
         self.reload(**kwargs)
 
     def removeFromContinueWatching(self, **kwargs):
-        path = '/actions/removeFromContinueWatching?ratingKey={}'.format(self.ratingKey)
-        self.server.query(path, method=self.server.session.put)
+        if hasattr(self.server, 'removeFromContinueWatching'):
+            self.server.removeFromContinueWatching(self)
+        else:
+            path = '/actions/removeFromContinueWatching?ratingKey={}'.format(self.ratingKey)
+            self.server.query(path, method=self.server.session.put)
         self.reload(**kwargs)
 
     removeCW = removeFromContinueWatching
@@ -455,7 +465,10 @@ class Video(media.MediaItem, AudioCodecMixin):
 
     @property
     def bestMedia(self):
-        return sorted(self.media(), key=lambda m: m.videoResolution)[0]
+        """The copy with the most pixels, the higher bitrate between equals, by height and bitrate as numbers: sorted
+        by videoResolution ('4k', '1080', 'sd'), which PlexValue compares as integers, a film with two copies raised
+        here and lost its captions. Raises ValueError with no media, which the captions catch."""
+        return max(self.media(), key=lambda m: (int(m.get('height') or 0), int(m.get('bitrate') or 0)))
 
     def meta_resolutionString(self, *args, **kwargs):
         try:
@@ -759,6 +772,7 @@ class Movie(PlayableVideo):
             self.countries = plexobjects.PlexItemList(data, media.Country, media.Country.TYPE, server=self.server)
             self.directors = plexobjects.PlexItemList(data, media.Director, media.Director.TYPE, server=self.server)
             self.genres = plexobjects.PlexItemList(data, media.Genre, media.Genre.TYPE, server=self.server)
+            self.ratings = plexobjects.PlexItemList(data, media.Rating, media.Rating.TYPE, server=self.server)
             self.media = plexobjects.PlexMediaItemList(data, plexmedia.PlexMedia, media.Media.TYPE,
                                                        initpath=self.initpath, server=self.server, media=self)
             self.producers = plexobjects.PlexItemList(data, media.Producer, media.Producer.TYPE, server=self.server)
@@ -982,6 +996,13 @@ class Movie(PlayableVideo):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
 
     @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
+
+    @property
     def isFullyWatched(self):
         return self.get('viewCount').asInt() > 0 and not self.get('viewOffset').asInt()
 
@@ -998,6 +1019,7 @@ class Show(CachableItemsMixin, Video, media.RelatedMixin, SectionOnDeckMixin):
         Video._setData(self, data)
         if self.isFullObject():
             self._genres = plexobjects.PlexItemList(data, media.Genre, media.Genre.TYPE, server=self.server)
+            self.ratings = plexobjects.PlexItemList(data, media.Rating, media.Rating.TYPE, server=self.server)
             self.directors = plexobjects.PlexItemList(data, media.Director, media.Director.TYPE, server=self.server,
                                                   container=self.container)
             self.roles = plexobjects.PlexItemList(data, media.Role, media.Role.TYPE, server=self.server, container=self.container)
@@ -1022,6 +1044,13 @@ class Show(CachableItemsMixin, Video, media.RelatedMixin, SectionOnDeckMixin):
         return False
 
     @property
+    def isPlayed(self):
+        """Every episode played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in
+        progress doesn't undo. What the watched tick shows, as the official apps keep it through a re-watch; isWatched
+        stays for picking what to play or focus."""
+        return self.viewedLeafCount.asInt() == self.leafCount.asInt()
+
+    @property
     def isFullyWatched(self):
         return self.isWatched
 
@@ -1042,10 +1071,38 @@ class Show(CachableItemsMixin, Video, media.RelatedMixin, SectionOnDeckMixin):
         return plexobjects.findItem(self.server, path, title)
 
     def episodes(self, watched=None, offset=None, limit=None):
+        if getattr(self.server, 'uuid', None) == 'plexdiscover':
+            return self._episodesBySeason(watched, offset, limit)
         leavesKey = '/library/metadata/%s/allLeaves' % self.ratingKey
-        return plexobjects.listItems(self.server, leavesKey, watched=watched, offset=offset, limit=limit,
-                                     cachable=self.cachable, cache_ref=self.cacheRef, not_cachable=self._not_cachable,
-                                     excludeAllLeaves=1)
+        episodes = plexobjects.listItems(self.server, leavesKey, watched=watched, offset=offset, limit=limit,
+                                         cachable=self.cachable, cache_ref=self.cacheRef,
+                                         not_cachable=self._not_cachable, excludeAllLeaves=1)
+        self._currentShowArt(episodes)
+        return episodes
+
+    def _currentShowArt(self, episodes):
+        """allLeaves gives every episode the show's poster and background with a stamp frozen years back, where the
+        show and each episode asked for alone have the current one. The stamp is what Kodi's image cache keys on, so
+        the old picture would stay: replaced with the show's own. An episode's art that is its season's is left
+        alone."""
+        prefix = '/library/metadata/%s/' % self.ratingKey
+        current = {'thumb': self.get('thumb'), 'art': self.get('art')}
+        for episode in episodes or ():
+            for field, kind in (('grandparentThumb', 'thumb'), ('grandparentArt', 'art'), ('art', 'art')):
+                value = u'{0}'.format(episode.get(field) or '')
+                now = current[kind]
+                if now and value.startswith(prefix + kind + '/') and value != now:
+                    episode.set(field, now)
+
+    def _episodesBySeason(self, watched=None, offset=None, limit=None):
+        """A Discover show's episodes, season by season: Discover has no allLeaves (a 404), and a show hiding its one
+        season (skipChildren) opens as the show, so its episodes couldn't be listed and the show couldn't be opened.
+        One request for a show of one season."""
+        episodes = []
+        for season in self.seasons():
+            episodes.extend(season.episodes(watched=watched))
+        start = offset or 0
+        return episodes[start:start + limit] if limit is not None else episodes[start:]
 
     def episode(self, title):
         path = '/library/metadata/%s/allLeaves' % self.ratingKey
@@ -1106,6 +1163,13 @@ class Season(CachableItemsMixin, Video):
         return self.viewedLeafCount == self.leafCount
 
     @property
+    def isPlayed(self):
+        """Every episode played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in
+        progress doesn't undo. What the watched tick shows, as the official apps keep it through a re-watch; isWatched
+        stays for picking what to play or focus."""
+        return self.viewedLeafCount.asInt() == self.leafCount.asInt()
+
+    @property
     def isFullyWatched(self):
         return self.isWatched
 
@@ -1152,8 +1216,14 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
 
     def _setData(self, data):
         PlayableVideo._setData(self, data)
+        # A PVR recording without EPG data has a blank title: it goes by its show's, its season's, or "Episode <n>"
+        # (pannal/plex-for-kodi PR #314). A plain attribute, not a property, so item.get('title') reads it too.
+        if not self.title.strip():
+            fallback = self.grandparentTitle or self.parentTitle or (self.index and T(32304, "Episode {}").format(self.index))
+            self.title = plexobjects.PlexValue(fallback or '', self)
         if self.isFullObject():
             self.directors = plexobjects.PlexItemList(data, media.Director, media.Director.TYPE, server=self.server)
+            self.ratings = plexobjects.PlexItemList(data, media.Rating, media.Rating.TYPE, server=self.server)
             self._roles = plexobjects.PlexItemList(data, media.Role, media.Role.TYPE, server=self.server)
             self.media = plexobjects.PlexMediaItemList(data, plexmedia.PlexMedia, media.Media.TYPE, initpath=self.initpath, server=self.server, media=self)
             self.writers = plexobjects.PlexItemList(data, media.Writer, media.Writer.TYPE, server=self.server)
@@ -1203,6 +1273,13 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
 
     @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
+
+    @property
     def isFullyWatched(self):
         return self.get('viewCount').asInt() > 0 and not self.get('viewOffset').asInt()
 
@@ -1244,6 +1321,9 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
     def getRelated(self, offset=None, limit=None, _max=36):
         return self.show().getRelated(offset=offset, limit=limit, _max=_max)
 
+    def relatedKey(self, _max=36):
+        return self.show().relatedKey(_max=_max)
+
 
 @plexobjects.registerLibType
 class Clip(PlayableVideo):
@@ -1260,6 +1340,13 @@ class Clip(PlayableVideo):
     @property
     def isWatched(self):
         return self.get('viewCount').asInt() > 0 or self.get('viewOffset').asInt() > 0
+
+    @property
+    def isPlayed(self):
+        """Played at least once - Plex's own "played" (Mark Played/Unplayed), which a re-watch in progress doesn't
+        undo. What the watched tick shows, as the official apps keep it through a re-watch; isFullyWatched also needs
+        no resume point, for picking what to play."""
+        return self.get('viewCount').asInt() > 0
 
     @property
     def isFullyWatched(self):

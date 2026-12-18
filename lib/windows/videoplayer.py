@@ -20,6 +20,7 @@ from . import dropdown
 from . import kodigui
 from . import opener
 from . import pagination
+from . import panel_colors
 from . import search
 from . import windowutils
 from .mixins.spoilers import SpoilersMixin
@@ -36,6 +37,14 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
     def getData(self, offset, amount):
         return (self.parentWindow.prev or self.parentWindow.next).getRelated(offset=offset, limit=amount)
 
+    def prepareListItem(self, data, mli):
+        super(RelatedPaginator, self).prepareListItem(data, mli)
+        # the Modern (2027) theme's second line under a tile: the year, and a film's runtime
+        parts = [data.get('year', '')]
+        if data.type == 'movie' and data.duration:
+            parts.append(util.durationToShortText(data.duration.asInt(), noSpaces=True))
+        mli.setProperty('subtitle', u' \u2022 '.join(part for part in parts if part))
+
 
 class OnDeckPaginator(pagination.MCLPaginator):
     initialPageSize = 8
@@ -49,7 +58,7 @@ class OnDeckPaginator(pagination.MCLPaginator):
     def prepareListItem(self, data, mli):
         mli.setProperty('progress', util.getProgressImage(mli.dataSource))
         mli.setProperty('unwatched', not mli.dataSource.isWatched and '1' or '')
-        mli.setProperty('watched', mli.dataSource.isFullyWatched and '1' or '')
+        mli.setProperty('watched', mli.dataSource.isPlayed and '1' or '')
 
         if data.type in 'episode':
             mli.setLabel2(
@@ -104,6 +113,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
     ONDECK_LIST_ID = 400
     RELATED_LIST_ID = 401
     ROLES_LIST_ID = 403
+    rolesListControl = None
 
     HOME_BUTTON_ID = 201
     SEARCH_BUTTON_ID = 202
@@ -177,7 +187,12 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
         self.onDeckListControl = kodigui.ManagedControlList(self, self.ONDECK_LIST_ID, 5)
         self.relatedListControl = kodigui.ManagedControlList(self, self.RELATED_LIST_ID, 5)
-        self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
+        # the Modern (2027) theme's post-play has no cast row
+        if not kodigui.themeShipsTemplates() or windowutils.hasControl(self, self.ROLES_LIST_ID):
+            self.rolesListControl = kodigui.ManagedControlList(self, self.ROLES_LIST_ID, 5)
+        if self.hasPanel():
+            # no hero art on this screen in the Modern (2027) theme: the colour panel alone (setPostPlayBackground())
+            self.setProperty('no_hero_art', '1')
 
         util.DEBUG_LOG('VideoPlayerWindow: Starting session (ID: {0})', self.sessionID)
         self.resetPassoutProtection()
@@ -207,7 +222,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                 self.resetPassoutProtection()
                 # user input means someone's actually watching
                 util.MONITOR.tv_standby = False
-                if action in(xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_CONTEXT_MENU):
+                if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_CONTEXT_MENU) and not self.hasPanel():
                     if not xbmc.getCondVisibility('ControlGroup({0}).HasFocus(0)'.format(self.OPTIONS_GROUP_ID)):
                         if not util.addonSettings.fastBack or action == xbmcgui.ACTION_CONTEXT_MENU:
                             self.lastNonOptionsFocusID = self.lastFocusID
@@ -229,6 +244,11 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                     self.playVideo(prev=True)
                 elif action == xbmcgui.ACTION_STOP:
                     self.doClose()
+
+                if getattr(self, '_closing', False):
+                    # closed by now - by the stop above, or by a click on a row item, which opened it and closed this
+                    # window (openItem()) - which cleared the paginators below; the key press arrives here too
+                    return
 
                 if controlID == self.RELATED_LIST_ID:
                     if self.relatedPaginator.boundaryHit:
@@ -450,6 +470,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
     def hidePostPlay(self):
         self.postPlayMode = False
         self.setProperty('post.play', '')
+        self._setPanelCorners({})
         self.setProperties((
             'post.play.background',
             'info.title',
@@ -468,7 +489,8 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
         self.onDeckListControl.reset()
         self.relatedListControl.reset()
-        self.rolesListControl.reset()
+        if self.rolesListControl is not None:
+            self.rolesListControl.reset()
 
     @busy.dialog()
     def postPlay(self, video=None, playlist=None, handler=None, stoppedManually=False, **kwargs):
@@ -479,6 +501,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
         self.handler = handler
 
         self.getHubs()
+        self.setPostPlayBackground()
 
         self.setProperty(
             'thumb.fallback', 'script.plex/thumb_fallbacks/{0}.png'.format(self.prev.type in ('show', 'season', 'episode') and 'show' or 'movie')
@@ -545,8 +568,10 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
         self.timeout = None
         self.setProperty('countdown', '')
+        self.setProperty('countdown.seconds', '')
 
     def countdown(self):
+        shown = None
         while self.timeout and not util.MONITOR.waitForAbort(0.1):
             if util.MONITOR.tv_standby:
                 util.DEBUG_LOG('Post-play timer canceled: TV in standby')
@@ -556,6 +581,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
             if self.timeout and now > self.timeout:
                 self.timeout = None
                 self.setProperty('countdown', '')
+                self.setProperty('countdown.seconds', '')
                 util.DEBUG_LOG('Post-play timer finished')
                 # This works. The direct method caused the OSD to be broken, possibly because it was triggered from another thread?
                 # That was the only real difference I could see between the direct method and the user actually clicking the button.
@@ -566,7 +592,15 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
             elif self.timeout is not None:
                 cd = min(abs(util.addonSettings.postplayTimeout - 1), int((self.timeout or now) - now))
                 base = 15 / float(util.addonSettings.postplayTimeout - 1)
+                # the classic theme's progress ring: its frame, 0-15, rising as the time runs out
                 self.setProperty('countdown', str(15 - int(math.ceil(base*cd))))
+                # the Modern (2027) theme's "Playing Next" heading: the seconds left, counting down. Written only when it changes,
+                # and never as 0 (a timer cancelled meanwhile reads as no time left)
+                left = (self.timeout or now) - now
+                seconds = str(math.ceil(left))
+                if left > 0 and seconds != shown:
+                    shown = seconds
+                    self.setProperty('countdown.seconds', seconds)
 
     def getHubs(self):
         try:
@@ -683,7 +717,15 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
             return False
         return True
 
+    def setPostPlayBackground(self):
+        """The Modern (2027) theme's post-play background: the colour panel from the item that just played - an episode in its
+        season's colours (panel_colors.py), asked for here if not kept yet: postPlay() runs behind its busy dialog."""
+        panel_colors.warm([self.prev])
+        self.updatePanelFrom(self.prev)
+
     def fillRoles(self, has_prev=False):
+        if self.rolesListControl is None:
+            return False
         items = []
         idx = 0
 

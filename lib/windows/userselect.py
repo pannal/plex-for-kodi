@@ -212,23 +212,18 @@ class UserSelectWindow(kodigui.BaseWindow):
         # xbmc.sleep(500)
         util.DEBUG_LOG('Home user selected: {0}', user)
 
-        from lib import plex
-        with plex.CallbackEvent(plexapp.util.APP, 'account:response') as e:
-            try:
-                if plexapp.ACCOUNT.switchHomeUser(user.id, pin) and plexapp.ACCOUNT.switchUser:
-                    util.DEBUG_LOG('Waiting for user change...')
-                else:
-                    e.close()
-                    item.setProperty('pin', item.dataSource.title)
-                    item.setProperty('editing.pin', '')
-                    util.messageDialog(T(32427, 'Failed'), T(32926, 'Wrong pin entered!'))
-                    return
-            except UserSwitchForbiddenException:
-                # re-fetch users
-                plexapp.ACCOUNT.updateHomeUsers()
-                self.selected = 'retry'
-                self.doClose()
+        try:
+            if not plexapp.ACCOUNT.switchHomeUser(user.id, pin):
+                item.setProperty('pin', user.title)
+                item.setProperty('editing.pin', '')
+                message = T(32926, 'Wrong pin entered!') if pin else T(35246, "Couldn't sign in. Please try again.")
+                util.messageDialog(T(32427, 'Failed'), message)
                 return
+        except UserSwitchForbiddenException:
+            plexapp.ACCOUNT.updateHomeUsers()
+            self.selected = 'retry'
+            self.doClose()
+            return
 
         self.selected = True
         self.doClose()

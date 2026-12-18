@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from kodienv import ENV
 ENV.abort_requested = True
 from lib import player
+from lib.kodi_util import GLOBAL_PROP_BASE
 from lib.windows import blackoutdialog, kodigui, seekdialog
 from tests.base import KodiTestCase
 from tests.test_playback_transitions import Playback
@@ -197,8 +198,8 @@ class BlackoutCleanupTest(KodiTestCase):
         self.assertRetired(d)
         self.assertEqual(self.volume, 80)
         idle.sendTimeline.assert_called_once_with(state=p.STATE_STOPPED)
-        self.assertNotIn('1', [ENV.window_props[10000].get('script.plex.playback_started', ''),
-                               ENV.window_props[10000].get('script.plex.playback_started_event', '')])
+        self.assertNotIn('1', [ENV.window_props[10000].get(GLOBAL_PROP_BASE.format('playback_started'), ''),
+                               ENV.window_props[10000].get(GLOBAL_PROP_BASE.format('playback_started_event'), '')])
 
     def test_pending_show_cannot_survive_session_end_or_mute_after_cleanup(self):
         worker = self.startBlockedShow()
@@ -216,7 +217,7 @@ class BlackoutCleanupTest(KodiTestCase):
         self.finishShow(worker)
         self.assertRetired(self.dialog)
         self.assertNotIn(1, self.volumes)
-        self.assertEqual(ENV.window_props[10000]['script.plex.playback_started'], '1')
+        self.assertEqual(ENV.window_props[10000][GLOBAL_PROP_BASE.format('playback_started')], '1')
         self.assertTrue(self.handler.blackoutWasWanted)
 
     def test_cleanup_of_old_pending_show_does_not_close_replacement_overlay(self):
@@ -278,7 +279,7 @@ class BlackoutCleanupTest(KodiTestCase):
                 getattr(h, callback)()
                 self.assertRetired(d)
                 self.assertEqual(self.volume, 80)
-                self.assertNotEqual(ENV.window_props[10000].get('script.plex.playback_started'), '1')
+                self.assertNotEqual(ENV.window_props[10000].get(GLOBAL_PROP_BASE.format('playback_started')), '1')
 
     def test_stale_handler_close_only_dismisses_its_own_overlay(self):
         old = self.handler

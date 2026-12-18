@@ -110,3 +110,26 @@ class ClearLogoMeasureTest(KodiTestCase):
                 mock.patch.object(data_cache.dcm, 'getCacheData', return_value=6.5):
             self.assertEqual(6.5, util.clearLogoAspect(FakeItem(), FakeLogo('/logo/1')))
         get.assert_not_called()
+
+    def test_a_measurement_stays_with_its_server_during_a_switch(self):
+        from lib.data_cache import dcm
+
+        class Server:
+            uuid = 'original-server-00000001'
+
+        item = FakeItem()
+        item.server = Server()
+        logo = item.clearLogo
+        other_server = 'other-server-00000002'
+
+        def switch_server(*args, **kwargs):
+            dcm._currentServerUUID = other_server[-8:]
+            return mock.Mock(content=png(64, 16))
+
+        with mock.patch.object(dcm, 'DATA_CACHES', {'cache': {}, 'general': {}}), \
+                mock.patch.object(dcm, '_currentServerUUID', item.server.uuid[-8:]), \
+                mock.patch.object(util.requests, 'get', side_effect=switch_server) as get:
+            self.assertEqual(4.0, util.clearLogoAspect(item, logo))
+            self.assertIsNone(dcm.getCacheData('clear_logo_aspect', str(logo), server_uuid=other_server))
+            self.assertEqual(4.0, util.clearLogoAspect(item, logo, cache_only=True))
+            get.assert_called_once()
