@@ -8,6 +8,7 @@ moved: Up and Down carry the row (wrapping within those rows), Select drops it a
 playback closes when playback ends. Kodi's list is a stand-in.
 """
 
+from types import SimpleNamespace
 from unittest import mock
 
 import xbmcgui
@@ -16,8 +17,8 @@ from kodienv import ENV
 ENV.abort_requested = True
 from plexnet import signalsmixin  # noqa: E402
 
-from lib import player, util  # noqa: E402
-from lib.windows import dropdown, kodigui  # noqa: E402
+from lib import menu_colors, player, util  # noqa: E402
+from lib.windows import dialog, dropdown, kodigui  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 from .home_fixture import NativeList  # noqa: E402
@@ -393,3 +394,85 @@ class ShowDropdownTest(KodiTestCase):
             [((810, 400), None), ((660, 400), 'Sort by'), ((660, 400), None)],
         )
         self.assertEqual(opened[dropdown.CardListDialog].kwargs['columns'], ('pin',))
+
+
+class Modern2027DropdownBehaviorTest(DropdownTestCase):
+    def _modern_menu(self, options=SORTS, cls=dropdown.DropdownDialog, pos=(105, 198), **kwargs):
+        dlg = cls('script-plex-dropdown.xml', '', 'Main', '1080i', options=options, pos=pos, **kwargs)
+        self.native = OptionsList(dlg.OPTIONS_LIST_ID)
+        self.frame = {control_id: mock.Mock() for control_id in (100, 110, 111, 112)}
+        dlg.getControl = lambda control_id: self.native if control_id == dlg.OPTIONS_LIST_ID else self.frame[control_id]
+        dlg.focused = LIST
+        dlg.getFocusId = lambda: dlg.focused
+        dlg.setFocusId = lambda control_id: setattr(dlg, 'focused', control_id)
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            dlg.onFirstInit()
+        self.dlg = dlg
+        return dlg
+
+    def test_applies_dynamic_menu_palette_on_first_init(self):
+        kodigui.setActivePanelColors(('FF18214E', 'FF1E2233', 'FF17214E', 'FF261D4C'))
+        fake_dyn = SimpleNamespace(dynamicBackgrounds=True, customBackgroundColour='', backgroundColour='ff000000')
+        with mock.patch.object(util, 'addonSettings', fake_dyn):
+            self._modern_menu()
+        for key in menu_colors.KEYS:
+            self.assertTrue(self.dlg.getProperty(key), key)
+        self.assertTrue(self.dlg.getProperty('menu.surface').startswith('E6'))
+        self.assertNotEqual(self.dlg.getProperty('menu.surface'), menu_colors.NEUTRAL_PALETTE['menu.surface'])
+
+    def test_clamps_position_and_resizes_panel_and_border(self):
+        self._modern_menu(pos=(1850, 1000))
+        ol_height = 3 * ROW
+        panel_h = ol_height + util.vscalei(20)
+        self.frame[111].setHeight.assert_called_once_with(panel_h)
+        self.frame[112].setHeight.assert_called_once_with(panel_h)
+        x, y = self.frame[100].setPosition.call_args[0]
+        # Panel sits at (x - 12, y - 10) with size (324, panel_h); must stay inside 1080i viewport with 24px margin
+        self.assertLessEqual(x - 12 + 324, 1920 - 24)
+        self.assertLessEqual(y - 10 + panel_h, 1080 - 24)
+        self.assertGreaterEqual(x - 12, 24)
+        self.assertGreaterEqual(y - 10, 24)
+
+        self._modern_menu(pos=(5, 5))
+        x2, y2 = self.frame[100].setPosition.call_args[0]
+        self.assertEqual((x2 - 12, y2 - 10), (24, 24))
+
+    def test_header_dialog_resizes_border_alongside_backdrop(self):
+        self._modern_menu(cls=dropdown.DropdownHeaderDialog, pos=(660, 441), header='Shuffle Mode')
+        expected_panel_h = 3 * ROW + util.vscalei(86) + 6
+        self.frame[111].setHeight.assert_called_once_with(expected_panel_h)
+        self.frame[112].setHeight.assert_called_once_with(expected_panel_h)
+
+    def test_forwards_toggle_radio_divider_and_sublist_properties_and_matches_select_item(self):
+        opts = [
+            option('unwatched', properties={'toggle': '1', 'checked': '1'}),
+            option('movies', properties={'radio': '1', 'selected': '1'}),
+            dropdown.SEPARATOR,
+            option('genre', is_sub_list=True, properties={'divider': '1'}),
+        ]
+        # select_item from a prior state (different checked/selected properties) still matches
+        prev = option('movies', properties={'radio': '1', 'selected': ''})
+        self._modern_menu(options=opts, select_item=prev)
+        items = list(self.dlg.optionsList)
+        self.assertEqual((items[0].getProperty('toggle'), items[0].getProperty('checked')), ('1', '1'))
+        self.assertEqual((items[1].getProperty('radio'), items[1].getProperty('selected')), ('1', '1'))
+        self.assertEqual(items[1].getProperty('separator'), '1')
+        self.assertEqual(items[2].getProperty('has.submenu'), '1')
+        self.assertEqual(items[2].getProperty('divider'), '1')
+        self.assertEqual(self.native.selected, 1)
+
+    def test_show_detail_menu_forwards_anchor_and_row_properties(self):
+        opts = [
+            {'key': 'audio', 'display': 'Audio', 'properties': {'more': '1'}},
+            dropdown.SEPARATOR,
+            {'key': 'dl', 'display': 'Download subtitles'},
+        ]
+        with mock.patch.object(dialog, 'showOptionsDialog', return_value=opts[0]) as shown:
+            result = dropdown.showDetailMenu(opts, heading='Media', anchor=(120, 240), dialog_props={'p': '1'})
+        self.assertEqual(result, opts[0])
+        self.assertEqual(shown.call_args.kwargs['anchor'], (120, 240))
+        self.assertEqual(shown.call_args.kwargs['dialog_props'], {'p': '1'})
+        self.assertIs(shown.call_args.kwargs['non_playback'], True)
+        rows = shown.call_args[0][1]
+        self.assertEqual(rows[0][3], {'more': '1'})
+        self.assertEqual(rows[1][3], {'divider': '1'})

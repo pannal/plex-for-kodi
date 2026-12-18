@@ -1773,9 +1773,18 @@ class SettingsPickerDialog(dialog.SelectDialog):
     xmlFile = 'script-plex-settings_picker.xml'
 
     _aboutValue = ''
+    _descPos = None
+    _aboutPos = None
+    DESC_GROUP_ID = 300
     DESC_BACKDROP_ID = 301
     DESC_SHADOW_ID = 302
     DESC_TEXT_ID = 303
+    DESC_BORDER_ID = 304
+    ABOUT_GROUP_ID = 310
+    DESC_X = 769  # 20px right of the 424px panel beside the sidebar (325..749)
+    DESC_WIDTH = 500
+    DESC_WRAP_CHARS = 40
+    ABOUT_HEIGHT = 68
     # font10's 28 a line, 4 past the last for its descenders; 20 above and below; at most the frame's 876
     LINE_HEIGHT = 28
     DESCENDER_ROOM = 4
@@ -1791,6 +1800,8 @@ class SettingsPickerDialog(dialog.SelectDialog):
         self._desc = ''
         self._descHeight = None
         self._descLines = {}
+        self._descPos = None
+        self._aboutPos = None
 
     def onFirstInit(self):
         if self._open:
@@ -1806,13 +1817,9 @@ class SettingsPickerDialog(dialog.SelectDialog):
         dialog.SelectDialog.onClosed(self)
 
     def onAction(self, action):
-        if action == xbmcgui.ACTION_MOVE_LEFT:
-            self.doClose()
+        if dialog.handleFloatingMenuAction(self, action, self.OPTIONS_LIST_ID, 'optionsList', 'setChoice'):
             return
         if action == xbmcgui.ACTION_MOVE_RIGHT and self.getFocusId() == self.OPTIONS_LIST_ID:
-            row = self.optionsList.getSelectedItem()
-            if row and row.getProperty('more'):
-                self.setChoice()
             return
         if action in (xbmcgui.ACTION_STOP, xbmcgui.ACTION_CONTEXT_MENU):
             if self.onContext and self.getFocusId() == self.OPTIONS_LIST_ID:
@@ -1841,39 +1848,81 @@ class SettingsPickerDialog(dialog.SelectDialog):
             self.selectOption()
         self.fitDescription()
 
+    def _focusedRowY(self, pos):
+        top_pad = util.vscalei(self.HEADER_HEIGHT if getattr(self, 'heading', None) else self.PAD_Y)
+        list_top = util.vscalei(self.FRAME_TOP) + top_pad
+        row_offset = max(0, pos)
+        if len(self.options) > self.MAX_ROWS:
+            if pos <= 0:
+                row_offset = 0
+            elif pos >= len(self.options) - 1:
+                row_offset = self.MAX_ROWS - 1
+            else:
+                try:
+                    vis = int(xbmc.getInfoLabel('Container({0}).Position'.format(self.OPTIONS_LIST_ID)))
+                    if 0 <= vis < self.MAX_ROWS:
+                        row_offset = vis
+                    else:
+                        row_offset = min(row_offset, self.MAX_ROWS - 1)
+                except (ValueError, TypeError):
+                    row_offset = min(row_offset, self.MAX_ROWS - 1)
+        else:
+            row_offset = min(row_offset, max(0, len(self.options) - 1))
+        return list_top + row_offset * self.ROW_HEIGHT
+
+    def _positionCompanion(self, control_id, attr, pos, card_height):
+        target_y = self._focusedRowY(pos)
+        clamped = kodigui.clampMenuRect(self.DESC_X, target_y, self.DESC_WIDTH, util.vscalei(card_height))
+        if clamped == getattr(self, attr, None):
+            return
+        setattr(self, attr, clamped)
+        try:
+            self.getControl(control_id).setPosition(clamped[0], clamped[1])
+        except (RuntimeError, SystemError) as e:
+            util.LOG('SettingsPickerDialog: no companion card {} to position: {}', control_id, e)
+
     def fitDescription(self):
         """The panel for the row focus is going to (lastSelectedItem: a selectItem() of the list's is queued), its
-        description: the box sized to it first, then the text, so the textbox lays its lines out in the new size.
-        Nothing changed, no GUI calls: this runs on every move."""
+        description: the box sized and positioned beside the focused row first, then the text, so the textbox lays
+        its lines out in the new size and appears without jumping. Nothing changed, no GUI calls: runs on every move."""
         if self._closing:
             return
         pos = self.lastSelectedItem
         option = self.options[pos] if 0 <= pos < len(self.options) else ()
         props = option[3] if len(option) > 3 else {}
         value = props.get('about.value', '')
+        if value:
+            self._positionCompanion(self.ABOUT_GROUP_ID, '_aboutPos', pos, self.ABOUT_HEIGHT)
         if value != self._aboutValue:
             self.setProperty('about.value', value)
             self._aboutValue = value
         desc = props.get('description', '')
-        if desc == self._desc:
-            return
-        self._desc = desc
+        desc_changed = desc != self._desc
+        if desc_changed:
+            self._desc = desc
+            if desc:
+                lines = self._descLines.get(desc)
+                if lines is None:
+                    lines = self._descLines[desc] = max(
+                        1, min(util.wrappedLines(desc, width=self.DESC_WRAP_CHARS), self.MAX_LINES)
+                    )
+                # the skin's own lines, where they are taller than Inter's
+                text = int(math.ceil(lines * skin_fonts.line_height('font10', self.LINE_HEIGHT)))
+                height = text + 2 * self.PAD
+                if height != self._descHeight:
+                    self._descHeight = height
+                    try:
+                        self.getControl(self.DESC_TEXT_ID).setHeight(util.vscalei(text + self.DESCENDER_ROOM))
+                        self.getControl(self.DESC_BACKDROP_ID).setHeight(util.vscalei(height))
+                        self.getControl(self.DESC_BORDER_ID).setHeight(util.vscalei(height))
+                        self.getControl(self.DESC_SHADOW_ID).setHeight(util.vscalei(height + 80))
+                    except (RuntimeError, SystemError) as e:
+                        util.LOG('SettingsPickerDialog: no description panel to fit: {}', e)
         if desc:
-            lines = self._descLines.get(desc)
-            if lines is None:
-                lines = self._descLines[desc] = max(1, min(util.wrappedLines(desc), self.MAX_LINES))
-            # the skin's own lines, where they are taller than Inter's
-            text = int(math.ceil(lines * skin_fonts.line_height('font10', self.LINE_HEIGHT)))
-            height = text + 2 * self.PAD
-            if height != self._descHeight:
-                self._descHeight = height
-                try:
-                    self.getControl(self.DESC_TEXT_ID).setHeight(util.vscalei(text + self.DESCENDER_ROOM))
-                    self.getControl(self.DESC_BACKDROP_ID).setHeight(util.vscalei(height))
-                    self.getControl(self.DESC_SHADOW_ID).setHeight(util.vscalei(height + 80))
-                except (RuntimeError, SystemError) as e:
-                    util.LOG('SettingsPickerDialog: no description panel to fit: {}', e)
-        self.setProperty('description', desc)
+            card_height = self._descHeight or (self.LINE_HEIGHT + 2 * self.PAD)
+            self._positionCompanion(self.DESC_GROUP_ID, '_descPos', pos, card_height)
+        if desc_changed:
+            self.setProperty('description', desc)
 
 
 class SettingsPickers(object):
@@ -1949,11 +1998,14 @@ class SettingsPickers(object):
             desc = u'{0}\n{1}'.format(note, desc) if desc else note
         if desc:
             props['description'] = desc
-        if setting.type in ('LIST', 'OPTIONS', 'MULTI'):
+        if setting.type in ('LIST', 'OPTIONS', 'MULTI', 'BUTTON'):
             props['more'] = '1'
 
         if setting.ID in ('video_show_playlist', 'hubs_bifurcation_lines'):
             props = self.unavailable()
+        if setting.type == 'BOOL':
+            props['toggle'] = '1'
+            props['checked'] = '1' if setting.get() else ''
 
         value = ''
         if setting.type != 'BOOL':
@@ -1985,22 +2037,23 @@ class SettingsPickers(object):
         else:
             values = list(setting.options)
         idx = setting.optionIndex()
-        options = [(value, label, i == idx) for i, (value, label) in enumerate(values)]
-        choice = self.picker(setting.label, options, selected_idx=idx)
+        options = [(value, label) for value, label in values]
+        choice = self.picker(setting.label, options, selected_idx=idx, radio=True)
         if choice is not None:
             setting.set(choice)
 
     def chooseValues(self, setting):
-        """A multiple choice: Select ticks and unticks a value, saved as it's made; Back is done."""
+        """A multiple choice: Select toggles a value, saved as it's made; Back is done."""
         def options():
             current = setting.get()
             rows = []
             for value, label in setting.options:
-                row = (value, label, value in current)
+                checked = value in current
+                props = {'toggle': '1', 'checked': '1' if checked else ''}
                 if setting.ID == 'player_show_buttons' and value in ('video_show_ffwdrwd', 'video_show_repeat',
                                                                     'video_show_shuffle'):
-                    row += (self.unavailable(),)
-                rows.append(row)
+                    props.update(self.unavailable())
+                rows.append((value, label, checked, props))
             return rows
 
         def onToggle(value):

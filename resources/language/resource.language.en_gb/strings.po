@@ -4889,3 +4889,19 @@ msgstr ""
 msgctxt "#35447"
 msgid "On Modern (2027), Left on the first item of a row on a movie's, show's, season's or person's screen wraps to the end of the row, and Right on the last item to its start. Off, Left opens the sidebar. Related and collection rows don't wrap; other themes always wrap the rest."
 msgstr ""
+
+msgctxt "#35449"
+msgid "Auto-Sync"
+msgstr ""
+
+msgctxt "#35450"
+msgid "Show in sidebar"
+msgstr ""
+
+msgctxt "#35451"
+msgid "Pin collections bar"
+msgstr ""
+
+msgctxt "#35452"
+msgid "Stream Info"
+msgstr ""

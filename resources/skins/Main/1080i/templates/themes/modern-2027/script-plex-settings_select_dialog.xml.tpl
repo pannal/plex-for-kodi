@@ -7,9 +7,5 @@
 <zorder>101</zorder>
 {% endblock %}
 {% block controls %}
-<!-- The option pickers (dialog.SelectDialog: the Settings dialog's, the video player's buttons'): fixed 876
-     high - the 66 heading, 13 rows of 61 (793) and the 17 that leave 20 under the last card - centred between
-     the video player's clock and elapsed time (their boxes end at 100 and start at 982, so 103-979), its right
-     edge 10 from the screen's. -->
-{% include "includes/option_card_frame.xml.tpl" with list_height=793 & row_height=61 & card_height=55 & line1_y=7.5 & line2_y=31.5 & tick_y=17.5 & frame_x=1290 & frame_y=169 & backdrop_height=876 & shadow_height=956 & list_width=600 & text_width=520 & label_width=560 & tick_x=554 & backdrop_y=-66 & backdrop_width=640 & shadow_y=-106 & shadow_width=720 & scrollbar_x=604 %}
+{% include "includes/option_card_frame.xml.tpl" with list_height=624 & row_height=52 & card_height=46 & line1_y=6 & line2_y=28 & frame_x=1484 & frame_y=149 & backdrop_height=680 & shadow_height=760 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
 {% endblock controls %}

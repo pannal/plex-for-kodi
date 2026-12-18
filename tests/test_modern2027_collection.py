@@ -11,7 +11,8 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib.windows import collection, itemmenu, kodigui, library, opener, preplay  # noqa: E402
+from lib import menu_colors, util  # noqa: E402
+from lib.windows import collection, dialog, itemmenu, kodigui, library, opener, preplay  # noqa: E402
 
 from .base import KodiTestCase, Modern2027TestCase  # noqa: E402
 
@@ -308,6 +309,39 @@ class ItemMenuTest(KodiTestCase):
         self.assertEqual(itemmenu.heading(ep), u'Seinfeld (S3' + BULLET + 'E3)')
         film = Item('movie', defaultTitle='Alien', year='1979')
         self.assertEqual(itemmenu.heading(film), 'Alien (1979)')
+
+    def test_choose_inherits_dynamic_select_dialog_palette(self):
+        film = Item('movie', defaultTitle='Alien', year='1979')
+        tile = self.mli(film)
+        win = SimpleNamespace(carriedProps={'carried': '1'})
+        rows = [('mark_watched', 'Mark Played')]
+        kodigui.setActivePanelColors(('FF18214E', 'FF1E2233', 'FF17214E', 'FF261D4C'))
+        fake_dyn = SimpleNamespace(dynamicBackgrounds=True, customBackgroundColour='', backgroundColour='ff000000')
+        captured = {}
+
+        def fake_open(**kwargs):
+            dlg = dialog.SelectDialog('script-plex-settings_select_dialog.xml', '', 'Main', '1080i', **kwargs)
+            dlg._props = {}
+            dlg.setProperty = lambda k, v: dlg._props.__setitem__(k, v)
+            dlg.getProperty = lambda k: dlg._props.get(k, '')
+            dlg.applyMenuPalette()
+            captured['dlg'] = dlg
+            captured['kwargs'] = kwargs
+            dlg.choice = 'mark_watched'
+            return dlg
+
+        with mock.patch.object(util, 'addonSettings', fake_dyn), \
+                mock.patch.object(kodigui.BaseDialog, 'windowId', 13001, create=True), \
+                mock.patch.object(dialog.SelectDialog, 'open', side_effect=fake_open):
+            choice = itemmenu.choose(tile, rows, win)
+
+        self.assertEqual(choice, 'mark_watched')
+        self.assertIs(captured['kwargs']['non_playback'], True)
+        self.assertIs(captured['kwargs']['menu'], True)
+        self.assertEqual(captured['kwargs']['dialog_props'], {'carried': '1'})
+        self.assertIs(captured['dlg'].neutralPalette, False)
+        self.assertTrue(captured['dlg'].getProperty('menu.surface').startswith('E6'))
+        self.assertNotEqual(captured['dlg'].getProperty('menu.surface'), menu_colors.NEUTRAL_PALETTE['menu.surface'])
 
 
 class GridMenuTest(Modern2027TestCase, KodiTestCase):

@@ -16,7 +16,7 @@ from kodi_six import xbmcgui  # noqa: E402
 from lib import providers  # noqa: E402
 from lib.windows import dialog, home, kodigui, settings  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, make_engine  # noqa: E402
 
 
 class Setting(object):
@@ -63,7 +63,19 @@ class RowsTest(KodiTestCase):
     def test_a_settings_row(self):
         p = pickers({})
         switch = Setting('s', 'BOOL', True, desc='Help.')
-        self.assertEqual(p.settingRow(switch), (switch, 'L', True, {'description': 'Help.'}))
+        self.assertEqual(p.settingRow(switch), (switch, 'L', True, {'description': 'Help.', 'toggle': '1', 'checked': '1'}))
+        off_switch = Setting('s2', 'BOOL', False)
+        self.assertEqual(p.settingRow(off_switch), (off_switch, 'L', False, {'toggle': '1', 'checked': ''}))
+        disabled_switch = Setting('video_show_playlist', 'BOOL', True)
+        self.assertEqual(
+            p.settingRow(disabled_switch),
+            (disabled_switch, 'L', True, {
+                'disabled': '1',
+                'description': settings.T(35441, 'Unavailable in the current theme.'),
+                'toggle': '1',
+                'checked': '1',
+            }),
+        )
         choice = Setting('c', 'OPTIONS', 'x', options=[('x', 'Ex'), ('y', 'Why')])
         self.assertEqual(p.settingRow(choice), (choice, ('L', 'Ex'), False, {'more': '1'}))
 
@@ -125,6 +137,53 @@ class PickersTest(KodiTestCase):
             p.editSetting(choice)
         self.assertEqual(choice.value, 'y')
         self.assertEqual(picker.call_args[1]['selected_idx'], 0)
+        self.assertTrue(picker.call_args[1]['radio'])
+        self.assertEqual(picker.call_args[0][1], [('x', 'Ex'), ('y', 'Why')])
+
+        dlg = dialog.SelectDialog.__new__(dialog.SelectDialog)
+        dlg.options = picker.call_args[0][1]
+        dlg.trim, dlg.menu = False, False
+        dlg.radio = picker.call_args[1]['radio']
+        dlg.selectedIdx = picker.call_args[1]['selected_idx']
+        items = dlg.optionItems()
+        self.assertEqual([(i.getProperty('radio'), i.getProperty('selected')) for i in items],
+                         [('1', '1'), ('1', '')])
+
+    def test_choose_values_uses_toggles_and_preserves_disabled(self):
+        p = pickers({})
+        multi = Setting(
+            'player_show_buttons',
+            'MULTI',
+            ['video_show_audio', 'video_show_repeat'],
+            options=[
+                ('video_show_audio', 'Audio'),
+                ('video_show_repeat', 'Repeat'),
+                ('video_show_subtitles', 'Subtitles'),
+            ],
+        )
+        multi.optionIndex = lambda: [0, 1]
+        captured = {}
+
+        def fake_picker(heading, options, on_choice=None, **kwargs):
+            captured['initial'] = options
+            captured['toggled'] = on_choice('video_show_subtitles')
+
+        with mock.patch.object(p, 'picker', side_effect=fake_picker):
+            p.chooseValues(multi)
+
+        self.assertEqual(captured['initial'], [
+            ('video_show_audio', 'Audio', True, {'toggle': '1', 'checked': '1'}),
+            ('video_show_repeat', 'Repeat', True, {
+                'toggle': '1',
+                'checked': '1',
+                'disabled': '1',
+                'description': settings.T(35441, 'Unavailable in the current theme.'),
+            }),
+            ('video_show_subtitles', 'Subtitles', False, {'toggle': '1', 'checked': ''}),
+        ])
+        refreshed, sel_idx = captured['toggled']
+        self.assertEqual(sel_idx, 2)
+        self.assertEqual(refreshed[2][3], {'toggle': '1', 'checked': '1'})
 
 
 class OpenTest(KodiTestCase):
@@ -186,6 +245,7 @@ class DescriptionTest(KodiTestCase):
         dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
         dlg._closing = False
         dlg._desc, dlg._descHeight, dlg._descLines = '', None, {}
+        dlg.heading = 'Main'
         dlg.options = [('a', 'A', False, {'description': 'word ' * 30})]
         dlg.lastSelectedItem = 0
         dlg.props = {}
@@ -193,12 +253,117 @@ class DescriptionTest(KodiTestCase):
         controls = {}
         dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
         dlg.fitDescription()
-        lines = settings.util.wrappedLines('word ' * 30)
+        lines = settings.util.wrappedLines('word ' * 30, width=settings.SettingsPickerDialog.DESC_WRAP_CHARS)
         self.assertGreater(lines, 1)
         self.assertEqual(dlg.props['description'], 'word ' * 30)
         height = lines * settings.SettingsPickerDialog.LINE_HEIGHT + 2 * settings.SettingsPickerDialog.PAD
         controls[settings.SettingsPickerDialog.DESC_BACKDROP_ID].setHeight.assert_called_once_with(
             settings.util.vscalei(height))
+        controls[settings.SettingsPickerDialog.DESC_BORDER_ID].setHeight.assert_called_once_with(
+            settings.util.vscalei(height))
+        controls[settings.SettingsPickerDialog.DESC_GROUP_ID].setPosition.assert_called_once_with(
+            settings.SettingsPickerDialog.DESC_X,
+            settings.util.vscalei(dlg.FRAME_TOP + dlg.HEADER_HEIGHT),
+        )
+
+    def test_description_card_tracks_focused_row_even_when_text_unchanged(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg._closing = False
+        dlg._desc, dlg._descHeight, dlg._descLines = '', None, {}
+        dlg.heading = 'UI'
+        dlg.options = [
+            ('a', 'A', False, {'description': 'Same help.'}),
+            ('b', 'B', False, {'description': 'Same help.'}),
+            ('c', 'C', False, {'description': 'Same help.'}),
+        ]
+        dlg.lastSelectedItem = 0
+        dlg.props = {}
+        dlg.setProperty = lambda key, value: dlg.props.__setitem__(key, value)
+        controls = {}
+        dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
+
+        dlg.fitDescription()
+        group = controls[settings.SettingsPickerDialog.DESC_GROUP_ID]
+        y0 = settings.util.vscalei(dlg.FRAME_TOP + dlg.HEADER_HEIGHT)
+        self.assertEqual(group.setPosition.call_args_list, [mock.call(settings.SettingsPickerDialog.DESC_X, y0)])
+
+        # Calling again on the same row should not call setPosition redundantly.
+        dlg.fitDescription()
+        self.assertEqual(group.setPosition.call_count, 1)
+
+        # Moving to row 2 with identical text must still reposition the card beside row 2.
+        dlg.lastSelectedItem = 2
+        dlg.fitDescription()
+        y2 = y0 + 2 * dlg.ROW_HEIGHT
+        self.assertEqual(group.setPosition.call_args_list, [
+            mock.call(settings.SettingsPickerDialog.DESC_X, y0),
+            mock.call(settings.SettingsPickerDialog.DESC_X, y2),
+        ])
+
+    def test_description_card_clamps_inside_viewport_bottom(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg._closing = False
+        dlg._desc, dlg._descHeight, dlg._descLines = '', None, {}
+        dlg.heading = 'UI'
+        long_desc = '\n'.join([f'Line {i}' for i in range(18)])
+        dlg.options = [(f'r{i}', f'Row {i}', False, {'description': long_desc}) for i in range(12)]
+        dlg.lastSelectedItem = 11
+        dlg.props = {}
+        dlg.setProperty = lambda key, value: dlg.props.__setitem__(key, value)
+        controls = {}
+        dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
+
+        dlg.fitDescription()
+        pos_x, pos_y = controls[settings.SettingsPickerDialog.DESC_GROUP_ID].setPosition.call_args[0]
+        self.assertEqual(pos_x, settings.SettingsPickerDialog.DESC_X)
+        self.assertLessEqual(pos_y + settings.util.vscalei(dlg._descHeight), 1080 - 24)
+
+    def test_about_card_tracks_focused_row(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg._closing = False
+        dlg._desc, dlg._descHeight, dlg._descLines = '', None, {}
+        dlg.heading = 'About'
+        dlg.options = [
+            ('a', 'Version', False, {'about.value': '2.0.6'}),
+            ('b', 'Platform', False, {'about.value': 'Linux'}),
+        ]
+        dlg.lastSelectedItem = 1
+        dlg.props = {}
+        dlg.setProperty = lambda key, value: dlg.props.__setitem__(key, value)
+        controls = {}
+        dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
+
+        dlg.fitDescription()
+        y1 = settings.util.vscalei(dlg.FRAME_TOP + dlg.HEADER_HEIGHT) + dlg.ROW_HEIGHT
+        about_group = controls[settings.SettingsPickerDialog.ABOUT_GROUP_ID]
+        about_group.setPosition.assert_called_once_with(settings.SettingsPickerDialog.DESC_X, y1)
+        # Re-running on same row skips redundant setPosition.
+        dlg.fitDescription()
+        self.assertEqual(about_group.setPosition.call_count, 1)
+
+    def test_picker_template_uses_dynamic_menu_palette(self):
+        import os
+        import xml.etree.ElementTree as ET
+
+        target = self.mktemp()
+        make_engine(target).apply('modern-2027', lambda *args: None)
+        root = ET.parse(os.path.join(target, 'script-plex-settings_picker.xml')).getroot()
+        desc_group = root.find(".//control[@id='300']")
+        self.assertIsNotNone(desc_group)
+        fill = desc_group.find(".//control[@id='301']")
+        border = desc_group.find(".//control[@id='304']")
+        self.assertEqual(fill.findtext('width'), '500')
+        self.assertEqual(fill.findtext('texture'), 'script.plex/menu/panel-fill-15.png')
+        self.assertEqual(fill.findtext('colordiffuse'), '$INFO[Window.Property(menu.surface)]')
+        self.assertIsNotNone(border)
+        self.assertEqual(border.findtext('texture'), 'script.plex/menu/panel-border-15.png')
+        self.assertEqual(border.findtext('colordiffuse'), '$INFO[Window.Property(menu.border)]')
+
+        about_group = root.find(".//control[@id='310']")
+        self.assertIsNotNone(about_group)
+        about_textures = [(c.findtext('texture'), c.findtext('colordiffuse')) for c in about_group.findall("control[@type='image']")]
+        self.assertIn(('script.plex/menu/panel-fill-15.png', '$INFO[Window.Property(menu.surface)]'), about_textures)
+        self.assertIn(('script.plex/menu/panel-border-15.png', '$INFO[Window.Property(menu.border)]'), about_textures)
 
     def test_it_follows_focus_down_and_up_the_list(self):
         dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
@@ -241,3 +406,21 @@ class DescriptionTest(KodiTestCase):
         with mock.patch.object(kodigui.BaseDialog, '__init__'), mock.patch.object(dlg, 'applyLook'):
             dialog.SelectDialog.__init__(dlg, **opened.call_args.kwargs)
         self.assertTrue(dlg.roundRobin)
+
+    def test_left_from_scrollbar_does_not_close_settings_picker_and_button_gets_more(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg.getFocusId = lambda: 1150  # scrollbar, not OPTIONS_LIST_ID
+        dlg.optionsList = mock.Mock()
+        dlg.options = []
+        dlg.lastSelectedItem = 0
+        dlg._closing = True
+        dlg.nonPlayback = True
+        dlg.doClose = mock.Mock()
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            dlg.onAction(xbmcgui.ACTION_MOVE_LEFT)
+        dlg.doClose.assert_not_called()
+
+        p = pickers({})
+        btn = Setting('btn', 'BUTTON', '')
+        _, _, _, props = p.settingRow(btn)
+        self.assertEqual(props.get('more'), '1')

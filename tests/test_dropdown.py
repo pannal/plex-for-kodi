@@ -13,6 +13,9 @@ says abort; setting abort_requested first lets it exit immediately.
 
 from __future__ import absolute_import
 
+import os
+import tempfile
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 import xbmcgui
@@ -21,7 +24,7 @@ from kodienv import ENV
 ENV.abort_requested = True
 from lib.windows import dropdown, kodigui  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, make_engine  # noqa: E402
 
 
 class FakeAction(object):
@@ -228,3 +231,58 @@ class CardListScrollbarTest(KodiTestCase):
 
     def test_each_list_has_its_own(self):
         self.assertEqual({250: 1152, 251: 1153}, dropdown.CardListDialog.SCROLLBARS)
+
+
+class Modern2027DropdownTemplateTest(KodiTestCase):
+    """Modern (2027) dropdown templates use dynamic menu.* translucent chrome with zero legacy gold."""
+
+    def _render(self, theme):
+        engine = make_engine(tempfile.mkdtemp(prefix='um4k-dropdown-'))
+        engine.apply(theme, lambda at, steps, message: None)
+        out = {}
+        for name in ('dropdown', 'dropdown_header'):
+            path = os.path.join(engine.target_dir, f'script-plex-{name}.xml')
+            with open(path, encoding='utf-8') as fp:
+                out[name] = fp.read()
+        return out
+
+    def test_modern2027_dropdown_templates_use_menu_chrome_and_controls(self):
+        rendered = self._render('modern-2027')
+        for name in ('dropdown', 'dropdown_header'):
+            with self.subTest(template=name):
+                xml = rendered[name]
+                root = ET.fromstring(xml)
+                ids = {ctrl.get('id') for ctrl in root.iter('control') if ctrl.get('id')}
+                for cid in ('100', '110', '111', '112', '250', '1152'):
+                    self.assertIn(cid, ids, name)
+
+                for legacy_color in ('FFE5A00D', 'F3E5A00D', 'D3111111', '99111111', '4D000000'):
+                    self.assertNotIn(legacy_color, xml, name)
+
+                for expected in (
+                    'script.plex/menu/panel-fill-15.png',
+                    'script.plex/menu/panel-border-15.png',
+                    'script.plex/menu/row-focus-10.png',
+                    'script.plex/menu/row-border-10.png',
+                    'script.plex/menu/toggle-track.png',
+                    'script.plex/menu/toggle-track-border.png',
+                    'script.plex/menu/toggle-knob.png',
+                    'script.plex/menu/radio-ring.png',
+                    'script.plex/menu/radio-dot.png',
+                    'script.plex/indicators/angle-small-right.png',
+                    '$INFO[Window.Property(menu.surface)]',
+                    '$INFO[Window.Property(menu.border)]',
+                    '$INFO[Window.Property(menu.focus)]',
+                    '$INFO[Window.Property(menu.focus_border)]',
+                    '$INFO[Window.Property(menu.accent)]',
+                    '$INFO[Window.Property(menu.accent_focus)]',
+                    '$INFO[Window.Property(menu.divider)]',
+                    '$INFO[Window.Property(menu.chevron)]',
+                ):
+                    self.assertIn(expected, xml, name)
+
+    def test_legacy_theme_keeps_base_dropdown_template_untouched(self):
+        rendered = self._render('modern')
+        self.assertIn('FFE5A00D', rendered['dropdown'])
+        self.assertIn('D3111111', rendered['dropdown'])
+        self.assertNotIn('script.plex/menu/panel-fill-15.png', rendered['dropdown'])

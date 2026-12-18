@@ -681,8 +681,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
         pos = None
+        anchor = (245, util.vscalei(580), 'top-left')
         if self.seasonTabsControl is not None or self.hasSummaryButton:
-            choice = dropdown.showDetailMenu(options)
+            choice = dropdown.showDetailMenu(options, anchor=anchor)
         else:
             pos = (880, 618)
             if from_item:
@@ -708,7 +709,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                                                       came_from=self.mediaItem.ratingKey)
                                 )
         elif choice['key'] == 'playback_settings':
-            self.playbackSettings(self.mediaItem, pos)
+            self.playbackSettings(self.mediaItem, pos, anchor=anchor if pos is None else None)
         elif choice['key'] == 'delete':
             if self.delete(item):
                 # cheap way of requesting a home hub refresh because of major deletion

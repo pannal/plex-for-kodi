@@ -26,6 +26,32 @@ MONITOR = None
 
 # Guards a window's panel colours against its rest timer painting colours since left (BaseFunctions._setPanelCorners())
 _PANEL_LOCK = threading.Lock()
+# Immutable snapshot of the active screen's 4 panel corner colours for floating dialogs (menu_colors), without holding window refs
+_activePanelColors = ()
+
+
+def activePanelColors():
+    """Return the active screen's last panel corner colours as an immutable tuple."""
+    with _PANEL_LOCK:
+        return _activePanelColors
+
+
+def setActivePanelColors(values):
+    """Record the active screen's panel corner colours (immutable tuple of ARGB strings)."""
+    global _activePanelColors
+    snapshot = tuple(values or ())
+    with _PANEL_LOCK:
+        _activePanelColors = snapshot
+
+
+def clampMenuRect(x, y, width, height, screen_w=1920, screen_h=1080, margin=24):
+    """Clamp an anchored floating menu's top-left (x, y) inside the viewport with margin."""
+    max_x = max(margin, screen_w - width - margin)
+    max_y = max(margin, screen_h - height - margin)
+    return (
+        max(margin, min(int(x), int(max_x))),
+        max(margin, min(int(y), int(max_y))),
+    )
 
 
 def _panelRested(ref, values):
@@ -150,8 +176,21 @@ class BaseFunctions(object):
         (_panelRested())."""
         if getattr(self, 'started', False) and not self.hasPanel():
             return
+        global _activePanelColors
         values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
+        update_active = not getattr(self, '_closing', False)
+        if update_active and getattr(self, 'started', False):
+            win_id = getattr(self, '_winID', None)
+            # a dialog's _winID is the dialog ID it opened with (BaseDialog._onInit()), a window's its window ID
+            if isinstance(self, xbmcgui.WindowXMLDialog):
+                current = xbmcgui.getCurrentWindowDialogId()
+            else:
+                current = xbmcgui.getCurrentWindowId()
+            if win_id and current != win_id:
+                update_active = False
         with _PANEL_LOCK:
+            if update_active:
+                _activePanelColors = values
             if values == self._panelColors:
                 return
             first = not self._panelTexture
@@ -582,6 +621,8 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
         try:
             if self.started:
+                if any(self._panelColors):
+                    setActivePanelColors(self._panelColors)
                 if hasattr(self, "onReInit"):
                     self.onReInit()
             else:

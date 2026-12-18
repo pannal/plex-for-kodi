@@ -607,16 +607,14 @@
          to move into. -->
     <control type="scrollbar" id="152">
         <visible>Integer.IsGreater(Container(101).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-        <hitrect x="1845" y="150" w="100" h="910" />
-        <left>1885</left>
-        <!-- 150, not 15: rests level with the scrubber beside it, and with the hitrect above,
-             which already assumed 150 back when the two were never on screen together. -->
+        <left>1870</left>
+        <!-- 150, not 15: rests level with the scrubber beside it. -->
         <top>{{ vscale(150) }}</top>
-        <width>12</width>
+        <width>75</width>
         <height>910</height>
         <!-- Back to the scrubber when it's showing too (alpha orderings), else the button row. -->
         <onleft condition="!String.IsEmpty(Window(10000).Property(script.plex.sort.alpha))">151</onleft>
         <onleft>300</onleft>
-        {% include "includes/scrollbar_style.xml.tpl" %}
+        {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=15 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
     </control>
 {% endblock content %}

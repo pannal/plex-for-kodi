@@ -15,17 +15,33 @@ from .items import itemElements
 # section_ids.CONTINUE_WATCHING_ID: Home merges the row with this identifier across servers
 CONTINUE_WATCHING = 'continueWatching'
 CONTINUE_WATCHING_TYPE = 'continue_watching'
+NEXT_UP_TYPE = 'next_up'
 # Rows Silo's web app draws wide; every other row is posters. Home's "Server's own" row style shows these shapes
 # (lib/row_style.py).
-WIDE_SECTION_TYPES = (CONTINUE_WATCHING_TYPE, 'next_up')
+WIDE_SECTION_TYPES = (CONTINUE_WATCHING_TYPE, NEXT_UP_TYPE)
 # a Home row's own path, its <Hub> key: SiloServer.query() answers it for the row's See more grid
 ROW_PATH = '/hubs/silo/'
+
+
+def isNextUpRow(hubIdentifier):
+    """Whether a row identifier is one of Silo's Next Up sections (hubElement() names them silo.<id>.next_up)."""
+    prefix, suffix = 'silo.', '.' + NEXT_UP_TYPE
+    hubIdentifier = str(hubIdentifier or '')
+    return (
+        hubIdentifier.startswith(prefix)
+        and hubIdentifier.endswith(suffix)
+        and len(hubIdentifier) > len(prefix) + len(suffix)
+    )
 
 
 def hubElement(section, key=None, *, use_total_when_finished=True):
     """One home section (with its items) as a Plex <Hub>; its key is the row's own path (SiloServer's route), the
     Home row's unless given."""
     items = itemElements(section.get('items'))
+    if section.get('section_type') == NEXT_UP_TYPE:
+        for elem in items:
+            if not elem.get('siloItemSource'):
+                elem.set('siloItemSource', NEXT_UP_TYPE)
     kinds = {e.get('type') for e in items}
     continueWatching = section.get('section_type') == CONTINUE_WATCHING_TYPE
     card_count = len(section.get('items') or ())

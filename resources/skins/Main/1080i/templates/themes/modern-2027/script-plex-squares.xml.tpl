@@ -687,16 +687,15 @@
      position and drag-to-scroll, and that works wherever 152 sits in the tree. -->
 <control type="scrollbar" id="152">
     <visible>Integer.IsGreater(Container(101).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-    <hitrect x="1845" y="150" w="100" h="910" />
-    <left>1885</left>
+    <left>1870</left>
     <top>{{ vscale(150) }}</top>
-    <width>12</width>
+    <width>75</width>
     <height>910</height>
     <!-- Slide, not the old zoom-to-fill-the-vacated-header-space: the same -69 the scrubber
          beside it uses, so the two stay level now that they show together (they rest level, both
          at 150). Zooming this one instead left it growing past a scrubber that had merely moved. -->
     <animation effect="slide" end="0,{{ vscale(-69, negpos=True) }}" time="200" tween="quadratic" easing="out" condition="[Integer.IsGreater(Container(101).CurrentItem,6) + String.IsEmpty(Window.Property(content.filling))] | Integer.IsGreater(Window.Property(restore.item),6)">Conditional</animation>
-    {% include "includes/scrollbar_style.xml.tpl" %}
+    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=15 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
     <!-- Back to the scrubber when it's showing too (alpha orderings); otherwise mirror the
          scrubber's own two-tier routing - the grid once the header has scrolled away, the button
          row while it's still up - since the scrubber isn't there to make that hop. -->

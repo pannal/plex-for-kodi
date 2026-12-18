@@ -16,14 +16,16 @@ first - same guard test_dropdown.py uses for the same reason. Ported from Plex U
 
 from __future__ import absolute_import
 
+from types import SimpleNamespace
+from unittest import mock
 from xml.etree import ElementTree as ET
 
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib.windows import library  # noqa: E402
-
 from plexnet import exceptions, plexlibrary  # noqa: E402
+
+from lib.windows import dropdown, kodigui, library  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 
@@ -225,3 +227,136 @@ class LegacySortKeysTest(KodiTestCase):
         for old, new in library.LEGACY_SORT_KEYS.items():
             self.assertTrue(any(new in keys for keys in library.SORT_KEYS.values()), new)
             self.assertFalse(any(old in keys for keys in library.SORT_KEYS.values()), old)
+
+
+class Modern2027LibraryDropdownsTest(KodiTestCase):
+    """Modern (2027) Library Filter, Type, and Sort dropdowns: anchoring, boolean sliders, Type radios, Sort arrows."""
+
+    def _window(self, kind='movie', item_type=None, sort='titleSort', sort_desc=False, bool_filters=None, filter_=None):
+        win = library.LibraryWindow.__new__(library.LibraryWindow)
+        win._props = {}
+        win.setProperty = lambda k, v: win._props.__setitem__(k, v)
+        win.getProperty = lambda k: win._props.get(k, '')
+        win.getBoolProperty = lambda k: bool(win._props.get(k))
+        win.section = SimpleNamespace(key='2', TYPE=kind, title='Movies', clearCache=mock.Mock())
+        win.librarySettings = mock.Mock()
+        win.librarySettings.getItemType.return_value = item_type
+        win.boolFilters = dict(bool_filters or {})
+        win.filter = filter_
+        win.sort = sort
+        win.sortDesc = sort_desc
+        win._filterTypeByKey = {}
+        win.subOptionCache = {}
+        win.updateFilterDisplay = mock.Mock()
+        win.clearFilters = mock.Mock()
+        win.fillShows = mock.Mock()
+        win.sortShowPanel = mock.Mock()
+        win.updateSortIcon = mock.Mock()
+        win.switchItemType = mock.Mock()
+        win.browseGenres = mock.Mock()
+        win.usesServerSorts = mock.Mock(return_value=False)
+        return win
+
+    def test_filter_boolean_sliders_value_sublists_and_modern_anchor(self):
+        win = self._window(bool_filters={'unwatched': True})
+        win.section.listFilters = mock.Mock(return_value=[
+            SimpleNamespace(filter='unwatched', filterType='boolean', title='Unplayed'),
+            SimpleNamespace(filter='hdr', filterType='boolean', title='HDR'),
+            SimpleNamespace(filter='genre', filterType='string', title='Genre'),
+        ])
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(dropdown, 'showDropdown', return_value=None) as shown:
+            win.filter1ButtonClicked()
+
+        options, pos = shown.call_args[0]
+        self.assertEqual(pos, (105, 198))
+        by_type = {o['type']: o for o in options if o is not None}
+        # Clear Filter sits at the top when active
+        self.assertEqual(options[0]['type'], 'clear_filter')
+        self.assertEqual(options[0]['indicator'], 'script.plex/indicators/remove.png')
+        # Boolean filters emit toggle/checked sliders with natural case and no checkmark indicator
+        self.assertEqual(by_type['unwatched']['properties'], {'toggle': '1', 'checked': '1'})
+        self.assertEqual(by_type['unwatched']['indicator'], '')
+        self.assertNotEqual(by_type['unwatched']['display'], by_type['unwatched']['display'].upper())
+        self.assertEqual(by_type['hdr']['properties'], {'toggle': '1', 'checked': ''})
+        self.assertEqual(by_type['hdr']['indicator'], '')
+        # Value filters stay sublists
+        self.assertTrue(by_type['genre']['is_sub_list'])
+
+    def test_filter_toggle_updates_bool_filters_and_refreshes(self):
+        win = self._window(bool_filters={})
+        win.section.listFilters = mock.Mock(return_value=[
+            SimpleNamespace(filter='unwatched', filterType='boolean', title='Unplayed'),
+        ])
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(dropdown, 'showDropdown',
+                                  return_value={'type': 'unwatched', 'is_bool': True}):
+            win.filter1ButtonClicked()
+        self.assertTrue(win.boolFilters.get('unwatched'))
+        win.librarySettings.setSetting.assert_called_once_with('filter.bools', {'unwatched': True})
+        win.updateFilterDisplay.assert_called_once()
+        win.fillShows.assert_called_once()
+
+    def test_legacy_filter_keeps_uppercase_and_legacy_position(self):
+        win = self._window(bool_filters={'unwatched': True})
+        win.section.listFilters = mock.Mock(return_value=[
+            SimpleNamespace(filter='unwatched', filterType='boolean', title='Unplayed'),
+        ])
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=False), \
+                mock.patch.object(dropdown, 'showDropdown', return_value=None) as shown:
+            win.filter1ButtonClicked()
+        options, pos = shown.call_args[0]
+        self.assertEqual(pos, (980, 106))
+        by_type = {o['type']: o for o in options if o is not None}
+        self.assertEqual(by_type['unwatched']['display'], by_type['unwatched']['display'].upper())
+        self.assertNotIn('properties', by_type['unwatched'])
+
+    def test_sort_keeps_direction_arrow_toggle_and_modern_anchor(self):
+        win = self._window(sort='titleSort', sort_desc=False)
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(dropdown, 'showDropdown',
+                                  return_value={'type': 'titleSort', 'title': 'By Title'}) as shown:
+            win.sortButtonClicked()
+        options, pos = shown.call_args[0]
+        self.assertEqual(pos, (410, 198))
+        title_opt = next(o for o in options if o['type'] == 'titleSort')
+        self.assertEqual(title_opt['indicator'], 'script.plex/indicators/arrow-up.png')
+        self.assertNotIn('properties', title_opt)
+        # Clicking the active sort flips direction
+        self.assertTrue(win.sortDesc)
+        win.sortShowPanel.assert_called_once_with('titleSort', True)
+
+    def test_item_type_marks_radios_excluding_browse_genres_and_anchors_below_header(self):
+        win = self._window(kind='movie', item_type='movie')
+        with mock.patch.object(library, 'ITEM_TYPE', 'movie'), \
+                mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(dropdown, 'showDropdown', return_value=None) as shown:
+            win.itemTypeButtonClicked()
+        options, pos = shown.call_args[0]
+        self.assertEqual(pos, (260, 198))
+        by_type = {o['type']: o for o in options}
+        self.assertEqual(by_type['movie']['properties'], {'radio': '1', 'selected': '1'})
+        self.assertEqual(by_type['collection']['properties'], {'radio': '1', 'selected': ''})
+        self.assertEqual(by_type['folder']['properties'], {'radio': '1', 'selected': ''})
+        self.assertNotIn('properties', by_type['browse_genres'])
+
+    def test_item_type_marks_the_type_on_screen_not_the_saved_one(self):
+        # a hub opened as collections (forcedItemType) over a library saved as movies
+        win = self._window(kind='movie', item_type='movie')
+        with mock.patch.object(library, 'ITEM_TYPE', 'collection'), \
+                mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(dropdown, 'showDropdown', return_value=None) as shown:
+            win.itemTypeButtonClicked()
+        marked = [o['type'] for o in shown.call_args[0][0] if o.get('properties', {}).get('selected')]
+        self.assertEqual(marked, ['collection'])
+
+    def test_legacy_sort_and_type_keep_legacy_positions(self):
+        win = self._window(kind='movie', item_type='movie')
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=False), \
+                mock.patch.object(dropdown, 'showDropdown', return_value=None) as shown:
+            win.sortButtonClicked()
+            self.assertEqual(shown.call_args[0][1], (1280, 106))
+            win.itemTypeButtonClicked()
+            self.assertEqual(shown.call_args[0][1], (1280, 106))
+            for opt in shown.call_args[0][0]:
+                self.assertNotIn('properties', opt)

@@ -14,7 +14,7 @@ ENV.abort_requested = True
 from lib.util import T  # noqa: E402
 from lib.windows import dialog, dropdown, home  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, make_engine  # noqa: E402
 
 CARD = dropdown.CardListDialog
 
@@ -77,6 +77,10 @@ class LibraryPickerRowsTest(KodiTestCase):
         options = win._libraryPickerOptions()
         self.assertEqual(libraryRows(options), [('TV', PINNED, ''), (T(32333, 'Playlists'), PINNED, ''),
                                                 ('Films', PINNED, ''), ('Music', UNPINNED, '1')])
+        # Libraries Picker keeps pin icons rather than toggle sliders
+        for opt in options:
+            if opt and opt.get('key') == 'library':
+                self.assertNotIn('toggle', opt['properties'])
         # the hidden ones below the first separator: the dropdown's move bound
         self.assertIsNone(options[3])
 
@@ -235,15 +239,71 @@ class SectionMenuTest(KodiTestCase):
         pm4k.assert_not_called()
         self.assertIs(shown['cls'], dialog.SidebarMenuDialog)
         self.assertTrue(shown['beside_sidebar'])
-        labels = [o[1] for o in shown['options'] if o[0] is not dialog.GROUP]
-        self.assertIn(T(33034, 'Library settings'), labels)
-        self.assertIn(T(33028, 'Hide library'), labels)
+        by_label = {o[1]: (o[3] if len(o) > 3 else {}) for o in shown['options'] if o[0] is not dialog.GROUP}
+        self.assertEqual(by_label[T(33034, 'Library settings')].get('more'), '1')
+        self.assertEqual(by_label[T(34080, 'Manage Hubs')].get('more'), '1')
+        self.assertEqual(by_label[T(35451, 'Pin collections bar')].get('toggle'), '1')
+        self.assertEqual(by_label[T(35451, 'Pin collections bar')].get('checked'), '')
+        self.assertEqual(by_label[T(35450, 'Show in sidebar')].get('toggle'), '1')
+        self.assertEqual(by_label[T(35450, 'Show in sidebar')].get('checked'), '1')
         # Move is the picker's: PM4K's Left/Right mover was made for its horizontal bar
-        self.assertNotIn(T(33039, 'Move'), labels)
+        self.assertNotIn(T(33039, 'Move'), by_label)
         # no heading row first or last, none twice in a row
         kinds = [o[0] is dialog.GROUP for o in shown['options']]
         self.assertFalse(kinds[0] or kinds[-1])
         self.assertNotIn((True, True), list(zip(kinds, kinds[1:])))
+
+    def test_pin_collections_toggle_flips_both_ways(self):
+        films = library('1', 'Films')
+        films.locations = []
+        for initially_pinned in (False, True):
+            with self.subTest(initially_pinned=initially_pinned):
+                win = window([films])
+                pinned = ('collection',) if initially_pinned else ()
+                win.sectionPinnedTypes = lambda section, pinned=pinned: pinned
+                win.setSectionPinned = mock.Mock()
+                item = Item(dataSource=films, props={'item': '1'})
+                win.sectionList = Rows([item])
+                win.sectionList.getSelectedItem = lambda item=item: item
+                win.hubControls = None
+                captured = {}
+
+                def pick_pin(heading, options, captured=captured, **kw):
+                    captured['options'] = options
+                    return next(o[0] for o in options if o[1] == T(35451, 'Pin collections bar'))
+
+                with mock.patch.object(dialog, 'showOptionsDialog', side_effect=pick_pin), \
+                        mock.patch.object(home.plexapp, 'ACCOUNT', SimpleNamespace(isAdmin=False)), \
+                        mock.patch.object(home.util, 'getSetting', return_value=''):
+                    result = win.sectionMenu()
+                row = next(o for o in captured['options'] if o[1] == T(35451, 'Pin collections bar'))
+                self.assertEqual(row[3].get('toggle'), '1')
+                self.assertEqual(row[3].get('checked'), '1' if initially_pinned else '')
+                win.setSectionPinned.assert_called_once_with(films, 'collection', not initially_pinned)
+                self.assertIs(result, films)
+
+    def test_show_in_sidebar_toggle_hides_library(self):
+        films = library('1', 'Films')
+        films.locations = []
+        win = window([films])
+        win.sectionPinnedTypes = lambda section: ()
+        home_item = Item(dataSource=home.home_section, props={'item': '1'})
+        films_item = Item(dataSource=films, props={'item': '1'})
+        win.sectionList = Rows([home_item, films_item])
+        win.sectionList.getSelectedItem = lambda: films_item
+        win.sectionList.prev = lambda: 0
+        win.hubControls = None
+
+        def pick_show(heading, options, **kw):
+            return next(o[0] for o in options if o[1] == T(35450, 'Show in sidebar'))
+
+        with mock.patch.object(dialog, 'showOptionsDialog', side_effect=pick_show), \
+                mock.patch.object(home.plexapp, 'ACCOUNT', SimpleNamespace(isAdmin=False)), \
+                mock.patch.object(home.util, 'getSetting', return_value=''):
+            result = win.sectionMenu()
+        self.assertFalse(win.librarySettings['1']['show'])
+        win.saveLibrarySettings.assert_called_once_with()
+        self.assertIs(result, home.home_section)
 
     def test_homes_menu_has_libraries_not_show_library(self):
         win = window([FILMS], hidden=[MUSIC], settings={'order': ['1']})
@@ -312,10 +372,24 @@ class ManageHubsCardsTest(KodiTestCase):
     def test_card_rows(self):
         shown, hidden = self.rows(self.window())
         self.assertEqual((shown['indicator'], shown['indicator_dim'], shown['properties']),
-                         (home.HomeWindow.HUB_SHOWN, False, {'buttons': '1', 'nomove': ''}))
+                         (home.HomeWindow.HUB_SHOWN, False,
+                          {'buttons': '1', 'toggle': '1', 'checked': '1', 'nomove': ''}))
         self.assertEqual((hidden['indicator'], hidden['indicator_dim'], hidden['properties']),
-                         (home.HomeWindow.HUB_HIDDEN, True, {'buttons': '1', 'nomove': '1'}))
+                         (home.HomeWindow.HUB_HIDDEN, True,
+                          {'buttons': '1', 'toggle': '1', 'checked': '', 'nomove': '1'}))
         self.assertFalse(shown.get('has_submenu'))
+
+    def test_a_refresh_moves_the_sliders_too(self):
+        win = self.window()
+        rows = []
+        for row in self.rows(win):
+            mli = mock.Mock(dataSource=dict(row))
+            mli.props = dict(row['properties'])
+            mli.setProperty.side_effect = mli.props.__setitem__
+            rows.append(mli)
+        win.hubSettings['1']['hubs'] = [{'catalog_id': '1:movie.genre', 'order': 0}]
+        win._refreshHubSettingsDialog(rows, '1')
+        self.assertEqual([(m.props['checked'], m.props['nomove']) for m in rows], [('', '1'), ('1', '')])
 
     def test_pm4ks_rows_unchanged(self):
         shown, hidden = self.rows(self.window(rail=False))
@@ -352,3 +426,90 @@ class ManageHubsCardsTest(KodiTestCase):
         self.assertIs(kwargs['dialog_class'], CARD)
         self.assertEqual(kwargs['columns'], (CARD.PIN, CARD.MOVE))
         self.assertIsNone(kwargs.get('suboption_callback'))
+
+
+class CardListModernChromeTest(KodiTestCase):
+    def test_modern2027_card_list_template_uses_translucent_chrome_and_toggles(self):
+        import os
+        import xml.etree.ElementTree as ET
+
+        target = self.mktemp()
+        make_engine(target).apply('modern-2027', lambda *args: None)
+        xml_path = os.path.join(target, 'script-plex-card_list.xml')
+        with open(xml_path, 'r', encoding='utf-8') as fp:
+            text = fp.read()
+        root = ET.fromstring(text)
+
+        # No 4D000000 full-screen dim and no boxy 99111111 unfocused cards
+        self.assertNotIn('4D000000', text)
+        self.assertNotIn('99111111', text)
+
+        backdrop = root.find(".//control[@id='111']")
+        border = root.find(".//control[@id='112']")
+        self.assertIsNotNone(backdrop)
+        self.assertIsNotNone(border)
+        self.assertEqual(backdrop.findtext('texture'), 'script.plex/menu/panel-fill-15.png')
+        self.assertEqual(backdrop.findtext('colordiffuse'), '$INFO[Window.Property(menu.surface)]')
+        self.assertEqual(border.findtext('texture'), 'script.plex/menu/panel-border-15.png')
+        self.assertEqual(border.findtext('colordiffuse'), '$INFO[Window.Property(menu.border)]')
+
+        # Toggle slider, pin icon fallback, focused row pill, move arrows, and column focus preserved
+        for expected in (
+            'script.plex/menu/row-focus-10.png',
+            'script.plex/menu/row-border-10.png',
+            'script.plex/menu/toggle-track.png',
+            'script.plex/menu/toggle-track-border.png',
+            'script.plex/menu/toggle-knob.png',
+            '$INFO[Window.Property(menu.focus)]',
+            '$INFO[Window.Property(menu.focus_border)]',
+            '$INFO[Window.Property(menu.accent)]',
+            '$INFO[Window.Property(menu.accent_focus)]',
+            '!String.IsEmpty(ListItem.Property(toggle))',
+            'String.IsEmpty(ListItem.Property(toggle))',
+            '$INFO[ListItem.Thumb]',
+            'script.plex/indicators/move.png',
+            'Window.Property(picker.column)',
+        ):
+            self.assertIn(expected, text)
+
+        # Base legacy template stays untouched for PM4K themes
+        legacy = self.mktemp()
+        make_engine(legacy).apply('modern', lambda *args: None)
+        with open(os.path.join(legacy, 'script-plex-card_list.xml'), 'r', encoding='utf-8') as fp:
+            legacy_text = fp.read()
+        self.assertIn('4D000000', legacy_text)
+        self.assertIn('F2111111', legacy_text)
+
+    def test_card_list_on_first_init_applies_menu_palette_and_resizes_border(self):
+        from lib import menu_colors, util
+        from lib.windows import kodigui
+
+        dlg = CARD.__new__(CARD)
+        dlg.columns = (CARD.PIN, CARD.MOVE)
+        dlg.props = {}
+        dlg.setProperty = lambda k, v: dlg.props.__setitem__(k, v)
+        controls = {}
+        dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
+
+        with mock.patch.object(dropdown.DropdownHeaderDialog, 'onFirstInit'), \
+                mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            dlg.onFirstInit()
+
+        for key in menu_colors.KEYS:
+            self.assertIn(key, dlg.props)
+        expected_h = util.vscalei(CARD.FRAME_HEIGHT)
+        controls[111].setHeight.assert_called_once_with(expected_h)
+        controls[112].setHeight.assert_called_once_with(expected_h)
+        controls[110].setHeight.assert_called_once_with(expected_h + util.vscalei(80))
+
+        # Legacy PM4K themes never probe control 112 (avoids Kodi log warnings)
+        legacy_dlg = CARD.__new__(CARD)
+        legacy_dlg.columns = (CARD.PIN, CARD.MOVE)
+        legacy_dlg.props = {}
+        legacy_dlg.setProperty = lambda k, v: legacy_dlg.props.__setitem__(k, v)
+        legacy_controls = {}
+        legacy_dlg.getControl = lambda cid: legacy_controls.setdefault(cid, mock.Mock())
+        with mock.patch.object(dropdown.DropdownHeaderDialog, 'onFirstInit'), \
+                mock.patch.object(kodigui, 'themeShipsTemplates', return_value=False):
+            legacy_dlg.onFirstInit()
+        self.assertNotIn(112, legacy_controls)

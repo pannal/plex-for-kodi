@@ -389,9 +389,11 @@ class VS10Test(SettingsTestCase):
 
                 self.assertEqual(playersettings.showVS10Dialog(), 'sdr')
 
-                heading, options, selected, _ = self.asked[-1]
+                _heading, options, selected, kwargs = self.asked[-1]
                 self.assertEqual(selected, current)
-                self.assertEqual([mode for mode, _ in options][:4], ['dv', 'hdr10', 'sdr', 'original'])
+                self.assertEqual([o[0] for o in options][:4], ['dv', 'hdr10', 'sdr', 'original'])
+                self.assertTrue(kwargs.get('radio'))
+                self.assertEqual(options[-1][3].get('divider'), '1')
                 self.assertEqual(ENV.builtins, ['Action(vs10.sdr)'])
 
     def test_player_info_or_nothing_switches_nothing(self):

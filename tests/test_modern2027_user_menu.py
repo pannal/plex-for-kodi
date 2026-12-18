@@ -9,11 +9,12 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-import xbmcgui  # noqa: E402
-from lib import util  # noqa: E402
-from lib.windows import dialog, home, kodigui  # noqa: E402
+import xbmcgui
 
-from .base import KodiTestCase  # noqa: E402
+from lib import util
+from lib.windows import dialog, home, kodigui
+
+from .base import KodiTestCase
 
 
 class UserMenuTest(KodiTestCase):
@@ -34,10 +35,39 @@ class UserMenuTest(KodiTestCase):
         with mock.patch.object(dialog, 'showOptionsDialog', return_value='exit') as shown:
             win.showUserMenu()
         args, kwargs = shown.call_args
-        self.assertEqual(args[1], [('settings', 'Settings'), ('exit', 'Exit')])
+        self.assertEqual(args[1], [
+            ('settings', 'Settings', False, {'more': '1'}),
+            ('exit', 'Exit', False, {'divider': '1'}),
+        ])
         self.assertTrue(kwargs['user_menu'])
         win.doUserOption.assert_called_once_with(force_option='exit')
         win.userList.addItems.assert_not_called()
+
+    def test_submenu_chevrons_and_single_exit_group_divider(self):
+        win = self.home(rail=True)
+        win.userMenuItems = lambda: [
+            kodigui.ManagedListItem('Switch User', data_source='switch'),
+            kodigui.ManagedListItem('Refresh Users', data_source='refresh_users'),
+            kodigui.ManagedListItem('Watch together', data_source='watch_together'),
+            kodigui.ManagedListItem('Switch server', data_source='switch_server'),
+            kodigui.ManagedListItem('Local users', data_source='local_users'),
+            kodigui.ManagedListItem('Switch server', data_source='server_selector'),
+            kodigui.ManagedListItem('Settings', data_source='settings'),
+            kodigui.ManagedListItem('Sign Out', data_source='signout'),
+            kodigui.ManagedListItem('Minimize', data_source='minimize'),
+            kodigui.ManagedListItem('Exit', data_source='exit'),
+        ]
+        with mock.patch.object(dialog, 'showOptionsDialog', return_value=None) as shown:
+            win.pickUserOption()
+        rows = shown.call_args[0][1]
+        by_key = {row[0]: (row[3] if len(row) > 3 else {}) for row in rows}
+        for key in ('switch', 'watch_together', 'switch_server', 'local_users', 'server_selector', 'settings'):
+            self.assertEqual(by_key[key].get('more'), '1', key)
+        for key in ('refresh_users', 'signout', 'minimize', 'exit'):
+            self.assertEqual(by_key[key].get('more', ''), '', key)
+        self.assertEqual(by_key['signout'].get('divider'), '1')
+        self.assertEqual(by_key['minimize'].get('divider', ''), '')
+        self.assertEqual(by_key['exit'].get('divider', ''), '')
 
     def test_nothing_picked(self):
         win = self.home(rail=True)
@@ -78,11 +108,19 @@ class UserMenuTest(KodiTestCase):
 
     def test_its_frame_fits_the_options(self):
         dlg = dialog.UserMenuDialog.__new__(dialog.UserMenuDialog)
+        dlg.heading = ''
+        dlg.anchor = None
         dlg.optionsList = mock.Mock()
         controls = {}
         dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
-        dlg.fitFrame(3)
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            dlg.fitFrame(3)
         rows = 3 * dialog.UserMenuDialog.ROW_HEIGHT
+        expected_h = rows + util.vscalei(2 * dialog.UserMenuDialog.PAD_Y)
         dlg.optionsList.setHeight.assert_called_once_with(rows)
-        controls[dialog.SelectDialog.FRAME_BACKDROP_ID].setHeight.assert_called_once_with(rows + util.vscalei(34))
-        controls[dialog.SelectDialog.FRAME_GROUP_ID].setPosition.assert_called_once_with(345, util.vscalei(59))
+        controls[dialog.SelectDialog.FRAME_BACKDROP_ID].setHeight.assert_called_once_with(expected_h)
+        controls[dialog.SelectDialog.FRAME_BORDER_ID].setHeight.assert_called_once_with(expected_h)
+        controls[dialog.SelectDialog.FRAME_GROUP_ID].setPosition.assert_called_once_with(
+            dialog.UserMenuDialog.FRAME_X,
+            util.vscalei(dialog.UserMenuDialog.FRAME_TOP + dialog.UserMenuDialog.PAD_Y),
+        )

@@ -1,4 +1,6 @@
 # coding=utf-8
+from __future__ import absolute_import
+
 from plexnet.util import INTERFACE
 
 from lib import providers
@@ -7,7 +9,7 @@ from . import dialog, dropdown
 
 
 class PlaybackSettingsMixin(object):
-    def playbackSettings(self, show, pos=None, bottom=False):
+    def playbackSettings(self, show, pos=None, bottom=False, anchor=None):
         manager = INTERFACE.playbackManager
         prefs = manager(show)
         hidden = providers.active().hiddenSettings
@@ -27,18 +29,22 @@ class PlaybackSettingsMixin(object):
 
         if pos is None:
             def rows():
-                return [(key, label, values[key]) for key, label in labels.items()]
+                return [
+                    (key, label, values[key], {'toggle': '1', 'checked': '1' if values[key] else ''})
+                    for key, label in labels.items()
+                ]
 
             def choose(key):
                 toggle(key)
                 return rows(), list(labels).index(key)
 
-            dialog.showOptionsDialog(heading, rows(), on_choice=choose, non_playback=True, trim=False)
+            dialog.showOptionsDialog(heading, rows(), on_choice=choose, non_playback=True, trim=False,
+                                     anchor=anchor)
         else:
             def label(key):
                 return "{}: {}".format(T(33507) if values[key] else T(33508), labels[key])
 
-            def choose(opts, mli):
+            def choose_dropdown(opts, mli):
                 toggle(mli.dataSource['key'])
                 for row in opts.items:
                     display = label(row.dataSource['key'])
@@ -48,7 +54,7 @@ class PlaybackSettingsMixin(object):
             options = [{'key': key, 'display': label(key)} for key in labels]
             dropdown.showDropdown(options, pos, pos_is_bottom=bottom, close_direction='left',
                                   set_dropdown_prop=True, header=heading, close_only_with_back=True,
-                                  align_items='left', options_callback=choose)
+                                  align_items='left', options_callback=choose_dropdown)
 
         if values != current:
             manager(show, kv_dict=values)

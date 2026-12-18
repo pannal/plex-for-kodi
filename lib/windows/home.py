@@ -1532,7 +1532,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             }
             if self._hubCards:
                 option['indicator_dim'] = not is_enabled
-                option['properties'] = {'buttons': '1', 'nomove': '' if is_enabled else '1'}
+                option['properties'] = {
+                    'buttons': '1',
+                    'toggle': '1',
+                    'checked': '1' if is_enabled else '',
+                    'nomove': '' if is_enabled else '1',
+                }
             return option
 
         # Show enabled hubs first, in their configured order
@@ -2128,6 +2133,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             mli.setThumbnailImage(indicator)
             if self._hubCards:
                 mli.setProperty('indicator.dim', '' if is_enabled else '1')
+                mli.setProperty('checked', '1' if is_enabled else '')
                 mli.setProperty('nomove', '' if is_enabled else '1')
 
             # Update display to show position for enabled hubs (only with custom config)
@@ -3791,6 +3797,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     # The Modern (2027) theme's section menu drops what the Libraries picker does (showLibraryPicker()): showing a hidden library
     # and the library order - PM4K's Left/Right mover was made for its horizontal bar, not the sidebar's column
     RAIL_MENU_DROPPED = ('show', 'reset_order', 'move')
+    RAIL_MENU_SUBMENUS = ('libraries', 'manage_hubs')
 
     def _showSectionMenu(self, options, header):
         """A section's menu (sectionMenu()): PM4K's dropdown, or under the Modern (2027) theme Plex Uno's menu beside the sidebar
@@ -3814,10 +3821,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if option is dropdown.SEPARATOR:
                 divider = True
             elif option['key'] not in self.RAIL_MENU_DROPPED:
-                props = {'more': '1'} if option['key'] == 'libraries' else {}
+                props = dict(option.get('properties') or {})
+                if option['key'] in self.RAIL_MENU_SUBMENUS:
+                    props['more'] = '1'
                 if divider:
                     props['divider'] = '1'
-                rows.append((len(chosen), option['display'], False, props))
+                rows.append((len(chosen), option['display'], bool(props.get('checked')), props))
                 chosen.append(option)
                 divider = False
 
@@ -3992,9 +4001,16 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         section = item.dataSource
         choice = None
         if isinstance(section, PinnedTypeSection):
+            if self.hasRail:
+                pin_opt = {
+                    'key': 'unpin',
+                    'display': T(35451, 'Pin collections bar'),
+                    'properties': {'toggle': '1', 'checked': '1'},
+                }
+            else:
+                pin_opt = {'key': 'unpin', 'display': T(35045, "Unpin collections from the top bar")}
             choice = self._showSectionMenu(
-                [{'key': 'unpin', 'display': T(35045, "Unpin collections from the top bar")},
-                 {'key': 'move', 'display': T(33039, "Move")}],
+                [pin_opt, {'key': 'move', 'display': T(33039, "Move")}],
                 T(33030, 'Choose action for: {}').format(section.title)
             )
 
@@ -4064,12 +4080,27 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
                 options.append(dropdown.SEPARATOR)
 
-            if 'collection' in PINNABLE_TYPES.get(str(getattr(section, 'TYPE', None)), ()) \
-                    and 'collection' not in self.sectionPinnedTypes(section):
-                options.append({'key': 'pin_collections',
-                                'display': T(35044, "Pin collections to the top bar")})
+            if 'collection' in PINNABLE_TYPES.get(str(getattr(section, 'TYPE', None)), ()):
+                is_pinned = 'collection' in self.sectionPinnedTypes(section)
+                if self.hasRail:
+                    options.append({
+                        'key': 'pin_collections',
+                        'pinned': is_pinned,
+                        'display': T(35451, 'Pin collections bar'),
+                        'properties': {'toggle': '1', 'checked': '1' if is_pinned else ''},
+                    })
+                elif not is_pinned:
+                    options.append({'key': 'pin_collections',
+                                    'display': T(35044, "Pin collections to the top bar")})
 
-            options.append({'key': 'hide', 'display': T(33028, "Hide library")})
+            if self.hasRail:
+                options.append({
+                    'key': 'hide',
+                    'display': T(35450, 'Show in sidebar'),
+                    'properties': {'toggle': '1', 'checked': '1'},
+                })
+            else:
+                options.append({'key': 'hide', 'display': T(33028, "Hide library")})
             options.append({'key': 'move', 'display': T(33039, "Move")})
             options.append(dropdown.SEPARATOR)
 
@@ -4108,7 +4139,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 pmm.addPathMapping(d, choice["path"])
                 return self.lastSection
         elif choice["key"] == "pin_collections":
-            self.setSectionPinned(section, 'collection', True)
+            self.setSectionPinned(section, 'collection', not choice.get('pinned', False))
             return section
         elif choice["key"] == "unpin":
             self.setSectionPinned(section.librarySection, section.itemType, False)
@@ -4176,6 +4207,18 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.showHubs(self.lastSection, force=True, update=True)
             return
 
+    @staticmethod
+    def _canRemoveFromContinueWatching(hub, clean_identifier):
+        hub_id = str(getattr(hub, 'hubIdentifier', '') or '')
+        if hub_id == "watchlist.continueWatching" or getattr(hub, 'is_watchlist', False) is True:
+            return False
+        if SpoilersMixin.isResumeRow(hub_id):
+            return True
+        if clean_identifier in ("tv.inprogress", "movie.inprogress"):
+            return True
+        from silonet.home import isNextUpRow
+        return isNextUpRow(hub_id)
+
     def hubMenu(self, hubControlID):
         hub = self.currentHub
         if not hub:
@@ -4241,8 +4284,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 has_mp = True
 
             if ds.TYPE in ('episode', 'movie'):
-                if (hub.hubIdentifier in ("continueWatching", "home.continue", "home.ondeck") or
-                        clean_identifier in ("tv.inprogress", "movie.inprogress")):
+                if self._canRemoveFromContinueWatching(hub, clean_identifier):
                     # allow removing items from CW / On Deck
                     options.append(dropdown.SEPARATOR)
                     options.append({'key': 'remove_cw', 'display': T(33662, "Remove from Continue Watching")})
@@ -6158,14 +6200,27 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         items.append(kodigui.ManagedListItem(T(32336, 'Exit'), data_source='exit'))
         return items
 
+    USER_MENU_SUBMENUS = ('settings', 'switch', 'switch_server', 'server_selector', 'watch_together', 'local_users')
+    USER_MENU_EXIT_GROUP = ('go_local', 'go_online', 'signin', 'signout', 'minimize', 'exit')
+
     def pickUserOption(self):
         """The Modern (2027) theme's user menu: the option picked, or None. Its own dialog beside the sidebar, where PM4K's
         Home has an in-screen dropdown; Home's user button opens it, and the other screens' sidebars over themselves
         (windowutils.SidebarMixin.showSidebarUserMenu())."""
         items = self.userMenuItems()
+        rows = []
+        divided = False
+        for mli in items:
+            key = mli.dataSource
+            props = {}
+            if key in self.USER_MENU_SUBMENUS:
+                props['more'] = '1'
+            if not divided and rows and key in self.USER_MENU_EXIT_GROUP:
+                props['divider'] = '1'
+                divided = True
+            rows.append((key, mli.getLabel(), False, props) if props else (key, mli.getLabel()))
         # non_playback: it stays open whether anything plays or not, where a playback picker closes once nothing does
-        return dialog.showOptionsDialog('', [(mli.dataSource, mli.getLabel()) for mli in items], menu=True,
-                                        user_menu=True, hold_dim=True, non_playback=True)
+        return dialog.showOptionsDialog('', rows, menu=True, user_menu=True, hold_dim=True, non_playback=True)
 
     def showUserMenu(self, mouse=False):
         if self.hasRail:

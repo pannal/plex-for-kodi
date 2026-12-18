@@ -73,6 +73,11 @@ class OfferedTest(MenuTestCase):
 
         self.assertEqual(self.options(), ['disable_hub', SEP, 'mark_unwatched'])
 
+    def test_watchlist_resume_row_cannot_dismiss_library_progress(self):
+        hub = Hub('watchlist.continueWatching', 'Watchlist', [video(1)])
+        self.assertTrue(self.win.isResumeRow(hub.hubIdentifier))
+        self.assertFalse(self.win._canRemoveFromContinueWatching(hub, 'movie.inprogress'))
+
     def test_an_episode_in_continue_watching(self):
         self.show(HOME, Hub('continueWatching', 'Continue Watching', [video(1, 'episode', offset=600000)]))
 
@@ -98,6 +103,28 @@ class OfferedTest(MenuTestCase):
         self.win.hubMenu(400)
 
         self.offered.assert_not_called()
+
+    def test_silo_next_up_row_offers_remove_from_continue_watching(self):
+        for section, hub_id in ((HOME, 'silo.4.next_up'), (FILMS, 'silo.9.next_up')):
+            with self.subTest(hub_id=hub_id):
+                self.show(section, Hub(hub_id, 'Next Up', [video(1, 'episode')]))
+                self.assertIn('remove_cw', self.options())
+
+    def test_jellyfin_library_continue_watching_offers_remove(self):
+        self.show(FILMS, Hub('jellyfin.lib1.continue_watching', 'Continue Watching', [video(1, 'movie', offset=600000)]))
+
+        self.assertIn('remove_cw', self.options())
+
+    def test_jellyfin_next_up_does_not_offer_remove(self):
+        for section, hub_id in (
+            (HOME, 'jellyfin.home.nextup'),
+            (FILMS, 'jellyfin.lib1.next_up'),
+            (HOME, 'silo..next_up'),
+            (FILMS, 'jellyfin..continue_watching'),
+        ):
+            with self.subTest(hub_id=hub_id):
+                self.show(section, Hub(hub_id, 'Next Up', [video(1, 'episode')]))
+                self.assertNotIn('remove_cw', self.options())
 
 
 class ChosenTest(MenuTestCase):

@@ -77,22 +77,15 @@
 </control>
 <!-- The Summary dialog's scrollbar (script-plex-artist_info_dialog.xml.tpl): 12 wide, rounded, a 40000000
      track and a 77FFFFFF bar, focused too - it always has the focus (onFirstInit(), info.py), so its focused
-     bar is the only one seen; was 10 wide, square, and orange. Where the pickers' sits: 1894-1906, 4 in from the panel's right edge. -->
+     bar is the only one seen; was 10 wide, square, and orange. Where the pickers' sits: 1894-1906, 4 in from the panel's right edge,
+     on the strip from 1890, 50 wide, that takes its clicks. -->
 <control type="scrollbar" id="101">
-    <hitrect x="1890" y="169" w="50" h="790" />
-    <left>1894</left>
+    <left>1890</left>
     <top>{{ vscale(169) }}</top>
-    <width>12</width>
+    <width>50</width>
     <height>{{ vscale(790) }}</height>
     <onleft>noop</onleft>
     <visible>true</visible>
-    <texturesliderbackground colordiffuse="40000000" border="5">script.plex/white-square-rounded.png</texturesliderbackground>
-    <texturesliderbar colordiffuse="77FFFFFF" border="5">script.plex/white-square-rounded.png</texturesliderbar>
-    <texturesliderbarfocus colordiffuse="77FFFFFF" border="5">script.plex/white-square-rounded.png</texturesliderbarfocus>
-    <textureslidernib>-</textureslidernib>
-    <textureslidernibfocus>-</textureslidernibfocus>
-    <pulseonselect>false</pulseonselect>
-    <orientation>vertical</orientation>
-    <showonepage>false</showonepage>
+    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=4 & track="40000000" & color="77FFFFFF" & focus="77FFFFFF" %}
 </control>
 {% endblock controls %}

@@ -473,7 +473,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if not self.video.mediaChoice:
             playerObject = plexplayer.PlexPlayer(self.video)
             playerObject.build()
-        playersettings.showDialog(video=self.video, non_playback=True)
+        playersettings.showDialog(video=self.video, non_playback=True, anchor=(175, util.vscalei(660), 'top-left'))
         self.setAudioAndSubtitleInfo()
 
     def infoButtonClicked(self):
@@ -529,7 +529,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         # if False:
         #     options.append({'key': 'add_to_playlist', 'display': 'Add To Playlist'})
         if self.hasResumeButtons:
-            choice = dropdown.showDetailMenu(options)
+            choice = dropdown.showDetailMenu(options, anchor=(315, util.vscalei(660), 'top-left'))
         else:
             x = 880
             if not util.getGlobalProperty('hide.resume'):
@@ -583,7 +583,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
         heading = T(32450, 'Choose Version')
         if self.hasResumeButtons:
-            choice = dropdown.showDetailMenu(options, heading=heading)
+            choice = dropdown.showDetailMenu(options, heading=heading, anchor=(315, util.vscalei(660), 'top-left'))
         else:
             choice = dropdown.showDropdown(options, header=heading, with_indicator=True)
         if not choice:

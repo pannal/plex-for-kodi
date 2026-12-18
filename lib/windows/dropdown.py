@@ -5,7 +5,7 @@ import time
 
 from kodi_six import xbmc, xbmcgui
 
-from lib import util
+from lib import menu_colors, util
 from . import kodigui
 
 SEPARATOR = None
@@ -63,6 +63,7 @@ class DropdownDialog(kodigui.BaseDialog):
         self.moveModeCallback = kwargs.get('move_mode_callback')  # Callback for move operations
         self.moveUpperBound = None  # First position that can't be moved to (separator boundary)
         self._justEnteredMoveMode = False  # Flag to skip the SELECT that entered move mode
+        self._adjustedX = None  # Actual x position used after viewport clamping (set in onFirstInit)
         self._adjustedY = None  # Actual y position used after overflow adjustment (set in onFirstInit)
         self._lastMoveTime = 0  # Timestamp of last UP/DOWN action for wrap debounce
 
@@ -78,6 +79,9 @@ class DropdownDialog(kodigui.BaseDialog):
         return y
 
     def onFirstInit(self):
+        if not getattr(self, '_paletteApplied', False):
+            menu_colors.apply_palette(self, neutral=False)
+            self._paletteApplied = True
         self.setProperty('dropdown', self.setDropdownProp and '1' or '')
         self.setProperty('header', self.header)
         optLen = len(list(filter(lambda x: x != SEPARATOR, self.options)))
@@ -88,28 +92,65 @@ class DropdownDialog(kodigui.BaseDialog):
         height = min(self.optionHeight * self.maxRows,
                      optLen * self.optionHeight + separators * self.separatorHeight) + util.vscalei(86)
         ol_height = height - util.vscalei(86)
-        y = self.y
-
-        if isinstance(y, int) and y + height > self.height:
-            while y + height > self.height and y > 0:
-                y -= self.optionHeight
-            y = max(0, y)
+        modern = kodigui.themeShipsTemplates()
 
         shadowControl = self.getControl(110)
         if self.header:
             shadowControl.setHeight(height + util.vscalei(86))
-            self.getControl(111).setHeight(height + 6)
+            panel_h = height + 6
+            self.getControl(111).setHeight(panel_h)
+            if modern:
+                try:
+                    self.getControl(112).setHeight(panel_h)
+                except (RuntimeError, KeyError):
+                    pass
         else:
             shadowControl.setHeight(height)
+            if modern:
+                panel_h = ol_height + util.vscalei(20)
+                for ctrl_id in (111, 112):
+                    try:
+                        self.getControl(ctrl_id).setHeight(panel_h)
+                    except (RuntimeError, KeyError):
+                        pass
         # The scrollbar is sized in the templates: Kodi's getControl() can't return one, so resizing
         # it here always raised (and logged an EXCEPTION), leaving it 8 rows high beside 14.
         self.optionsList.setHeight(ol_height)
 
+        y = self.y
+        if isinstance(y, int) and y + height > self.height:
+            while y + height > self.height and y > 0:
+                y -= self.optionHeight
+            y = max(0, y)
         if y == "middle":
             y = util.vperci(util.vscale(ol_height))
 
+        if modern:
+            panel_w = 640 if self.header else 324
+            fixed_frame_h = getattr(self, 'FRAME_HEIGHT', None)
+            panel_h = (
+                util.vscalei(fixed_frame_h)
+                if fixed_frame_h
+                else ((height + 6) if self.header else (ol_height + util.vscalei(20)))
+            )
+            left_pad = 20 if self.header else 12
+            top_pad = util.vscalei(66) if self.header else util.vscalei(10)
+            px, py = kodigui.clampMenuRect(
+                int(self.x) - left_pad,
+                int(y) - top_pad,
+                panel_w,
+                panel_h,
+                screen_w=self.width,
+                screen_h=self.height,
+            )
+            x = px + left_pad
+            y = py + top_pad
+        else:
+            x = self.x
+
+        self._adjustedX = int(x)
         self._adjustedY = int(y)
-        self.getControl(100).setPosition(self.x, int(y))
+        self.getControl(100).setPosition(int(x), int(y))
         if self.header:
             shadowControl.setPosition(-60, util.vscalei(-106))
 
@@ -402,8 +443,9 @@ class DropdownDialog(kodigui.BaseDialog):
                         raise ValueError('negative')
                 except (ValueError, TypeError):
                     visual_row = self.optionsList.getSelectedPos()
+                list_x = self._adjustedX if self._adjustedX is not None else self.x
                 list_y = self._adjustedY if self._adjustedY is not None else int(self.y)
-                sub_x = self.x + self.dropWidth - 40  # between content edge and shadow edge of main list
+                sub_x = list_x + self.dropWidth - 40  # between content edge and shadow edge of main list
                 sub_y = list_y + visual_row * self.optionHeight
 
                 # disable scrollbar temporarily
@@ -468,6 +510,7 @@ class DropdownDialog(kodigui.BaseDialog):
         if self.selectItem:
             sids = self.selectItem.copy()
             sids["indicator"] = ''
+            sids.pop("properties", None)
             if "sub" in sids:
                 sids.pop("sub")
                 hadSub = True
@@ -476,11 +519,12 @@ class DropdownDialog(kodigui.BaseDialog):
             if oo:
                 o = oo.copy()
                 ds = o.copy()
-                # clear indicator for the dataSource so we can find it later
+                # clear indicator and visual properties for the dataSource so we can find it later
                 ds["indicator"] = ''
+                ds.pop("properties", None)
                 item = kodigui.ManagedListItem(o['display'], thumbnailImage=o.get('indicator', ''), data_source=ds)
                 item.setProperty('with.indicator', self.withIndicator and '1' or '')
-                item.setProperty('has.submenu', '1' if o.get('has_submenu') else '')
+                item.setProperty('has.submenu', '1' if (o.get('has_submenu') or o.get('is_sub_list')) else '')
                 item.setProperty('align', self.alignItems)
                 item.setProperty('indicator.right', self.indicatorRight and '1' or '')
                 item.setProperty('heading', '1' if o.get('heading') else '')
@@ -589,13 +633,22 @@ class CardListDialog(DropdownHeaderDialog):
         """The list's top: under the frame's 66 heading."""
         return util.vscalei(self.FRAME_TOP + 66)
 
+    FRAME_BORDER_ID = 112
+
     def onFirstInit(self):
+        menu_colors.apply_palette(self, neutral=False)
+        self._paletteApplied = True
         self.column = self.columns[0]
         self.setProperty('picker.column', self.column)
         DropdownHeaderDialog.onFirstInit(self)
         # the frame its fixed height, whatever the rows (DropdownDialog sized it to them)
         height = util.vscalei(self.FRAME_HEIGHT)
         self.getControl(111).setHeight(height)
+        if kodigui.themeShipsTemplates():
+            try:
+                self.getControl(self.FRAME_BORDER_ID).setHeight(height)
+            except RuntimeError:
+                pass
         self.getControl(110).setHeight(height + util.vscalei(80))
 
     def onAction(self, action):
@@ -635,7 +688,7 @@ def showResumeMenu(offset, modern, pos, dialog_props=None):
                         dialog_props=dialog_props)
 
 
-def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None, **kwargs):
+def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None, anchor=None, **kwargs):
     """Show plain detail actions using the Modern option cards. Keep each action's original payload."""
     from . import dialog
     rows = []
@@ -644,10 +697,13 @@ def showDetailMenu(options, heading=None, non_playback=True, selected_idx=None, 
         if option is SEPARATOR:
             divider = bool(rows)
             continue
-        rows.append((option, option['display'], bool(option.get('indicator')), {'divider': '1'} if divider else {}))
+        props = dict(option.get('properties') or {})
+        if divider:
+            props['divider'] = '1'
+        rows.append((option, option['display'], bool(option.get('indicator')), props))
         divider = False
     return dialog.showOptionsDialog(heading or util.T(33021, 'Choose action'), rows, menu=True, trim=False,
-                                    non_playback=non_playback, selected_idx=selected_idx, **kwargs)
+                                    non_playback=non_playback, selected_idx=selected_idx, anchor=anchor, **kwargs)
 
 
 def showDropdown(

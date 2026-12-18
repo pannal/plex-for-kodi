@@ -1222,6 +1222,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         elif choice['key'] == 'to_section':
             self.goHome(self.section.getLibrarySectionId())
 
+    def _headerDropdownPos(self, legacy_pos, modern_pos):
+        if kodigui.themeShipsTemplates():
+            return (modern_pos[0], util.vscalei(modern_pos[1]))
+        return legacy_pos
+
     def itemTypeButtonClicked(self):
         options = []
 
@@ -1243,14 +1248,23 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         else:
             return
 
-        selectItem = None
         curType = self.librarySettings.getItemType()
+        modern = kodigui.themeShipsTemplates()
+        if modern:
+            # the type on screen: a hub's forced type can differ from the library's saved one
+            activeType = ITEM_TYPE or self.section.TYPE
+            for opt in options:
+                if opt['type'] != 'browse_genres':
+                    opt['properties'] = {'radio': '1', 'selected': '1' if opt['type'] == activeType else ''}
+
+        selectItem = None
         try:
             selectItem = list(filter(lambda o: o["type"] == curType, options))[0]
         except:
             pass
 
-        result = dropdown.showDropdown(options, (1280, 106), with_indicator=True,
+        pos = self._headerDropdownPos((1280, 106), (260, 198))
+        result = dropdown.showDropdown(options, pos, with_indicator=True,
                                        select_item=not self.getBoolProperty('no.content.filtered') and selectItem or None)
         if not result:
             return
@@ -1394,7 +1408,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         except:
             pass
 
-        result = dropdown.showDropdown(options, (1280, 106), with_indicator=True,
+        pos = self._headerDropdownPos((1280, 106), (410, 198))
+        result = dropdown.showDropdown(options, pos, with_indicator=True,
                                        select_item=not self.getBoolProperty('no.content.filtered') and selectItem or None)
         if not result:
             return
@@ -1520,6 +1535,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
     def filter1ButtonClicked(self):
         check = 'script.plex/home/device/check.png'
+        modern = kodigui.themeShipsTemplates()
+        pos = self._headerDropdownPos((980, 106), (105, 198))
 
         libtype = self.librarySettings.getItemType()
         try:
@@ -1534,7 +1551,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             util.DEBUG_LOG('No filters available for section {0}', self.section.key)
             dropdown.showDropdown(
                 [{'val': None, 'display': T(32375, 'No filters available'), 'ignore': True}],
-                (980, 106))
+                pos)
             return
 
         # Group boolean toggles (HDR/DOVI/Atmos/Unwatched/...) at the top, separated from
@@ -1555,11 +1572,21 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             label = self._filterLabel(fkey, f.title)
 
             if ftype == 'boolean':
-                # Caps signals these are combinable toggles, distinct from the
-                # single-select (title-case) value categories.
-                boolOptions.append({'type': fkey, 'display': label.upper(),
-                                    'indicator': self.boolFilters.get(fkey) and check or '',
-                                    'is_bool': True})
+                active = bool(self.boolFilters.get(fkey))
+                if modern:
+                    boolOptions.append({
+                        'type': fkey,
+                        'display': label,
+                        'indicator': '',
+                        'is_bool': True,
+                        'properties': {'toggle': '1', 'checked': '1' if active else ''},
+                    })
+                else:
+                    # Caps signals these are combinable toggles, distinct from the
+                    # single-select (title-case) value categories.
+                    boolOptions.append({'type': fkey, 'display': label.upper(),
+                                        'indicator': active and check or '',
+                                        'is_bool': True})
             else:
                 active = self.filter and self.filter.get('type') == fkey
                 valueOptions.append({'type': fkey, 'display': label, 'is_sub_list': True,
@@ -1567,7 +1594,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
         options = []
         if self.filter or any(self.boolFilters.values()):
-            options.append({'type': 'clear_filter', 'display': T(32376, 'CLEAR FILTER').upper(),
+            clear_label = T(32376, 'Clear Filter') if modern else T(32376, 'CLEAR FILTER').upper()
+            options.append({'type': 'clear_filter', 'display': clear_label,
                             'indicator': 'script.plex/indicators/remove.png'})
             options.append(None)  # Separator
 
@@ -1576,7 +1604,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             options.append(None)  # Separator between toggles and value filters
         options.extend(valueOptions)
 
-        result = dropdown.showDropdown(options, (980, 106), with_indicator=True,
+        result = dropdown.showDropdown(options, pos, with_indicator=True,
                                        suboption_callback=self.subOptionCallback,
                                        select_item=not self.getBoolProperty('no.content.filtered') and self.filter or None,
                                        open_sublists=not self.getBoolProperty('no.content.filtered'))

@@ -1405,7 +1405,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not episode.mediaChoice:
             playerObject = plexplayer.PlexPlayer(episode)
             playerObject.build()
-        playersettings.showDialog(video=episode, non_playback=True)
+        playersettings.showDialog(video=episode, non_playback=True, anchor=(175, util.vscalei(900), 'bottom-left'))
         self.setItemAudioAndSubtitleInfo(episode, mli)
 
     def infoButtonClicked(self):
@@ -1607,8 +1607,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
         pos = None
+        anchor = (245, util.vscalei(900), 'bottom-left')
         if self.hasSeasonTabs:
-            choice = dropdown.showDetailMenu(options)
+            choice = dropdown.showDetailMenu(options, anchor=anchor)
         else:
             pos = (500, util.vscalei(620))
             if from_item:
@@ -1657,7 +1658,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                         self.episodesPaginator.leafCount = int(self.season.leafCount) if self.season else 0
                     self.fillEpisodes()
         elif choice['key'] == 'playback_settings':
-            self.playbackSettings(self.show_, pos)
+            self.playbackSettings(self.show_, pos, anchor=anchor if pos is None else None)
         elif choice['key'] == 'refresh':
             # a paging marker's: the season's (updateItems() with no item rebuilds the list)
             (episode or self.season or self.show_).refresh()
@@ -1685,7 +1686,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
         heading = T(32450, 'Choose Version')
         if self.hasSeasonTabs:
-            choice = dropdown.showDetailMenu(options, heading=heading)
+            choice = dropdown.showDetailMenu(options, heading=heading, anchor=(245, util.vscalei(900), 'bottom-left'))
         else:
             choice = dropdown.showDropdown(options, header=heading, with_indicator=True)
         if not choice:

@@ -402,8 +402,11 @@ class Video(media.MediaItem, AudioCodecMixin):
         self.reload(**kwargs)
 
     def removeFromContinueWatching(self, **kwargs):
-        path = '/actions/removeFromContinueWatching?ratingKey={}'.format(self.ratingKey)
-        self.server.query(path, method=self.server.session.put)
+        if hasattr(self.server, 'removeFromContinueWatching'):
+            self.server.removeFromContinueWatching(self)
+        else:
+            path = '/actions/removeFromContinueWatching?ratingKey={}'.format(self.ratingKey)
+            self.server.query(path, method=self.server.session.put)
         self.reload(**kwargs)
 
     removeCW = removeFromContinueWatching

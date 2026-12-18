@@ -701,6 +701,13 @@ class Collection(media.MediaItem):
     def isCollection(self):
         return True
 
+    def exists(self, force_full_check=False):
+        if (self.deleted or self.deletedAt) and not force_full_check:
+            return False
+        if hasattr(self.server, 'collectionExists'):
+            return self.server.collectionExists(self)
+        return media.MediaItem.exists(self, force_full_check=force_full_check)
+
 
 @plexobjects.registerLibType
 class Generic(plexobjects.PlexObject):

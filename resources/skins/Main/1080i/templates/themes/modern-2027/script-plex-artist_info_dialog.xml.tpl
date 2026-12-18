@@ -108,43 +108,27 @@
 </control>
 <!-- The Libraries picker's scrollbar as it looks (script-plex-card_list.xml.tpl, on request
      2026-10-08): 12 wide, rounded, a 40000000 track and a 77FFFFFF bar - and where the option pickers'
-     sits (includes/option_card_frame.xml.tpl): 1894-1906, 4 in from the panel's right edge, its hitrect
-     from 4 before it, 50 wide, over its own height. The bar keeps 77FFFFFF focused too, unlike the shared style
-     (includes/scrollbar_style.xml.tpl) it's otherwise written from: this scrollbar always has the
+     sits (includes/option_card_frame.xml.tpl): 1894-1906, 4 in from the panel's right edge, taking clicks
+     on the strip from 4 before it, 50 wide, over its own height. The bar keeps 77FFFFFF focused too, unlike the
+     library grids' (FFE5A00D, includes/scrollbar_style.xml.tpl): this scrollbar always has the
      focus (SummaryDialog focuses it so the remote scrolls the text, info.py), so its focused bar is
      the only one ever seen - the pickers' brighten when focused (DDFFFFFF), as this one has no need to. -->
 <control type="scrollbar" id="102">
     <visible>String.IsEmpty(Window.Property(subtitle))</visible>
-    <hitrect x="1890" y="169" w="50" h="790" />
-    <left>1894</left>
+    <left>1890</left>
     <top>{{ vscale(169) }}</top>
-    <width>12</width>
+    <width>50</width>
     <height>{{ vscale(790) }}</height>
     <onleft>noop</onleft>
-    <texturesliderbackground colordiffuse="40000000" border="5">script.plex/white-square-rounded.png</texturesliderbackground>
-    <texturesliderbar colordiffuse="77FFFFFF" border="5">script.plex/white-square-rounded.png</texturesliderbar>
-    <texturesliderbarfocus colordiffuse="77FFFFFF" border="5">script.plex/white-square-rounded.png</texturesliderbarfocus>
-    <textureslidernib>-</textureslidernib>
-    <textureslidernibfocus>-</textureslidernibfocus>
-    <pulseonselect>false</pulseonselect>
-    <orientation>vertical</orientation>
-    <showonepage>false</showonepage>
+    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=4 & track="40000000" & color="77FFFFFF" & focus="77FFFFFF" %}
 </control>
 <control type="scrollbar" id="101">
     <visible>!String.IsEmpty(Window.Property(subtitle))</visible>
-    <hitrect x="1890" y="209" w="50" h="750" />
-    <left>1894</left>
+    <left>1890</left>
     <top>{{ vscale(209) }}</top>
-    <width>12</width>
+    <width>50</width>
     <height>{{ vscale(750) }}</height>
     <onleft>noop</onleft>
-    <texturesliderbackground colordiffuse="40000000" border="5">script.plex/white-square-rounded.png</texturesliderbackground>
-    <texturesliderbar colordiffuse="77FFFFFF" border="5">script.plex/white-square-rounded.png</texturesliderbar>
-    <texturesliderbarfocus colordiffuse="77FFFFFF" border="5">script.plex/white-square-rounded.png</texturesliderbarfocus>
-    <textureslidernib>-</textureslidernib>
-    <textureslidernibfocus>-</textureslidernibfocus>
-    <pulseonselect>false</pulseonselect>
-    <orientation>vertical</orientation>
-    <showonepage>false</showonepage>
+    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=4 & track="40000000" & color="77FFFFFF" & focus="77FFFFFF" %}
 </control>
 {% endblock controls %}

@@ -8,6 +8,7 @@ import functools
 import os
 import re
 import time
+from threading import Lock
 from urllib.parse import parse_qsl, urlsplit
 from xml.etree import ElementTree
 
@@ -83,6 +84,9 @@ class SiloServer(ProviderServer):
         self._previews = {}  # file id -> its item's id, for a played file with seek-bar previews
         # item id -> the file a watch party plays of it (D26): every member plays the room's file, and only it
         self.pinnedFiles = {}
+        # hub keys whose section_type is next_up, so reloaded items keep their dismissal surface
+        self._nextUpRows = set()
+        self._nextUpRowsLock = Lock()
 
     def __repr__(self):
         return f'<SiloServer {self.name}>'
@@ -206,6 +210,12 @@ class SiloServer(ProviderServer):
             items = lists.rowItems(self.client, rowId)
             if items is None:
                 items = home.rowItems(self.client, rowId)
+        with self._nextUpRowsLock:
+            isNextUp = route in self._nextUpRows
+        if isNextUp:
+            for elem in items:
+                if not elem.get('siloItemSource'):
+                    elem.set('siloItemSource', home.NEXT_UP_TYPE)
         start = offset or 0
         page = [] if limit == 0 else items[start : None if limit is None else start + limit]
         root = container(page, offset=start)
@@ -521,6 +531,13 @@ class SiloServer(ProviderServer):
     def dropIdleConnections(self):
         pass  # requests' session opens new connections itself after a sleep
 
+    def removeFromContinueWatching(self, item):
+        """Hide a card from Continue Watching or Next Up (silonet.watchstate.dismiss())."""
+        try:
+            watchstate.dismiss(self.client, item)
+        except SiloError as e:
+            log(f'removeFromContinueWatching {item.ratingKey} failed: {e.status} {e.type}')
+
     def hubs(self, section=None, count=None, search_query=None, section_ids=None, continue_watching_count=None):
         """Home's rows from Silo's home layout (silonet.home), a library's (section: its id) from Silo's rows for it
         (silonet.library), in Silo's order, or a search's (search_query: silonet.search). Silo's home rows aren't per
@@ -548,6 +565,16 @@ class SiloServer(ProviderServer):
         except SiloError as e:
             log(f'{"library" if section else "home"} rows failed: {e.status} {e.type}')
             return []
+        with self._nextUpRowsLock:
+            for row in rows:
+                hubId = row.get('hubIdentifier') or ''
+                rowKey = row.get('key') or ''
+                if not rowKey:
+                    continue
+                if home.isNextUpRow(hubId):
+                    self._nextUpRows.add(rowKey)
+                else:
+                    self._nextUpRows.discard(rowKey)
         root = container(rows)
         hubsContainer = plexobjects.PlexContainer(root, initpath='/hubs', server=self, address='/hubs')
         return [plexlibrary.Hub(elem, server=self, container=hubsContainer) for elem in root]
@@ -561,3 +588,7 @@ class SiloServer(ProviderServer):
                 log(f'home capabilities failed: {e.status} {e.type}')
                 return {}
         return self._homeCapabilities
+
+    def collectionExists(self, collection):
+        """Whether a Silo collection still exists (plexlibrary.Collection.exists())."""
+        return library.collectionExists(self.client, getattr(collection, 'ratingKey', ''))

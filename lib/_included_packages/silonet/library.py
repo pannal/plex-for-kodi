@@ -11,6 +11,7 @@ same order (Review Focus #5). One past CATALOG_PAGE_MAX is asked in pieces.
 from xml.etree import ElementTree
 
 from . import home
+from .errors import SiloError
 from .items import container, itemElements
 
 # a library row's own path, its <Hub> key: /hubs/silo/library/<library id>/<section id> (SiloServer's route)
@@ -167,6 +168,23 @@ def collectionsTab(client, libraryId, args, offset=None, limit=None, memberType=
 def collectionItems(client, collectionId, args, offset=None, limit=None):
     """A collection's titles (plexlibrary.Collection.all()) from the catalog's library_collection source."""
     return catalogListing(client, {'source': 'library_collection', 'collection_id': collectionId}, args, offset, limit)
+
+
+def collectionExists(client, collectionId):
+    """Whether a Silo collection still exists (plexlibrary.Collection.exists()): collections are not catalog items
+    (/api/v2/catalog/items/{id} answers 404), so check the library_collection catalog source instead. Only an explicit
+    404 removes the tile; transient errors keep it."""
+    if not collectionId:
+        return False
+    try:
+        client.request(
+            'GET',
+            '/api/v2/catalog',
+            params={'source': 'library_collection', 'collection_id': str(collectionId), 'limit': 1},
+        )
+    except SiloError as e:
+        return e.status != 404
+    return True
 
 
 def jumpBar(client, libraryId, args):

@@ -440,7 +440,7 @@
 </control>
 
 <!-- The proportional position indicator - now shown alongside the scrubber above for
-     alphabetical orderings too (not just instead of it), at the same posx/hitrect it always
+     alphabetical orderings too (not just instead of it), at the same place it always
      rests at for every other ordering (script.plex.sort.alpha only used to gate the scrubber
      itself, above). Standalone sibling, not nested inside panel 101 - it doesn't need to be:
      panel 101's own <pagecontrol>152</pagecontrol> (above) is what actually links this to the
@@ -452,10 +452,9 @@
      (panel clipping, inheriting group 50's animations) for no benefit, so it's reverted here. -->
 <control type="scrollbar" id="152">
     <visible>Integer.IsGreater(Container(101).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-    <hitrect x="1845" y="150" w="100" h="910" />
-    <left>1885</left>
+    <left>1870</left>
     <top>{{ vscale(150) }}</top>
-    <width>12</width>
+    <width>75</width>
     <height>910</height>
     <!-- Slide, not the old zoom-to-fill-the-screen: matches the scrubber's own move (group 150,
          same -69) instead of growing this control's own height to fill the vacated header space.
@@ -463,7 +462,7 @@
          height (which would want -85, (1080-910)/2) so the two stay level with each other, since
          they sit side by side and started level (both resting at posy/top=150). -->
     <animation effect="slide" end="0,{{ vscale(-69, negpos=True) }}" time="200" tween="quadratic" easing="out" condition="[Integer.IsGreater(Container(101).CurrentItem,{% block first_row_last_item %}6{% endblock %}) + String.IsEmpty(Window.Property(content.filling))] | Integer.IsGreater(Window.Property(restore.item),{% block first_row_last_item %}6{% endblock %})">Conditional</animation>
-    {% include "includes/scrollbar_style.xml.tpl" %}
+    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=15 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
     <!-- Back to the scrubber when it's also showing (alpha orderings); straight to the grid/
          filter-row otherwise, mirroring the scrubber's own two-tier index routing (100 once the
          header's scrolled out of view past index 5, 300 while it's still up) since the scrubber

@@ -23,7 +23,7 @@ SUBTITLE_SEARCH = 'Window.IsActive(SubtitleSearch)'
 class ListItem:
     """The list item the OSD hands Kodi to change the playing video's info: the years it was given."""
 
-    years = []
+    years: list = []
 
     def setPath(self, path):
         self.path = path
@@ -144,7 +144,11 @@ class SubtitleButtonTest(SettingsTestCase):
         picker, _ = self.clicked(None)
 
         picker.assert_called_once_with(
-            self.video, session_id='session-1', download=self.dialog.downloadSubtitles, player=self.dialog
+            self.video,
+            session_id='session-1',
+            download=self.dialog.downloadSubtitles,
+            player=self.dialog,
+            anchor=(1880, 910, 'bottom-right'),
         )
 
     def test_subtitle_delay_opens_kodis_slider(self):
@@ -275,24 +279,26 @@ class ApplyChangesTest(SettingsTestCase):
 class ButtonsTest(SettingsTestCase):
     def test_vs10s_player_info(self):
         for choice, opened in ((playersettings.VS10_PLAYER_INFO, True), (None, False)):
-            with self.subTest(opened=opened), mock.patch.object(playersettings, 'showVS10Dialog', return_value=choice):
+            with self.subTest(opened=opened), \
+                    mock.patch.object(playersettings, 'showVS10Dialog', return_value=choice) as picker:
                 ENV.builtins.clear()
 
                 self.dialog.vs10ButtonClicked()
 
+                picker.assert_called_once_with(anchor=(1880, 910, 'bottom-right'))
                 self.assertEqual(ENV.builtin_called('ActivateWindow(playerprocessinfo)'), opened)
 
     def test_settings_open_over_the_osd_and_apply_what_changed(self):
         seen = []
 
-        def show(video, via_osd, parent):
-            seen.append((video, via_osd, parent, self.dialog.getProperty('settings.visible')))
+        def show(video, via_osd, parent, anchor=None):
+            seen.append((video, via_osd, parent, anchor, self.dialog.getProperty('settings.visible')))
             self.video.audio = 'ger-ac3'
 
         with mock.patch.object(playersettings, 'showDialog', show):
             self.assertTrue(self.dialog.showSettings())
 
-        self.assertEqual(seen, [(self.video, True, self.dialog, '1')])
+        self.assertEqual(seen, [(self.video, True, self.dialog, (1880, 910, 'bottom-right'), '1')])
         self.assertEqual(self.dialog.getProperty('settings.visible'), '')
         self.handler.setAudioTrack.assert_called_once_with()
 

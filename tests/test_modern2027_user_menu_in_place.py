@@ -142,7 +142,10 @@ class HomeTest(KodiTestCase):
         win.userMenuItems = mock.Mock(return_value=items)
         with mock.patch.object(dialog, "showOptionsDialog", return_value="exit") as menu:
             self.assertEqual(win.pickUserOption(), "exit")
-        self.assertEqual(menu.call_args[0][1], [("settings", "Settings"), ("exit", "Exit")])
+        self.assertEqual(menu.call_args[0][1], [
+            ("settings", "Settings", False, {"more": "1"}),
+            ("exit", "Exit", False, {"divider": "1"}),
+        ])
         self.assertTrue(menu.call_args[1]["user_menu"])
 
     def test_homes_own_button_runs_what_was_picked(self):

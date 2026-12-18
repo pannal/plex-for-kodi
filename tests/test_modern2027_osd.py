@@ -174,7 +174,7 @@ class SubtitlesTest(KodiTestCase):
         video.selectedSubtitleStream.side_effect = [None, streams[0]]
         video.hasSubtitles = video.hasSubtitle = True
         options, idx = self.options(video, True, object())
-        labels = [label for _choice, label in options]
+        labels = [o[1] for o in options]
         self.assertEqual(labels[0], T(32481, 'Off'))
         self.assertIn(T(33703, 'Download subtitles'), labels)
         self.assertIn(T(32406, 'Subtitle Delay'), labels)

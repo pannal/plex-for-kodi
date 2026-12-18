@@ -5,7 +5,12 @@ a collection's titles, the A-Z bar from POST /api/v2/catalog/letters, the sort a
 Recommended rows and their See more, Scan Library Files and Refresh metadata, and the library's folders.
 """
 
+from unittest import mock
+
 from kodienv import ENV
+
+ENV.abort_requested = True
+from lib.windows import library as library_window
 
 from .base import KodiTestCase, ensure_plex_interface
 from .silonet_fakes import problem
@@ -226,6 +231,87 @@ class CollectionsTest(KodiTestCase):
             session.asked(CATALOG), [{'source': 'library_collection', 'collection_id': 'c1', 'seek': 2, 'limit': 2}]
         )
         self.assertEqual(([e.get('ratingKey') for e in root], root.get('totalSize')), (['movie-2', 'movie-3'], '9'))
+
+    def _silo_collection(self, routes):
+        from plexnet import plexobjects
+
+        all_routes = {
+            'GET /api/v2/user/libraries': LIBRARIES,
+            'GET /api/v2/library/lib-films/collections': self.TAB,
+        }
+        all_routes.update(routes)
+        server, session = make_server(all_routes)
+        items = plexobjects.listItems(server, '/library/sections/lib-films/all?type=18')
+        session.calls.clear()
+        return items[0], session
+
+    def test_existing_and_empty_collections_still_exist(self):
+        for label, payload in (('non_empty', catalog(3)), ('empty', {'items': [], 'total': 0})):
+            with self.subTest(case=label):
+                coll, session = self._silo_collection({CATALOG: payload})
+
+                self.assertTrue(coll.exists())
+                self.assertEqual(
+                    session.asked(CATALOG), [{'source': 'library_collection', 'collection_id': 'c1', 'limit': 1}]
+                )
+
+    def test_deleted_collection_does_not_exist(self):
+        coll, _ = self._silo_collection({CATALOG: problem(404, 'not_found')})
+
+        self.assertFalse(coll.exists())
+
+    def test_marked_deleted_collection_respects_force_full_check(self):
+        coll, session = self._silo_collection({CATALOG: catalog(3)})
+        coll.deleted = True
+
+        self.assertFalse(coll.exists())
+        self.assertEqual(session.calls, [])
+        self.assertTrue(coll.exists(force_full_check=True))
+
+    def test_transient_error_keeps_collection(self):
+        coll, _ = self._silo_collection({CATALOG: problem(503, 'unavailable')})
+
+        self.assertTrue(coll.exists())
+
+    def test_backing_out_of_silo_collection_keeps_tile_in_library_grid(self):
+        coll, _ = self._silo_collection({CATALOG: catalog(3)})
+        win = object.__new__(library_window.LibraryWindow)
+        win.section = mock.Mock(TYPE='movie')
+        win._listGeneration = 1
+        win._closeSignalled = False
+        win.subOptionCache = {}
+        win.librarySettings = mock.Mock()
+        win.librarySettings.getItemType.return_value = 'collection'
+        win.processCommand = mock.Mock()
+        mli = mock.Mock(dataSource=coll)
+        mli.pos.return_value = 0
+        win.showPanelControl = mock.Mock()
+        win.showPanelControl.getSelectedItem.return_value = mli
+
+        with mock.patch.object(library_window.opener, 'open', return_value=None):
+            win.showPanelClicked()
+
+        win.showPanelControl.removeItem.assert_not_called()
+
+    def test_backing_out_of_deleted_silo_collection_removes_tile_from_library_grid(self):
+        coll, _ = self._silo_collection({CATALOG: problem(404, 'not_found')})
+        win = object.__new__(library_window.LibraryWindow)
+        win.section = mock.Mock(TYPE='movie')
+        win._listGeneration = 1
+        win._closeSignalled = False
+        win.subOptionCache = {}
+        win.librarySettings = mock.Mock()
+        win.librarySettings.getItemType.return_value = 'collection'
+        win.processCommand = mock.Mock()
+        mli = mock.Mock(dataSource=coll)
+        mli.pos.return_value = 0
+        win.showPanelControl = mock.Mock()
+        win.showPanelControl.getSelectedItem.return_value = mli
+
+        with mock.patch.object(library_window.opener, 'open', return_value=None):
+            win.showPanelClicked()
+
+        win.showPanelControl.removeItem.assert_called_once_with(0)
 
 
 class JumpBarTest(KodiTestCase):

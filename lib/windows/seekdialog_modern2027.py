@@ -1269,10 +1269,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     def isShuffled(self):
         return bool(self.handler.playlist and self.handler.playlist.isShuffled)
 
-    def toggleShuffle(self):
-        """Shuffles or unshuffles the play queue; returns the state asked for (a server play queue only takes it
-        on the server's answer)."""
-        shuffle = not self.isShuffled()
+    def toggleShuffle(self, shuffle=None):
+        """Shuffles or unshuffles the play queue (shuffle: the state to ask for, else the other one); returns the
+        state asked for (a server play queue only takes it on the server's answer)."""
+        if shuffle is None:
+            shuffle = not self.isShuffled()
         self.handler.playlist.setShuffle(shuffle)
         return shuffle
 
@@ -1285,7 +1286,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         It was a menu of its own: Download, Subtitle Delay, Previous/Next, auto-sync and Enable/Disable.
         """
         choice = playersettings.showSubtitlesDialog(self.player.video, session_id=self.handler.sessionID,
-                                                    download=self.downloadSubtitles, player=self)
+                                                    download=self.downloadSubtitles, player=self,
+                                                    anchor=playersettings.OSD_MENU_ANCHOR)
         if choice is playersettings.SUBTITLE_DELAY:
             self.subtitleDelay()
             return
@@ -1414,7 +1416,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         Dolby Vision, HDR10, SDR and Original, the current one ticked, and Kodi's Player Info.
         It was a dropdown of its own above the button row.
         """
-        if playersettings.showVS10Dialog() is playersettings.VS10_PLAYER_INFO:
+        if playersettings.showVS10Dialog(anchor=playersettings.OSD_MENU_ANCHOR) is playersettings.VS10_PLAYER_INFO:
             xbmc.executebuiltin('ActivateWindow(playerprocessinfo)')
 
     def currentSubtitleStream(self):
@@ -1453,7 +1455,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
     def showSettings(self):
         with self.propertyContext('settings.visible'):
-            playersettings.showDialog(self.player.video, via_osd=True, parent=self)
+            playersettings.showDialog(self.player.video, via_osd=True, parent=self,
+                                      anchor=playersettings.OSD_MENU_ANCHOR)
 
         return self.applyVideoSettingsChanges()
 

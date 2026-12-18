@@ -352,21 +352,13 @@
     </control>
 
     <control type="scrollbar" id="152">
-        <hitrect x="468" y="129" w="52" h="892" />
-        <left>488</left>
+        <left>480</left>
         <top>129</top>
-        <width>12</width>
+        <width>40</width>
         <height>892</height>
         <onleft>101</onleft>
         <visible>true</visible>
-        <texturesliderbackground colordiffuse="40000000" border="5">script.plex/white-square-rounded.png</texturesliderbackground>
-        <texturesliderbar colordiffuse="77FFFFFF" border="5">script.plex/white-square-rounded.png</texturesliderbar>
-        <texturesliderbarfocus colordiffuse="FFE5A00D" border="5">script.plex/white-square-rounded.png</texturesliderbarfocus>
-        <textureslidernib>-</textureslidernib>
-        <textureslidernibfocus>-</textureslidernibfocus>
-        <pulseonselect>false</pulseonselect>
-        <orientation>vertical</orientation>
-        <showonepage>false</showonepage>
+        {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=8 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
     </control>
 </control>
 {% include "includes/dialog_gap_dim.xml.tpl" %}
