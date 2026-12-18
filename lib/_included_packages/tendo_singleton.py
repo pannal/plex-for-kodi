@@ -64,11 +64,11 @@ class SingleInstance:
                 print(e.errno)
                 raise
         else:  # non Windows
-            self.fp = open(self.lockfile, "w")
-            self.fp.flush()
+            self.fp = open(self.lockfile, "a+")
             try:
-                fcntl.lockf(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(self.fp, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except IOError:
+                self.fp.close()
                 logger.warning("Another instance is already running, quitting.")
                 raise SingleInstanceException()
         self.initialized = True
@@ -85,10 +85,8 @@ class SingleInstance:
                     os.close(self.fd)
                     os.unlink(self.lockfile)
             else:
-                fcntl.lockf(self.fp, fcntl.LOCK_UN)
-                # os.close(self.fp)
-                if os.path.isfile(self.lockfile):
-                    os.unlink(self.lockfile)
+                # Keep the inode stable for other launches. Close releases this descriptor's lock.
+                self.fp.close()
         except Exception as e:
             if logger:
                 logger.warning(e)

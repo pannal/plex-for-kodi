@@ -10,6 +10,7 @@ class BasePlaylist(plexobjects.PlexObject, signalsmixin.SignalsMixin):
     TYPE = 'baseplaylist'
 
     isRemote = False
+    sourcePath = ''  # the directory a list was built from, when its maker says (a server queue says its own)
 
     def __init__(self, *args, **kwargs):
         plexobjects.PlexObject.__init__(self, *args, **kwargs)

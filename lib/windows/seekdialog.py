@@ -1,3 +1,4 @@
+# coding=utf-8
 from __future__ import absolute_import
 
 import re
@@ -15,7 +16,7 @@ from plexnet.videosession import VideoSessionInfo, ATTRIBUTE_TYPES as SESSION_AT
 from six.moves import range
 
 import lib.cache
-from lib import util
+from lib import menu_colors, util
 from lib.kodijsonrpc import builtin
 from lib.util import T
 from lib.language_util import getNativeLanguages
@@ -78,8 +79,43 @@ MARKERS = OrderedDict([
         "markerAutoSkipped": False,
         "markerAutoSkipShownTimer": "_creditsSkipShownStarted",
         "markerSkipBtnTimeout": "skipCreditsButtonTimeout"
-    })
+    }),
+    # Silo's recap and next-episode preview markers (decision D16): a recap follows the intro's auto-skip setting
+    # and button, a preview the credits'
+    ("recap", {
+        "marker": None,
+        "name": T(35253, 'Skip recap'),
+        "autoSkipName": T(35254, 'Skipping recap'),
+        "overrideStartOff": None,
+        "countdown": None,
+        "countdown_initial": None,
+        "skipped": False,
+        "hidden": False,
+
+        "markerAutoSkip": "autoSkipIntro",
+        "markerAutoSkipped": False,
+        "markerAutoSkipShownTimer": "_introSkipShownStarted",
+        "markerSkipBtnTimeout": "skipIntroButtonTimeout",
+    }),
+    ("preview", {
+        "marker": None,
+        "name": T(35255, 'Skip preview'),
+        "autoSkipName": T(35256, 'Skipping preview'),
+        "overrideStartOff": None,
+        "countdown": None,
+        "countdown_initial": None,
+        "skipped": False,
+        "hidden": False,
+
+        "markerAutoSkip": "autoSkipCredits",
+        "markerAutoSkipped": False,
+        "markerAutoSkipShownTimer": "_creditsSkipShownStarted",
+        "markerSkipBtnTimeout": "skipCreditsButtonTimeout"
+    }),
 ])
+
+# a dialog's marker lock is made on first use, by the player's tick or the GUI's onAction: one lock for both
+_MARKER_LOCK_GUARD = threading.Lock()
 
 
 class Marker(AttributeDict):
@@ -147,6 +183,8 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
     OSD_HIDE_ANIMATION_DURATION = 0.2
     OSD_HIDE_ACTION_THRESHOLD = 0.5
     SKIP_STEPS = {"negative": [-10000], "positive": [30000]}
+    _resetMarkersOnExit = False
+    _restartMarkerTimerOnOSD = False
 
     def __init__(self, *args, **kwargs):
         super(SeekDialog, self).__init__(*args, **kwargs)
@@ -340,7 +378,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             util.ERROR()
 
     def resetTimeout(self, fast=False):
-        self.timeout = time.time() + (fast and min(0.5, self._hideDelay) or self._hideDelay)
+        if not fast and self._hideDelay <= 0:
+            self.timeout = None
+            return
+        delay = (min(0.5, self._hideDelay) if self._hideDelay > 0 else 0.5) if fast else self._hideDelay
+        self.timeout = time.time() + delay
 
     def resetAutoSeekTimer(self, value="not_set"):
         self.autoSeekTimeout = value if value != "not_set" else time.time() + self._autoSeekDelay
@@ -360,18 +402,29 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.resetAutoSeekTimer(None)
         self.resetSkipSteps()
 
-    def resetMarkerStates(self):
-        self.setProperty('show.markerSkip', '')
-        self.setProperty('show.markerSkip_OSDOnly', '')
-        self.setProperty('marker.autoSkip', '')
-        self.setProperty('skipMarkerName', '')
+    def _getMarkerLock(self):
+        lock = getattr(self, '_markerLock', None)
+        if lock is None:
+            with _MARKER_LOCK_GUARD:
+                lock = getattr(self, '_markerLock', None)
+                if lock is None:
+                    lock = self._markerLock = threading.RLock()
+        return lock
 
-        self._introSkipShownStarted = None
-        self._introAutoSkipped = False
-        self._creditsSkipShownStarted = None
-        self._currentMarker = None
-        self._creditsAutoSkipped = False
-        self.markers = None
+    def resetMarkerStates(self):
+        with self._getMarkerLock():
+            self.setProperty('show.markerSkip', '')
+            self.setProperty('show.markerSkip_OSDOnly', '')
+            self.setProperty('marker.autoSkip', '')
+            self.setProperty('marker.countdown', '')
+            self.setProperty('skipMarkerName', '')
+
+            self._introSkipShownStarted = None
+            self._introAutoSkipped = False
+            self._creditsSkipShownStarted = None
+            self._currentMarker = None
+            self._creditsAutoSkipped = False
+            self.markers = None
         self._updateOSDSignal()
 
     @property
@@ -413,9 +466,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                         if marker.startTimeOffset > self.duration:
                             continue
 
-                        # skip intro markers that are too late
+                        # skip intro markers that are too late (counted from the start of the playing part)
+                        partStart = getattr(self.handler.player.playerObject, "startOffset", 0) * 1000
                         if (marker.type == "intro"
-                                and marker.startTimeOffset > util.addonSettings.introMarkerMaxOffset * 1000):
+                                and marker.startTimeOffset - partStart > util.addonSettings.introMarkerMaxOffset * 1000):
                             util.DEBUG_LOG("Throwing away intro marker {}, as its start time offset is bigger than the"
                                            " configured maximum", marker)
                             continue
@@ -489,7 +543,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         util.DEBUG_LOG("SeekDialog: onFirstInit")
         self.resetTimeout()
         self.setProperty('skipMarkerName', T(32495, 'Skip intro'))
-        self.bigSeekHideTimer = kodigui.PropertyTimer(self._winID, 0.5, 'hide.bigseek')
+        self.bigSeekHideTimer = kodigui.PropertyTimer(self, 0.5, 'hide.bigseek')
 
         if self.handler.playlist:
             self.handler.playlist.on('change', self.updateProperties)
@@ -565,21 +619,55 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.updateProgress()
         self.setBoolProperty("initialized", True)
 
+    def sameMarkerPart(self, meta):
+        # Continuing a multipart video uses the seek path. Only a seek within
+        # the same part may retain its marker definitions and cancelled timers.
+        start = getattr(meta, 'startOffset', None)
+        if start is None:
+            player = getattr(self.handler.player, 'playerObject', None)
+            start = getattr(player, 'startOffset', 0)
+        previous = getattr(self, '_markerPartStart', 0)
+        self._markerPartStart = start
+        return previous == start
+
     def reuseDialog(self):
         # in case of a reused handler/dialog (consecutive playback), onFirstInit and onReInit won't be called;
         # setup() will reset certain assumptions, set them here
         self.setBoolProperty("initialized", True)
+
+    def _setupHead(self, keepMarkerDef):
+        """First in setup(): the navbar's room for the subtitle button."""
+        if not self.getProperty('nav.playlist'):
+            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
+
+        if not self.getProperty('nav.prevnext'):
+            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
+
+    def _hideTitle(self):
+        return (self.player.video.type == 'episode'
+                and 'no_unwatched_episode_titles' in (self.no_spoilers or ()))
+
+    def setTitleLines(self):
+        """The title lines the OSD shows; the PM4K OSD's skin has its own."""
+
+    def _setupTail(self, duration, keepMarkerDef):
+        """Last in setup(), before the dialog is reused or updated: what depends on the video's length."""
+        self._videoBelowOneHour = duration / 3600000 < 1
+        if self._videoBelowOneHour:
+            self.timeFmtKodi = self.timeFmtKodi.replace("hh:", "")
 
     def setup(self, duration, meta, offset=0, bif_url=None, title='', title2='', chapters=None, keepMarkerDef=False,
               reused=False):
         """
         this is called by our handler and occurs earlier than onFirstInit.
         """
+        keepMarkerDef = self.sameMarkerPart(meta) and keepMarkerDef
         util.DEBUG_LOG("SeekDialog: setup, keepMarkerDef={}, offset={}", keepMarkerDef, offset)
         self._duration = duration
         self.title = title
         self.title2 = title2
         self.chapters = chapters or []
+        self._setupHead(keepMarkerDef)
         self.isDirectPlay = not meta.isTranscoded
         self.isTranscoded = not self.isDirectPlay
         self.setProperty('video.title', title)
@@ -587,10 +675,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # set spoiler-relevant properties immediately; updateProperties() only runs after the window has rendered
         # (fresh dialog) or possibly never (reused dialog without a playlist), which would briefly - or permanently -
         # leak the episode title/times with the previous or empty property state (#279)
-        self.setBoolProperty('hide.title', self.player.video.type == 'episode'
-                             and 'no_unwatched_episode_titles' in (self.no_spoilers or ()))
+        self.setBoolProperty('hide.title', self._hideTitle())
         self.setBoolProperty('no.osd.hide_info', self.no_time_no_osd_spoilers)
         self.setProperty('ep.year', (self.player.video.type == 'episode') and self.player.video.year or '')
+        self.setTitleLines()
         self.setProperty('has.playlist', self.handler.playlist and '1' or '')
         self.setProperty('shuffled', (self.handler.playlist and self.handler.playlist.isShuffled) and '1' or '')
         self.setProperty('show.buffer', (util.addonSettings.playerShowBuffer and self.isDirectPlay) and '1' or '')
@@ -600,12 +688,6 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.killTimeKeeper()
 
         self.playbackTime = 0
-
-        if not self.getProperty('nav.playlist'):
-            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
-
-        if not self.getProperty('nav.prevnext'):
-            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
 
         try:
             if self.player.video.type == 'episode':
@@ -640,13 +722,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.offset = 0
         self.idleTime = None
         self.lastSubtitleNavAction = "forward"
-        self._videoBelowOneHour = duration / 3600000 < 1
-        if self._videoBelowOneHour:
-            self.timeFmtKodi = self.timeFmtKodi.replace("hh:", "")
         self._ignoreTick = False
         self._ignoreInput = False
         self.bifURL = bif_url
         self.hasBif = bool(self.bifURL)
+        self._setupTail(duration, keepMarkerDef)
 
         if self.hasBif:
             self.baseURL = re.sub(r'/\d+\?', '/{0}?', self.bifURL)
@@ -729,32 +809,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 passThroughMain = False
                 if controlID == self.SKIP_MARKER_BUTTON_ID:
                     if action == xbmcgui.ACTION_SELECT_ITEM:
-                        if self._applyingSeek:
-                            return
-
-                        markerDef = self._currentMarker
-                        if markerDef["marker"]:
-                            marker = markerDef["marker"]
-                            final = getattr(marker, "final", False)
-
-                            if final:
-                                return self.handleFinalMarker(markerDef, immediate=False, context="MarkerSkip")
-
-                            util.DEBUG_LOG('MarkerSkip: Skipping marker'
-                                           ' {} (final: {}, to: {}, offset: {})'.format(markerDef["marker"],
-                                                                            final, marker.endTimeOffset, MARKER_END_JUMP_OFF))
-                            self.setProperty('show.markerSkip', '')
-                            self.setProperty('show.markerSkip_OSDOnly', '')
-                            markerDef["skipped"] = True
-                            self.doSeek(marker.endTimeOffset + MARKER_END_JUMP_OFF)
-                            self.hideOSD(skipMarkerFocus=True)
-
-                            if marker.type == "credits":
-                                # non-final marker
-                                setattr(self, markerDef["markerAutoSkipShownTimer"], None)
-                                self.resetAutoSeekTimer(None)
-
-                        return
+                        return self._selectCurrentMarker()
                     elif action == xbmcgui.ACTION_MOVE_DOWN:
                         self.setProperty('show.markerSkip_OSDOnly', '1')
                         self.showOSD()
@@ -767,13 +822,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                         self.setFocusId(self.BIG_SEEK_LIST_ID)
                         return
                     elif action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
-                        if self.getProperty('show.markerSkip') and not self.getProperty('show.markerSkip_OSDOnly'):
-                            self.setProperty('show.markerSkip', '')
-                            self.setProperty('show.markerSkip_OSDOnly', '1')
-                            markerDef = self._currentMarker
-                            if markerDef:
-                                markerDef["hidden"] = True
-                            self._updateOSDSignal()
+                        if self._handleSkipMarkerBack():
                             return
 
                 if controlID == self.MAIN_BUTTON_ID:
@@ -915,11 +964,13 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     # Alt-right
                     builtin.PlayerControl('tempoup')
                 elif action == xbmcgui.ACTION_NEXT_ITEM:
-                    self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
-                    self.player.trigger("action", action="next")
+                    if not self.handler.queuingNext and self.handler.hasNext():
+                        self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
+                        self.player.trigger("action", action="next")
                 elif action == xbmcgui.ACTION_PREV_ITEM:
-                    self.prepareNewPlayback(ignore_tick=True)
-                    self.player.trigger("action", action="prev")
+                    if self.handler.hasPrev():
+                        self.prepareNewPlayback(ignore_tick=True)
+                        self.player.trigger("action", action="prev")
 
                 if action in cancelActions + (xbmcgui.ACTION_SELECT_ITEM,):
                     if action in cancelActions:
@@ -935,25 +986,8 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                             self._playerNativePPIActive = False
 
                     # immediate marker timer actions
-                    if self.countingDownMarker:
-                        if controlID != self.BIG_SEEK_LIST_ID and \
-                                (util.addonSettings.skipMarkerTimerCancel
-                                 or util.addonSettings.skipMarkerTimerImmediate):
-                            if util.addonSettings.skipMarkerTimerCancel and \
-                                    action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
-                                self.displayMarkers(cancelTimer=True)
-                                return
-
-                            # skip the first second of a marker shown with countdown to avoid unexpected OK/SELECT
-                            # behaviour
-                            elif util.addonSettings.skipMarkerTimerImmediate \
-                                    and action == xbmcgui.ACTION_SELECT_ITEM and \
-                                    self._currentMarker["countdown"] is not None:
-                                    #self._currentMarker["countdown_initial"] is not None and \
-                                    #self._currentMarker["countdown"] < self._currentMarker["countdown_initial"]:
-                                self.displayMarkers(immediate=True)
-                                self.hideOSD(skipMarkerFocus=True)
-                                return
+                    if self._handleCountdownAction(action, controlID):
+                        return
 
                     if action in cancelActions:
                         if self.waitingForBuffer:
@@ -970,13 +1004,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                             return
 
                         if action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_STOP):
-                            if action != xbmcgui.ACTION_STOP and self._osdHideAnimationTimeout:
+                            isStop = action.getId() == xbmcgui.ACTION_STOP
+                            if not isStop and self._osdHideAnimationTimeout:
                                 if self._osdHideAnimationTimeout >= time.time():
                                     return
                                 else:
                                     self._osdHideAnimationTimeout = None
 
-                            if action != xbmcgui.ACTION_STOP and self.osdVisible():
+                            if not isStop and self.osdVisible():
                                 if not self.playlistDialogVisible:
                                     self.hideOSD()
                             else:
@@ -1073,11 +1108,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         elif controlID == self.SHUFFLE_BUTTON_ID:
             self.shuffleButtonClicked()
         elif controlID == self.PREV_BUTTON_ID:
-            self.prepareNewPlayback(ignore_tick=True)
-            self.player.trigger("action", action="prev")
+            if self.handler.hasPrev():
+                self.prepareNewPlayback(ignore_tick=True)
+                self.player.trigger("action", action="prev")
         elif controlID == self.NEXT_BUTTON_ID:
-            if not self.handler.queuingNext:
-                self.sendTimeline(state=self.player.STATE_STOPPED, ensureFinalTimelineEvent=True)
+            if not self.handler.queuingNext and self.handler.hasNext():
                 self.prepareNewPlayback(queuing_next=True, ignore_tick=True, ignore_input=True)
                 self.player.trigger("action", action="next")
             return
@@ -1113,6 +1148,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.handler.queuingSpecific = queuing_specific
         self.killTimeKeeper()
 
+    def cancelNewPlayback(self):
+        self._ignoreTick = False
+        self._ignoreInput = False
+        self.handler.queuingNext = False
+        self.handler.queuingSpecific = False
+        self.handler.ignoreTimelines = False
+        self.syncTimeKeeper()
+
     def doClose(self, delete=False, **kw):
         util.DEBUG_LOG("SeekDialog: Closing")
         if delete:
@@ -1123,6 +1166,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 server.off('np:streamTerminated', self.streamTerminatedCallback)
         if not self._closing:
             self._closing = True
+            util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
         if self.handler.playlist:
             self.handler.playlist.off('change', self.updateProperties)
@@ -1140,6 +1184,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.killTimeKeeper()
         finally:
             kodigui.BaseDialog.doClose(self)
+
+    def _lanConnection(self, video):
+        """The LAN connection the playback info panel judges the stream by."""
+        return plexapp.SERVERMANAGER.selectedServer.anyLANConnection
 
     def showPPIDialog(self, real_ppi=False, debug=False):
         from lib.cache import kcm
@@ -1202,7 +1250,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 elapsed += 0.5
 
             # fill attributes
-            info = VideoSessionInfo(videoSession, currentVideo, plexapp.SERVERMANAGER.selectedServer.anyLANConnection)
+            info = VideoSessionInfo(videoSession, currentVideo, self._lanConnection(currentVideo))
 
         except ServerNotOwned:
             # timeline response data fallback
@@ -1216,7 +1264,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     elapsed += 0.1
 
                 info = VideoSessionInfo(None, currentVideo,
-                                        plexapp.SERVERMANAGER.selectedServer.anyLANConnection,
+                                        self._lanConnection(currentVideo),
                                         incompleteSessionData=self.lastTimelineResponse)
             except NotFound:
                 self.setProperty('ppi.Status', 'Info not available (data not found)')
@@ -1340,8 +1388,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.skipByOffset(step, without_osd, immediate=immediate)
 
     def skipByOffset(self, offset, without_osd=False, immediate=False):
-        if self.countingDownMarker:
-            self.displayMarkers(cancelTimer=True)
+        self.cancelMarkerTimerForSeek()
 
         if offset is not None:
             if not self.seekByOffset(offset, without_osd=without_osd):
@@ -1395,6 +1442,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.resetTimeout(fast=hideFast)
             self.hasDialog = False
 
+    def currentSubtitleStream(self):
+        """The selected subtitle stream as videoSettingsHaveChanged() compares it."""
+        return self.player.video.selectedSubtitleStream(
+            deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or []))
+
     def videoSettingsHaveChanged(self):
         changed = AttributeDict(video=False, audio=False, subtitle=False, reload=False)
         if self.player.video.settings.prefOverrides != self.initialVideoSettings:
@@ -1409,7 +1461,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.initialVideoSettings = dict(self.player.video.settings.prefOverrides)
             self.initialAudioStream = self.player.video.selectedAudioStream()
 
-        sss = self.player.video.selectedSubtitleStream(deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or []))
+        sss = self.currentSubtitleStream()
         if sss != self.initialSubtitleStream:
             util.DEBUG_LOG("Subtitle changed from {} to {} (deselect: {})", self.initialSubtitleStream, sss,
                            util.getSetting("disable_subtitle_languages"))
@@ -1456,6 +1508,88 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         #     xbmc.executebuiltin('ActivateWindow(OSDVideoSettings)')
         # elif choice['key'] == 'kodi_audio':
         #     xbmc.executebuiltin('ActivateWindow(OSDAudioSettings)')
+
+    def downloadSubtitles(self):
+        """
+        Subtitles from Plex or Kodi's own search, as the subtitle_download_from setting says (or asking). Run from
+        the Subtitles picker; the PM4K OSD hides itself first, Modern (2027) stays as it is (Kodi's search window
+        hides it).
+        """
+        subs_dl_source = util.getSetting('subtitle_download_from')
+        if subs_dl_source == 'ask':
+            button = optionsdialog.show(
+                T(33693, 'Download subtitles using'),
+                T(33704, 'Using which service?'),
+                'Plex',
+                'Kodi'
+            )
+
+            subs_dl_source = button == 0 and 'plex' or 'kodi'
+
+
+        if subs_dl_source == 'plex':
+            was_playing = False
+            if self.player.playState == self.player.STATE_PLAYING:
+                was_playing = True
+                self.player.pause()
+            downloaded = self.downloadPlexSubtitles(self.player.video)
+            if downloaded:
+                self.setSubtitles(honor_forced_subtitles_override=False,
+                                  honor_deselect_subtitles=False, ref=None)
+            elif downloaded is None:
+                if util.getSetting('subtitle_download_fallback'):
+                    subs_dl_source = 'kodi'
+            if was_playing and self.player.playState == self.player.STATE_PAUSED:
+                self.player.pause()
+
+        if subs_dl_source == 'kodi':
+            if self.handler and self.handler.player and self.handler.player.playerObject \
+                    and util.getSetting('calculate_oshash'):
+                meta = self.handler.player.playerObject.metadata
+                if not meta.size:
+                    util.LOG("Can't calculate OpenSubtitles hash because we're transcoding")
+
+                else:
+                    oss_hash = util.getOpenSubtitlesHash(meta.size, meta.streamUrls[0])
+                    if oss_hash:
+                        util.DEBUG_LOG("OpenSubtitles hash: {}", oss_hash)
+                        util.setGlobalProperty("current_oshash", oss_hash, base='videoinfo.{0}')
+            else:
+                util.setGlobalProperty("current_oshash", '', base='videoinfo.{0}')
+            self.lastSubtitleNavAction = "download"
+
+            # remove the Year info from the current video info tag for better OSS search results
+            t = self.player.getVideoInfoTag()
+            changed_info_tag = False
+            item = xbmcgui.ListItem()
+            item.setPath(self.player.getPlayingFile())
+            if t:
+                year = t.getYear()
+                if year:
+                    if util.KODI_VERSION_MAJOR >= 20:
+                        vi = item.getVideoInfoTag()
+                        vi.setYear(0)
+                    else:
+                        item.setInfo("video", {"year": 0})
+                    util.DEBUG_LOG("Removing videoInfo year for subtitle search")
+                    self.player.updateInfoTag(item)
+                    changed_info_tag = year
+
+            builtin.ActivateWindow('SubtitleSearch')
+            # wait for the window to activate
+            while not xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
+                util.MONITOR.waitForAbort(0.1)
+            # wait for the window to close
+            while xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
+                util.MONITOR.waitForAbort(0.1)
+
+            if changed_info_tag:
+                if util.KODI_VERSION_MAJOR >= 20:
+                    vi = item.getVideoInfoTag()
+                    vi.setYear(changed_info_tag)
+                else:
+                    item.setInfo("video", {"year": changed_info_tag})
+                self.player.updateInfoTag(item)
 
     def subtitleButtonClicked(self):
         options = []
@@ -1528,81 +1662,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         if choice['key'] == 'download':
             self.hideOSD()
-            subs_dl_source = util.getSetting('subtitle_download_from')
-            if subs_dl_source == 'ask':
-                button = optionsdialog.show(
-                    T(33693, 'Download subtitles using'),
-                    T(33704, 'Using which service?'),
-                    'Plex',
-                    'Kodi'
-                )
-
-                subs_dl_source = button == 0 and 'plex' or 'kodi'
-
-
-            if subs_dl_source == 'plex':
-                was_playing = False
-                if self.player.playState == self.player.STATE_PLAYING:
-                    was_playing = True
-                    self.player.pause()
-                downloaded = self.downloadPlexSubtitles(self.player.video)
-                if downloaded:
-                    self.setSubtitles(honor_forced_subtitles_override=False,
-                                      honor_deselect_subtitles=False, ref=None)
-                elif downloaded is None:
-                    if util.getSetting('subtitle_download_fallback'):
-                        subs_dl_source = 'kodi'
-                if was_playing and self.player.playState == self.player.STATE_PAUSED:
-                    self.player.pause()
-
-            if subs_dl_source == 'kodi':
-                if self.handler and self.handler.player and self.handler.player.playerObject \
-                        and util.getSetting('calculate_oshash'):
-                    meta = self.handler.player.playerObject.metadata
-                    if not meta.size:
-                        util.LOG("Can't calculate OpenSubtitles hash because we're transcoding")
-
-                    else:
-                        oss_hash = util.getOpenSubtitlesHash(meta.size, meta.streamUrls[0])
-                        if oss_hash:
-                            util.DEBUG_LOG("OpenSubtitles hash: {}", oss_hash)
-                            util.setGlobalProperty("current_oshash", oss_hash, base='videoinfo.{0}')
-                else:
-                    util.setGlobalProperty("current_oshash", '', base='videoinfo.{0}')
-                self.lastSubtitleNavAction = "download"
-
-                # remove the Year info from the current video info tag for better OSS search results
-                t = self.player.getVideoInfoTag()
-                changed_info_tag = False
-                item = xbmcgui.ListItem()
-                item.setPath(self.player.getPlayingFile())
-                if t:
-                    year = t.getYear()
-                    if year:
-                        if util.KODI_VERSION_MAJOR >= 20:
-                            vi = item.getVideoInfoTag()
-                            vi.setYear(0)
-                        else:
-                            item.setInfo("video", {"year": 0})
-                        util.DEBUG_LOG("Removing videoInfo year for subtitle search")
-                        self.player.updateInfoTag(item)
-                        changed_info_tag = year
-
-                builtin.ActivateWindow('SubtitleSearch')
-                # wait for the window to activate
-                while not xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                    util.MONITOR.waitForAbort(0.1)
-                # wait for the window to close
-                while xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                    util.MONITOR.waitForAbort(0.1)
-
-                if changed_info_tag:
-                    if util.KODI_VERSION_MAJOR >= 20:
-                        vi = item.getVideoInfoTag()
-                        vi.setYear(changed_info_tag)
-                    else:
-                        item.setInfo("video", {"year": changed_info_tag})
-                    self.player.updateInfoTag(item)
+            self.downloadSubtitles()
 
         elif choice['key'] == 'delay':
             self.hideOSD()
@@ -1617,7 +1677,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         elif choice['key'] == 'enable':
             if self.player.playState == self.player.STATE_PLAYING:
                 self.hideOSD()
-            enabled = self.toggleSubtitles()
+            self.toggleSubtitles()
             self.lastSubtitleNavAction = "forward"
         elif choice['key'] == 'auto_sync':
             should_auto_sync = not sss.should_auto_sync_unforced
@@ -1706,10 +1766,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         if self.isTranscoded:
             self.doSeek(self.trueOffset(), settings_changed=True)
 
+    def _subtitlesSet(self):
+        """Run once the handler has applied a subtitle choice."""
+
     def setSubtitles(self, do_sleep=False, honor_forced_subtitles_override=False, honor_deselect_subtitles=False,
                      ref="_current_subtitle_idx"):
         self.handler.setSubtitles(do_sleep=do_sleep, honor_forced_subtitles_override=honor_forced_subtitles_override,
                                   honor_deselect_subtitles=honor_deselect_subtitles, ref=ref)
+        self._subtitlesSet()
         if self.player.video.current_subtitle_is_embedded and util.CE_NEEDS_EMBEDDED_SEEKBACK:
             # this is an embedded stream, seek back a second after setting the subtitle due to long standing kodi
             # issue: https://github.com/xbmc/xbmc/issues/21086
@@ -1763,7 +1827,9 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                         if not xbmc.getCondVisibility('Player.Paused'):
                             self.videoPausedForAudioStreamChange = True
                             self.handler.player.control('pause')
-                        self.doSeek(offset=max(self.handler.player.getTime() * 1000 - 1500, 1500))
+                        # doSeek() takes whole-title time: this file starts at startOffset in it
+                        self.doSeek(offset=self.player.playerObject.startOffset * 1000
+                                    + max(self.handler.player.getTime() * 1000 - 1500, 1500))
                     return True
 
             util.LOG("Media settings have changed and are not directly applicable, restarting video: {}", changed)
@@ -2029,8 +2095,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self._ignoreInput = settings_changed
         offset = self.selectedOffset if offset is None else offset
 
-        if self.countingDownMarker:
-            self.displayMarkers(cancelTimer=True)
+        self.cancelMarkerTimerForSeek()
 
         self.resetSkipSteps()
         self.updateProgress(offset=offset)
@@ -2071,11 +2136,15 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.selectedOffset = 1
 
         self.updateProgress(set_to_current=False, no_osd=without_osd)
+        self._showSeekStep(auto_seek)
+        return True
+
+    def _showSeekStep(self, auto_seek):
+        """What follows a seek step's progress update: the OSD shows the step, an auto seek's timer starts."""
         self.setBigSeekShift()
         if auto_seek:
             self.resetAutoSeekTimer()
         self.bigSeekHideTimer.reset()
-        return True
 
     def seekMouse(self, action, without_osd=False, preview=False):
         x = self.mouseXTrans(action.getAmount1())
@@ -2188,6 +2257,35 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 self.seekbarControl.setWidth(w)
                 self.positionControl.setWidth(w)
 
+    def _bufferWaitLoop(self, bc, waitMax, sensibleBufferPerc):
+        """Waits for the buffer to fill; returns how long it waited, in seconds."""
+        waitedFor = 0
+        # check for the buffer fill-state every 200ms
+        # this may be canceled by the usual actions;
+        # depending on who receives the cancel action, _abortBufferWait might be set by our onAction
+        # or by the busy window via the context manager
+        while not self._abortBufferWait and not bc.shouldClose and waitedFor < waitMax and \
+                (int(xbmc.getInfoLabel("Player.ProgressCache")) -
+                 int(xbmc.getInfoLabel("Player.Progress"))) < sensibleBufferPerc:
+            curBuf = int(xbmc.getInfoLabel("Player.ProgressCache")) - \
+                     int(xbmc.getInfoLabel("Player.Progress"))
+
+            bc.setMessage("Buffer: {} %".format(int(curBuf / sensibleBufferPerc * 100)))
+
+            xbmc.sleep(200)
+            waitedFor += 0.2
+
+            # report buffer state every 10 seconds
+            if int(waitedFor) > 0 and int(waitedFor) % 10 == 0:
+                util.DEBUG_LOG("SeekDialog.buffer: "
+                               "Buffer filled {}/{}".format(curBuf, sensibleBufferPerc))
+        return waitedFor
+
+    def _bufferWaitInsufficient(self, bc, wait):
+        """Waits a set time, for a buffer too small to see in Kodi's whole percentages."""
+        bc.setMessage("Buffering")
+        util.MONITOR.waitForAbort(wait)
+
     def waitForBuffer(self):
         # current filesize in bytes
         size = float(self.handler.player.video.mediaChoice.part.size)
@@ -2216,31 +2314,12 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     self.player.pause()
                     wasPlaying = True
 
-                waitedFor = 0
                 waitMax = util.addonSettings.bufferWaitMax
                 waitExceeded = False
                 self.waitingForBuffer = True
                 self.showOSD(focusButton=False)
                 with busy.BusyClosableMsgContext() as bc:
-                    # check for the buffer fill-state every 200ms
-                    # this may be canceled by the usual actions;
-                    # depending on who receives the cancel action, _abortBufferWait might be set by our onAction
-                    # or by the busy window via the context manager
-                    while not self._abortBufferWait and not bc.shouldClose and waitedFor < waitMax and \
-                            (int(xbmc.getInfoLabel("Player.ProgressCache")) -
-                             int(xbmc.getInfoLabel("Player.Progress"))) < sensibleBufferPerc:
-                        curBuf = int(xbmc.getInfoLabel("Player.ProgressCache")) - \
-                                 int(xbmc.getInfoLabel("Player.Progress"))
-
-                        bc.setMessage("Buffer: {} %".format(int(curBuf / sensibleBufferPerc * 100)))
-
-                        xbmc.sleep(200)
-                        waitedFor += 0.2
-
-                        # report buffer state every 10 seconds
-                        if int(waitedFor) > 0 and int(waitedFor) % 10 == 0:
-                            util.DEBUG_LOG("SeekDialog.buffer: "
-                                           "Buffer filled {}/{}".format(curBuf, sensibleBufferPerc))
+                    waitedFor = self._bufferWaitLoop(bc, waitMax, sensibleBufferPerc)
 
                     # buffer wait canceled via busy window
                     if bc.shouldClose:
@@ -2278,8 +2357,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 wasPlaying = True
 
             with busy.BusyClosableMsgContext() as bc:
-                bc.setMessage("Buffering")
-                util.MONITOR.waitForAbort(wait)
+                self._bufferWaitInsufficient(bc, wait)
                 self.waitingForBuffer = False
                 if self.player.playState == self.player.STATE_PAUSED and wasPlaying:
                     self.player.pause()
@@ -2398,11 +2476,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
     def killTimeKeeper(self):
         if self.timeKeeper:
             try:
-                self.timeKeeper.cancel()
-                self.timeKeeper.join()
+                self.timeKeeper.stop()
                 self.timeKeeper = None
             except:
                 util.ERROR("Couldn't stop timeKeeper")
+
+    def _idleClockHeld(self):
+        """True while a pause is the OSD's own and must not start the idle clock."""
+        return False
 
     def onTimeKeeperCallback(self, tick=True):
         """
@@ -2423,7 +2504,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     self.handler.player.stopAndWait()
                     return
 
-                if not self.idleTime and xbmc.getCondVisibility('Player.Paused'):
+                if not self.idleTime and not self._idleClockHeld() and xbmc.getCondVisibility('Player.Paused'):
                     self.idleTime = time.time()
 
         # force_tick is enabled when we're using an external player. In this case we simply count the time spent while
@@ -2452,16 +2533,20 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
     @property
     def countingDownMarker(self):
-        return self._currentMarker and \
-               self._currentMarker["countdown"] is not None and \
-               self._currentMarker["countdown"] > 0 and \
-               self.getProperty('show.markerSkip')
+        with self._getMarkerLock():
+            countdown = self._currentMarker.get("countdown") if self._currentMarker else None
+            return bool(
+                countdown is not None
+                and countdown >= 0
+                and self.getProperty('show.markerSkip')
+            )
 
     @countingDownMarker.setter
     def countingDownMarker(self, val):
-        if not val and self._currentMarker:
-            self._currentMarker["countdown"] = None
-            self.setProperty('marker.countdown', '')
+        with self._getMarkerLock():
+            if not val and self._currentMarker:
+                self._currentMarker["countdown"] = None
+                self.setProperty('marker.countdown', '')
 
     def handleFinalMarker(self, marker_def, immediate=False, context="MarkerAutoSkip"):
         # final marker is _not_ at the end of video, seek and do nothing
@@ -2472,6 +2557,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 "though, seeking and playing back", context)
             self.doSeek(target)
             return False
+
+        # the viewer (or the countdown) ends the video here, from the button's lead-in too: the credits count as reached,
+        # as the end-of-video timeline below tells Plex
+        if hasattr(self.handler, "creditMarkerHit"):
+            self.handler.creditMarkerHit = "final"
 
         # tell plex we've arrived at the end of the video
         self.sendTimeline(state=self.player.STATE_STOPPED, t=self.duration - 1000)
@@ -2508,174 +2598,317 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             # kill previous timeline data
             plexapp.util.APP.nowplayingmanager.reset()
 
+    def _selectCurrentMarker(self):
+        if self._applyingSeek:
+            return
+        with self._getMarkerLock():
+            markerDef = self._currentMarker
+            marker = markerDef.get("marker") if markerDef else None
+            if not marker:
+                return
+            final = getattr(marker, "final", False)
+            if self.countingDownMarker:
+                self.countingDownMarker = False
+                markerDef["markerAutoSkipped"] = True
+            if not final:
+                self.setProperty('show.markerSkip', '')
+                self.setProperty('show.markerSkip_OSDOnly', '')
+                markerDef["skipped"] = True
+        if final:
+            return self.handleFinalMarker(markerDef, immediate=False, context="MarkerSkip")
+        util.DEBUG_LOG('MarkerSkip: Skipping marker'
+                       ' {} (final: {}, to: {}, offset: {})'.format(marker, final, marker.endTimeOffset,
+                                                                    MARKER_END_JUMP_OFF))
+        self.doSeek(marker.endTimeOffset + MARKER_END_JUMP_OFF)
+        self.hideOSD(skipMarkerFocus=True)
+        if marker.type == "credits":
+            # non-final marker
+            setattr(self, markerDef["markerAutoSkipShownTimer"], None)
+            self.resetAutoSeekTimer(None)
+
+    def _handleSkipMarkerBack(self):
+        with self._getMarkerLock():
+            counting = self.countingDownMarker
+            # checked and cancelled under one hold: a tick between the two may put another marker's countdown on show
+            cancelled = counting and util.addonSettings.skipMarkerTimerCancel
+            if cancelled:
+                self.displayMarkers(cancelTimer=True)
+        if counting:
+            if cancelled:
+                if not self.osdVisible():
+                    self.setFocusId(self.NO_OSD_BUTTON_ID)
+                return True
+            return False
+        if self.getProperty('show.markerSkip') and not self.getProperty('show.markerSkip_OSDOnly'):
+            with self._getMarkerLock():
+                self.setProperty('show.markerSkip', '')
+                self.setProperty('show.markerSkip_OSDOnly', '1')
+                markerDef = self._currentMarker
+                if markerDef:
+                    markerDef["hidden"] = True
+            self._updateOSDSignal()
+            return True
+        return False
+
+    def _handleCountdownAction(self, action, controlID):
+        if controlID == self.BIG_SEEK_LIST_ID:
+            return False
+        if not (util.addonSettings.skipMarkerTimerCancel or util.addonSettings.skipMarkerTimerImmediate):
+            return False
+        with self._getMarkerLock():
+            if not self.countingDownMarker:
+                return False
+            if util.addonSettings.skipMarkerTimerCancel and \
+                    action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
+                should_cancel = True
+                should_immediate = False
+            elif (util.addonSettings.skipMarkerTimerImmediate
+                  and action == xbmcgui.ACTION_SELECT_ITEM
+                  and self._currentMarker is not None
+                  and self._currentMarker.get("countdown") is not None):
+                should_cancel = False
+                should_immediate = True
+            else:
+                return False
+            if should_cancel:
+                # under the lock that checked the countdown: a tick may put another marker's on show after it
+                self.displayMarkers(cancelTimer=True)
+                return True
+        if should_immediate:
+            self.displayMarkers(immediate=True)
+            self.hideOSD(skipMarkerFocus=True)
+            return True
+        return False
+
+    def cancelMarkerTimerForSeek(self):
+        """A seek is being applied: the playhead's marker's countdown is cancelled, no auto-skip. One the seek preview
+        shows (another marker's, or none at the playhead) is just cleared: the marker the seek lands in still auto-skips."""
+        with self._getMarkerLock():
+            if not self.countingDownMarker:
+                return
+            owner = self._currentMarker
+            if owner is self.getCurrentMarkerDef():
+                self.displayMarkers(cancelTimer=True)
+                return
+            self.countingDownMarker = False
+            setattr(self, owner["markerAutoSkipShownTimer"], None)
+            self.setProperty('show.markerSkip', '')
+            self.setProperty('show.markerSkip_OSDOnly', '')
+            self.setProperty('marker.countdown', '')
+            self._currentMarker = None
+        self._updateOSDSignal()
+
     def displayMarkers(self, cancelTimer=False, immediate=False, onlyReturnIntroMD=False, setSkipped=False,
                        offset=None, setMarkersSkipped=False):
 
         if setMarkersSkipped:
-            cnt = 0
-            for markerDef in self.markers:
-                if markerDef["marker"].startTimeOffset < offset:
-                    markerDef["markerAutoSkipped"] = True
-                    cnt += 1
+            with self._getMarkerLock():
+                cnt = 0
+                for markerDef in self.markers:
+                    if markerDef["marker"].startTimeOffset < offset:
+                        markerDef["markerAutoSkipped"] = True
+                        cnt += 1
+                total = len(self.markers)
             util.DEBUG_LOG("Markers: Skipping {}/{} markers that are before offset {}", cnt,
-                           len(self.markers), offset)
+                           total, offset)
             return
 
-        # intro/credits marker display logic
-        markerDef = self.getCurrentMarkerDef(offset=offset)
+        autoSkipMarkerDef = None
+        shouldFocusMarker = False
+        updateSignal = False
+        cancelled = False
 
-        if not markerDef:
-            # no marker to display, hide it
-            self.setProperty('show.markerSkip', '')
-            self.setProperty('show.markerSkip_OSDOnly', '')
-            if not onlyReturnIntroMD:
-                self._updateOSDSignal()
+        with self._getMarkerLock():
+            # read with the markers: a cancel or tick waiting on the lock may change them
+            playState = self.player.playState
+            osdVisible = self.osdVisible()
 
-            # this might be counter intuitive, but self._currentMarker is a reference to a dict
-            if self._currentMarker:
-                self._currentMarker["countdown"] = None
-                setattr(self, self._currentMarker["markerAutoSkipShownTimer"], None)
-            self._currentMarker = None
-            return False
+            # Button visibility includes a lead-in and may be disabled altogether.
+            # Only the actual playhead can advance the watched threshold.
+            if (offset is None and not self._seeking and not onlyReturnIntroMD
+                    and self.markers and hasattr(self.handler, "creditMarkerHit")):
+                offset = self.trueOffset()
+                for entry in self.markers:
+                    marker = entry["marker"]
+                    if entry["marker_type"] == "credits" and marker.startTimeOffset <= offset:
+                        if getattr(marker, "final", False):
+                            self.handler.creditMarkerHit = "final"
+                        elif not self.handler.creditMarkerHit:
+                            self.handler.creditMarkerHit = "first"
 
-        # getCurrentMarkerDef might have overridden the startTimeOffset, use that
-        startTimeOff = markerDef["overrideStartOff"] if markerDef["overrideStartOff"] is not None else \
-            markerDef["marker"].startTimeOffset
+            markerDef = self.getCurrentMarkerDef(offset=offset)
 
-        markerAutoSkip = getattr(self, markerDef["markerAutoSkip"])
-
-        # don't skip the credits marker on the last available episode
-        if markerDef["marker_type"] == "credits" and self.bingeMode and self.handler.playlist and \
-                not self.handler.playlist.hasNext():
-            markerAutoSkip = False
-
-        # hint handler
-        if markerDef["marker_type"] == "credits":
-            if not self.handler.creditMarkerHit:
-                self.handler.creditMarkerHit = "first"
-            else:
-                if getattr(markerDef["marker"], "final", False):
-                    self.handler.creditMarkerHit = "final"
-
-        markerAutoSkipped = markerDef["markerAutoSkipped"]
-
-        sTOffWThres = startTimeOff + util.addonSettings.autoSkipOffset * 1000
-
-        # we just want to return an early marker if we want to autoSkip it, so we can tell the handler to seekOnStart
-        if onlyReturnIntroMD and markerDef["marker_type"] == "intro" and markerAutoSkip:
-            if startTimeOff <= 2000 and not markerDef["markerAutoSkipped"]:
-                if setSkipped:
-                    markerDef["markerAutoSkipped"] = True
-                return markerDef["marker"].endTimeOffset + MARKER_END_JUMP_OFF
-            return False
-
-        if cancelTimer and self.countingDownMarker:
-            self.countingDownMarker = False
-            markerDef["markerAutoSkipped"] = True
-            markerDef["hidden"] = True
-            setattr(self, markerDef["markerAutoSkipShownTimer"], None)
-            self.setProperty('show.markerSkip', '')
-            if not onlyReturnIntroMD:
-                self._updateOSDSignal()
-            return False
-
-        autoSkippingNow = markerDef \
-            and markerAutoSkip \
-            and not markerAutoSkipped \
-            and not self._navigatedViaMarkerOrChapter \
-            and (markerDef["countdown"] == 0 or startTimeOff == 0 or immediate)
-        # and (startTimeOff == 0 or sTOffWThres <= self.offset) \
-
-        # auto skip marker
-        # delay marker autoskip by autoSkipOffset to avoid cutting off content at the expense of being
-        # slightly too late
-        if autoSkippingNow:
-            markerDef["markerAutoSkipped"] = True
-            setattr(self, markerDef["markerAutoSkipShownTimer"], None)
-            self.setProperty('show.markerSkip', '')
-            self.setProperty('show.markerSkip_OSDOnly', '')
-            if not onlyReturnIntroMD:
-                self._updateOSDSignal()
-            self.resetAutoSeekTimer(None)
-            self.countingDownMarker = False
-
-            if getattr(markerDef["marker"], "final", False):
-                return self.handleFinalMarker(markerDef, immediate=immediate)
-
-            util.DEBUG_LOG('MarkerAutoSkip: Skipping marker {}', markerDef["marker"])
-            self.doSeek(markerDef["marker"].endTimeOffset + MARKER_END_JUMP_OFF)
-            return True
-
-        # got a marker, display logic
-        # hide marker into OSD after a timeout
-        # fixme: "markerAutoSkipShownTimer" should be "markerSkipShownTimer"
-        timer = getattr(self, markerDef["markerAutoSkipShownTimer"])
-
-        if timer is None or self.player.playState == self.player.STATE_PAUSED:
-            setattr(self, markerDef["markerAutoSkipShownTimer"], time.time())
-
-        else:
-            # if we've not already OSD-hidden the marker manually, check its timeout
-            if not self.getProperty('show.markerSkip_OSDOnly'):
-                if timer + getattr(self, markerDef["markerSkipBtnTimeout"]) <= time.time():
-                    self.setProperty('show.markerSkip_OSDOnly', '1')
-                    markerDef["hidden"] = True
-                else:
-                    self.setProperty('show.markerSkip_OSDOnly', '')
-
-        # no marker auto skip and not yet skipped or not yet auto skipped, normal display
-        if (markerAutoSkip and not markerAutoSkipped) or (not markerAutoSkip and not markerDef["skipped"]):
-            self.setProperty('show.markerSkip', '1')
-            if not markerDef["hidden"]:
+            if cancelTimer:
+                # the countdown on show (_currentMarker) is cancelled, which may be one the timeline previews,
+                # not the playhead's marker
+                owner = self._currentMarker
+                if owner and self.countingDownMarker:
+                    self.countingDownMarker = False
+                    owner["markerAutoSkipped"] = True
+                    owner["hidden"] = True
+                    setattr(self, owner["markerAutoSkipShownTimer"], None)
+                    self.setProperty('show.markerSkip', '')
+                    updateSignal = not onlyReturnIntroMD
+                cancelled = True
+            elif not markerDef:
+                # no marker to display, hide it
+                self.setProperty('show.markerSkip', '')
                 self.setProperty('show.markerSkip_OSDOnly', '')
-        # marker auto skip and already skipped, or no autoskip and manually skipped - hide in OSD
-        else:
-            self.setProperty('show.markerSkip_OSDOnly', '1')
+                self.setProperty('marker.countdown', '')
+                updateSignal = not onlyReturnIntroMD
 
-        # set marker name, count down
-        if markerAutoSkip and not markerAutoSkipped:
-            isNew = False
-            if markerDef["countdown"] is None:
-                # reset countdown on new marker
-                if not self._currentMarker or self._currentMarker != markerDef or markerDef["countdown"] is None:
+                # this might be counter intuitive, but self._currentMarker is a reference to a dict
+                if self._currentMarker:
+                    self._currentMarker["countdown"] = None
+                    setattr(self, self._currentMarker["markerAutoSkipShownTimer"], None)
+                self._currentMarker = None
+
+                if self._resetMarkersOnExit:
+                    # Out of every marker's window: each starts afresh next time, shown on its own again, whether its
+                    # button timed out, was dismissed (Back) or was used. Not markerAutoSkipped: seeking back into a
+                    # marker that's been auto-skipped (or was before a resume point) mustn't auto-skip it again.
+                    for md in self.markers or ():
+                        md["hidden"] = False
+                        md["skipped"] = False
+            else:
+                # getCurrentMarkerDef might have overridden the startTimeOffset, use that
+                startTimeOff = markerDef["overrideStartOff"] if markerDef["overrideStartOff"] is not None else \
+                    markerDef["marker"].startTimeOffset
+
+                markerAutoSkip = getattr(self, markerDef["markerAutoSkip"])
+
+                # don't skip the credits marker on the last available episode
+                if markerDef["marker_type"] == "credits" and self.bingeMode and self.handler.playlist and \
+                        not self.handler.playlist.hasNext():
+                    markerAutoSkip = False
+
+                markerAutoSkipped = markerDef["markerAutoSkipped"]
+
+                sTOffWThres = startTimeOff + util.addonSettings.autoSkipOffset * 1000
+
+                # we just want to return an early marker if we want to autoSkip it, so we can tell the handler to seekOnStart
+                if onlyReturnIntroMD and markerDef["marker_type"] == "intro" and markerAutoSkip:
+                    if startTimeOff <= 2000 and not markerDef["markerAutoSkipped"]:
+                        if setSkipped:
+                            markerDef["markerAutoSkipped"] = True
+                        return markerDef["marker"].endTimeOffset + MARKER_END_JUMP_OFF
+                    return False
+                if onlyReturnIntroMD:
+                    # only that question (seekOnStart): no other marker's display or skip
+                    return False
+
+                isNew = False
+                if markerAutoSkip and not markerAutoSkipped and markerDef["countdown"] is None:
+                    # a new marker's countdown, before the check below: one due already (0) skips on this tick
                     # fixme: round might not be right here, but who cares
                     to = self.trueOffset()
-                    # set the countdown to either the auto skip offset, or, if we're already "inside" the marker time
-                    # area through seeking, at max the difference between the current offset and the end of the
-                    # video
+                    # set the countdown to either the auto skip offset, or, if we're already "inside" the marker
+                    # time area through seeking, at max the difference between the current offset and the end of
+                    # the video
                     markerDef["countdown"] = int(
                         max(
                             round((sTOffWThres - to) / 1000.0) + 1,
-                            min(util.addonSettings.autoSkipOffset, int((self.duration - to) / 1000.0))
+                            0, min(util.addonSettings.autoSkipOffset, int((self.duration - to) / 1000.0))
                         )
                     )
                     isNew = True
 
-            if self.player.playState == self.player.STATE_PLAYING and not self.osdVisible():
-                markerDef["countdown"] -= 1
-            if isNew:
-                markerDef["countdown_initial"] = markerDef["countdown"]
+                # never on its own while paused or choosing a seek (displayMarkers() runs then too)
+                autoSkippingNow = markerDef \
+                    and markerAutoSkip \
+                    and not markerAutoSkipped \
+                    and not self._navigatedViaMarkerOrChapter \
+                    and (immediate or (not self._seeking and playState == self.player.STATE_PLAYING)) \
+                    and (markerDef["countdown"] == 0 or startTimeOff == 0 or immediate)
+                # and (startTimeOff == 0 or sTOffWThres <= self.offset) \
 
-            self.setProperty('marker.countdown', '1')
+                # auto skip marker
+                # delay marker autoskip by autoSkipOffset to avoid cutting off content at the expense of being
+                # slightly too late
+                if autoSkippingNow:
+                    markerDef["markerAutoSkipped"] = True
+                    setattr(self, markerDef["markerAutoSkipShownTimer"], None)
+                    self.setProperty('show.markerSkip', '')
+                    self.setProperty('show.markerSkip_OSDOnly', '')
+                    self.countingDownMarker = False
+                    markerDef["countdown"] = None
+                    autoSkipMarkerDef = markerDef
+                    updateSignal = not onlyReturnIntroMD
+                else:
+                    # got a marker, display logic
+                    # hide marker into OSD after a timeout
+                    # fixme: "markerAutoSkipShownTimer" should be "markerSkipShownTimer"
+                    timer = getattr(self, markerDef["markerAutoSkipShownTimer"])
 
-            if markerDef["countdown"] > 0:
-                markerName = "{} ({})".format(markerDef["autoSkipName"], markerDef["countdown"])
-            else:
-                markerName = "  {}   ".format(markerDef["autoSkipName"])
-        else:
-            markerName = markerDef["name"]
-        self.setProperty('skipMarkerName', markerName)
+                    if timer is None or playState == self.player.STATE_PAUSED \
+                            or (self._restartMarkerTimerOnOSD and osdVisible):
+                        setattr(self, markerDef["markerAutoSkipShownTimer"], time.time())
 
-        # store current marker
-        self._currentMarker = markerDef
+                    else:
+                        # if we've not already OSD-hidden the marker manually, check its timeout
+                        if not self.getProperty('show.markerSkip_OSDOnly'):
+                            if timer + getattr(self, markerDef["markerSkipBtnTimeout"]) <= time.time():
+                                self.setProperty('show.markerSkip_OSDOnly', '1')
+                                markerDef["hidden"] = True
+                            else:
+                                self.setProperty('show.markerSkip_OSDOnly', '')
 
-        # focus marker if OSD is hidden, last focus wasn't the marker button and we're not auto skipping this marker
-        if not self.osdVisible() and self.lastFocusID != self.SKIP_MARKER_BUTTON_ID and \
-                not self.getProperty('show.markerSkip_OSDOnly') and self.getProperty('show.markerSkip') \
-                and not markerAutoSkip:
+                    # no marker auto skip and not yet skipped or not yet auto skipped, normal display
+                    if (markerAutoSkip and not markerAutoSkipped) or (not markerAutoSkip and not markerDef["skipped"]):
+                        self.setProperty('show.markerSkip', '1')
+                        if not markerDef["hidden"]:
+                            self.setProperty('show.markerSkip_OSDOnly', '')
+                    # marker auto skip and already skipped, or no autoskip and manually skipped - hide in OSD
+                    else:
+                        self.setProperty('show.markerSkip_OSDOnly', '1')
+
+                    # set marker name, count down
+                    if markerAutoSkip and not markerAutoSkipped:
+                        # a second of playback per tick - not while seeking, which calls this per step too (seekByOffset())
+                        if playState == self.player.STATE_PLAYING and not osdVisible and not self._seeking:
+                            markerDef["countdown"] = max(0, markerDef["countdown"] - 1)
+                        if isNew:
+                            markerDef["countdown_initial"] = markerDef["countdown"]
+
+                        self.setProperty('marker.countdown', '1')
+
+                        if markerDef["countdown"] > 0:
+                            markerName = "{} ({})".format(markerDef["autoSkipName"], markerDef["countdown"])
+                        else:
+                            markerName = "  {}   ".format(markerDef["autoSkipName"])
+                    else:
+                        markerName = markerDef["name"]
+                    self.setProperty('skipMarkerName', markerName)
+
+                    # store current marker
+                    self._currentMarker = markerDef
+
+                    # focus marker if OSD is hidden, last focus wasn't the marker button and we're not auto skipping this marker -
+                    # nor seeking: OK applies the seek then, and would skip instead (it takes focus once the seek's landed)
+                    if not osdVisible and not self._seeking and self.lastFocusID != self.SKIP_MARKER_BUTTON_ID and \
+                            not self.getProperty('show.markerSkip_OSDOnly') and self.getProperty('show.markerSkip') \
+                            and not markerAutoSkip:
+                        shouldFocusMarker = True
+                    updateSignal = not onlyReturnIntroMD
+
+        if autoSkipMarkerDef is not None:
+            if updateSignal:
+                self._updateOSDSignal()
+            self.resetAutoSeekTimer(None)
+
+            if getattr(autoSkipMarkerDef["marker"], "final", False):
+                return self.handleFinalMarker(autoSkipMarkerDef, immediate=immediate)
+
+            util.DEBUG_LOG('MarkerAutoSkip: Skipping marker {}', autoSkipMarkerDef["marker"])
+            self.doSeek(autoSkipMarkerDef["marker"].endTimeOffset + MARKER_END_JUMP_OFF)
+            return True
+
+        if shouldFocusMarker:
             self.setFocusId(self.SKIP_MARKER_BUTTON_ID)
-        if not onlyReturnIntroMD:
+        if updateSignal:
             self._updateOSDSignal()
+        if not markerDef or cancelled:
+            return False
 
     def tick(self, offset=None, waitForBuffer=False):
         """
@@ -2736,7 +2969,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 t = time.time()
                 # with a customizable OSD hide timeout, OSD hide timeout might happen before autoSeekTimeout;
                 # in case we're still waiting for a seek, postpone OSD hiding
-                if t > self.timeout and (not self.autoSeekTimeout or self.autoSeekTimeout < self.timeout < t):
+                if self.timeout is not None and t > self.timeout and (not self.autoSeekTimeout or self.autoSeekTimeout < self.timeout < t):
                     xbmc.executebuiltin('Dialog.Close(videoosd,true)')
                     xbmc.executebuiltin('Dialog.Close(seekbar,true)')
                     if not xbmc.getCondVisibility('Window.IsActive(videoosd) | Player.Rewinding | Player.Forwarding'):
@@ -2797,7 +3030,9 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # Native label reads may yield while the dialog is being retired.
         if self._closing:
             return
-        active = self.getBoolProperty('show.OSD') or (self._standaloneMarkerVisible() and needsMarker)
+        osd_open = self.getBoolProperty('show.OSD')
+        active = osd_open or (self._standaloneMarkerVisible() and needsMarker)
+        util.setGlobalProperty('show_osd', '1' if osd_open else '')
         util.setGlobalProperty('osd_active', '1' if active else '')
 
     def showOSD(self, focusButton=True):
@@ -2815,22 +3050,26 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.setProperty('show.OSD', '')
         if closing:
             self._closing = True
+            util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
             return
 
         self.setFocusId(self.NO_OSD_BUTTON_ID)
         if not skipMarkerFocus and not self.getProperty('show.markerSkip_OSDOnly') \
-                and self.getProperty('show.markerSkip'):
+                and self.getProperty('show.markerSkip') and not self.countingDownMarker:
             self.setFocusId(self.SKIP_MARKER_BUTTON_ID)
 
         self.resetSeeking()
         self._osdHideAnimationTimeout = time.time() + self.OSD_HIDE_ANIMATION_DURATION
 
+        self._closePlaylistDialog()
+        self._updateOSDSignal()
+
+    def _closePlaylistDialog(self):
         if self.playlistDialog:
             self.playlistDialog.doClose()
             self.playlistDialogVisible = False
             self.playlistDialog = None
-        self._updateOSDSignal()
 
 
 class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
@@ -2855,6 +3094,8 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
         self.playlist = self.handler.playlist
 
     def onFirstInit(self):
+        if kodigui.themeShipsTemplates():
+            menu_colors.apply_palette(self, neutral=True)
         self.handler.player.on('playlist.changed', self.playQueueCallback)
         self.handler.player.on('session.ended', self.sessionEnded)
         self.playlistListControl = kodigui.ManagedControlList(self, self.PLAYLIST_LIST_ID, 6)
@@ -2919,14 +3160,20 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
                     title = T(33008, '')
                 thumbnail_opts = self.getThumbnailOpts(episode, hide_spoilers=hide_spoilers)
 
+        blur = thumbnail_opts.get('blur') or 0
+        deferred = []
+        thumb = self.episodeThumbURL(
+            episode, *self.LI_AR16X9_THUMB_DIM, blur=blur,
+            on_blurred=(lambda path, d=deferred: d[0].setThumbnailImage(path) if d and not getattr(self, '_closing', False) else None) if blur else None,
+        )
         mli = kodigui.ManagedListItem(title, label2,
-                                      thumbnailImage=episode.thumb.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM,
-                                                                                        **thumbnail_opts),
+                                      thumbnailImage=thumb,
                                       data_source=episode)
+        deferred.append(mli)
         mli.setProperty('track.duration', util.durationToShortText(episode.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('unwatched', not episode.isWatched and '1' or '')
-        mli.setProperty('watched', episode.isFullyWatched and '1' or '')
+        mli.setProperty('watched', episode.isPlayed and '1' or '')
         return mli
 
     def createMovieListItem(self, movie):
@@ -2936,7 +3183,7 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
         mli.setProperty('track.duration', util.durationToShortText(movie.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('unwatched', not movie.isWatched and '1' or '')
-        mli.setProperty('watched', movie.isFullyWatched and '1' or '')
+        mli.setProperty('watched', movie.isPlayed and '1' or '')
         return mli
 
     def playQueueCallback(self, **kwargs):

@@ -37,12 +37,16 @@ class PlexSubtitleDownloadMixin(object):
         return language, lang_code_parse, lang_code
 
 
-    def downloadPlexSubtitles(self, video, non_playback=False):
+    def downloadPlexSubtitles(self, video, non_playback=False, anchor=None):
         """
 
         @param video:
         @return: False if user backed out, None if no subtitles found, or the downloaded subtitle stream
         """
+        if getattr(getattr(video, 'server', None), 'platform', None) == 'jellyfin' \
+                and not video.server.supportsFeature('subtitleSearch'):
+            return None
+
         language, lang_code_parse, lang_code = PlexSubtitleDownloadMixin.get_subtitle_language_tuple()
 
 
@@ -73,7 +77,8 @@ class PlexSubtitleDownloadMixin(object):
                         subtitle_score=sub.score,
                         subtitle_info=info), sub.title)))
                 choice = showOptionsDialog(T(33700, "Download subtitles: {}").format(ensure_str(language.name)),
-                                                              options, trim=False, non_playback=non_playback)
+                                                              options, trim=False, non_playback=non_playback,
+                                                              anchor=anchor)
                 if choice is None:
                     return False
 
