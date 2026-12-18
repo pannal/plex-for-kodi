@@ -94,7 +94,7 @@ def render_templates(theme=None, templates=None, force=False):
     if curThemeVer != THEME_VERSION or (force or
                                        lastSeenRes != DISPLAY_RESOLUTION or
                                        addonSettings.alwaysCompileTemplates or
-                                       len(fast_glob(os.path.join(engine.template_dir, "script-plex-*.xml.tpl"))) !=
+                                       len(engine.templates_for(theme)) !=
                                        len(fast_glob(os.path.join(engine.target_dir, "script-plex-*.xml")))):
         setSetting('theme_version', THEME_VERSION)
         setSetting('last_resolution', "x".join(list(map(str, DISPLAY_RESOLUTION))))
