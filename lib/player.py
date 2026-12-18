@@ -1,3 +1,4 @@
+# coding=utf-8
 from __future__ import absolute_import
 import base64
 import json
@@ -14,6 +15,7 @@ from kodi_six import xbmcgui
 from iso639 import languages
 from . import backgroundthread
 from . import kodijsonrpc
+from .external_subtitle import ExternalSubtitleSelection
 from . import p3i_detector
 from . import colors
 from .windows import seekdialog, windowutils, blackoutdialog
@@ -21,6 +23,7 @@ from . import util
 from . import seamless_branching
 from .language_util import getNativeLanguages, resolveLanguage
 from plexnet import plexplayer
+from plexnet import playqueue
 from plexnet import plexapp
 from plexnet import plexstream as plexstreamModule
 from plexnet import signalsmixin
@@ -347,6 +350,15 @@ class BasePlayerHandler(object):
         return
 
 
+def seekDialogClass():
+    """The video player's OSD: Plex Uno's under the Modern (2027) theme (seekdialog_modern2027.Modern2027SeekDialog), PM4K's otherwise."""
+    from .windows import kodigui
+    if kodigui.themeShipsTemplates():
+        from .windows import seekdialog_modern2027
+        return seekdialog_modern2027.Modern2027SeekDialog
+    return seekdialog.SeekDialog
+
+
 class SeekPlayerHandler(BasePlayerHandler):
     NO_SEEK = 0
     SEEK_IN_PROGRESS = 2
@@ -398,6 +410,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.blackoutDialog = None
         self.blackoutShown = False
         self._blackoutLock = threading.Lock()
+        self._subtitleLock = threading.RLock()
         self.skipFixForNextSeek = False
         self.reportedSeekPlayerTime = None
         self.pausedForSeek = False
@@ -408,6 +421,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.reset()
 
     def reset(self):
+        self._pendingExternalSubtitle = None
         finishVideoStartup(self._videoStartup)
         with self._blackoutLock:
             if self.blackoutDialog:
@@ -450,6 +464,7 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def setup(self, duration, meta, offset, bif_url, title='', title2='', seeking=NO_SEEK, chapters=None,
               is_mapped=False):
+        self._pendingExternalSubtitle = None
         # Reset only cancels under the startup lock; native dismissal belongs
         # here, before capturing the next playback's volume and dialog.
         self._dismiss_blackout()
@@ -481,7 +496,7 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def getDialog(self, setup=False):
         if not self.dialog:
-            self.dialog = seekdialog.SeekDialog.create(show=False, handler=self)
+            self.dialog = seekDialogClass().create(show=False, handler=self)
 
         return self.dialog
 
@@ -550,11 +565,26 @@ class SeekPlayerHandler(BasePlayerHandler):
     def skipMarkersBefore(self, offset):
         return self.getDialog().displayMarkers(setMarkersSkipped=True, offset=offset)
 
+    def hasNext(self):
+        if self.terminated or not self.playlist:
+            return False
+        if callable(getattr(type(self.playlist), 'getNext', None)):
+            return bool(self.playlist.isRepeatOne or self.playlist.getNext())
+        return bool(self.playlist.hasNext())
+
+    def hasPrev(self):
+        if self.terminated or not self.playlist:
+            return False
+        if callable(getattr(type(self.playlist), 'getPrev', None)):
+            return bool(self.playlist.isRepeatOne or self.playlist.getPrev())
+        return bool(self.playlist.hasPrev())
+
     def next(self, on_end=False):
         # Server killed the stream — don't auto-advance into the next item.
         if self.terminated:
             return False
 
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         hasNext = False
         if self.playlist:
             hasNext = bool(next(self.playlist))
@@ -582,29 +612,41 @@ class SeekPlayerHandler(BasePlayerHandler):
         if hasNext:
             self.seeking = self.SEEK_PLAYLIST
 
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
-
-        return True
+        return self.playQueued(restore, seeking)
 
     def prev(self):
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         if not self.playlist or not self.playlist.prev():
             return False
 
         self.triggerProgressEvent()
         self.seeking = self.SEEK_PLAYLIST
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
-
-        return True
+        return self.playQueued(restore, seeking)
 
     def playAt(self, pos):
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         if not self.playlist or not self.playlist.setCurrent(pos):
             return False
 
         self.triggerProgressEvent()
         self.seeking = self.SEEK_PLAYLIST
         self.dialog.prepareNewPlayback(queuing_specific=True, ignore_tick=True, ignore_input=True)
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
+        if not self.playQueued(restore, seeking):
+            self.dialog.cancelNewPlayback()
+            return False
+        return True
 
+    def playQueued(self, restore, seeking):
+        """Play the playlist's new current item. Back on a TV queue's version picker (version_tv.prepare() raises
+        DecisionFailure) keeps the playing item: the playlist returns to it (restore) and the advance is declined."""
+        try:
+            self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
+        except plexplayer.DecisionFailure:
+            util.DEBUG_LOG('SeekHandler: version choice cancelled, staying on the playing item')
+            if restore is not None:
+                self.playlist.setCurrent(restore)
+            self.seeking = seeking
+            return False
         return True
 
     def onSeekAborted(self):
@@ -645,13 +687,19 @@ class SeekPlayerHandler(BasePlayerHandler):
             util.DEBUG_LOG('New absolute player offset: {0}', self.offset)
 
             if self.player.playerObject.offsetIsValid(offset / 1000) and not self.player.isExternal:
-                if self.seekAbsolute(offset, skip_alt_seek_fix=skip_alt_seek_fix):
+                local_offset = offset - getattr(self.player.playerObject, 'startOffset', 0) * 1000
+                if self.seekAbsolute(local_offset, skip_alt_seek_fix=skip_alt_seek_fix):
                     return
 
         self.seeking = self.SEEK_IN_PROGRESS
 
         if self.player.playState == self.player.STATE_PAUSED:
-            self.player.pauseAfterPlaybackStarted = True
+            if self.unPauseAfterSeek:
+                # paused only for this seek (the Modern (2027) theme's OSD, seekdialog_modern2027.Modern2027SeekDialog.doSeek()): the
+                # restarted playback plays
+                self.unPauseAfterSeek = False
+            else:
+                self.player.pauseAfterPlaybackStarted = True
 
         util.DEBUG_LOG('New player offset: {0}, state: {1}', self.offset, self.player.playState)
         self.player._playVideo(offset, seeking=self.seeking, force_update=settings_changed)
@@ -1037,6 +1085,8 @@ class SeekPlayerHandler(BasePlayerHandler):
         # self.hideOSD()
 
     def getVideoPlayedFac(self, ref=None):
+        if not self.duration or self.duration <= 0:
+            return 0.0
         return (ref if ref is not None else self.trueTime * 1000) / float(self.duration)
 
     @property
@@ -1075,7 +1125,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         elif playedAtBH == 1 and self.creditMarkerHit == "final":
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to final credits marker")
             return True
-        elif playedAtBH == 2 and self.creditMarkerHit == "first":
+        elif playedAtBH == 2 and self.creditMarkerHit in ("first", "final"):
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to first credits marker")
             return True
         elif playedAtBH == 3 and (watchedByPerc or self.creditMarkerHit):
@@ -1095,6 +1145,9 @@ class SeekPlayerHandler(BasePlayerHandler):
         if rk not in self._progressHld:
             # progress already consumed
             return
+        if not self._progressHld[rk] and not self.trueTime:
+            # A duration from metadata alone does not prove that playback began.
+            return
 
         gprk = None
         prk = None
@@ -1106,6 +1159,8 @@ class SeekPlayerHandler(BasePlayerHandler):
             ref=self._progressHld[rk] if self._progressHld[rk] > self.trueTime * 1000 else None)
         if vw:
             self._progressHld[rk] = True
+        from lib import version_progress
+        version_progress.record(self.player.video, vw or self._progressHld[rk])
         self.player.trigger('video.progress', data=(gprk, prk, rk, vw or self._progressHld[rk]))
 
     def getProgressForItem(self, rk, default=0):
@@ -1116,6 +1171,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         if (self.seeking not in (self.SEEK_IN_PROGRESS, self.SEEK_REWIND, self.SEEK_PLAYLIST)
                 or self.stoppedManually or self.endedManually):
             self._dismiss_blackout(startup=startup)
@@ -1138,6 +1194,7 @@ class SeekPlayerHandler(BasePlayerHandler):
             if self.queuingNext:
                 if self.next(on_end=not self.skipPostPlay):
                     return
+                self.queuingNext = False
 
         if self.seeking not in (self.SEEK_IN_PROGRESS, self.SEEK_REWIND):
             if not self.queuingSpecific:
@@ -1168,6 +1225,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         self._dismiss_blackout(startup=startup)
         if self.player.handler is not self or not startupCurrent(self, startup):
             return
@@ -1694,80 +1752,50 @@ class SeekPlayerHandler(BasePlayerHandler):
                 util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning zero as player not available or no "
                                "subtitles found")
                 return 0
-            if kodisubs:
-                # find embedded subtitle stream in Plex
-                ess = None
-                ext_subs_amount = 0
-                for ss in self.player.video.subtitleStreams:
-                    if not ss.languageCode:
-                        util.DEBUG_LOG("Skipping subtitle: {}, no language code found".format(ss))
-                        continue
-                    if not ess and ss.embedded:
-                        ess = ss
-                    # ss.score: only downloaded external subtitles have a score; skip them, as they're not visible to
-                    # Kodi
-                    elif not ss.embedded and not ss.score:
-                        ext_subs_amount += 1
+            embedded = [stream for stream in self.player.video.subtitleStreams if stream.embedded]
+            if not embedded:
+                return 0
 
-                if not ess:
-                    self._subtitleStreamOffset = 0
-                    util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning zero as we didn't find an embedded subtitle")
-                    return 0
+            # A file attached later can be at the end of Kodi's list. Remove labeled external tracks before inferring
+            # how many unlabeled external tracks Kodi prepended, and retain Kodi's actual indices.
+            external_label = xbmc.getLocalizedString(21602)
+            if external_label:
+                kodisubs = [sub for sub in kodisubs if not sub['name'].endswith(external_label)]
+            if not kodisubs:
+                return 0
+            candidates = kodisubs[max(0, len(kodisubs) - len(embedded)) :]
+            self._subtitleStreamOffset = candidates[0]['index'] - embedded[0].typeIndex
 
-                util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Found embedded subtitle at: {}; Kodi subtitles: {}", ext_subs_amount, kodisubs)
+            for position, stream in enumerate(embedded):
+                language = resolveLanguage(stream.languageCode) or resolveLanguage(stream.languageCode, part="part2b")
+                if language is not None:
+                    break
+            else:
+                return self._subtitleStreamOffset
 
-                # find embedded subtitle stream in Kodi stream list
-                # we know Kodi puts external subtitles first, start there (Kodi might see more external subs or the PMS
-                # hasn't detected them, so we still need to find the embedded sub we're searching for)
-
-                # use iso639 to determine the streams' languages (Kodi uses the bibliographic language code, Plex uses
-                # the terminological one (e.g: ger vs. deu, fre vs. fra)
-                # resolveLanguage rather than languages.get: Plex also emits codes that
-                # aren't ISO-639 (e.g. "pob"), and a KeyError here would abort the seek
-                ess_lang = resolveLanguage(ess.languageCode)
-                for sub in kodisubs[ext_subs_amount:]:
-                    sub_language = sub['language'].strip(",.()- \x00")
-                    # we're expecting Kodi to return a 3-char part2b, if it doesn't, try to fix
-                    if len(sub_language) < 3:
-                        # kodi somehow mismatched the language and/or the subtitle was mis-tagged (e.g. pt (BR))
-                        util.DEBUG_LOG(
-                            "SeekHandler: subtitleStreamOffset: Found broken language definition in Kodi subtitle {}; trying to fix",
-                            sub)
-                        try:
-                            sub_language = languages.get(part1=sub_language).part2b
-                            util.LOG(
-                                "SeekHandler: subtitleStreamOffset: Fixed broken Kodi subtitle language for {} to: {}",
-                                sub, sub_language)
-                        except:
-                            util.LOG("SeekHandler: subtitleStreamOffset: Couldn't find language for Kodi subtitle {}; ignoring", sub)
-                            continue
-
-                    if (ess_lang is not None and
-                            sub['isdefault'] == ess.default.asBool() and sub['isforced'] == ess.forced.asBool() and
-                            sub['name'] == six.ensure_str(ess.title) and
-                            resolveLanguage(sub_language, part="part2b") == ess_lang):
-                        self._subtitleStreamOffset = sub['index'] - ess.typeIndex
-                        util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning offset: {} ({})",
-                                       self._subtitleStreamOffset, sub)
-                        return self._subtitleStreamOffset
-
-                util.LOG("SeekHandler: Couldn't find embedded subtitle in Kodi subtitle list: {}, assuming no difference", ess)
-                self._subtitleStreamOffset = 0
-
-                # old implementation
-                # embeddedStreams = list(filter(lambda x: x.embedded, self.player.video.subtitleStreams))
-                # difflen = len(kodisubs) - len(embeddedStreams)
-                ## does our sub-count differ from the one Kodi sees? if so, adjust the offset
-                # if difflen > 0:
-                #    self._subtitleStreamOffset = difflen
-                #    return self._subtitleStreamOffset
-                ## if not, do we have external subtitles? if so, we need to adjust the offset
-                # self._subtitleStreamOffset = len(list(filter(lambda x: not x.embedded, self.player.video.subtitleStreams)))
-                # return self._subtitleStreamOffset
+            matches = []
+            for index, sub in enumerate(candidates):
+                code = sub['language'].strip(",.()- \x00")
+                kodi_language = resolveLanguage(code, part="part2b") or resolveLanguage(code)
+                if kodi_language != language or sub['isforced'] != stream.forced.asBool():
+                    continue
+                # The expected position wins when language and forced agree. Title or default metadata can differ,
+                # and a later same-language track can coincidentally have the exact metadata.
+                exact = sub['isdefault'] == stream.default.asBool() and sub['name'] == six.ensure_str(stream.title)
+                matches.append((index != position, not exact, sub['index']))
+            if matches:
+                self._subtitleStreamOffset = min(matches)[-1] - stream.typeIndex
+            util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning offset {}", self._subtitleStreamOffset)
+            return self._subtitleStreamOffset
         return 0
 
     def setSubtitles(self, do_sleep=True, honor_forced_subtitles_override=True, honor_deselect_subtitles=True,
                      ref="_current_subtitle_idx"):
+        with self._subtitleLock:
+            self._pendingExternalSubtitle = None
+            self._setSubtitles(do_sleep, honor_forced_subtitles_override, honor_deselect_subtitles, ref)
+
+    def _setSubtitles(self, do_sleep, honor_forced_subtitles_override, honor_deselect_subtitles, ref):
         util.DEBUG_LOG("SeekHandler: setSubtitles")
         if not self.player.video:
             util.LOG("Warning: SetSubtitles: no player.video object available")
@@ -1792,12 +1820,29 @@ class SeekPlayerHandler(BasePlayerHandler):
             # reinit the auto sync state with our current video
             subs.init_auto_sync(video=self.player.video)
             path = subs.getSubtitleServerPath(auto_sync=subs.should_auto_sync)
+            if path and self.isDirectPlay:
+                server = getattr(self.player.video, 'server', None)
+                if getattr(server, 'platform', None) == 'silo':
+                    playback_id = self.playbackID
+                    path = server.subtitlePlaybackPath(subs.getSubtitlePath(auto_sync=subs.should_auto_sync))
+                    if not path or playback_id != self.playbackID:
+                        return
+            if not path and getattr(getattr(self.player.playerObject, 'metadata', None), 'isTranscoded', False):
+                # a Jellyfin transcode carries the chosen subtitle as its own file (PlaybackInfo's DeliveryUrl)
+                server = getattr(self.player.video, 'server', None)
+                if getattr(server, 'platform', None) == 'jellyfin' and subs.index:
+                    session = server.playback.find_session(rating_key=self.player.video.ratingKey)
+                    if session is not None:
+                        path = session.external_subtitle_url(subs.index.asInt())
             if self.isDirectPlay:
                 if path:
-                    self.player.showSubtitles(False)
                     util.DEBUG_LOG('Setting subtitle path: {0} ({1})', plexnetUtil.cleanToken(path), subs)
+                    request = ExternalSubtitleSelection(path, self.playbackID)
+                    if request.playbackID != self.playbackID:
+                        return
+                    self.player.showSubtitles(False)
                     self.player.setSubtitles(path)
-                    self.player.showSubtitles(True)
+                    self._pendingExternalSubtitle = request
                     self._lastSetEmbeddedSubIdx = None
 
                 else:
@@ -1824,6 +1869,31 @@ class SeekPlayerHandler(BasePlayerHandler):
         else:
             self.player.showSubtitles(False)
             self._lastSetEmbeddedSubIdx = None
+
+    def confirmExternalSubtitle(self, request):
+        state = request.read()
+        with self._subtitleLock:
+            if request is not self._pendingExternalSubtitle:
+                return
+            if (self.player.handler is not self or request.playbackID != self.playbackID
+                    or self.ended or not self.player.isPlayingVideo()):
+                self._pendingExternalSubtitle = None
+                return
+            action, index = request.observe(state)
+            if action == 'select':
+                # The Python setSubtitleStream binding also enables visibility.
+                # JSON-RPC can select the file while the visibility check is pending.
+                try:
+                    kodijsonrpc.rpc.Player.SetSubtitle(playerid=request.playerId, subtitle=index, enable=False)
+                except (kodijsonrpc.JSONRPCMethod.Exception, RuntimeError, ValueError):
+                    util.DEBUG_LOG('Kodi could not reselect external subtitle {}'.format(index))
+            elif action:
+                self._pendingExternalSubtitle = None
+                if action == 'show':
+                    self.player.showSubtitles(True)
+                elif action == 'timeout':
+                    current = (state or {}).get('currentsubtitle') or {}
+                    util.DEBUG_LOG('External subtitle confirmation timed out (Kodi index: {})'.format(current.get('index')))
 
     def _audioSwitchStallCheck(self):
         """Detect AMLogic codec stall after an audio track switch.
@@ -1991,6 +2061,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         # we might've crashed, make sure we set a correct volume again
         self._dismiss_blackout(startup=startup)
         if self.player.handler is not self or not startupCurrent(self, startup):
@@ -2089,6 +2160,8 @@ class SeekPlayerHandler(BasePlayerHandler):
         if self.ended:
             return
         self.ended = True
+        self.queuingNext = False
+        self.queuingSpecific = False
         util.DEBUG_LOG('Player: Video session ended')
 
         # Restore LAV filter setting
@@ -2119,6 +2192,7 @@ class AudioPlayerHandler(BasePlayerHandler):
     def __init__(self, player, session_id=None):
         BasePlayerHandler.__init__(self, player, session_id=session_id)
         self.timelineType = 'music'
+        self.source = ''  # the path a local queue was built from; a server queue says its own
         util.setGlobalProperty('track.ID', '')
         self.extractTrackInfo()
 
@@ -2338,6 +2412,8 @@ class BGMPlayerHandler(BasePlayerHandler):
         self.generation = player.bgmGeneration
         self.fadeSeq = 0
         self._fadesActive = 0
+        # the fades running now, per thread (its ident -> how many): see _fadingElsewhere()
+        self._fadeThreads = {}
         self._fadeLock = threading.Lock()
         util.setGlobalProperty('track.ID', '')
 
@@ -2383,13 +2459,16 @@ class BGMPlayerHandler(BasePlayerHandler):
         self.setVolume(reset=True)
 
     def fade(self, to, fast=False, stop=False, fade_time=1.0):
+        me = threading.current_thread().ident
         with self._fadeLock:
             self.fadeSeq += 1
             my_seq = self.fadeSeq
             self._fadesActive += 1
+            self._fadeThreads[me] = self._fadeThreads.get(me, 0) + 1
             self.fading = True
 
         superseded = False
+        aborted = False
         try:
             cur_vol = float(self._getVolume())
             is_out = to < cur_vol
@@ -2418,6 +2497,7 @@ class BGMPlayerHandler(BasePlayerHandler):
                     util.LOG("BGM: Abort requested, cancelling fade {}",
                              "out" if is_out else "in")
                     self.resetVolume()
+                    aborted = True
                     break
 
                 # Compute new volume
@@ -2432,12 +2512,17 @@ class BGMPlayerHandler(BasePlayerHandler):
                 util.MONITOR.waitFor(step_delay)
 
             # Guarantee final target (but still not below 1). Skipped when superseded: this write lands after
-            # the new owner's, so it would undo them.
-            if not superseded:
+            # the new owner's, so it would undo them. And when aborted: the volume was just put back, and a stop that
+            # arrived mid-fade on this thread (_fadingElsewhere()) has finished by now, so nothing would put it back.
+            if not superseded and not aborted:
                 self._setVolume(max(1, int(to)))
         finally:
             with self._fadeLock:
                 self._fadesActive -= 1
+                if self._fadeThreads.get(me, 0) > 1:
+                    self._fadeThreads[me] -= 1
+                else:
+                    self._fadeThreads.pop(me, None)
                 self.fading = self._fadesActive > 0
 
         # stop() acts on the player, not on us. A superseded fade reaching it would stop the theme that
@@ -2467,11 +2552,20 @@ class BGMPlayerHandler(BasePlayerHandler):
             return
         return self.fade(0, fast=fast, stop=stop, fade_time=fade_time)
 
+    def _fadingElsewhere(self):
+        """Whether a fade runs on another thread than this one: the ones onPlayBackStopped() waits for. Not one
+        further up this thread's own stack: Kodi runs its callbacks inside MONITOR waits, so the player's stop callback
+        can arrive in the wait between a fade's steps, on the fade's own thread, and waiting there for that fade waited
+        for good (the screen whose theme started it never finished opening). That fade sees abort at its next step."""
+        me = threading.current_thread().ident
+        with self._fadeLock:
+            return self._fadesActive > self._fadeThreads.get(me, 0)
+
     def onPlayBackStopped(self, rm=True):
         util.DEBUG_LOG("BGM: stopped theme for {}", self.currentlyPlaying)
         util.setGlobalProperty('theme_playing', '')
         self.abort = True
-        while self.fading:
+        while self._fadingElsewhere():
             util.MONITOR.waitFor()
 
         if self.owns():
@@ -2574,8 +2668,26 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
 
     OFFSET_RE = re.compile(r'(offset=)\d+')
 
+    def playingAudioSource(self):
+        """The path the music playing now was queued from, as a queue's uri carries it, or '': a server queue's own
+        record of it (its playQueueSourceURI), else what the local queue was built from (an album, a list given a
+        sourcePath)."""
+        if not isinstance(self.handler, AudioPlayerHandler) or not self.isPlayingAudio():
+            return ''
+        pq = self.handler.playQueue
+        if pq is not None:
+            return pq.sourcePath
+        return self.handler.source and playqueue.queueSourcePath(self.handler.source)
+
+    def isPlayingAudioFrom(self, path):
+        """Whether the music playing now was queued from the directory at path (an album's /library/metadata/
+        <ratingKey>): a track of it playing from another list doesn't count."""
+        if not path:
+            return False
+        return playqueue.sameQueueSource(self.playingAudioSource(), playqueue.queueSourcePath(path))
+
     def __init__(self, *args, **kwargs):
-        xbmc.Player.__init__(self, *args, **kwargs)
+        super(PlexPlayer, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly
         signalsmixin.SignalsMixin.__init__(self)
         self.sessionID = None
         self._videoStartup = None
@@ -2694,10 +2806,12 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler.hideOSD()
 
         if action == "next":
-            self.handler.next()
+            if not self.handler.next() and getattr(self.handler, 'dialog', None):
+                self.handler.dialog.cancelNewPlayback()
 
         elif action == "prev":
-            self.handler.prev()
+            if not self.handler.prev() and getattr(self.handler, 'dialog', None):
+                self.handler.dialog.cancelNewPlayback()
 
         elif action == "playAt":
             self.handler.playAt(kwargs['pos'])
@@ -2932,6 +3046,8 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 else:
                     util.DEBUG_LOG('LAV mode switch not necessary')
 
+        is_jellyfin = getattr(getattr(self.video, 'server', None), 'platform', None) == 'jellyfin'
+
         # fixme: this handler might be accessing a new playerObject, not the one it's expecting to access,
         #        especially when .next() is used
         with VideoStartup._lock:
@@ -2939,7 +3055,10 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 return
             handler.reset()
             handler._videoStartup = startup
-        handler.setup(self.video.duration.asInt(), meta, offset, bifURL, title=self.video.grandparentTitle,
+        # Jellyfin's HLS VOD playlist always starts at segment 0 (the whole timeline), so baseOffset stays 0 and resume
+        # or intro seeking uses Kodi's absolute seekOnStart instead of Plex's relative offset= transcode model
+        setup_offset = 0 if (meta.isTranscoded and is_jellyfin) else offset
+        handler.setup(self.video.duration.asInt(), meta, setup_offset, bifURL, title=self.video.grandparentTitle,
                       title2=self.video.title, seeking=seeking, chapters=self.video.chapters,
                       is_mapped=meta.isMapped)
 
@@ -2950,7 +3069,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
             if probOff:
                 introOffset = probOff
 
-        if meta.isTranscoded:
+        if meta.isTranscoded and not is_jellyfin:
             handler.mode = handler.MODE_RELATIVE
 
             if introOffset:
@@ -2997,7 +3116,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
 
             handler.mode = handler.MODE_ABSOLUTE
 
-        if not meta.isMapped:
+        if not meta.isMapped and not is_jellyfin:
             # Kodi 19 will try to look for subtitles in the directory containing the file. '/' and `/file.mkv` both
             # point to the file, and Kodi will happily try to read the whole file without recognizing it isn't a
             # directory. To get around that, we omit the filename here since it is unnecessary.
@@ -3144,6 +3263,12 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         if self.bgmPlaying:
             self.stopAndWait()
 
+        versioned = getattr(playlist, 'versionQueue', False) is True
+        if versioned:
+            from lib import version_progress, version_tv
+            # before the handler moves on: cancelling the choice (DecisionFailure) leaves the playing item as it was
+            video = version_tv.prepare(playlist)
+
         if handler and isinstance(handler, SeekPlayerHandler):
             util.DEBUG_LOG("PlayVideoPlaylist: Reusing old handler: {}", handler)
             self.handler = handler
@@ -3162,8 +3287,20 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler.playlist = playlist
         if playlist.isRemote:
             self.handler.playQueue = playlist
-        self.video = playlist.current()
+        kept = {}
+        if versioned:
+            self.video = video
+            # a reload brings the provider's cursor for this file; the version step may have chosen another one
+            kept = version_progress.moved(self.video)
+        else:
+            self.video = playlist.current()
         self.video.softReload(includeChapters=1)
+        if versioned:
+            if kept:
+                version_progress.move(self.video, **kept)
+            confirmed = vars(self.video).pop('versionConfirmed', None)
+            if confirmed is not None:
+                resume = confirmed
         self.resume = resume
         self.open()
         self._playVideo(resume and self.video.viewOffset.asInt() or 0, seeking=handler and handler.SEEK_PLAYLIST or 0,
@@ -3214,6 +3351,7 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = True
         self.sessionID = "ALB%s" % album.ratingKey
         self.handler = AudioPlayerHandler(self, session_id=self.sessionID)
+        self.handler.source = '/library/metadata/%s' % album.ratingKey
         self.handler.setup()
         self.playerObject = plexplayer.PlexAudioPlayer(session_id=self.sessionID)
         plist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
@@ -3236,12 +3374,23 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = True
         self.sessionID = "PLS%s" % getattr(playlist, "ratingKey", getattr(playlist, "id", random.randint(0, 1000)))
         self.handler = AudioPlayerHandler(self, session_id=self.sessionID)
+        self.handler.source = playlist.sourcePath
         self.handler.setup()
         self.playerObject = plexplayer.PlexAudioPlayer(session_id=self.sessionID)
+        handler = self.handler
         plist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
         plist.clear()
+
+        tracks = list(playlist.items())
+        # Building a Kodi list item can cost a Plex request per track, so for a plain local playlist only build
+        # the tracks up to the start position before playback begins, and add the rest in the background.
+        # Remote play queues and Kodi-shuffled playlists need the whole list in place first, so they keep
+        # building everything up front.
+        lazy = not playlist.isRemote and not playlist.startShuffled
+        head = min(max(startpos, 0) + 1, len(tracks)) if lazy else len(tracks)
+
         index = 1
-        for track in playlist.items():
+        for track in tracks[:head]:
             url, li = self.createTrackListItem(track, fanart, index=index)
             plist.add(url, li)
             index += 1
@@ -3258,6 +3407,40 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = False
         self.trigger('starting.audio')
         self.play(plist, startpos=startpos, **kwargs)
+
+        if head < len(tracks):
+            thread = threading.Thread(target=self._fillAudioPlaylist,
+                                      args=(plist, tracks[head:], head + 1, fanart, handler),
+                                      name='AudioPlaylistFill')
+            thread.daemon = True
+            thread.start()
+
+    def _fillAudioPlaylist(self, plist, tracks, index, fanart, handler):
+        """Append the remaining tracks to the Kodi playlist once playback has started.
+
+        Stops quietly if another playback has replaced this one (the handler changes on every new play).
+        """
+        added = skipped = 0
+        try:
+            for track in tracks:
+                if util.MONITOR.abortRequested() or self.handler is not handler:
+                    return
+                try:
+                    url, li = self.createTrackListItem(track, fanart, index=index)
+                except Exception:
+                    # One track failing to load (for example a Plex hiccup) must not drop the rest of the queue
+                    skipped += 1
+                    util.ERROR('AudioPlaylistFill: skipping track {}'.format(getattr(track, 'ratingKey', '?')))
+                    continue
+                if util.MONITOR.abortRequested() or self.handler is not handler:
+                    return
+                plist.add(url, li)
+                index += 1
+                added += 1
+            util.DEBUG_LOG('AudioPlaylistFill: appended {} remaining tracks ({} skipped)', added, skipped)
+            self.trigger('playlist.changed')
+        except Exception:
+            util.ERROR()
 
     def createTrackListItem(self, track, fanart=None, index=0):
         data = base64.urlsafe_b64encode(track.serialize().encode("utf8")).decode("utf8")
@@ -3624,15 +3807,21 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 # onPlaybackStarted could push an invalid trueTime
                 util.DEBUG_LOG("VideoMonitor: Waiting for next item to queue...")
                 while (self.handler and (self.handler.queuingNext or self.handler.queuingSpecific)
+                       and not self.handler.ended
                        and not util.MONITOR.abortRequested() and not self._closed):
                     util.MONITOR.waitForAbort(0.1)
 
                 util.DEBUG_LOG("VideoMonitor: Started")
 
+                if not self.isPlayingVideo():
+                    break
+
             if not self.isExternal:
+                # 0.0 is a time (paused at the start, a stream not yet advanced): only an exception means "not ready"
                 p_time = None
                 t_tries = 0
-                while not p_time and not util.MONITOR.abortRequested() and t_tries < 50 and not self.isExternal:
+                while (p_time is None and not util.MONITOR.abortRequested() and t_tries < 50 and not self.isExternal
+                       and not self._closed):
                     try:
                         self.currentTime = p_time = self.getTime()
                     except RuntimeError:
@@ -3643,6 +3832,11 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
             util.MONITOR.waitForAbort(0.1)
             if util.MONITOR.abortRequested() or self._closed:
                 break
+
+            handler = self.handler
+            request = getattr(handler, '_pendingExternalSubtitle', None)
+            if request is not None:
+                handler.confirmExternalSubtitle(request)
 
             if xbmc.getCondVisibility('Window.IsActive(videoosd)'):
                 if not self.hasOSD:

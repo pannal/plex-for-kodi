@@ -11,8 +11,11 @@ from lib.cache import CACHE_SIZE
 from lib.language_util import getNativeLanguages
 
 from six.moves import range
+from six import ensure_str
 
 DecisionFailure = serverdecision.DecisionFailure
+# getBifUrl()'s answer for a Silo file with seek-bar previews, which the preview store has, not a URL
+SILO_PREVIEWS = 'silo:previews'
 
 
 class BasePlayer(object):
@@ -97,6 +100,12 @@ class PlexPlayer(BasePlayer):
         return self._build(directPlay, "playback_remux" in features, features=features)
 
     def _build(self, directPlay=None, directStream=True, currentPartIndex=None, features=None):
+        server = self.item.getServer()
+        if hasattr(server, 'startPlayback'):
+            # a provider's own playback: Jellyfin's PlaybackInfo decision, or a Silo attempt
+            if getattr(server, 'platform', None) == 'jellyfin':
+                return self._buildJellyfin(server)
+            return self._buildSilo(server)
         isForced = directPlay is not None
         if isForced:
             util.LOG(directPlay and "Forced Direct Play" or "Forced Transcode; allowDirectStream={0}".format(directStream))
@@ -152,7 +161,7 @@ class PlexPlayer(BasePlayer):
             part = self.media.parts[partIndex]
 
             partObj.partDuration = part.duration.asInt()
-            partObj.path = str(part.file)
+            partObj.path = ensure_str(part.file)
             partObj.size = part.size and int(part.size) or ''
 
             if part.isIndexed():
@@ -225,6 +234,183 @@ class PlexPlayer(BasePlayer):
 
         return self.metadata
 
+    def _buildSilo(self, server):
+        """A Silo server's attempt (silonet.playback): its plan's stream is the URL - for nearly every file the
+        original, which Kodi plays and seeks itself. A plan whose timeline Kodi can seek on its own (the original, or
+        a transcode with the whole timeline) plays as a direct play; one whose window is still growing (a copy remux)
+        as a transcode, which starts a new attempt where a seek lands."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        from silonet.errors import SiloError
+        from silonet.playback import PlaybackRefused
+
+        # Silo negotiates a single file. Kodi tracks the whole presentation.
+        parts = self.media.parts
+        index = start = 0
+        pinned = server.pinnedFiles.get(str(self.item.ratingKey))
+        if not pinned:
+            for part in parts[:-1]:
+                length = part.duration.asInt()
+                if not length or self.seekValue < start + length:
+                    break
+                index += 1
+                start += length
+        part = parts[index]
+        if self.choice.part is not part:
+            self.choice = mediadecisionengine.MediaDecisionEngine().evaluateMediaVideo(self.item, self.media, index)
+            self.item.mediaChoice = self.choice
+            self.item.resetStreams()
+        position = self.seekValue - start
+        if position > 0:
+            position = max(0, position + self.item.settings.getPreference("resume_offset", -3500))
+        audio = self.choice.audioStream
+        subtitle = None if self.shouldSuppressSubtitleForAudioLanguage() else self.choice.subtitleStream
+        # the Quality setting (decision D12): Original lets Silo send the file, a lower one caps its bitrate
+        quality = self.item.settings.getQualityIndex(self.item.getQualityType(server))
+        bitrates = self.item.settings.getGlobal("transcodeVideoBitrates")
+        cap = int(bitrates[quality]) if 0 <= quality < len(bitrates) else 0
+        # Watch metadata covers all versions. Start the read while Silo negotiates playback of the selected file.
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='silo-watch')
+        watch = pool.submit(server.fetchWatchInfo, self.item)
+        try:
+            # no subtitle index: Kodi renders the file's own subtitles, and Silo's subtitle index is another
+            # numbering (playback protocol v3, section 8)
+            attempt = server.startPlayback(self.item, part, position / 1000.0,
+                                           audio.index.asInt() if audio else None,
+                                           None,
+                                           bandwidthCap=cap or None,
+                                           hdr=not self.item.settings.getPreference("disable_hdr", False))
+            # The player reads the played file's markers and chapters from the item (decision D16).
+            self.item.markers, chapters = server.watchInfo(self.item, part.id, watch.result())
+        except PlaybackRefused as e:
+            raise DecisionFailure(e.reason, e.message)
+        except SiloError as e:
+            raise DecisionFailure(e.type, e.detail or e.type)
+        finally:
+            watch.cancel()
+            pool.shutdown(wait=False)
+        if start:
+            for entry in list(self.item.markers) + list(chapters):
+                for field in ('startTimeOffset', 'endTimeOffset'):
+                    entry.set(field, start + entry.get(field).asInt())
+        if chapters or len(parts) > 1:
+            self.item.chapters = chapters
+        if server.hasPreviews(part.id):
+            # its seek-bar previews: the preview store asks the server for them (SiloServer.trickplayIndex())
+            part.set('indexes', 'sd')
+
+        timeline = attempt.timeline
+        seekable = bool(timeline.get('can_seek_anywhere')) and not timeline.get('stream_origin_seconds')
+        obj = util.AttributeDict()
+        obj.duration = self.media.duration.asInt()
+        obj.fullHD = self.media.getVideoResolution() >= 1080
+        obj.streamQualities = obj.fullHD and ["HD"] or ["SD"]
+        obj.live = False
+        obj.partIndex = index
+        obj.startOffset = start / 1000.0
+        obj.partDuration = part.duration.asInt() or obj.duration
+        if not pinned and index + 1 < len(parts) and part.duration.asInt():
+            # The end callback builds the next attempt lazily, after this one finishes. The links only place the
+            # later files on the timeline (the OSD adds up their lengths), as far as their lengths are known.
+            link, end = obj, start + obj.partDuration
+            for later in range(index + 1, len(parts)):
+                link.nextPart = util.AttributeDict(partIndex=later, startOffset=end / 1000.0,
+                                                   partDuration=parts[later].duration.asInt() or 0)
+                link = link.nextPart
+                if not link.partDuration:
+                    break
+                end += link.partDuration
+        obj.path = ''
+        obj.size = part.size and int(part.size) or ''
+        obj.isMapped = False
+        obj.isRequestToServer = True
+        obj.isTranscoded = not (attempt.delivery == 'original_http' or seekable)
+        obj.streamUrls = [attempt.url]
+        # path mapping: the original straight from the Kodi source its folder maps to (path_mapping.json), the
+        # attempt still Silo's (its progress, markers and subtitles); a remux or transcode is never the file itself
+        mapped = attempt.delivery == 'original_http' and part.getPathMappedUrl()
+        if mapped:
+            obj.streamUrls, obj.isMapped, obj.isRequestToServer = [mapped], True, False
+        obj.playStart = int(timeline.get('player_start_seconds') or 0)
+        if subtitle and attempt.delivery == 'original_http' \
+                and self.choice.subtitleDecision == self.choice.SUBTITLES_SOFT_DP:
+            obj.subtitleConfig = {'TrackName': "mkv/" + str(subtitle.index.asInt() + 1)}
+        self.metadata = obj
+        util.LOG("Constructed Silo video item for playback: {0}", util.cleanObjTokens(dict(obj)))
+        return self.metadata
+
+    def _buildJellyfin(self, server):
+        """A Jellyfin server's playback decision (jellynet.playback): POST /Items/{itemId}/PlaybackInfo yields
+        a direct play URL for files Kodi plays natively (D11), or a transcode/remux URL when quality is capped
+        or a format isn't direct-playable."""
+        from jellynet.errors import JellyfinError
+
+        part = self.choice.part or self.media.parts[0]
+        position = self.seekValue
+        if position > 0:
+            position = max(0, position + self.item.settings.getPreference("resume_offset", -3500))
+        audio = self.choice.audioStream
+        subtitle = None if self.shouldSuppressSubtitleForAudioLanguage() else self.choice.subtitleStream
+        audio_index = audio.index.asInt() if audio and audio.index else None
+        if subtitle is not None and subtitle.index:
+            subtitle_index = subtitle.index.asInt()
+        elif any(s.streamType.asInt() == 3 for s in (getattr(part, 'streams', None) or ())):
+            # Explicitly tell Jellyfin subtitles are off so PlaybackInfo does not fall back to DefaultSubtitleStreamIndex
+            subtitle_index = -1
+        else:
+            subtitle_index = None
+        # the Quality setting (decision D12): Original leaves bitrate uncapped, a lower one caps MaxStreamingBitrate
+        quality = self.item.settings.getQualityIndex(self.item.getQualityType(server))
+        bitrates = self.item.settings.getGlobal("transcodeVideoBitrates")
+        cap = int(bitrates[quality]) if 0 <= quality < len(bitrates) else 0
+        try:
+            session = server.startPlayback(
+                self.item,
+                part,
+                position / 1000.0,
+                audio_index,
+                subtitle_index,
+                bandwidthCap=cap or None,
+                hdr=not self.item.settings.getPreference("disable_hdr", False),
+            )
+        except JellyfinError as e:
+            raise DecisionFailure(str(e.status), e.message or str(e.status))
+
+        # the played file's skip markers and chapters, which the player reads off the item (decision D16)
+        self.item.markers, chapters = server.watchInfo(self.item, part.id)
+        if chapters:
+            self.item.chapters = chapters
+        if server.hasPreviews(part.id):
+            # its seek-bar previews: the preview store asks the server for them (SiloServer.trickplayIndex())
+            part.set('indexes', 'sd')
+
+        obj = util.AttributeDict()
+        obj.duration = self.media.duration.asInt()
+        obj.fullHD = self.media.getVideoResolution() >= 1080
+        obj.streamQualities = obj.fullHD and ["HD"] or ["SD"]
+        obj.live = False
+        obj.partIndex = 0
+        obj.startOffset = 0
+        obj.partDuration = part.duration.asInt() or obj.duration
+        obj.path = ''
+        obj.size = part.size and int(part.size) or ''
+        obj.isMapped = False
+        obj.isRequestToServer = True
+        obj.isTranscoded = session.is_transcoded
+        obj.streamUrls = [session.url]
+        # path mapping: direct play straight from the Kodi source its folder maps to (path_mapping.json);
+        # a remux or transcode is never the file itself
+        mapped = session.is_direct_play and part.getPathMappedUrl()
+        if mapped:
+            obj.streamUrls, obj.isMapped, obj.isRequestToServer = [mapped], True, False
+        obj.playStart = int(session.start_seconds)
+        if subtitle and session.is_direct_play \
+                and self.choice.subtitleDecision == self.choice.SUBTITLES_SOFT_DP:
+            obj.subtitleConfig = {'TrackName': "mkv/" + str(subtitle.index.asInt() + 1)}
+        self.metadata = obj
+        util.LOG("Constructed Jellyfin video item for playback: {0}", util.cleanObjTokens(dict(obj)))
+        return self.metadata
+
     @property
     def startOffset(self):
         return self.metadata and self.metadata.startOffset or 0
@@ -261,6 +447,8 @@ class PlexPlayer(BasePlayer):
         return False
 
     def getServerDecision(self):
+        if hasattr(self.item.getServer(), 'startPlayback'):
+            return self  # Silo decided when the attempt started
         directPlay = not (self.metadata and self.metadata.isTranscoded)
         decisionPath = self.getDecisionPath(directPlay)
         newDecision = None
@@ -629,7 +817,7 @@ class PlexPlayer(BasePlayer):
         return (self.metadata is not None and self.metadata.nextPart is not None)
 
     def getNextPartOffset(self):
-        return self.metadata.nextPart.startOffset * 1000
+        return round(self.metadata.nextPart.startOffset * 1000)
 
     def goToNextPart(self):
         oldPart = self.metadata
@@ -648,6 +836,9 @@ class PlexPlayer(BasePlayer):
 
     def getBifUrl(self, offset=0):
         server = self.item.getServer()
+        if hasattr(server, 'trickplayIndex'):
+            # a Silo file's previews are only the preview store's (SiloServer.trickplayIndex()): this says it has some
+            return SILO_PREVIEWS if self.choice.part and self.choice.part.isIndexed() else None
         startOffset = 0
         for part in self.media.parts:
             duration = part.duration.asInt()
