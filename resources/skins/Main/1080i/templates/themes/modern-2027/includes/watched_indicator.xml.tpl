@@ -1,5 +1,5 @@
     {% if indicators.show %}
-    {% with xoff = xoff|default(158) & yoff = yoff|default(0) & uw_size = uw_size|default(32) & wbg_w = wbg_w|default(32) & wbg_h = wbg_h|default(32) & count_zoom = count_zoom|default(40) %}
+    {% with xoff = xoff|default(158) & yoff = yoff|default(0) & uw_size = uw_size|default(32) & wbg_w = wbg_w|default(32) & wbg_h = wbg_h|default(32) & check_size = check_size|default(16) & count_zoom = count_zoom|default(40) %}
         <control type="group">
             <visible>!String.IsEmpty({{ itemref|default("ListItem") }}.Property(watched)) + String.IsEmpty({{ itemref|default("ListItem") }}.Property(unwatched.count))</visible>
             <posx>{{ xoff - wbg_w }}</posx>
@@ -15,10 +15,10 @@
             </control>
             {% endif %}
             <control type="image">
-                <posx>{{ wbg_w / 2 - 8 }}</posx>
-                <posy>{{ (wbg_h / 2 - 8)|vscale }}</posy>
-                <width>16</width>
-                <height>{{ vscale(16) }}</height>
+                <posx>{{ (wbg_w - check_size) / 2 }}</posx>
+                <posy>{{ ((wbg_h - check_size) / 2)|vscale }}</posy>
+                <width>{{ check_size }}</width>
+                <height>{{ vscale(check_size) }}</height>
                 <texture fallback="script.plex/indicators/{{ indicators.assets.watched }}">special://profile/addon_data/{{ core.addon_id }}/media/{{ indicators.assets.watched }}</texture>
             </control>
         </control>

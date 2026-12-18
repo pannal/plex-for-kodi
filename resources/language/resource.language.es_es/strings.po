@@ -3174,7 +3174,7 @@ msgstr "Retardo de ocultación OSD"
 
 #: 
 msgctxt "#33716"
-msgid "How long to wait until hiding the OSD. Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
+msgid "How long to wait until hiding the OSD (0 = never auto-hide). Only works with Plextuary skin or others with configurable OSD timeout. Default: 4s (+/- 1s)"
 msgstr "Cuánto tiempo esperar hasta ocultar el OSD. Sólo funciona con el skin Plextuary u otros con tiempo de espera OSD configurable. Por defecto: 4s (+/- 1s)"
 
 #: 
@@ -4655,3 +4655,11 @@ msgstr ""
 msgctxt "#35427"
 msgid "Turn off the background's dithering on the Home screen (and the other screens with the colour background) to possibly increase performance, at the expense of visible colour banding (stepped bands instead of smooth gradients) in the background."
 msgstr ""
+
+msgctxt "#35439"
+msgid "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar."
+msgstr "En Modern (2027), pulsa Izquierda en el primer elemento para ir al final de la fila. Pulsa Atrás para abrir la barra lateral."
+
+msgctxt "#35440"
+msgid "Modern (2027) Compact"
+msgstr "Modern (2027) compacto"

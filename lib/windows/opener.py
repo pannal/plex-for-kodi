@@ -169,11 +169,8 @@ def sectionClicked(section, filter_=None, item_type=None, **kwargs):
     # item-type view opens in that type; __dict__ is deliberate, PlexObject.__getattr__ invents an empty attribute
     # for anything asked of it
     library.ITEM_TYPE = item_type or section.__dict__.get('itemType') or section.TYPE
-    key = section.key
-    if not key.isdigit():
-        key = section.getLibrarySectionId()
-    viewtype = util.getSetting('viewtype.{0}.{1}'.format(section.server.uuid, key))
     views = library.viewsFor(section)
+    viewtype = library.savedViewType(section)
     return handleOpen(
         library.LibraryWindow, windows=views.get('all'), default_window=views.get(viewtype), section=section,
         filter_=filter_, item_type=item_type, **kwargs

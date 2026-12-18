@@ -11,7 +11,7 @@ from unittest import mock
 from lib import backgroundthread
 from lib.windows import home
 
-from .home_fixture import Hub, RowsTestCase, film, rows
+from .home_fixture import HOME, Hub, RowsTestCase, film, rows
 
 
 class ReloadingHub(Hub):
@@ -20,6 +20,8 @@ class ReloadingHub(Hub):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.server_items = list(self.items)
+        # a real row's server, which the Home rail compares on a refresh (HomeWindow._sameRefreshHub())
+        self.server = HOME.server
 
     def reload(self, limit=None, **kwargs):
         self.items = list(self.server_items)
@@ -44,6 +46,7 @@ class ContinueWatchingAfterPlaybackTest(RowsTestCase):
             self.addCleanup(patcher.stop)
         home.plexapp.SERVERMANAGER.selectedServer.DEFER_HUBS = False
         win = self.win
+        win._shuttingDown = win._closing = False
         win.sectionList = Sections(win.sectionList)
         win._ignoreReInit, win._goRootHoldUntil, win._applyTheme, win._reloadOnReinit = False, 0, None, False
         win.go_root, win._odHubsDirty, win.lastHubs = False, False, None

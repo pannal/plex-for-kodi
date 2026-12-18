@@ -55,11 +55,6 @@ class MCLPaginator(object):
     def prepareListItem(self, data, mli):
         pass
 
-    def leadingItem(self):
-        """An item of the list's own ahead of its first page's items (the Episodes screen's season card), or None.
-        Asked only when the page starts the list - no left boundary marker."""
-        return None
-
     def readyForPaging(self):
         return self.parentWindow.initialized
 
@@ -176,12 +171,6 @@ class MCLPaginator(object):
                 start.setBoolProperty('left.boundary', True)
                 start.setProperty("orig.index", str(int(self.offset)))
                 finalItems.insert(0, start)
-            else:
-                lead = self.leadingItem()
-                if lead is not None:
-                    finalItems.insert(0, lead)
-                    # one item ahead of the page's, as the left marker is, for selectItem()
-                    moreLeft = True
 
             self.control.replaceItems(finalItems)
             self.selectItem(self._currentAmount, more_left=moreLeft, more_right=moreRight, items=items)

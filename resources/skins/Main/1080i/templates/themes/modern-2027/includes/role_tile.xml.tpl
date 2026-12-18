@@ -20,8 +20,8 @@
         <visible>String.IsEmpty(ListItem.Property(is.more)) + String.IsEmpty(ListItem.Property(is.boundary))</visible>
 {% if focused %}
         <control type="group">
-            <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(123) }}" reversible="false">Focus</animation>
-            <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(123) }}" reversible="false">UnFocus</animation>
+            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(123) }}" reversible="false">Focus</animation>
+            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(123) }}" reversible="false">UnFocus</animation>
             <posx>0</posx>
             <posy>0</posy>
 {% endif %}
@@ -85,9 +85,9 @@
                  thickness, on request. -->
             <control type="image">
                 <visible>Control.HasFocus({{ list_id }})</visible>
-                <posx>0</posx>
+                <posx>3</posx>
                 <posy>0</posy>
-                <width>246</width>
+                <width>240</width>
                 <height>{{ vscale(246) }}</height>
                 <texture>script.plex/buttons/role-selected-thin.png</texture>
             </control>

@@ -8,7 +8,7 @@
    specifically compensating for the info panel's vertical cost, which doesn't apply here. Retune
    live if this doesn't hold once tested against a real deep folder tree. #}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 {% block content %}

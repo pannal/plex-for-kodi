@@ -348,7 +348,7 @@
                              lines, for PM4K's own template. -->
                         <control type="label">
                             <visible>String.IsEmpty(ListItem.Property(album.title))</visible>
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(249) }}</posy>
                             <width>240</width>
@@ -361,7 +361,7 @@
                         </control>
                         <control type="label">
                             <visible>!String.IsEmpty(ListItem.Property(album.title))</visible>
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(249) }}</posy>
                             <width>240</width>
@@ -567,7 +567,7 @@
          (button-label-overlay-recipe), and that group is what right-justifies against this
          anchor, so box_right = 1770 + 18 = 1788 and <right> = 1920 - 1788 = 132. -->
     <right>132</right>
-    <!-- 132.5, not 110: re-centres the glyph now the box is theme.library.buttons' 70x70 instead
+    <!-- 132.5, not 110: re-centres the glyph now the box is theme.action_row.buttons' 70x70 instead
          of the old hardcoded 126x100. The button textures stretch into their box with no
          aspectratio, so the glyph's opaque fraction down the box is fixed - Play's own pixels
          reach 0.75 of it either way. Old box: 110 + 0.75*100 = 185 absolute. New box: 185 -
@@ -591,25 +591,25 @@
     <ondown>101</ondown>
     <onleft>210</onleft>
     <onright>151</onright>
-    <itemgap>{{ theme.library.buttongroup.itemgap }}</itemgap>
+    <itemgap>0</itemgap>
     <orientation>horizontal</orientation>
     <scrolltime tween="quadratic" easing="out">200</scrolltime>
     <usecontrolcoords>true</usecontrolcoords>
 
-    {# theme.library.buttons (70x70) and its hitrect, not the hardcoded 126x100/20,20,86,60 this
+    {# theme.action_row.buttons (70x70) and its hitrect, not the hardcoded 126x100/20,20,86,60 this
        used to carry - the same box the poster grid's own Play/Shuffle row uses, and through it
        the same box as Seasons/Episodes/Pre-play. Play and Shuffle also gain the label-on-focus
        pill overlay those rows have (3010/3020), reusing their measured widths since it's the same
        text at the same font. More has never carried one anywhere; View doesn't get one here
        because it's hidden outright in music sections (forcedViewWindow(), library.py) and the
        music grid is what this was asked for. #}
-    {% with attr = theme.library.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.library.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+    {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
         {# No section-level play/shuffle for playlists - each playlist item plays/shuffles
            itself (its own context menu), there's no single "the section" to play here the way
            a movie/show library has. #}
         {% include template with name="play" & id=301 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback)) + !String.IsEqual(Window.Property(media),playlists) + [!String.IsEqual(Window(10000).Property(script.plex.item.type),collection) | String.IsEqual(Window.Property(media),collection)]" %}
         {% include ol with id=3010 & visible="Control.HasFocus(301)" & name="play" &
-            label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+            string_id=33020 & label_suffix_info="" &
             label_width=51 & pill_width=113 & group_width=69 &
             onleft=301 & onright=302
         %}
@@ -618,7 +618,7 @@
            isn't on screen: in a music section neither More nor View shows any more, so Shuffle is
            the last button in the row and a bare onright=303 would point at a hidden control. #}
         {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
-            label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
+            string_id=32935 & label_suffix_info="" &
             label_width=84 & pill_width=146 & group_width=102 &
             onleft=302 & onright=303 & onright_cond="Control.IsVisible(303)" & onright_else=151
         %}

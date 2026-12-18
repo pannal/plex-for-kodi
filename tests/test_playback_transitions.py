@@ -323,6 +323,21 @@ class PlaybackTransitionTest(KodiTestCase):
         self.assertEqual(backdrop.closed, 1)
 
 
+    def test_a_monitor_waiting_for_a_next_item_leaves_once_the_session_ends(self):
+        # Next on the last item queued nothing: queuingNext stayed set and the monitor waited on, after playback ended
+        # (pannal/plex-for-kodi PR #320 by Snuffpig)
+        p = Playback()
+        waits = []
+        def queueNothing():
+            p.afterOpen = None
+            p.handler.queuingNext = True
+        p.afterOpen = queueNothing
+        def end():
+            p.running = False
+            p.handler.ended = True
+        self.runMonitor(p, [lambda: None, end, lambda: waits.append('still waiting')])
+        self.assertEqual(waits, [])
+
     def test_time_zero_is_a_valid_time_and_the_monitor_keeps_polling(self):
         # Paused at the very start, or a stream that hasn't advanced yet: getTime() answers 0.0. The monitor must
         # take that as the time and go on to its normal wait, OSD checks and ticks instead of re-reading at once.

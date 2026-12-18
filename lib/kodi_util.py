@@ -21,6 +21,23 @@ def serviceProp(name, addon_id=ADDON_ID):
     return name if addon_id == STOCK_ADDON_ID else '{0}.{1}'.format(name, addon_id)
 
 
+def globalPropPrefix(addon_id=ADDON_ID):
+    """The prefix of this copy's global properties on Kodi's Home window, which every add-on shares. The stock add-on
+    keeps script.plex; a renamed copy uses its own ID, so a copy running beside it never reads or overwrites them."""
+    return STOCK_PROP_PREFIX if addon_id == STOCK_ADDON_ID else addon_id
+
+
+def instanceLockName(addon_id=ADDON_ID):
+    """The single-instance lock's name. Its file sits in Kodi's temp folder, which every copy shares: with one name,
+    starting a renamed copy while the stock add-on ran only brought the stock add-on back."""
+    return 'pm4k' if addon_id == STOCK_ADDON_ID else addon_id
+
+
+STOCK_PROP_PREFIX = 'script.plex'
+GLOBAL_PROP_PREFIX = globalPropPrefix()
+GLOBAL_PROP_BASE = GLOBAL_PROP_PREFIX + '.{0}'
+INSTANCE_LOCK_NAME = instanceLockName()
+
 SERVICE_STARTED_PROP = serviceProp('service.started')
 SERVICE_VERSION_PROP = serviceProp('service.version')
 
@@ -37,7 +54,7 @@ try:
     KODI_VERSION_MAJOR, KODI_VERSION_MINOR = int(_splitver[0].split("-")[0].strip()), \
                                              int(_splitver[1].split(" ")[0].split("-")[0].strip())
 except:
-    xbmc.log('script.plexmod: Couldn\'t determine Kodi version, assuming 19.4. Got: {}'.format(sys_ver), xbmc.LOGINFO)
+    xbmc.log('{}: Couldn\'t determine Kodi version, assuming 19.4. Got: {}'.format(ADDON_ID, sys_ver), xbmc.LOGINFO)
     # assume something "old"
     KODI_VERSION_MAJOR = 19
     KODI_VERSION_MINOR = 4
@@ -51,12 +68,21 @@ if _build:
     except:
         pass
 if not parsedBuild:
-    xbmc.log('script.plexmod: Couldn\'t determine build version, falling back to Kodi version', xbmc.LOGINFO)
+    xbmc.log('{}: Couldn\'t determine build version, falling back to Kodi version'.format(ADDON_ID), xbmc.LOGINFO)
 
 # calculate a comparable build number
 KODI_BUILD_NUMBER = int("{0}{1:02d}{2:03d}".format(_bmajor, int(_bminor), int(_bpatch)))
 
 FROM_KODI_REPOSITORY = ADDON.getAddonInfo('name') == "PM4K for Plex"
+
+
+def updaterEnabled(addon_id=ADDON_ID, from_kodi_repository=FROM_KODI_REPOSITORY):
+    """The self-updater installs PM4K's own script.plexmod releases, so only the stock add-on runs it, and only when
+    it wasn't installed from the Kodi repository (Kodi updates that copy itself)."""
+    return not from_kodi_repository and addon_id == STOCK_ADDON_ID
+
+
+UPDATER_ENABLED = updaterEnabled()
 
 try:
     PYTHON_VERSION = platform.python_version()

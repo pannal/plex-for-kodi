@@ -29,9 +29,9 @@
         <focusedcolor>00000000</focusedcolor>
         <align>left</align>
         <aligny>center</aligny>
-        <onup>noop</onup>
+        <onup>{{ sidebar_server_id|default(9003) }}</onup>
         {% if sidebar_search_id %}<ondown>{{ sidebar_search_id }}</ondown>{% else %}<ondown>{{ sidebar_list_id|default(9001) }}</ondown>{% endif %}
-        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
+        {% include "includes/sidebar_right.xml.tpl" %}
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>
@@ -118,7 +118,7 @@
         <focusedcolor>00000000</focusedcolor>
         <onup>{{ sidebar_user_id|default(9002) }}</onup>
         <ondown>{{ sidebar_list_id|default(9001) }}</ondown>
-        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
+        {% include "includes/sidebar_right.xml.tpl" %}
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>
@@ -160,7 +160,7 @@
         </control>
     </control>
     {% endif %}
-    <control type="fixedlist" id="{{ sidebar_list_id|default(9001) }}">
+    <control type="{% if sidebar_search_id %}list{% else %}fixedlist{% endif %}" id="{{ sidebar_list_id|default(9001) }}">
         <posx>0</posx>
         <!-- posy=118, barely changed from 120: with the 88-tall rows below (was 72), row 1's center
              lands at 118+44=162, matching official Plex's own measured first-icon (search) position.
@@ -172,23 +172,15 @@
              list's own posy is 118), so 880 leaves 11px of margin, no pitch/icon shrink needed. -->
         <!-- with the Search row a button of its own (sidebar_search_id), the list starts a row lower and holds 9 -->
         <height>{% if sidebar_search_id %}{{ vscale(792) }}{% else %}{{ vscale(880) }}{% endif %}</height>
-        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
+        {% include "includes/sidebar_right.xml.tpl" %}
         {% if sidebar_search_id %}<onup>{{ sidebar_search_id }}</onup>{% else %}<onup>{{ sidebar_user_id|default(9002) }}</onup>{% endif %}
         <ondown>{{ sidebar_server_id|default(9003) }}</ondown>
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
+        {% if not sidebar_search_id %}
         <focusposition>3</focusposition>
-        <!-- movement=6, not higher: fixedlist's own cursor math is maxCursor = min(focusposition +
-             movement, itemsPerPage) (Kodi's GUIFixedListContainer::GetCursorRange), but valid row slots
-             only run 0..itemsPerPage-1 - with itemsPerPage now 10 (880/88) and movement=7, maxCursor
-             would land on 10, one past the last real slot. SelectItem() then pins an 11th+ item's cursor
-             at that invalid slot instead of clamping to 9, which renders it below the control's own clip
-             rect - invisible, not scrolled into view. Confirmed against Kodi's actual C++ source, not
-             guessed - re-derived here from itemsPerPage=9/movement=5's identical reasoning when this
-             list only fit 9 items; re-verify this same math again if itemsPerPage ever changes further
-             (e.g. an 11th+ sidebar entry needing this list to scroll instead of grow). movement=6 caps
-             maxCursor at 9 (itemsPerPage-1), the last valid slot. -->
         <movement>6</movement>
+        {% endif %}
         <pagecontrol>0</pagecontrol>
         <!-- SIDEBAR ITEM LAYOUT (unfocused list) -->
         <!-- height=88, not 72: measured against official Plex, icon-to-icon pitch is a very consistent
@@ -560,8 +552,8 @@
         <align>center</align>
         <aligny>center</aligny>
         <onup>{{ sidebar_list_id|default(9001) }}</onup>
-        <onright condition="!String.IsEmpty(Window.Property(server.unavailable))">2600</onright><onright condition="!String.IsEmpty(Window.Property(no.hubs)) + String.IsEmpty(Window.Property(hide.section_tabs))">320</onright><onright>50</onright>
-        <ondown>noop</ondown>
+        {% include "includes/sidebar_right.xml.tpl" %}
+        <ondown>{{ sidebar_user_id|default(9002) }}</ondown>
         <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>

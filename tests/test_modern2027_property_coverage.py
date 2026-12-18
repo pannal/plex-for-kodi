@@ -18,10 +18,8 @@ PROPERTY = re.compile(r'(?:Window(?:\([^)]*\))?|ListItem|ListItemAbsolute\(\d+\)
 KNOWN_UNSET = frozenset((
     'is.offline',
     'is.skip.children.card',
-    'no.hubs',
     'restore.item',
     'script.plex.nav_hidden',
-    'server.unavailable',
 ))
 
 

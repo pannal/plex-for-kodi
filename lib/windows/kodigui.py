@@ -17,6 +17,7 @@ from six.moves import zip
 from .. import panel_texture
 from . import panel_colors
 from .. import util
+from ..kodi_util import GLOBAL_PROP_BASE
 
 from plexnet import plexapp
 
@@ -50,11 +51,12 @@ def _panelBakeFadedIn(ref, values, baked):
 
 
 def themeShipsTemplates():
-    """Whether the theme in use has templates of its own (templates/themes/<theme>/: the Modern (2027) theme). Only its windows
-    draw the colour panel, so with PM4K's themes no window asks Kodi for that control (Kodi logs every miss)."""
+    """Whether the active theme or a parent supplies its own window templates."""
+    from ..templating.context import TEMPLATE_CONTEXTS, theme_lineage
     theme = util.getSetting('theme', util.DEF_THEME)
-    return os.path.isdir(os.path.join(util.translatePath(util.ADDON.getAddonInfo('path')), 'resources', 'skins', 'Main',
-                                      '1080i', 'templates', 'themes', theme))
+    root = os.path.join(util.translatePath(util.ADDON.getAddonInfo('path')), 'resources', 'skins', 'Main',
+                        '1080i', 'templates', 'themes')
+    return any(os.path.isdir(os.path.join(root, name)) for name in theme_lineage(theme, TEMPLATE_CONTEXTS['themes']))
 
 
 def forwardSelectDialogAction(action):
@@ -94,18 +96,13 @@ class BaseFunctions(object):
     _hasPanel = None
     _panelColors = ('', '', '', '')
     _panelTexture = ''
-    _absentPanelCopies = frozenset()
     _panelTimer = None
     # The colour panel holds while the focus moves, and changes once the focus has rested this long (seconds)
     PANEL_REST = 0.3
     # The panel's own crossfade, its <fadetime> (includes/background_panel.xml.tpl), in seconds
     PANEL_FADE = 0.2
 
-    # the Modern (2027) theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
-    PANEL_TEXTURE_CONTROLS = (2109,)
-    # A global property the panel's images read their texture from (the template's panel_info), set instead of each
-    # image: one call changes every copy in the same frame. Empty: setImage() on each of PANEL_TEXTURE_CONTROLS.
-    PANEL_TEXTURE_PROPERTY = ''
+    PANEL_TEXTURE_CONTROL = 2109
     PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
     # The Modern (2027) theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
     # right lifted a touch with a faint cool cast (setNeutralPanel())
@@ -121,7 +118,7 @@ class BaseFunctions(object):
             self._hasPanel = False
             if themeShipsTemplates():
                 try:
-                    self.getControl(self.PANEL_TEXTURE_CONTROLS[0])
+                    self.getControl(self.PANEL_TEXTURE_CONTROL)
                     self._hasPanel = True
                 except RuntimeError:
                     pass
@@ -216,16 +213,10 @@ class BaseFunctions(object):
             return
         if not self.hasPanel():
             return  # not loaded yet (repaintPanel() at first init), or PM4K's template
-        if self.PANEL_TEXTURE_PROPERTY:
-            util.setGlobalProperty(self.PANEL_TEXTURE_PROPERTY, self._panelTexture)
-            return
-        for cid in self.PANEL_TEXTURE_CONTROLS:
-            if cid in self._absentPanelCopies:
-                continue
-            try:
-                self.getControl(cid).setImage(self._panelTexture, False)
-            except (RuntimeError, TypeError):
-                self._absentPanelCopies = self._absentPanelCopies | {cid}
+        try:
+            self.getControl(self.PANEL_TEXTURE_CONTROL).setImage(self._panelTexture, False)
+        except (RuntimeError, TypeError):
+            pass  # The window may have closed since hasPanel() checked its control.
 
     def repaintPanel(self):
         """The colour panel's texture again, once the window's controls exist."""
@@ -796,6 +787,11 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
     __slots__ = ("_closing", "_winID", "started", "isOpen", "_errored", "_closeSignalled", "dialogProps")
 
+    def __new__(cls, *args, **kwargs):
+        # Kodi allocates the native dialog from its XML arguments. The keyword
+        # options belong to the Python subclass and reach its __init__ separately.
+        return super(BaseDialog, cls).__new__(cls, *args)
+
     def __init__(self, *args, **kwargs):
         BaseFunctions.__init__(self)
         self._closing = False
@@ -893,19 +889,21 @@ class ControlledWindow(ControlledBase, BaseWindow):
     # GC/parent re-activate and windows with their own teardown (video player) stay untouched.
     dismissOnClose = False
 
+    def dismiss(self, force=False):
+        self.doClose()
+        if self.dismissOnClose or force:
+            # genuine close on an opted-in window: the wait()-loop close only sets a
+            # flag, so the window can linger on the stack and swallow input. Force the
+            # real Kodi dismiss.
+            try:
+                xbmcgui.WindowXML.close(self)
+            except Exception:
+                pass
+
     def onAction(self, action):
         try:
             if action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
-                self.doClose()
-                if self.dismissOnClose:
-                    # genuine NAV_BACK on an opted-in window: the wait()-loop close only sets a
-                    # flag, so the window can linger on the stack and swallow input. Force the
-                    # real Kodi dismiss. Scoped to back-out, so go-home/playback teardown paths
-                    # (different actions / non-opted windows) are never force-closed.
-                    try:
-                        xbmcgui.WindowXML.close(self)
-                    except Exception:
-                        pass
+                self.dismiss()
                 return
         except:
             traceback.print_exc()
@@ -1399,12 +1397,14 @@ class ManagedControlList(object):
             return True
         return False
 
-    def removeItem(self, index):
+    def removeItem(self, index, reselect=True):
         old = self.items.pop(index)
         old.onDestroy()
         old.invalidate()
 
         self.control.removeItem(index)
+        if not reselect:
+            return
         top = self.control.size() - 1
         if top < 0:
             return
@@ -1416,7 +1416,9 @@ class ManagedControlList(object):
         self.removeItem(mli.pos())
 
     def insertItem(self, index, managed_item):
-        pos = self.getSelectedPosition() + 1
+        pos = self.getSelectedPosition()
+        if 0 <= index <= pos:
+            pos += 1
 
         if index >= self.size() or index < 0:
             self.addItem(managed_item)
@@ -1836,8 +1838,12 @@ class SafeControlEdit(object):
 
 
 class PropertyTimer():
-    def __init__(self, window_id, timeout, property_, value='', init_value='1', addon_id=None, callback=None):
-        self._winID = window_id
+    def __init__(self, window, timeout, property_, value='', init_value='1', addon_id=None, callback=None):
+        # The owning window object, not a sampled ID: a dialog's first init can
+        # run while another dialog (the playback blackout) is topmost, and that
+        # dialog's ID is retired once it closes. Held weakly, like the callbacks
+        # dropped in close(): a pending wait must not keep a closed screen alive.
+        self._window = weakref.ref(window)
         self._timeout = timeout
         self._property = property_
         self._value = value
@@ -1850,9 +1856,14 @@ class PropertyTimer():
         self._callback = callback
         self._generation = 0
 
+    def _setProperty(self, value):
+        window = self._window()
+        if window is not None:
+            window.setProperty(self._property, value)
+
     def _onTimeout(self):
         self._endTime = 0
-        xbmcgui.Window(self._winID).setProperty(self._property, self._value)
+        self._setProperty(self._value)
         if self._addonID:
             xbmcgui.Window(10000).setProperty('{0}.{1}'.format(self._addonID, self._property), self._value)
         if self._closeWin:
@@ -1900,7 +1911,7 @@ class PropertyTimer():
         elif val is None:
             val = self._initValue
 
-        xbmcgui.Window(self._winID).setProperty(self._property, val)
+        self._setProperty(val)
         if self._addonID:
             xbmcgui.Window(10000).setProperty('{0}.{1}'.format(self._addonID, self._property), val)
 
@@ -1946,14 +1957,14 @@ class GlobalProperty():
         self.prop = prop
         self.val = val
         self.end = end
-        self.old = xbmc.getInfoLabel('Window(10000).Property(script.plex.{})'.format(prop))
+        self.old = xbmc.getInfoLabel('Window(10000).Property({})'.format(GLOBAL_PROP_BASE.format(prop)))
 
     def __enter__(self):
-        xbmcgui.Window(10000).setProperty('script.plex.{}'.format(self.prop), self.val)
+        xbmcgui.Window(10000).setProperty(GLOBAL_PROP_BASE.format(self.prop), self.val)
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
-        xbmcgui.Window(10000).setProperty('script.plex.{}'.format(self.prop), self.end or self.old)
+        xbmcgui.Window(10000).setProperty(GLOBAL_PROP_BASE.format(self.prop), self.end or self.old)
 
 
 def sleepForGui(seconds):

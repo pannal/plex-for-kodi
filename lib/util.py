@@ -35,8 +35,9 @@ from .logging import log, DEBUG_LOG, LOG, ERROR, setShutdown, showNotification
 from .i18n import T, TRANSLATED_ROLES
 from . import aspectratio
 # noinspection PyUnresolvedReferences
-from .kodi_util import (ADDON, xbmc, xbmcvfs, xbmcaddon, xbmcgui, translatePath, KODI_VERSION_MAJOR, KODI_VERSION_MINOR,
-                        KODI_BUILD_NUMBER, FROM_KODI_REPOSITORY, PYTHON_VERSION, ENABLE_HIGH_CONCURRENCY)
+from .kodi_util import (ADDON, ADDON_ID, xbmc, xbmcvfs, xbmcaddon, xbmcgui, translatePath, KODI_VERSION_MAJOR, KODI_VERSION_MINOR,
+                        KODI_BUILD_NUMBER, FROM_KODI_REPOSITORY, UPDATER_ENABLED, PYTHON_VERSION,
+                        ENABLE_HIGH_CONCURRENCY)
 from .properties import setGlobalProperty, setGlobalBoolProperty, waitForGPEmpty, waitForConsumption, getGlobalProperty
 # noinspection PyUnresolvedReferences
 from .addonsettings import addonSettings, AddonSettings
@@ -51,19 +52,33 @@ SKIN_PLEXTUARY = "skin.plextuary" in xbmc.getSkinDir()
 PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 
-DEF_THEME = "modern-colored"
-THEME_VERSION = 107
+DEF_THEME = "modern-2027"
+MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
+THEME_VERSION = 154
+
+# The Modern (2027) themes' IDs before the rename, and the IDs they became
+LEGACY_THEME_IDS = {"uno": DEF_THEME, "uno-compact": "modern-2027-compact"}
+
+
+def migrateThemeSetting():
+    """A theme saved under its ID from before the Modern (2027) rename names no theme any more: move it to the new ID."""
+    theme = getSetting('theme', DEF_THEME)
+    if theme in LEGACY_THEME_IDS:
+        setSetting('theme', LEGACY_THEME_IDS[theme])
+
+
+migrateThemeSetting()
 
 UI_INTERVAL = 1 / float(addonSettings.uiWaitRate)
 
 MONITOR.wait_interval = UI_INTERVAL
 
-xbmc.log('script.plexmod: Kodi {0}.{1} (build {2}, Python: {3}, '
+xbmc.log('{5}: Kodi {0}.{1} (build {2}, Python: {3}, '
          'High concurrency possible: {4})'.format(KODI_VERSION_MAJOR, KODI_VERSION_MINOR, KODI_BUILD_NUMBER,
-                                         PYTHON_VERSION, ENABLE_HIGH_CONCURRENCY),
+                                         PYTHON_VERSION, ENABLE_HIGH_CONCURRENCY, ADDON_ID),
          xbmc.LOGINFO)
 
-xbmc.log('script.plexmod: UI wait rate is {0} ({1} Hz)'.format(UI_INTERVAL, addonSettings.uiWaitRate),
+xbmc.log('{2}: UI wait rate is {0} ({1} Hz)'.format(UI_INTERVAL, addonSettings.uiWaitRate, ADDON_ID),
          xbmc.LOGINFO)
 
 def getChannelMapping():
@@ -310,6 +325,15 @@ def remainingTimeToShortText(ms):
     if mins <= 90:
         return '{0}m'.format(mins)
     return '{0}h{1}m'.format(mins // 60, mins % 60)
+
+
+def classificationLabel(rating):
+    """Keep the supplied classification system when reducing a server rating for the hero."""
+    value = str(rating or '').strip()
+    fsk = re.fullmatch(r'(?:(?:de|deu|germany|deutschland)[/: -]+(?:fsk[ -]*)?|fsk[ -]*)(0|6|12|16|18)', value, re.I)
+    if fsk:
+        return 'FSK ' + fsk.group(1)
+    return value.split('/', 1)[-1].strip()
 
 
 def cleanLeadingZeros(text):
@@ -1023,7 +1047,7 @@ def clearLogoAspect(item, logo, cache_only=False):
     return ratio
 
 
-def clearLogoFrom(item, width, height, cache_only=False):
+def clearLogoFrom(item, width, height, cache_only=False, *, allow_tall=False):
     """
     The item's clear logo scaled to its control, or '' when it has none or the user doesn't want them.
 
@@ -1035,7 +1059,7 @@ def clearLogoFrom(item, width, height, cache_only=False):
     overflow, which is what you want for a poster and never for a logo - a wide wordmark would be blown up
     until its height filled the box and then have its sides cut off. Off means fit inside the box instead.
 
-    With cache_only, return None when the logo still needs measuring.
+    Tall hero boxes accept any aspect ratio and need no measurement request.
     """
     if not getSetting('clear_logos', True):
         return ''
@@ -1047,11 +1071,12 @@ def clearLogoFrom(item, width, height, cache_only=False):
 
     # too square to read as a wordmark: fall back to the written title. Unmeasurable logos are shown, so a
     # server that won't answer the probe costs nothing more than the odd squarish logo slipping through.
-    ratio = clearLogoAspect(item, logo, cache_only=cache_only)
-    if cache_only and ratio is None:
-        return None
-    if ratio is not None and ratio < CLEAR_LOGO_MIN_RATIO:
-        return ''
+    if not allow_tall:
+        ratio = clearLogoAspect(item, logo, cache_only=cache_only)
+        if cache_only and ratio is None:
+            return None
+        if ratio is not None and ratio < CLEAR_LOGO_MIN_RATIO:
+            return ''
 
     return logo.asTranscodedImageURL(width, height, format='png', minSize=0)
 
@@ -1119,7 +1144,7 @@ def dumpSettings():
             f.close()
         all_settings = SETTING_RE.findall(data)
     except:
-        LOG('script.plexmod: No settings.xml found')
+        LOG('{}: No settings.xml found', ADDON_ID)
         return
 
     final = OrderedDict({"settings": OrderedDict((k, []) for k in sections), "addon_settings": [], "unspecified": []})

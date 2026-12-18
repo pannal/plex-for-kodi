@@ -118,8 +118,13 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
                 self.trackListControl.setSelectedItem(mli)
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         controlID = self.getFocusId()
         try:
+            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
+                self.showPlayChoices(shuffle=True)
+                return
             if action == xbmcgui.ACTION_LAST_PAGE and xbmc.getCondVisibility('ControlGroup(300).HasFocus(0)'):
                 self.next()
             elif action == xbmcgui.ACTION_NEXT_ITEM:
@@ -303,19 +308,24 @@ class AlbumWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.S
             options.append({'key': 'to_artist', 'display': T(32301, 'Go to Artist')})
             options.append({'key': 'to_section', 'display': T(32302, u'Go to {0}').format(self.album.getLibrarySectionTitle())})
 
-        pos = (460, 1106)
-        bottom = True
-        setDropdownProp = False
-        if item:
-            viewPos = self.trackListControl.getViewPosition()
-            if viewPos > 6:
-                pos = (1490, 312 + (viewPos * 100))
-                bottom = True
-            else:
-                pos = (1490, 167 + (viewPos * 100))
-                bottom = False
-            setDropdownProp = True
-        choice = dropdown.showDropdown(options, pos, pos_is_bottom=bottom, close_direction='right', set_dropdown_prop=setDropdownProp)
+        if self.hasSummaryButton:
+            choice = dropdown.showDetailMenu(options)
+        else:
+            pos = (460, 1106)
+            bottom = True
+            setDropdownProp = False
+            if item:
+                viewPos = self.trackListControl.getViewPosition()
+                if viewPos > 6:
+                    pos = (1490, 312 + (viewPos * 100))
+                    bottom = True
+                else:
+                    pos = (1490, 167 + (viewPos * 100))
+                    bottom = False
+                setDropdownProp = True
+            choice = dropdown.showDropdown(options, pos, pos_is_bottom=bottom,
+                                           close_direction='right',
+                                           set_dropdown_prop=setDropdownProp)
         if not choice:
             return
 

@@ -71,13 +71,23 @@
         <onup>noop</onup>
         <ondown>noop</ondown>
         <onleft>noop</onleft>
-        <onright>101</onright>
+        <onright>{% if settings_tree %}noop{% else %}101{% endif %}</onright>
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
         <itemlayout height="{{ row_height|vscale }}">
+            <control type="image">
+                <visible>!String.IsEmpty(ListItem.Property(divider))</visible>
+                <posx>16</posx>
+                <width>{{ list_width - 32 }}</width>
+                <height>{{ vscale(2) }}</height>
+                <texture colordiffuse="66FFFFFF">script.plex/white-square.png</texture>
+            </control>
             <control type="group">
                 <visible>String.IsEmpty(ListItem.Property(group))</visible>
+                {% if settings_tree %}
+                <animation effect="fade" end="45" time="0" condition="!String.IsEmpty(ListItem.Property(disabled))">Conditional</animation>
+                {% endif %}
                 <control type="image">
                     <posx>0</posx>
                     <posy>{{ vscale(3) }}</posy>
@@ -190,8 +200,18 @@
             </control>
         </itemlayout>
         <focusedlayout height="{{ row_height|vscale }}">
+            <control type="image">
+                <visible>!String.IsEmpty(ListItem.Property(divider))</visible>
+                <posx>16</posx>
+                <width>{{ list_width - 32 }}</width>
+                <height>{{ vscale(2) }}</height>
+                <texture colordiffuse="66FFFFFF">script.plex/white-square.png</texture>
+            </control>
             <control type="group">
                 <visible>String.IsEmpty(ListItem.Property(group))</visible>
+                {% if settings_tree %}
+                <animation effect="fade" end="45" time="0" condition="!String.IsEmpty(ListItem.Property(disabled))">Conditional</animation>
+                {% endif %}
                 <control type="image">
                     <posx>0</posx>
                     <posy>{{ vscale(3) }}</posy>

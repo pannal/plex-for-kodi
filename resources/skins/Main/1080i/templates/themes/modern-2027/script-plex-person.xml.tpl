@@ -8,7 +8,7 @@
    passed over quietly; focusDefault() (person.py) focuses the button once it shows. #}
 {% block headers %}<defaultcontrol>303</defaultcontrol>{% endblock %}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 
@@ -333,7 +333,7 @@
                 <texturenofocus colordiffuse="40FFFFFF" border="8">script.plex/white-square-rounded-top-padded.png</texturenofocus>
                 <onup condition="Control.IsVisible(302)">302</onup>
                 <onup condition="Control.IsVisible(310)">310</onup>
-                <onup>201</onup>
+                <onup>9000</onup>
                 <ondown condition="Integer.IsGreater(Container(400).NumItems,0)">400</ondown>
                 <ondown>noop</ondown>
                 <onleft>9000</onleft>

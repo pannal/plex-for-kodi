@@ -20,9 +20,7 @@
              ROW_CONTENT_HEIGHT (library.py) is derived from it. -->
         <posy>{{ vscale(52) }}</posy>
         <control type="group">
-            <!-- The whole card is hidden for the row's "See more" item (is.more) - see
-                 includes/hub_see_more_pill.xml.tpl, the sibling below that shows in its place. -->
-            <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
+            <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
             <control type="image">
                 <posx>0</posx>
                 <posy>0</posy>
@@ -151,6 +149,5 @@
                 {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=35 & wbg_w=40 %}
             </control>
         </control>
-        {% include "includes/hub_see_more_pill.xml.tpl" with px=3 & py=122 %}
     </control>
 </itemlayout>

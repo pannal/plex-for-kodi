@@ -133,7 +133,12 @@ class BoundedGridWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowu
         return self.sectionId
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
+            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
+                self.showPlayChoices(shuffle=True)
+                return
             controlID = self.getFocusId()
             if controlID == self.GRID_ID:
                 if action == xbmcgui.ACTION_CONTEXT_MENU:
@@ -286,7 +291,7 @@ class CollectionWindow(BoundedGridWindow):
     def setup(self):
         self.setProperty('collection.title', self.collection.title)
         self.setProperty('collection.summary', util.summaryForBox(self.collection.get('summary')))
-        self.setProperty('clear.logo', util.clearLogoFrom(self.collection, *CLEAR_LOGO_DIM))
+        self.setProperty('clear.logo', util.clearLogoFrom(self.collection, *CLEAR_LOGO_DIM, allow_tall=self.sidebarList is not None))
         self.updateBackgroundFrom(self.collection)
         # no art: no hero box, rather than the last screen's art left in it
         self.setBoolProperty('hero.no_art', not self.collection.get('art'))

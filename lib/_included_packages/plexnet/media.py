@@ -1,3 +1,4 @@
+# coding=utf-8
 from __future__ import absolute_import
 from . import plexobjects
 from . import plexstream
@@ -71,6 +72,8 @@ class MediaItem(plexobjects.PlexObject):
         req = plexrequest.PlexRequest(self.server, '/library/metadata/{0}'.format(self.ratingKey), method='DELETE')
         req.getToStringWithTimeout(10)
         self.deleted = req.wasOK()
+        if self.deleted:
+            self.clearCache()
         return self.deleted
 
     def exists(self, force_full_check=False):
@@ -829,7 +832,7 @@ class RelatedMixin(object):
         if self._relatedCount is None:
             related = self.getRelated(0, 0 if self.related_source == "similar" else 36)
             if related is not None:
-                self._relatedCount = related.totalSize
+                self._relatedCount = related.totalSize.asInt()
             else:
                 self._relatedCount = 0
 

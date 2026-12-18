@@ -34,7 +34,7 @@
    the screen is all rows, opened from one the screen behind it had already dimmed for. #}
 {% block background %}{% include "includes/default_background.xml.tpl" with row_dim_condition="true" %}{% endblock %}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 {% block content %}

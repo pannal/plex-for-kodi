@@ -224,6 +224,11 @@ class OtherKeysTest(KeyTestCase):
         self.assertEqual(self.player.told, [('action', {'action': 'next'}), ('action', {'action': 'prev'})])
         self.assertEqual((queued, self.dialog._ignoreTick), (True, True))
 
+    def test_no_next_item_no_next(self):
+        self.press(xbmcgui.ACTION_NEXT_ITEM)
+
+        self.assertEqual(self.player.told, [])
+
     def test_tempo(self):
         self.press(0, button=323714)
         self.press(0, button=323715)

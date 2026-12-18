@@ -2,6 +2,9 @@ from __future__ import absolute_import
 
 from threading import Timer
 
+import math
+
+from lib import skin_fonts
 from lib import util
 from . import kodigui
 
@@ -86,7 +89,8 @@ class OptionsDialog(kodigui.BaseDialog):
         the answers straight under the heading."""
         if (self.info or '').strip():
             lines = max(1, min(util.wrappedLines(self.info), self.MAX_LINES))
-            message = lines * self.LINE_HEIGHT
+            # the skin's own lines, where they are taller than Inter's
+            message = int(math.ceil(lines * skin_fonts.line_height('font10', self.LINE_HEIGHT)))
             gap = self.GAP
         else:
             message = gap = 0

@@ -2,9 +2,7 @@
    viewer's), not a full-screen image: a clear costs next to nothing on a tiled GPU, a full-screen layer its whole fill,
    and the panel drew two of them, this image and its base fill (2026-10-28: at a 4K interface on the AM6B, animations
    stuttered). A literal colour, not $INFO[Window.Property(...)], which Kodi resolves against whatever dialog is on top
-   (no clear at all while one is open). Only the Recommended view's cover copy keeps a flat layer: it has to hide the
-   hub rows passing under it. The solid-background setting, which used to recolour the clear, gets a layer of its own. #}
-{% if not panel_cover %}
+   (no clear at all while one is open). The solid-background setting has its own layer. #}
 <control type="image">
     <visible>!String.IsEmpty(Window.Property(use_solid_background))</visible>
     <posx>0</posx>
@@ -14,23 +12,8 @@
     <texture>script.plex/white-square.png</texture>
     <colordiffuse>$INFO[Window.Property(background_colour)]</colordiffuse>
 </control>
-{% endif %}
 <control type="group">
     <visible>String.IsEmpty(Window.Property(use_solid_background))</visible>
-    {% if panel_cover %}
-    <!-- The cover's own opaque base, which the rows passing under it need. The plain tinted square, not the
-         flat background image (background="true"): with the panel's base fill gone, the rows showed through
-         the cover, so its opacity had been the base fill's all along (the user, 2026-10-28). -->
-    <control type="image">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1920</width>
-        <height>1080</height>
-        <texture>script.plex/white-square.png</texture>
-        <!-- colors.Background (lib/colors.py) -->
-        <colordiffuse>FF111111</colordiffuse>
-    </control>
-    {% endif %}
     {% include "includes/background_panel.xml.tpl" %}
     {# The hero art, top right. Dropped at render
        time for the screens that never want it, rather than hidden at runtime via the no_hero_art

@@ -26,7 +26,7 @@ class PlaybackDialog(seekdialog.SeekDialog):
         self.windowId = SEEK_ID
         kodigui.BaseDialog.__init__(self)
         self.handler = SimpleNamespace(
-            queuingNext=False, queuingSpecific=False,
+            queuingNext=False, queuingSpecific=False, hasNext=lambda: True, hasPrev=lambda: True,
             player=SimpleNamespace(STATE_STOPPED='stopped', STATE_PLAYING='playing',
                                    playState='playing', trigger=Mock()))
         self.focus = self.NO_OSD_BUTTON_ID
@@ -138,6 +138,23 @@ class DialogIdentityTest(KodiTestCase):
         dialog.show()
         self.assertEqual(dialog._winID, SEEK_ID)
         self.assertEqual(kodigui.BaseFunctions.lastDialogID, SEEK_ID)
+
+    def test_late_first_init_under_blackout_keeps_seek_timer_on_dialog(self):
+        # Kodi queues onInit; by the time it runs, the blackout can be topmost.
+        dialog = PlaybackDialog()
+        self.addCleanup(kodigui.BaseDialog.doClose, dialog)
+        self.active.append(SEEK_ID)
+        blackout = self.blackout()
+        blackout.show()
+        dialog._onInit()
+        timer = kodigui.PropertyTimer(dialog, 0.5, 'hide.bigseek')
+        self.addCleanup(timer.close)
+
+        blackout.doClose()
+        self.live.remove(BLACKOUT_ID)  # Handler drops the retired native window.
+        timer.reset()
+
+        self.assertEqual(dialog.getProperty('hide.bigseek'), '1')
 
     def test_pre_show_properties_belong_only_to_dialog(self):
         dialog = PlaybackDialog()

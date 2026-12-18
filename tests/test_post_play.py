@@ -385,6 +385,41 @@ class CountdownTest(PostPlayTestCase):
         self.assertEqual((self.win.timeout, self.win.props['countdown']), (None, ''))
         self.assertTrue(ENV.builtin_called('SendClick(,{0})'.format(W.NEXT_BUTTON_ID)))
 
+    def test_the_seconds_left_count_down(self):
+        # the Modern (2027) theme shows these after "Playing Next"; 'countdown' is the classic theme's ring frame (0-15, rising)
+        self.win.startTimer()
+        (countdown,) = self.threads
+        ticks = iter([1000.0, 1001.0, 1010.0, 1015.5, 1017.0])
+        seen = []
+
+        def wait(timeout=None):
+            self.clock[0] = next(ticks)
+            seen.append(self.win.props.get('countdown.seconds'))
+            return False
+
+        self.monitor.waitForAbort = wait
+        countdown()
+
+        self.assertEqual(seen[1:], ['16', '15', '6', '1'])
+        self.assertEqual(self.win.props['countdown.seconds'], '')
+
+    def test_cancelling_it_clears_the_seconds_left(self):
+        self.win.startTimer()
+        (countdown,) = self.threads
+        seen = []
+
+        def wait(timeout=None):
+            seen.append(self.win.props.get('countdown.seconds'))
+            if len(seen) == 2:
+                self.win.cancelTimer()
+            return False
+
+        self.monitor.waitForAbort = wait
+        countdown()
+
+        self.assertEqual(seen[1], '16')
+        self.assertEqual((self.win.timeout, self.win.props['countdown.seconds']), (None, ''))
+
     def test_tv_in_standby_cancels_it(self):
         self.win.startTimer()
         self.monitor.tv_standby = True

@@ -285,7 +285,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             if dialog:
                 dialog.syncRows()
 
-        self._rowSyncTimer = kodigui.PropertyTimer(self._winID, self.ROW_FADE_OUT, 'rows.syncing', '',
+        self._rowSyncTimer = kodigui.PropertyTimer(self, self.ROW_FADE_OUT, 'rows.syncing', '',
                                                    init_value=False, callback=syncRowsLater)
         self.setProperty('queue.label', T(35079, 'Play queue'))
 
@@ -633,11 +633,13 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                     # Alt-right
                     builtin.PlayerControl('tempoup')
                 elif action == xbmcgui.ACTION_NEXT_ITEM:
-                    self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
-                    self.player.trigger("action", action="next")
+                    if not self.handler.queuingNext and self.handler.hasNext():
+                        self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
+                        self.player.trigger("action", action="next")
                 elif action == xbmcgui.ACTION_PREV_ITEM:
-                    self.prepareNewPlayback(ignore_tick=True)
-                    self.player.trigger("action", action="prev")
+                    if self.handler.hasPrev():
+                        self.prepareNewPlayback(ignore_tick=True)
+                        self.player.trigger("action", action="prev")
 
                 if action in cancelActions + (xbmcgui.ACTION_SELECT_ITEM,):
                     if action in cancelActions:
@@ -812,6 +814,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         util.DEBUG_LOG("SeekDialog: Closing")
         if not self._closing:
             self._closing = True
+            util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
         self._endScan()
         previews.store.clear()
@@ -2549,7 +2552,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 # (delayedSeek()'s, or this tick's own autoSeekTimeout); in case we're still waiting for a seek,
                 # postpone OSD hiding
                 pendingSeek = self._delayedSeekTimeout or self.autoSeekTimeout
-                if t > self.timeout and (not pendingSeek or pendingSeek < self.timeout < t) and not self._scan:
+                if (self.timeout is not None and t > self.timeout and (not pendingSeek or pendingSeek < self.timeout < t)
+                        and not self._scan):
                     xbmc.executebuiltin('Dialog.Close(videoosd,true)')
                     xbmc.executebuiltin('Dialog.Close(seekbar,true)')
                     if not xbmc.getCondVisibility('Window.IsActive(videoosd) | Player.Rewinding | Player.Forwarding'):
@@ -2591,6 +2595,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.setProperty('show.OSD', '')
         if closing:
             self._closing = True
+            util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
             return
 

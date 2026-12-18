@@ -1,7 +1,7 @@
 {% extends "default.xml.tpl" %}
 {% block headers %}<defaultcontrol>1001</defaultcontrol>{% endblock %}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 

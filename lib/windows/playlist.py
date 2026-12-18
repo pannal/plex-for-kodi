@@ -137,7 +137,12 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.video_progress[rk] = state
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
+            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
+                self.showPlayChoices(shuffle=True)
+                return
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 self.doClose()
             elif self.playlist.playlistType == 'video' and action == xbmcgui.ACTION_CONTEXT_MENU:
@@ -178,11 +183,24 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.tasks.cancel()
         ChunkRequestTask.reset()
 
-    def plItemPlaybackMenu(self, select_choice='visit'):
-        mli = self.playlistListControl.getSelectedItem()
+    def _refreshItemProgress(self, mli):
+        if not mli or not mli.dataSource:
+            return
+        if mli.dataSource.type not in ('episode', 'movie', 'clip'):
+            return
+        rk = str(mli.dataSource.ratingKey)
+        if rk in self.video_progress:
+            self.video_progress.pop(rk, None)
+            mli.dataSource.clearCache()
+            mli.dataSource.reload(skip_cache=True)
+            self.updateListItem(mli.pos(), mli.dataSource)
+
+    def plItemPlaybackMenu(self, select_choice='visit', mli=None, no_item=False):
+        mli = mli or self.playlistListControl.getSelectedItem()
         if not mli or not mli.dataSource:
             return
 
+        self._refreshItemProgress(mli)
         can_resume = mli.dataSource.viewOffset.asInt()
 
         options = [
@@ -193,14 +211,13 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             options.append({'key': 'resume', 'display': T(32429, 'Resume from {0}').format(
                     util.timeDisplay(mli.dataSource.viewOffset.asInt()).lstrip('0').lstrip(':'))})
 
-        choice = dropdown.showDropdown(
-            options,
-            pos=(660, 441),
-            close_direction='none',
-            set_dropdown_prop=False,
-            header=T(33021, 'Choose action'),
-            select_index=2 if select_choice == 'resume' else 1 if util.addonSettings.playlistVisitMedia else 0
-        )
+        heading = T(33021, 'Choose action')
+        selected = 2 if select_choice == 'resume' else 1 if util.addonSettings.playlistVisitMedia else 0
+        if self.sidebarList is not None:
+            choice = dropdown.showDetailMenu(options, heading=heading, selected_idx=selected)
+        else:
+            choice = dropdown.showDropdown(options, pos=(660, 441), close_direction='none', set_dropdown_prop=False,
+                                           header=heading, select_index=selected)
 
         if not choice:
             return
@@ -208,9 +225,9 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if choice['key'] == 'visit':
             self.openItem(mli.dataSource)
         elif choice['key'] == 'play':
-            self.playlistListClicked(resume=False, play=True)
+            self.playlistListClicked(no_item=no_item, resume=False, play=True)
         elif choice['key'] == 'resume':
-            self.playlistListClicked(resume=True, play=True)
+            self.playlistListClicked(no_item=no_item, resume=True, play=True)
 
     def sidebarSectionKey(self):
         from . import home
@@ -226,6 +243,16 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             mli = self.playlistListControl.getSelectedItem()
             if not mli or not mli.dataSource:
                 return
+
+        if self.playlist.playlistType == 'video' and (not util.addonSettings.playlistVisitMedia or play):
+            target_mli = mli
+            if not target_mli and not shuffle and self.playlistListControl.size():
+                target_mli = self.playlistListControl.getListItem(0)
+            self._refreshItemProgress(target_mli)
+            if resume is None and target_mli and target_mli.dataSource and bool(target_mli.dataSource.viewOffset.asInt()):
+                if not util.getSetting('assume_resume'):
+                    return self.plItemPlaybackMenu(select_choice='resume', mli=target_mli, no_item=no_item)
+                resume = True
 
         try:
             self.isPlaying = True
@@ -244,11 +271,6 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                     opener.open(pq)
             elif self.playlist.playlistType == 'video':
                 if not util.addonSettings.playlistVisitMedia or play:
-                    if resume is None and mli and bool(mli.dataSource.viewOffset.asInt()):
-                        if not util.getSetting('assume_resume'):
-                            return self.plItemPlaybackMenu(select_choice='resume')
-                        resume = True
-
                     if self.playlist.leafCount.asInt() <= util.addonSettings.playlistMaxSize:
                         self.playlist.setShuffle(shuffle)
                         self.playlist.setCurrent(mli and mli.pos() or 0)
@@ -270,13 +292,15 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         finally:
             self.isPlaying = False
-            self.restartFill()
+            progress = dict(self.video_progress)
             self.video_progress = {}
+            self.restartFill(progress)
 
-    def restartFill(self):
-        threading.Thread(target=self._restartFill).start()
+    def restartFill(self, progress=None):
+        threading.Thread(target=self._restartFill, args=(progress,)).start()
 
-    def _restartFill(self):
+    def _restartFill(self, progress=None):
+        progress = progress or {}
         util.DEBUG_LOG('Checking if playlist list is full...')
         for idx, mli in enumerate(self.playlistListControl):
             if self.isPlaying or not self.isOpen or util.MONITOR.abortRequested():
@@ -288,9 +312,9 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 else:
                     break
             # Update the progress for videos
-            elif mli.dataSource.type in ('episode', 'movie', 'clip') and mli.dataSource.ratingKey in self.video_progress:
+            elif mli.dataSource.type in ('episode', 'movie', 'clip') and str(mli.dataSource.ratingKey) in progress:
                 mli.dataSource.clearCache()
-                mli.dataSource.reload()
+                mli.dataSource.reload(skip_cache=True)
                 self.updateListItem(idx, mli.dataSource)
         else:
             util.DEBUG_LOG('Playlist list is full - nothing to do')
@@ -313,7 +337,11 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not options:
             return
 
-        choice = dropdown.showDropdown(options, (440, 1020), close_direction='down', pos_is_bottom=True, close_on_playback_ended=True)
+        if self.sidebarList is not None:
+            choice = dropdown.showDetailMenu(options, non_playback=False)
+        else:
+            choice = dropdown.showDropdown(options, (440, 1020), close_direction='down', pos_is_bottom=True,
+                                           close_on_playback_ended=True)
         if not choice:
             return
 
@@ -447,20 +475,39 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     @busy.dialog()
     def fillPlaylist(self):
-        total = self.playlist.leafCount.asInt()
+        # Fetch only the first page and read the real total from the response container. Previously
+        # len(self.playlist.items()) downloaded and parsed the whole playlist just to learn its length.
+        pageSize = min(util.addonSettings.playlistMaxSize, PLAYLIST_PAGE_SIZE)
+        firstPage = self.playlist.extend(0, pageSize)
 
-        # leafCount is clamped to 6 when coming from Home/PlaylistsHub
-        actualPlaylistLength = len(self.playlist.items())
+        total = firstPage[0].container.totalSize.asInt() if firstPage else 0
+        if not total:
+            # The server did not report totalSize, so fall back to leafCount
+            total = self.playlist.leafCount.asInt()
+        total = max(total, len(firstPage))
 
-        if total < len(self.playlist):
-            total = actualPlaylistLength
+        if len(firstPage) < total <= util.addonSettings.playlistMaxSize:
+            # Playlists up to playlistMaxSize play from memory, so when that is larger than one page the whole
+            # playlist must be loaded up front, exactly as before
+            self.playlist._itemsLoaded = False
+            self.playlist.items()
+            self.playlist._items[:len(firstPage)] = firstPage
+
+        # leafCount can be clamped (Home/PlaylistsHub) or stale (smart playlists), so make it match reality
+        self.playlist.set('leafCount', total)
+        # extend() sizes _items from the old leafCount, so trim or pad it to the real total
+        if len(self.playlist._items) != total:
+            self.playlist._items = (self.playlist._items + [None] * total)[:total]
+        if total <= len(firstPage):
+            # The whole playlist is already loaded, so stop items() downloading it again
+            self.playlist._itemsLoaded = True
 
         # here, not in setProperties(): total is the real count, not the clamped leafCount
         self.setProperty('playlist.subtitle', util.playlistSubtitle(self.playlist.playlistType, total,
                                                                     self.playlist.duration.asInt()))
 
-        endoffirst = min(util.addonSettings.playlistMaxSize, PLAYLIST_PAGE_SIZE, total)
-        items = [self.updateListItem(i, pi, kodigui.ManagedListItem()) for i, pi in enumerate(self.playlist.extend(0, endoffirst))]
+        endoffirst = min(pageSize, total)
+        items = [self.updateListItem(i, pi, kodigui.ManagedListItem()) for i, pi in enumerate(firstPage)]
 
         items += [kodigui.ManagedListItem() for i in range(total - endoffirst)]
 

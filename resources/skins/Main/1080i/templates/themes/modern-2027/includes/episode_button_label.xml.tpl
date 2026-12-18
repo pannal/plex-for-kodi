@@ -11,7 +11,8 @@
        id - this overlay's own control id
        visible - the Control.HasFocus(...) condition(s) that reveal it (supports "a | b")
        name - icon to redraw, must match one of the button PNGs (e.g. "info")
-       label - its own static label markup (usually a single $ADDON string)
+       string_id - the button's localized string ID. Build the lookup here because ibis treats
+         quoted include arguments as literal text.
        label_suffix_info - optional ListItem property name; when given, appends
          " <bullet> $INFO[Container(400).ListItem.Property(name)]" after label - used for Resume's
          dynamic time-left text, nothing else needs it
@@ -89,7 +90,7 @@
         <posy>0</posy>
         <width>70</width>
         <height>{{ attr.height|vscale }}</height>
-        <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ theme.assets.buttons.base }}{{ name }}{{ theme.assets.buttons.focusSuffix }}.png</texture>
+        <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ attr.icon_path|default(theme.assets.buttons.base) }}{{ name }}{{ theme.assets.buttons.focusSuffix }}.png</texture>
     </control>
     <control type="label"{% if label_id %} id="{{ label_id }}"{% endif %}>
         <!-- -8, not the icon glyph's own right edge: a 10px gap, on request (was 5px). Measured per
@@ -105,13 +106,8 @@
         <font>font10</font>
         <align>left</align>
         <aligny>center</aligny>
+        <scroll>true</scroll>
         <textcolor>FFFFFFFF</textcolor>
-        <!-- &#8226;, not a literal bullet character: written directly here (not passed through the
-             label param) since it's plain unescaped template text, not a variable substitution -
-             the pp_meta_row.xml.tpl separator already establishes this is the safe way to get a
-             literal bullet into one of these files (see its own comment on why - the template
-             writer's byte-length check breaks on a literal multibyte character anywhere in the
-             file, comments included). -->
-        <label>{{ label }}{% if label_suffix_info %} &#8226; $INFO[Container(400).ListItem.Property({{ label_suffix_info }})]{% endif %}{% if label_suffix_wprop %} &#8226; $INFO[Window.Property({{ label_suffix_wprop }})]{% endif %}</label>
+        <label>$ADDON[{{ core.addon_id }} {{ string_id }}]{% if label_suffix_info %} &#8226; $INFO[Container(400).ListItem.Property({{ label_suffix_info }})]{% endif %}{% if label_suffix_wprop %} &#8226; $INFO[Window.Property({{ label_suffix_wprop }})]{% endif %}</label>
     </control>
 </control>

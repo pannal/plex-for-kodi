@@ -1,7 +1,7 @@
 {% extends "default.xml.tpl" %}
-{% block headers %}<defaultcontrol>100</defaultcontrol>{% endblock %}
+{% block headers %}<defaultcontrol>50</defaultcontrol>{% endblock %}
 {% block header %}
-    {{ super() }}
+    {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
 {% endblock header %}
 {% block content %}
@@ -94,11 +94,11 @@
             <height>{{ vscale(200) }}</height>
             <control type="grouplist" id="300">
                 <animation effect="fade" start="0" end="100" time="200" reversible="true">VisibleChange</animation>
-                <!-- 301 (Play) - the Info button itself is gone from this
+                <!-- 302 (Play) - the Info button itself is gone from this
                      row now (on request): the summary textbox is its own click/focus target for the
                      same action (SUMMARY_BUTTON_ID, id 350, subitems.py), so the explicit button was
                      redundant. -->
-                <defaultcontrol>301</defaultcontrol>
+                <defaultcontrol>302</defaultcontrol>
                 <posx>63</posx>
                 <posy>{{ vscale(25) }}</posy>
                 <width>1000</width>
@@ -117,33 +117,33 @@
                 <!-- Right stops at the last button: a grouplist without an onright of its own links its
                      last control's Right back to its first (Kodi's CGUIControlGroupList::AddControl). -->
                 <onright>noop</onright>
-                <itemgap>{{ theme.artist.buttongroup.itemgap }}</itemgap>
+                <itemgap>0</itemgap>
                 <orientation>horizontal</orientation>
                 <scrolltime tween="quadratic" easing="out">200</scrolltime>
                 <usecontrolcoords>true</usecontrolcoords>
 
-                <!-- Label-on-focus pill overlays (3010/3020/3030, each its button's id x 10): same recipe as every other button row
+                <!-- Label-on-focus pill overlays (3020/3030/3040, each its button's id x 10): same recipe as every other button row
                      (episode_button_label.xml.tpl - see button-label-overlay-recipe). Play/More
                      reuse Pre-play's/Seasons' own $ADDON strings and measured widths, since it's the
                      same label text; Shuffle reuses Seasons' own. -->
-                {% with attr = theme.artist.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.artist.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
-                    {% include template with name="play" & id=301 & overlay=True %}
-                    {% include ol with id=3010 & visible="Control.HasFocus(301)" & name="play" &
-                        label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+                {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+                    {% include template with name="play" & id=302 & overlay=True %}
+                    {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="play" &
+                        string_id=33020 & label_suffix_info="" &
                         label_width=51 & pill_width=113 & group_width=69 &
-                        onleft=301 & onright=302
-                    %}
-                    {% include template with name="shuffle" & id=302 & overlay=True %}
-                    {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
-                        label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
-                        label_width=84 & pill_width=146 & group_width=102 &
                         onleft=302 & onright=303
                     %}
-                    {% include template with name="more" & id=303 & overlay=True %}
-                    {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="more" &
-                        label="$ADDON[{{ core.addon_id }} 32307]" & label_suffix_info="" &
+                    {% include template with name="shuffle" & id=303 & overlay=True %}
+                    {% include ol with id=3030 & visible="Control.HasFocus(303)" & name="shuffle" &
+                        string_id=32935 & label_suffix_info="" &
+                        label_width=84 & pill_width=146 & group_width=102 &
+                        onleft=303 & onright=304
+                    %}
+                    {% include template with name="more" & id=304 & overlay=True %}
+                    {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="more" &
+                        string_id=32307 & label_suffix_info="" &
                         label_width=61 & pill_width=123 & group_width=79 &
-                        onleft=303 & onright=""
+                        onleft=304 & onright=""
                     %}
                 {% endwith %}
 
@@ -747,8 +747,8 @@
                     <posx>5</posx>
                     <posy>{{ vscale(61) }}</posy>
                     <control type="group">
-                        <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(123) }}" reversible="false">Focus</animation>
-                        <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(123) }}" reversible="false">UnFocus</animation>
+                        <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(123) }}" reversible="false">Focus</animation>
+                        <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(123) }}" reversible="false">UnFocus</animation>
                         <posx>0</posx>
                         <posy>0</posy>
                         <control type="image">
@@ -835,9 +835,9 @@
                         </control>
                         <control type="image">
                             <visible>Control.HasFocus(401)</visible>
-                            <posx>0</posx>
+                            <posx>3</posx>
                             <posy>0</posy>
-                            <width>246</width>
+                            <width>240</width>
                             <height>{{ vscale(246) }}</height>
                             <texture>script.plex/masks/ring-mask-square.png</texture>
                             <colordiffuse>FFE9A20D</colordiffuse>

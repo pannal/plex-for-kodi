@@ -115,7 +115,7 @@
                         </control>
                         {% include "includes/watched_indicator.xml.tpl" with xoff=240 & uw_size=48 & wbg_w=34.4 & wbg_h=34.4 & with_count=True & scale="medium" %}
                         <control type="label">
-                            <scroll>false</scroll>
+                            <scroll>!String.IsEmpty(ListItem.Property(__ID__)) + String.IsEqual(ListItem.Property(__ID__),Container(101).ListItem.Property(__ID__))</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(371) }}</posy>
                             <width>240</width>
@@ -320,7 +320,7 @@
          edge at 1718: box_right = 1718+18 = 1736, and <right> = 1920-1736 = 184. -->
     <right>184</right>
     <!-- 132.5, not the old 110: re-centers the icon glyph now that its box shrank from 126x100 to
-         theme.library.buttons' 70x70 (see context.py) - only vertically, since this row is
+         theme.action_row.buttons' 70x70 (see context.py) - only vertically, since this row is
          right-anchored (unlike Seasons'/Episodes'/PrePlay's own left-anchored rows, whose own
          retune needed a posx recompute too - here align=right on a generous, non-trimming width
          already re-centers the row horizontally as its flowed content shrinks, no manual offset
@@ -350,15 +350,14 @@
     <ondown>101</ondown>
     <onleft>210</onleft>
     <onright>151</onright>
-    <itemgap>{{ theme.library.buttongroup.itemgap }}</itemgap>
+    <itemgap>0</itemgap>
     <orientation>horizontal</orientation>
     <scrolltime tween="quadratic" easing="out">200</scrolltime>
     <usecontrolcoords>true</usecontrolcoords>
 
-    {% with attr = theme.library.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.library.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+    {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
         <!-- Play/Shuffle/View get the same label-on-focus pill overlay as Seasons/Episodes/
-             PrePlay's own button rows (icon box size/itemgap match exactly - theme.library.buttons
-             mirrors theme.seasons.buttons) - Play/Shuffle reuse those rows' own $ADDON strings/
+             PrePlay's own button rows (the shared 70px icon cell) - Play/Shuffle reuse those rows' own $ADDON strings/
              measured widths since it's the same label text; View's "Change view" is unique to this
              row (added alongside the view-type icon itself, string 35063). More doesn't get one
              (not asked for). Bare includes below (no onleft/onright) for the real buttons, matching
@@ -367,13 +366,13 @@
              itself once it reflows into the list - see episode_button_label.xml.tpl). -->
         {% include template with name="play" & id=301 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback)) + [!String.IsEqual(Window(10000).Property(script.plex.item.type),collection) | String.IsEqual(Window.Property(media),collection)]" %}
         {% include ol with id=3010 & visible="Control.HasFocus(301)" & name="play" &
-            label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+            string_id=33020 & label_suffix_info="" &
             label_width=51 & pill_width=113 & group_width=69 &
             onleft=301 & onright=302
         %}
         {% include template with name="shuffle" & id=302 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback)) + [!String.IsEqual(Window(10000).Property(script.plex.item.type),collection) | String.IsEqual(Window.Property(media),collection)]" %}
         {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
-            label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
+            string_id=32935 & label_suffix_info="" &
             label_width=84 & pill_width=146 & group_width=102 &
             onleft=302 & onright=303
         %}
@@ -391,7 +390,7 @@
              the recipe's own +62/+18 formula. No onright: 3040 is the last item in this row once
              visible (nothing follows it to route around), same as 304's own bare include above. -->
         {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="view" &
-            label="$ADDON[{{ core.addon_id }} 35063]" & label_suffix_info="" &
+            string_id=35063 & label_suffix_info="" &
             label_width=146 & pill_width=208 & group_width=164 &
             onleft=304
         %}

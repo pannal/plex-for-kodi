@@ -16,13 +16,14 @@ ENV.abort_requested = True  # importing lib.windows starts lib.player's monitor 
 from PIL import Image  # noqa: E402
 
 from lib import providers, util  # noqa: E402
+from lib.kodi_util import GLOBAL_PROP_BASE  # noqa: E402
 from lib.windows import home  # noqa: E402
 
 from . import test_templates  # noqa: E402
 from .base import MEDIA_DIR, KodiTestCase, make_engine  # noqa: E402
 
 TYPES = ('plex', 'silo', 'jellyfin')
-SERVER_TYPE = 'Window(10000).Property(script.plex.server_type)'
+SERVER_TYPE = 'Window(10000).Property({0})'.format(GLOBAL_PROP_BASE.format('server_type'))
 # each logo the skin draws by server type, as script.plex/<dir>/<type>.png
 LOGO_DIRS = ('home', 'home/device', 'user_select', 'splash')
 # Plex's own logos, which no screen may show whatever the server type
@@ -109,12 +110,48 @@ class ServerTypeLogoTemplateTest(KodiTestCase):
 
     def test_the_screens_that_showed_plexs_logos_show_the_server_types(self):
         for theme, windows in self.rendered.items():
-            names = ('background', 'settings', 'pre_play', 'episodes', 'video_player')
-            if theme != 'modern-2027':  # the Modern (2027) theme's Home and user select have no wordmark
-                names += ('home', 'user_select', 'posters', 'squares')
+            names = ('background', 'settings', 'pre_play', 'episodes', 'video_player', 'home', 'posters', 'squares')
+            if theme not in ('modern-2027', 'modern-2027-compact'):
+                names += ('user_select',)
             for name in names:
                 with self.subTest(theme=theme, window=name):
                     self.assertTrue(logoImages(windows[name]))
+
+    def test_clock_and_server_logo_have_no_backplate(self):
+        for theme, windows in self.rendered.items():
+            for name in ('home', 'posters', 'pre_play', 'episodes'):
+                root = ET.fromstring(windows[name])
+                group = next(group for group in root.iter('control')
+                             if any(c.findtext('label') == '$INFO[System.Time]' for c in group.findall('control')))
+                controls = group.findall('control')
+                clock = next(i for i, c in enumerate(controls) if c.findtext('label') == '$INFO[System.Time]')
+                shadows = [i for i, c in enumerate(controls) if c.findtext('texture') == 'script.plex/buttons/role-shadow.png']
+                with self.subTest(theme=theme, window=name):
+                    self.assertEqual(shadows, [])
+                    if theme in ('modern-2027', 'modern-2027-compact'):
+                        self.assertTrue(any(SERVER_TYPE in c.findtext('texture', '') for c in controls[clock + 1:]))
+
+    def test_adaptive_wordmarks_keep_every_coloured_pixel_on_modern_home(self):
+        for provider in TYPES:
+            mask_path = 'script.plex/modern-2027/masks/{}-wordmark.png'.format(provider)
+            with Image.open(os.path.join(MEDIA_DIR, mask_path)) as mask, \
+                    Image.open(os.path.join(MEDIA_DIR, 'script.plex/home', provider + '.png')) as original:
+                self.assertEqual(mask.size, original.size)
+                for i, (r, g, b, alpha) in enumerate(original.convert('RGBA').getdata()):
+                    if not alpha:
+                        continue
+                    x, y = i % original.width, i // original.width
+                    # The Plex chevron interlocks with its X. The other marks are left of the lettering.
+                    brand = r - b > 50 if provider == 'plex' else x < {'silo': 34, 'jellyfin': 64}[provider]
+                    self.assertEqual(mask.getpixel((x, y)), 255 if brand else 0, (provider, x, y))
+            for theme, windows in self.rendered.items():
+                logos = [c for c in logoImages(windows['home']) if c.find('texture').get('diffuse') == mask_path]
+                if theme in ('modern-2027', 'modern-2027-compact'):
+                    self.assertEqual(len(logos), 1)
+                    self.assertIn('String.IsEqual(Window.Property(wordmark.ink),black)', logos[0].findtext('visible'))
+                    self.assertIn(',{})'.format(provider), logos[0].findtext('visible'))
+                else:
+                    self.assertFalse(logos)
 
     def test_logos_keep_their_shape(self):
         # Silo's and Jellyfin's are not Plex's shape: fit them into its box, don't stretch them

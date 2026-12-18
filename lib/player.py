@@ -1,3 +1,4 @@
+# coding=utf-8
 from __future__ import absolute_import
 import base64
 import json
@@ -559,6 +560,20 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def skipMarkersBefore(self, offset):
         return self.getDialog().displayMarkers(setMarkersSkipped=True, offset=offset)
+
+    def hasNext(self):
+        if self.terminated or not self.playlist:
+            return False
+        if callable(getattr(type(self.playlist), 'getNext', None)):
+            return bool(self.playlist.isRepeatOne or self.playlist.getNext())
+        return bool(self.playlist.hasNext())
+
+    def hasPrev(self):
+        if self.terminated or not self.playlist:
+            return False
+        if callable(getattr(type(self.playlist), 'getPrev', None)):
+            return bool(self.playlist.isRepeatOne or self.playlist.getPrev())
+        return bool(self.playlist.hasPrev())
 
     def next(self, on_end=False):
         # Server killed the stream — don't auto-advance into the next item.
@@ -1153,6 +1168,7 @@ class SeekPlayerHandler(BasePlayerHandler):
             if self.queuingNext:
                 if self.next(on_end=not self.skipPostPlay):
                     return
+                self.queuingNext = False
 
         if self.seeking not in (self.SEEK_IN_PROGRESS, self.SEEK_REWIND):
             if not self.queuingSpecific:
@@ -2111,6 +2127,8 @@ class SeekPlayerHandler(BasePlayerHandler):
         if self.ended:
             return
         self.ended = True
+        self.queuingNext = False
+        self.queuingSpecific = False
         util.DEBUG_LOG('Player: Video session ended')
 
         # Restore LAV filter setting
@@ -2755,10 +2773,12 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler.hideOSD()
 
         if action == "next":
-            self.handler.next()
+            if not self.handler.next() and getattr(self.handler, 'dialog', None):
+                self.handler.dialog.cancelNewPlayback()
 
         elif action == "prev":
-            self.handler.prev()
+            if not self.handler.prev() and getattr(self.handler, 'dialog', None):
+                self.handler.dialog.cancelNewPlayback()
 
         elif action == "playAt":
             self.handler.playAt(kwargs['pos'])
@@ -3306,10 +3326,20 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler.source = playlist.sourcePath
         self.handler.setup()
         self.playerObject = plexplayer.PlexAudioPlayer(session_id=self.sessionID)
+        handler = self.handler
         plist = xbmc.PlayList(xbmc.PLAYLIST_MUSIC)
         plist.clear()
+
+        tracks = list(playlist.items())
+        # Building a Kodi list item can cost a Plex request per track, so for a plain local playlist only build
+        # the tracks up to the start position before playback begins, and add the rest in the background.
+        # Remote play queues and Kodi-shuffled playlists need the whole list in place first, so they keep
+        # building everything up front.
+        lazy = not playlist.isRemote and not playlist.startShuffled
+        head = min(max(startpos, 0) + 1, len(tracks)) if lazy else len(tracks)
+
         index = 1
-        for track in playlist.items():
+        for track in tracks[:head]:
             url, li = self.createTrackListItem(track, fanart, index=index)
             plist.add(url, li)
             index += 1
@@ -3326,6 +3356,40 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.ignoreStopEvents = False
         self.trigger('starting.audio')
         self.play(plist, startpos=startpos, **kwargs)
+
+        if head < len(tracks):
+            thread = threading.Thread(target=self._fillAudioPlaylist,
+                                      args=(plist, tracks[head:], head + 1, fanart, handler),
+                                      name='AudioPlaylistFill')
+            thread.daemon = True
+            thread.start()
+
+    def _fillAudioPlaylist(self, plist, tracks, index, fanart, handler):
+        """Append the remaining tracks to the Kodi playlist once playback has started.
+
+        Stops quietly if another playback has replaced this one (the handler changes on every new play).
+        """
+        added = skipped = 0
+        try:
+            for track in tracks:
+                if util.MONITOR.abortRequested() or self.handler is not handler:
+                    return
+                try:
+                    url, li = self.createTrackListItem(track, fanart, index=index)
+                except Exception:
+                    # One track failing to load (for example a Plex hiccup) must not drop the rest of the queue
+                    skipped += 1
+                    util.ERROR('AudioPlaylistFill: skipping track {}'.format(getattr(track, 'ratingKey', '?')))
+                    continue
+                if util.MONITOR.abortRequested() or self.handler is not handler:
+                    return
+                plist.add(url, li)
+                index += 1
+                added += 1
+            util.DEBUG_LOG('AudioPlaylistFill: appended {} remaining tracks ({} skipped)', added, skipped)
+            self.trigger('playlist.changed')
+        except Exception:
+            util.ERROR()
 
     def createTrackListItem(self, track, fanart=None, index=0):
         data = base64.urlsafe_b64encode(track.serialize().encode("utf8")).decode("utf8")
@@ -3692,10 +3756,14 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 # onPlaybackStarted could push an invalid trueTime
                 util.DEBUG_LOG("VideoMonitor: Waiting for next item to queue...")
                 while (self.handler and (self.handler.queuingNext or self.handler.queuingSpecific)
+                       and not self.handler.ended
                        and not util.MONITOR.abortRequested() and not self._closed):
                     util.MONITOR.waitForAbort(0.1)
 
                 util.DEBUG_LOG("VideoMonitor: Started")
+
+                if not self.isPlayingVideo():
+                    break
 
             if not self.isExternal:
                 # 0.0 is a time (paused at the start, a stream not yet advanced): only an exception means "not ready"

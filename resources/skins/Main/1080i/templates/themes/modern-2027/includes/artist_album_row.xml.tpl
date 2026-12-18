@@ -122,8 +122,8 @@
                 <posx>5</posx>
                 <posy>{{ vscale(61) }}</posy>
                 <control type="group">
-                    <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(123) }}" reversible="false">Focus</animation>
-                    <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(123) }}" reversible="false">UnFocus</animation>
+                    <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(123) }}" reversible="false">Focus</animation>
+                    <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(123) }}" reversible="false">UnFocus</animation>
                     <posx>0</posx>
                     <posy>0</posy>
                     <control type="image">
@@ -184,9 +184,9 @@
                     </control>
                     <control type="image">
                         <visible>Control.HasFocus({{ id }})</visible>
-                        <posx>0</posx>
+                        <posx>3</posx>
                         <posy>0</posy>
-                        <width>246</width>
+                        <width>240</width>
                         <height>{{ vscale(246) }}</height>
                         <texture>script.plex/masks/ring-mask-square.png</texture>
                         <colordiffuse>FFE9A20D</colordiffuse>

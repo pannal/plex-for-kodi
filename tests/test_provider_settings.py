@@ -83,6 +83,28 @@ class ProviderSettingsTest(KodiTestCase):
         self.assertEqual(util.getSetting('cache_requests'), [])
         self.assertIs(util.getSetting('use_watchlist'), True)
 
+    def test_modern_show_playback_choices_keep_binge_and_skip_settings_exclusive(self):
+        util.setSetting('server_type', 'plex')
+        manager = mock.Mock(return_value=playback_utils.PlaybackSettings(*[False] * 7))
+        manager.transMap = playback_utils.TRANS_MAP
+        show = mock.Mock(defaultTitle='Show')
+
+        def choose(heading, rows, on_choice, **kwargs):
+            key = next(key for key, label, active in rows if key not in ('auto_sync', 'binge_mode'))
+            on_choice('auto_sync')
+            on_choice(key)
+            rows, pos = on_choice('binge_mode')
+            self.assertEqual(rows[pos][0], 'binge_mode')
+            self.assertEqual({key for key, label, active in rows if active}, {'binge_mode', 'auto_sync'})
+            rows, pos = on_choice(key)
+            self.assertEqual({key for key, label, active in rows if active}, {key, 'auto_sync'})
+
+        with mock.patch.object(playbacksettings, 'INTERFACE', SimpleNamespace(playbackManager=manager)), \
+                mock.patch.object(playbacksettings.dialog, 'showOptionsDialog', side_effect=choose):
+            playbacksettings.PlaybackSettingsMixin().playbackSettings(show)
+        self.assertEqual(manager.call_count, 2)
+        self.assertFalse(manager.call_args.kwargs['kv_dict']['binge_mode'])
+
     def test_a_shows_playback_settings_drop_auto_sync_off_plex(self):
         for server_type, offered in (('plex', True), ('silo', False), ('jellyfin', False)):
             util.setSetting('server_type', server_type)

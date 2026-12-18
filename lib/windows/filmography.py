@@ -63,6 +63,8 @@ class FilmographyWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowu
         self.onCredits(groups)
 
     def onAction(self, action):
+        if self.backFromSidebar(action):
+            return
         try:
             if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                 if not self.backToFirst():

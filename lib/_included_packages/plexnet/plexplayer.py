@@ -11,6 +11,7 @@ from lib.cache import CACHE_SIZE
 from lib.language_util import getNativeLanguages
 
 from six.moves import range
+from six import ensure_str
 
 DecisionFailure = serverdecision.DecisionFailure
 # getBifUrl()'s answer for a Silo file with seek-bar previews, which the preview store has, not a URL
@@ -160,7 +161,7 @@ class PlexPlayer(BasePlayer):
             part = self.media.parts[partIndex]
 
             partObj.partDuration = part.duration.asInt()
-            partObj.path = str(part.file)
+            partObj.path = ensure_str(part.file)
             partObj.size = part.size and int(part.size) or ''
 
             if part.isIndexed():

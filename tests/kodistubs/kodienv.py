@@ -18,6 +18,8 @@ function (e.g. util.populateTimeFormat()) or test the function directly.
 
 from __future__ import absolute_import
 
+from io import open
+
 import atexit
 import collections
 import json
@@ -171,7 +173,7 @@ class KodiEnv(object):
         self.temp_dir = self._mk("temp")
         self.home_dir = self._mk("home")
         self.profile_root = self._mk("profile")
-        self.addon_data_dir = self._mk("profile", "addon_data", "script.plexmod")
+        self.addon_data_dir = self._mk("profile", "addon_data", self._addon_attr("id", "script.plexmod"))
 
         # xbmc.log() output, newest last: (message, level)
         self.log_lines = []
@@ -187,7 +189,8 @@ class KodiEnv(object):
         self.settings = {}
 
         self.infolabels = {
-            "System.BuildVersion": "21.2 (21.2.0) Git:20250101-abcdef1",
+            "System.BuildVersion": ("18.9 (18.9.0)" if sys.version_info[0] == 2
+                                    else "21.2 (21.2.0) Git:20250101-abcdef1"),
             "System.Time": "13:45:00",
             "System.CurrentWindow": "Home",
             # lib.cache parses this with [:-2], so the "MB" suffix matters
@@ -236,11 +239,11 @@ class KodiEnv(object):
         # lib.kodi_util derives FROM_KODI_REPOSITORY from it, and the Kodi-repo
         # build ("PM4K for Plex") is forbidden from editing advancedsettings.xml.
         self.addon_info = {
-            "id": "script.plexmod",
+            "id": self._addon_attr("id", "script.plexmod"),
             "name": self._addon_attr("name", "Plex"),
             "version": self._addon_attr("version", "0.0.0"),
             "path": REPO_ROOT,
-            "profile": "special://profile/addon_data/script.plexmod/",
+            "profile": "special://profile/addon_data/{0}/".format(self._addon_attr("id", "script.plexmod")),
             "icon": os.path.join(REPO_ROOT, "icon2.png"),
             "fanart": os.path.join(REPO_ROOT, "fanart.png"),
             "author": "pannal",
