@@ -602,7 +602,10 @@ class ManagedListItem(object):
 
     def __init__(self, label='', label2='', iconImage='', thumbnailImage='', path='', data_source=None,
                  properties=None):
-        self._listItem = xbmcgui.ListItem(label, label2, path=path)
+        # Offscreen: filled before it joins a list, so its setters skip Kodi's GUI lock (~2 ms each on a CoreELEC box,
+        # ~700 per show screen). Once _takeListItem() hands it to a list, writes go through the list's item
+        # (getListItemFromManagedItem), which Kodi returns locked.
+        self._listItem = xbmcgui.ListItem(label, label2, path=path, offscreen=True)
         self.setArt({"thumb": thumbnailImage, "icon": iconImage})
         self.dataSource = data_source
         self.properties = {}
