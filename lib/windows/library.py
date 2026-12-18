@@ -14,6 +14,7 @@ from kodi_six import xbmc
 from kodi_six import xbmcgui
 from plexnet import playqueue
 from plexnet import playlist
+from plexnet import plexlibrary
 from plexnet import plexobjects
 from plexnet import util as pnUtil
 from six.moves import range
@@ -24,11 +25,14 @@ from lib import util
 from lib import shuffle
 from lib.util import T
 from . import busy
+from . import collection
 from . import dropdown
+from . import itemmenu
 from . import kodigui
 from . import opener
 from . import videoplayer
 from . import optionsdialog
+from . import panel_colors
 from . import preplay
 from . import search
 from . import subitems
@@ -134,7 +138,7 @@ SORT_KEYS = {
         'userRating': {'title': T(33103, 'By my Rating'), 'display': T(33104, 'My Rating'), 'defSortDesc': True},
         'contentRating': {'title': T(33105, 'By Content Rating'), 'display': T(33106, 'Content Rating'),
                           'defSortDesc': False, 'subDisplay': 'contentRating'},
-        'resolution': {'title': T(32361, 'By Resolution'), 'display': T(32362, 'Resolution'), 'defSortDesc': True, 'subDisplay': 'resolutionString'},
+        'mediaHeight': {'title': T(32361, 'By Resolution'), 'display': T(32362, 'Resolution'), 'defSortDesc': True, 'subDisplay': 'resolutionString'},
         'duration': {'title': T(32363, 'By Duration'), 'display': T(32364, 'Duration'), 'defSortDesc': True, 'subDisplay': 'duration'},
         'unwatched': {'title': T(32367, 'By Unplayed'), 'display': T(32368, 'Unplayed'), 'defSortDesc': False},
         'year': {'title': T(32377, 'Year'), 'display': T(32377, 'Year'), 'defSortDesc': True},
@@ -164,11 +168,21 @@ SORT_KEYS = {
     },
     'artist': {
         'titleSort': {'title': T(32357, 'By Title'), 'display': T(32358, 'Title'), 'defSortDesc': False},
+        # The server's compound artist.titleSort,album.titleSort,... sort; "Album Artist" is its
+        # own name for it, and for tracks it sits next to the plain track-artist sort below.
+        'artist.titleSort': {'title': T(35091, 'By Album Artist'), 'display': T(35092, 'Album Artist'), 'defSortDesc': False},
+        'originalTitle': {'title': T(32463, 'By Artist'), 'display': T(32462, 'Artist'), 'defSortDesc': False},
+        'album.titleSort': {'title': T(34042, 'By Album'), 'display': T(34043, 'Album'), 'defSortDesc': False},
         'userRating': {'title': T(33103, 'By my Rating'), 'display': T(33104, 'My Rating'), 'defSortDesc': True},
         'addedAt': {'title': T(32351, 'By Date Added'), 'display': T(32352, 'Date Added'), 'defSortDesc': True, 'subDisplay': 'addedAt'},
-        'lastViewedAt': {'title': T(32369, 'By Date Played'), 'display': T(32370, 'Date Played'), 'defSortDesc': False},
+        'lastViewedAt': {'title': T(32369, 'By Date Played'), 'display': T(32370, 'Date Played'), 'defSortDesc': True},
         'viewCount': {'title': T(32371, 'By Play Count'), 'display': T(32372, 'Play Count'), 'defSortDesc': True, 'subDisplay': 'viewCount'},
         'random': {'title': T(33730, 'Randomly'), 'display': T(33730, 'Randomly'), 'defSortDesc': True},
+        # Track-only on the server side (like originalTitle/album.titleSort above); here because
+        # sortButtonClicked()/sortDisplay() look labels up by section type, and a music section's
+        # TYPE is 'artist' whatever ITEM_TYPE is.
+        'lastRatedAt': {'title': T(35087, 'By Date Rated'), 'display': T(35088, 'Date Rated'), 'defSortDesc': True},
+        'ratingCount': {'title': T(35089, 'By Popularity'), 'display': T(35090, 'Popularity'), 'defSortDesc': True},
     },
     'track': {
         'titleSort': {'title': T(32357, 'By Title'), 'display': T(32358, 'Title'), 'defSortDesc': False},
@@ -181,7 +195,7 @@ SORT_KEYS = {
         'addedAt': {'title': T(32351, 'By Date Added'), 'display': T(32352, 'Date Added'), 'defSortDesc': True, 'subDisplay': 'addedAt'},
         'originallyAvailableAt': {'title': T(32373, 'By Date Taken'), 'display': T(32374, 'Date Taken'),
                                   'defSortDesc': True, 'subDisplay': 'originallyAvailableAt', 'subDisplayExclusive': True},
-        'photos.titleSort': {'title': T(32357, 'By Title'), 'display': T(32358, 'Title'), 'defSortDesc': False},
+        'photo.titleSort': {'title': T(32357, 'By Title'), 'display': T(32358, 'Title'), 'defSortDesc': False},
         'mediaCount': {'title': T(34042, 'By Album'), 'display': T(34043, 'Album'), 'defSortDesc': False},
     },
     'photodirectory': {},
@@ -197,6 +211,15 @@ SORT_KEYS = {
                            'defSortDesc': True},
     }
 }
+
+# Sort keys the addon used to persist under its own spelling, mapped to the server's (as /sorts advertises them, and
+# as SORT_KEYS/serverSortOptions() key them). Applied when a stored 'sort' setting is read back; both spellings sort
+# identically server-side, this keeps an old setting matching its menu entry.
+LEGACY_SORT_KEYS = {
+    'resolution': 'mediaHeight',
+    'photos.titleSort': 'photo.titleSort',
+}
+
 
 ITEM_TYPE = None
 
@@ -323,7 +346,13 @@ class ChunkRequestTask(backgroundthread.Task):
 
             if self.isCanceled():
                 return
+            # the Modern (2027) theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
+            # albums' and tracks' covers after (one request each)
+            panel_colors.warm(items)
+            if self.isCanceled():
+                return
             self.callback(items, self.start)
+            panel_colors.warmLater(items)
         except plexnet.exceptions.BadRequest:
             util.DEBUG_LOG('404 on section: {0}', repr(self.section.title))
 
@@ -350,16 +379,63 @@ def realSection(section):
     return section.__dict__.get('librarySection') or section
 
 
+# The Modern (2027) theme's section tabs, over a library's grid and its rows on Home (sectionTabModes())
+SECTION_TAB_LABELS = {'recommended': (35407, 'Recommended'), 'library': (35408, 'Library'),
+                      'collections': (32490, 'Collections'), 'categories': (34102, 'Categories')}
+
+
+# Libraries found empty, (server uuid, section key): by their rows on Home, or their grid. They get no tabs, there being
+# nothing to switch between, from the moment they open next time; dropped as soon as one shows content.
+_emptySections = set()
+
+
+def _emptyKey(section):
+    return getattr(getattr(section, 'server', None), 'uuid', None), section.key
+
+
+def markSectionEmpty(section, empty):
+    """Remembers whether section came back empty (_emptySections). True when that changed what's remembered: the
+    caller's tabs row then follows (sectionTabModes())."""
+    key = _emptyKey(section)
+    if empty == (key in _emptySections):
+        return False
+    if empty:
+        _emptySections.add(key)
+    else:
+        _emptySections.discard(key)
+    return True
+
+
+def sectionTabModes(section):
+    """The tabs a section gets (SECTION_TAB_LABELS' keys): none for a pinned type's view, a virtual one, Home or an
+    empty library (markSectionEmpty())."""
+    if realSection(section) is not section or _emptyKey(section) in _emptySections:
+        return ()
+    # Home's own section and Playlists (home.VirtualSection) are no library and have no TYPE
+    kind = getattr(section, 'TYPE', None)
+    if kind in ('movie', 'show'):
+        return 'recommended', 'library', 'collections', 'categories'
+    if kind == 'artist':
+        return 'recommended', 'library', 'collections'
+    if kind == 'photo':
+        return 'recommended', 'library'
+    return ()
+
+
 class LibrarySettings(object):
     def __init__(self, section_or_server_id, ignoreLibrarySettings=False):
         self.ignoreLibrarySettings = ignoreLibrarySettings
         self.forcedItemType = None
+        # showWholeLibrary(): an item type for this view only, in place of the saved one
+        self._itemTypeOverride = None
+        self.sectionType = None
         if isinstance(section_or_server_id, six.string_types):
             self.serverID = section_or_server_id
             self.sectionID = None
         else:
             self.serverID = section_or_server_id.getServer().uuid
             self.sectionID = section_or_server_id.key
+            self.sectionType = getattr(section_or_server_id, 'TYPE', None)
             # a pinned item-type view always opens in its own type, no matter which type was
             # last selected while inside it
             self.forcedItemType = section_or_server_id.__dict__.get('itemType')
@@ -367,43 +443,57 @@ class LibrarySettings(object):
         self._loadSettings()
 
     def _loadSettings(self):
-        if self.ignoreLibrarySettings:
-            self._settings = {}
-            return
-
-        if not self.sectionID:
-            return
-
-        jsonString = util.getSetting('library.settings.{0}'.format(self.serverID), '')
         self._settings = {}
-        try:
-            self._settings = json.loads(jsonString)
-        except ValueError:
-            pass
-        except:
-            util.ERROR()
+        if self.ignoreLibrarySettings or not self.sectionID:
+            return
 
+        self._settings = self._readSettings()
         setItemType(self.forcedItemType or self.getItemType() or ITEM_TYPE)
 
     def getItemType(self):
+        if self._itemTypeOverride:
+            return self._itemTypeOverride
+
         if not self._settings or self.sectionID not in self._settings:
             return None
 
         return self._settings[self.sectionID].get('ITEM_TYPE')
 
     def setItemType(self, item_type):
+        self._itemTypeOverride = None
         setItemType(item_type)
+        self._mutate(lambda entry: entry.update({'ITEM_TYPE': item_type}))
 
-        if self.sectionID not in self._settings:
-            self._settings[self.sectionID] = {}
+    def showWholeLibrary(self):
+        """A view filtered by a genre (or director, actor...) shows the whole library's items in it, not the
+        Collections tab's: the section's own type in place of a saved 'collection', for this view only. Not saved,
+        so the library still opens on Collections."""
+        if ITEM_TYPE == 'collection' and self.sectionType and not self.forcedItemType:
+            self._itemTypeOverride = self.sectionType
+            setItemType(self.sectionType)
 
-        self._settings[self.sectionID]['ITEM_TYPE'] = item_type
+    def _readSettings(self):
+        """The server's saved blob, every section in it, as it stands now."""
+        jsonString = util.getSetting('library.settings.{0}'.format(self.serverID), '')
+        settings = {}
+        try:
+            settings = json.loads(jsonString)
+        except ValueError:
+            pass
+        except:
+            util.ERROR()
+        return settings if isinstance(settings, dict) else {}
 
-        self._saveSettings()
-
-    def _saveSettings(self):
-        jsonString = json.dumps(self._settings)
-        util.setSetting('library.settings.{0}'.format(self.serverID), jsonString)
+    def _mutate(self, apply_):
+        """One change to this section's entry, made against the blob as it stands now: the blob holds every
+        section's settings, and writing this instance's copy from when it loaded would undo whatever another
+        screen saved since. Without a section there's nothing to write."""
+        if not self.sectionID:
+            return
+        settings = self._readSettings()
+        apply_(settings.setdefault(self.sectionID, {}))
+        self._settings = settings
+        util.setSetting('library.settings.{0}'.format(self.serverID), json.dumps(settings))
 
     def setSection(self, section_id):
         self.sectionID = section_id
@@ -418,22 +508,24 @@ class LibrarySettings(object):
         return self._settings[self.sectionID][ITEM_TYPE].get(setting, default)
 
     def setSetting(self, setting, value):
-        if self.sectionID not in self._settings:
-            self._settings[self.sectionID] = {}
+        def apply_(entry):
+            entry.setdefault(ITEM_TYPE, {})[setting] = value
 
-        if ITEM_TYPE not in self._settings[self.sectionID]:
-            self._settings[self.sectionID][ITEM_TYPE] = {}
-
-        self._settings[self.sectionID][ITEM_TYPE][setting] = value
-
-        self._saveSettings()
+        self._mutate(apply_)
 
 
-class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, CommonMixin):
+class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin, windowutils.SidebarMixin,
+                    CommonMixin):
     bgXML = 'script-plex-blank.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
     res = '1080i'
+
+    # The Modern (2027) theme's tabs over the grid (includes/section_tabs.xml.tpl): Recommended, the section's hubs on Home;
+    # Library, this grid; and where the section has them, its collections and its categories (genres)
+    TAB_LIST_ID = 320
+    SECTION_TAB_LABELS = SECTION_TAB_LABELS
+    tabList = None
 
     # Needs to be an even multiple of 6(posters) and 10(small posters) and 12(list)
     # so that we fill an entire row
@@ -476,6 +568,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.cleared = True
         self.librarySettings = LibrarySettings(self.section,
                                                ignoreLibrarySettings=kwargs.get("ignoreLibrarySettings", False))
+        if self.filter:
+            # a genre (or director, actor...): the library's own items, not the Collections tab's
+            self.librarySettings.showWholeLibrary()
         self.reset()
 
         self.lock = threading.Lock()
@@ -483,11 +578,13 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     def reset(self):
         PlaybackBtnMixin.reset(self)
         util.setGlobalProperty('sort', '')
+        util.setGlobalProperty('sort.alpha', '')
         # Active boolean filters as {filter_key: True}. Start clean on upgrade: old
         # filter.unwatched/filter.hdr/filter.dovi keys are intentionally not read.
         self.boolFilters = self.librarySettings.getSetting('filter.bools', {}) or {}
         self.filter = self.filter or self.librarySettings.getSetting('filter', None)
         self.sort = self.librarySettings.getSetting('sort', self.section.DEFAULT_SORT)
+        self.sort = LEGACY_SORT_KEYS.get(self.sort, self.sort)
         self.sortDesc = self.librarySettings.getSetting('sort.desc', self.section.DEFAULT_SORT_DESC)
 
         self.alreadyFetchedChunkList = set()
@@ -503,12 +600,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             key = self.section.getLibrarySectionId()
         viewtype = util.getSetting('viewtype.{0}.{1}'.format(self.section.server.uuid, key))
 
-        if self.section.TYPE in ('artist', 'photo', 'photodirectory'):
-            self.setWindows(VIEWS_SQUARE.get('all'))
-            self.setDefault(VIEWS_SQUARE.get(viewtype))
-        else:
-            self.setWindows(VIEWS_POSTER.get('all'))
-            self.setDefault(VIEWS_POSTER.get(viewtype))
+        views = viewsFor(self.section)
+        self.setWindows(views.get('all'))
+        self.setDefault(views.get(viewtype))
 
     def setWatchlistDirty(self, *args, **kwargs):
         if self.section.TYPE == 'movies_shows':
@@ -524,6 +618,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.doClose(self)
 
     def onFirstInit(self):
+        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        self.setupSectionTabs()
         pnUtil.APP.on("watchlist:modified", self.setWatchlistDirty)
         util.MONITOR.on("library.back_home", self.goHomeRoot)
         if self.showPanelControl and not self.refill:
@@ -549,16 +645,15 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.setProperty('no.options', self.section.TYPE != 'photodirectory' and '1' or '')
         self.setProperty('unwatched.hascount', self.section.TYPE == 'show' and '1' or '')
         util.setGlobalProperty('sort', self.sort)
+        self.updateSortIcon()
         # Seed the filter display from current state (value filter + any active booleans),
         # not just unwatched, since boolFilters persists across sessions.
         self.updateFilterDisplay()
-        try:
-            self.setProperty('sort.display',
-                             SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
-        except TypeError:
+        display = self.sortDisplay()
+        if display is None:
             self.resetSort()
-            self.setProperty('sort.display',
-                             SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
+        else:
+            self.setProperty('sort.display', display)
         self.setProperty('media.itemType', ITEM_TYPE or self.section.TYPE)
         self.setProperty('media.type', TYPE_PLURAL.get(ITEM_TYPE or self.section.TYPE, self.section.TYPE))
         self.setProperty('media', self.section.TYPE)
@@ -576,6 +671,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.setFocusId(self.POSTERS_PANEL_ID)
 
     def onReInit(self):
+        # back on the grid (from the player, say): Play and "Shuffle All" take a press again
+        PlaybackBtnMixin.onReInit(self)
         if self.refill:
             self.doRefill()
         if player.PLAYER.bgmPlaying:
@@ -639,7 +736,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         kodigui.MultiWindow.onAction(self, action)
 
     def onClick(self, controlID):
-        if controlID == self.HOME_BUTTON_ID:
+        if self.sidebarClicked(controlID):
+            return
+        if controlID == self.TAB_LIST_ID:
+            self.sectionTabClicked()
+        elif controlID == self.HOME_BUTTON_ID:
             self.goHome()
         elif controlID == self.POSTERS_PANEL_ID:
             self.showPanelClicked()
@@ -665,6 +766,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        self.trackSidebarFocus(controlID)
         self.lastFocusID = controlID
 
         if controlID == self.KEY_LIST_ID:
@@ -697,10 +799,12 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if mli.dataSource is None:
             return True
 
+        if kodigui.themeShipsTemplates():
+            return self.modern2027ItemOptions(mli)
+
         if mli.dataSource.TYPE in ('episode', 'season', 'movie', 'show'):
             options = []
             ds = mli.dataSource
-            wl_ref = ds.show() if ds.TYPE in ('episode', 'season') else ds
 
             if self.section.TYPE != "movies_shows":
                 # we don't want mark watched for watchlist items
@@ -733,29 +837,48 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             )
 
             if choice and choice["key"] in ("mark_watched", "mark_unwatched", "remove_from_watchlist"):
-                if util.getSetting('home_confirm_actions'):
-                    button = optionsdialog.show(
-                        T(32319, "Mark Played") if choice["key"] == "mark_watched"
-                        else T(34011,"Remove from watchlist")
-                        if choice["key"] == "remove_from_watchlist" else T(32318, "Mark Unplayed"),
-                        label,
-                        T(32328, 'Yes'),
-                        T(32329, 'No'),
-                    )
-
-                    if button != 0:
-                        return True
-
-                if choice["key"] == "mark_watched":
-                    self.toggleWatched(mli, state=True)
-
-                elif choice["key"] == "mark_unwatched":
-                    self.toggleWatched(mli, state=False)
-
-                elif choice["key"] == "remove_from_watchlist":
-                    removeFromWatchlistBlind(wl_ref.guid, wl_ref)
-                    self.doRefill()
+                self.runItemChoice(mli, choice["key"], label)
             return True
+
+    def runItemChoice(self, mli, key, label):
+        """Mark Played/Unplayed or Remove from watchlist from the item menu, asked first when the setting's on."""
+        if util.getSetting('home_confirm_actions'):
+            button = optionsdialog.show(
+                T(32319, "Mark Played") if key == "mark_watched"
+                else T(34011, "Remove from watchlist")
+                if key == "remove_from_watchlist" else T(32318, "Mark Unplayed"),
+                label,
+                T(32328, 'Yes'),
+                T(32329, 'No'),
+            )
+
+            if button != 0:
+                return
+
+        if key == "mark_watched":
+            self.toggleWatched(mli, state=True)
+
+        elif key == "mark_unwatched":
+            self.toggleWatched(mli, state=False)
+
+        elif key == "remove_from_watchlist":
+            ds = mli.dataSource
+            wl_ref = ds.show() if ds.TYPE in ('episode', 'season') else ds
+            removeFromWatchlistBlind(wl_ref.guid, wl_ref)
+            self.doRefill()
+
+    def modern2027ItemOptions(self, mli):
+        """The Modern (2027) theme's item menu (itemmenu.py): PM4K's marking and Remove from watchlist, and Play/Shuffle and Go
+        to for the items PM4K's menu has nothing for."""
+        rows = itemmenu.options(mli, watchlist=self.section.TYPE == "movies_shows")
+        if not rows:
+            return True
+        choice = itemmenu.choose(mli, rows, self)
+        if choice in ("mark_watched", "mark_unwatched", "remove_from_watchlist"):
+            self.runItemChoice(mli, choice, itemmenu.heading(mli.dataSource))
+        elif choice:
+            itemmenu.run(self, mli, choice)
+        return True
 
 
     def updateKey(self, mli=None):
@@ -782,9 +905,71 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             return
         self.keyListControl.selectItem(li.pos())
 
+    def sidebarSectionKey(self):
+        section = getattr(self, 'section', None)
+        return getattr(section, 'key', None)
+
     def searchButtonClicked(self):
         # a pinned item-type view searches the library it belongs to
         self.processCommand(search.dialog(self, section_id=realSection(self.section).key))
+
+    def updateSortIcon(self):
+        """The sort button's direction, for the Modern (2027) theme's two buttons: a button's texture won't read a property."""
+        self.setProperty('sort.icon', self.sortDesc and 'desc' or 'asc')
+
+    def setKeyListItems(self, items):
+        """The letter scrubber's letters for this fill, and script.plex.sort.alpha, which shows it in the Modern (2027) theme:
+        only a fill that gave it letters does."""
+        self.keyListControl.reset()
+        if items:
+            self.keyListControl.addItems(items)
+        util.setGlobalProperty('sort.alpha', items and '1' or '')
+
+    def sectionTabModes(self):
+        return sectionTabModes(self.section)
+
+    def sectionFoundEmpty(self, empty):
+        """The grid found the library's own items empty, or not (no filter, no item type): remembered, and the tabs
+        row follows (markSectionEmpty())."""
+        if markSectionEmpty(self.section, empty):
+            self.setupSectionTabs()
+
+    def setupSectionTabs(self):
+        """In onFirstInit(): the Modern (2027) theme's tabs, where the template has them, the one showing marked (current)."""
+        from . import windowutils
+        if not windowutils.hasControl(self, self.TAB_LIST_ID):
+            return
+        modes = self.sectionTabModes()
+        self.setBoolProperty('hide.section_tabs', not modes)
+        if not modes:
+            return
+        active = 'collections' if ITEM_TYPE == 'collection' else 'library'
+        items = []
+        for mode in modes:
+            mli = kodigui.ManagedListItem(T(*self.SECTION_TAB_LABELS[mode]))
+            mli.setProperty('item', '1')
+            mli.setProperty('content.mode', mode)
+            mli.setBoolProperty('current', mode == active)
+            items.append(mli)
+        self.tabList = kodigui.ManagedControlList(self, self.TAB_LIST_ID, 5)
+        self.tabList.reset()
+        self.tabList.addItems(items)
+        self.tabList.selectItem(modes.index(active))
+
+    def sectionTabClicked(self):
+        mli = self.tabList and self.tabList.getSelectedItem()
+        if not mli:
+            return
+        mode = mli.getProperty('content.mode')
+        if mode == 'recommended':
+            # Home, on this section: its hubs, in place
+            self.goHome(self.section.key)
+        elif mode == 'categories':
+            self.browseGenres()
+        elif mode == 'collections':
+            self.switchItemType('collection')
+        elif ITEM_TYPE == 'collection':
+            self.switchItemType(self.section.TYPE)
 
     def browseGenres(self):
         from . import genres as genres_window
@@ -832,7 +1017,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             args[filter_[0]] = filter_[1]
 
         if sort:
-            args['sort'] = '{0}:{1}'.format(*sort)
+            args['sort'] = plexlibrary.sortArg(sort)
 
         if self.section.TYPE == 'movie':
             args['sourceType'] = '1'
@@ -1018,6 +1203,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             self.browseGenres()
             return
 
+        self.switchItemType(choice)
+
+    def switchItemType(self, choice):
+        """The grid shows the section's items of this type ('collection', 'episode', ...)."""
         if choice == ITEM_TYPE:
             return
 
@@ -1050,14 +1239,16 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.reset()
         self.updateFilterDisplay()
         util.setGlobalProperty('sort', self.sort)
+        self.updateSortIcon()
 
         if not self.nextWindow(False):
             self.setProperty('media.type', TYPE_PLURAL.get(ITEM_TYPE or self.section.TYPE, self.section.TYPE))
-            try:
-                self.setProperty('sort.display', SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
-            except TypeError:
+            display = self.sortDisplay()
+            if display is None:
                 # stored sort isn't valid for this item type
                 self.resetSort()
+            else:
+                self.setProperty('sort.display', display)
             self.fill()
 
     def sortButtonClicked(self):
@@ -1068,10 +1259,19 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         options = []
         defSortByOption = {}
 
-        if self.section.TYPE == 'movie':
+        # The static lists below are the fallback for when the server has no /sorts answer (old PMS, request
+        # failed) and for the section types usesServerSorts() excludes.
+        serverOptions = self.usesServerSorts() and self.serverSortOptions() or []
+
+        if serverOptions:
+            for opt in serverOptions:
+                option = dict(opt, indicator=self.sort == opt['type'] and ind or '')
+                defSortByOption[opt['type']] = opt['defSortDesc']
+                options.append(option)
+        elif self.section.TYPE == 'movie':
             searchTypes = ['titleSort', 'year', 'originallyAvailableAt', 'rating', 'audienceRating', 'userRating',
                            'contentRating', 'duration', 'viewOffset', 'viewCount', 'addedAt', 'lastViewedAt',
-                           'resolution', 'mediaBitrate', 'random']
+                           'mediaHeight', 'mediaBitrate', 'random']
             if ITEM_TYPE == 'collection':
                 searchTypes = ['titleSort', 'addedAt', 'contentRating']
 
@@ -1116,7 +1316,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 defSortByOption[stype] = option.get('defSortDesc')
                 options.append(option)
         elif self.section.TYPE == 'photo':
-            searchTypes = ['addedAt', 'originallyAvailableAt', 'photos.titleSort', 'mediaCount']
+            searchTypes = ['addedAt', 'originallyAvailableAt', 'photo.titleSort', 'mediaCount']
             for stype in searchTypes:
                 option = SORT_KEYS['photo'].get(stype, SORT_KEYS['movie'].get(stype)).copy()
                 option['type'] = stype
@@ -1160,6 +1360,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.librarySettings.setSetting('sort.desc', self.sortDesc)
 
         util.setGlobalProperty('sort', choice)
+        self.updateSortIcon()
         self.setProperty('sort.display', result['title'])
 
         self.sortShowPanel(choice, True)
@@ -1216,7 +1417,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         elif choice == 'contentRating':
             self.showPanelControl.sort(lambda i: i.dataSource.get('titleSort') or i.dataSource.title)
             self.showPanelControl.sort(lambda i: i.dataSource.get('contentRating'), reverse=self.sortDesc)
-        elif choice == 'resolution':
+        elif choice == 'mediaHeight':
             self.showPanelControl.sort(lambda i: i.dataSource.maxHeight, reverse=self.sortDesc)
         elif choice == 'duration':
             self.showPanelControl.sort(lambda i: i.dataSource.duration.asInt(), reverse=self.sortDesc)
@@ -1363,7 +1564,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.librarySettings.setSetting('sort.desc', self.sortDesc)
 
         util.setGlobalProperty('sort', self.sort)
-        self.setProperty('sort.display', SORT_KEYS[self.section.TYPE].get(self.sort, SORT_KEYS['movie'].get(self.sort))['title'])
+        self.updateSortIcon()
+        self.setProperty('sort.display', self.sortDisplay())
 
     def updateFilterDisplay(self):
         boolLabels = [self._filterLabel(k, k) for k, on in self.boolFilters.items() if on]
@@ -1417,7 +1619,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 updateUnwatchedAndProgress = True
         elif self.section.TYPE == 'movie' or mli.dataSource.TYPE == 'movie':
             datasource = mli.dataSource
-            if datasource.isDirectory():
+            if datasource.isDirectory() and kodigui.themeShipsTemplates():
+                # the Modern (2027) theme's folder screen
+                self.processCommand(opener.handleOpen(collection.subDirWindowFor(self.section),
+                                                      section=collection.buildSubDirSection(self.section, datasource)))
+            elif datasource.isDirectory():
                 cls = self.section.__class__
                 section = cls(self.section.data, self.section.initpath, self.section.server, self.section.container)
                 sectionId = section.key
@@ -1477,7 +1683,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 mli.setBoolProperty('unwatched.count.large', mli.dataSource.unViewedLeafCount > 999)
             else:
                 mli.setProperty('unwatched', '1')
-        mli.setBoolProperty('watched', mli.dataSource.isFullyWatched)
+        mli.setBoolProperty('watched', mli.dataSource.isPlayed)
         mli.setProperty('progress', util.getProgressImage(mli.dataSource))
 
     def setTitle(self):
@@ -1535,7 +1741,78 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         if not self.sort:
             return None
 
-        return (self.sort, self.sortDesc and 'desc' or 'asc')
+        key = self.sort
+        if self.usesServerSorts():
+            # The server's canonical key rather than the short one self.sort holds: for Album Artist that's the
+            # compound 'artist.titleSort,album.titleSort,album.index,...', which pins the secondary order (and what
+            # :desc flips, see plexlibrary.sortArg()) to the server's own definition.
+            for opt in self.serverSortOptions():
+                if opt['type'] == key:
+                    key = opt['serverKey']
+                    break
+
+        return (key, self.sortDesc and 'desc' or 'asc')
+
+    def usesServerSorts(self):
+        """Whether this section's sort menu comes from the server (/sorts?includeAdvanced=1) rather than the static
+        lists in sortButtonClicked(): every real library section. With includeAdvanced the server's list is a superset
+        of the static one for every item type (checked against PMS 1.43.4), adding the sorts the static lists lacked
+        for episodes, albums and especially tracks.
+
+        Not for: the watchlist (not a library section), folder sections (subDir - their key is a path), a section whose
+        key isn't a number (a server answering /sorts in its own way keeps the static lists), and collections, where
+        the server only advertises Title but Date Added and Content Rating work too."""
+        return self.section.TYPE in ('movie', 'show', 'artist', 'photo') \
+            and bool(self.section.key) and self.section.key.isdigit() \
+            and self.librarySettings.getItemType() != 'collection'
+
+    def serverSortOptions(self):
+        """The sorts the server advertises for the current section and item type, as dropdown option dicts in server
+        order, or [] when it has nothing usable (old server, request failed) so callers fall back to the static lists.
+
+        'type' is the leading component of the server key - 'artist.titleSort' for the compound Album Artist sort - and
+        is what self.sort holds and LibrarySettings persists, so every existing reader of self.sort works unchanged;
+        only getSortOpts() expands it to the full 'serverKey'. Labels come from SORT_KEYS where there's a translated
+        one, else the server's own title."""
+        libtype = self.librarySettings.getItemType() or self.section.TYPE
+        try:
+            sorts = self.section.listSorts(libtype=libtype)
+        except Exception:
+            util.ERROR('serverSortOptions: listSorts failed')
+            return []
+
+        options = []
+        seen = set()
+        for srt in sorts:
+            serverKey = srt.key
+            if not serverKey:
+                continue
+            key = serverKey.split(',')[0]
+            if key in seen:
+                continue
+            seen.add(key)
+            known = SORT_KEYS[self.section.TYPE].get(key) or SORT_KEYS['movie'].get(key) or {}
+            title = srt.title or key
+            options.append({
+                'type': key,
+                'serverKey': serverKey,
+                'title': known.get('title', title),
+                'display': known.get('display', title),
+                'defSortDesc': srt.defaultDirection == 'desc',
+            })
+        return options
+
+    def sortDisplay(self):
+        """The sort button's label for self.sort: the translated SORT_KEYS title where there's one, else the server's
+        title for that sort, else None - the key is unknown to both, so the caller resets the sort."""
+        known = SORT_KEYS.get(self.section.TYPE, {}).get(self.sort) or SORT_KEYS['movie'].get(self.sort)
+        if known:
+            return known['title']
+        if self.usesServerSorts():
+            for opt in self.serverSortOptions():
+                if opt['type'] == self.sort:
+                    return opt['title']
+        return None
 
 
     def getDefChunkSize(self, size):
@@ -1591,16 +1868,18 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             if not totalSize:
                 self.showPanelControl.reset()
-                self.keyListControl.reset()
+                self.setKeyListItems([])
 
                 if (self.filter or any(self.boolFilters.values())
                         or self.librarySettings.getItemType()):
                     self.setBoolProperty('no.content.filtered', True)
                 else:
                     self.setBoolProperty('no.content', True)
+                    self.sectionFoundEmpty(True)
 
                 return
             else:
+                self.sectionFoundEmpty(False)
                 for startPosition in range(0, totalSize, self.getDefChunkSize(totalSize)):
                     tasks.append(CreateDefaultItemsTask().setup(startPosition, self.getDefChunkSize(totalSize), totalSize, self.thumb_fallback, self._defaultItemsCallback))
         else:
@@ -1610,7 +1889,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                                                        {"value": plexobjects.PlexValue(2)})["value"].asInt()
 
             jl_type = type_
-            if collection_mode == 2 and not (self.filter or self.boolFilters.get('unwatched')):
+            # collectionMode ("hide items which are in collections") is a movie/show library pref; music and photo
+            # sections have none in /prefs, so the default of 2 above would make one up for them - and the merged type
+            # it leads to makes the server 500 on the artist-joined Album Artist sort
+            if self.section.TYPE != 'artist' and collection_mode == 2 \
+                    and not (self.filter or self.boolFilters.get('unwatched')):
                 jl_type = getQueryItemType(self.section, fallback_to_section_type=True, force_include_collections=True)
 
             jumpList = self.section.jumpList(filter_=self.getFilterOpts(), sort=self.getSortOpts(),
@@ -1618,19 +1901,23 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             if not jumpList:
                 self.showPanelControl.reset()
-                self.keyListControl.reset()
+                self.setKeyListItems([])
 
                 if (self.filter or any(self.boolFilters.values())
                         or self.librarySettings.getItemType()):
                     self.setBoolProperty('no.content.filtered', True)
                 else:
                     self.setBoolProperty('no.content', True)
+                    if jumpList is not None:
+                        # None is a failed request: it says nothing about the library
+                        self.sectionFoundEmpty(True)
 
                 if jumpList is None:
                     util.messageDialog("Error", "There was an error.")
 
                 return
 
+            self.sectionFoundEmpty(False)
             idx = 0
             for kidx, ji in enumerate(jumpList):
                 ji_size = ji.size.asInt()
@@ -1662,8 +1949,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         while backgroundthread.BGThreader.working() and not util.MONITOR.abortRequested():
             util.MONITOR.waitFor()
 
-        if jitems:
-            self.keyListControl.addItems(jitems)
+        self.setKeyListItems(jitems)
 
         self.showPanelControl.selectItem(0)
         self.setFocusId(self.POSTERS_PANEL_ID)
@@ -1799,10 +2085,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             litems.append(mli)
 
         self.showPanelControl.reset()
-        self.keyListControl.reset()
 
         self.showPanelControl.addItems(items)
-        self.keyListControl.addItems(litems)
+        self.setKeyListItems(litems)
 
         if keys:
             util.setGlobalProperty('key', keys[0])
@@ -1839,6 +2124,10 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
 
             thumbDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie'])['thumb_dim']
             artDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie']).get('art_dim', (256, 256))
+            # the Modern (2027) theme's Other Videos tiles (16:9 art) and track list rows (viewsFor())
+            modern2027 = kodigui.themeShipsTemplates()
+            wide = modern2027 and collection.isOtherVideos(self.section)
+            trackRows = modern2027 and self.section.TYPE == 'artist'
 
             if not self.showPanelControl:
                 return
@@ -1867,7 +2156,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         mli.setProperty('art', obj.defaultArt.asTranscodedImageURL(*artDim))
                         if not obj.isWatched:
                             mli.setProperty('unwatched', '1')
-                        mli.setBoolProperty('watched', obj.isFullyWatched)
+                        mli.setBoolProperty('watched', obj.isPlayed)
                         mli.setProperty('initialized', '1')
                     else:
                         mli.clear()
@@ -1885,6 +2174,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         mli.dataSource = obj
                         mli.setProperty('index', str(pos))
                         mli.setLabel(u'{0}\n{1}'.format(obj.parentTitle, obj.title))
+                        # the Modern (2027) theme's tile: the title, the artist dimmed under it
+                        mli.setProperty('album.title', obj.title)
+                        mli.setProperty('album.artist', obj.parentTitle)
+                        if trackRows:
+                            setTrackRow(mli, obj)
 
                         mli.setThumbnailImage(obj.defaultThumb.asTranscodedImageURL(*thumbDim))
 
@@ -1926,10 +2220,14 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         else:
                             if obj.TYPE == 'photodirectory' and obj.composite:
                                 mli.setThumbnailImage(obj.composite.asTranscodedImageURL(*thumbDim))
+                            elif wide and obj.TYPE == 'movie':
+                                mli.setThumbnailImage(wideThumb(obj))
                             else:
                                 mli.setThumbnailImage(obj.defaultThumb.asTranscodedImageURL(*thumbDim))
                         mli.dataSource = obj
                         mli.setProperty('summary', obj.get('summary'))
+                        if trackRows:
+                            setTrackRow(mli, obj)
 
                         # get secondary sort based info
                         sk_data = SORT_KEYS[self.section.TYPE].get(self.sort, {'subDisplay': None})
@@ -2088,3 +2386,66 @@ VIEWS_SQUARE = {
     'list': ListViewSquareWindow,
     'all': (SquaresWindow, ListViewSquareWindow)
 }
+
+
+class Ar16x9Window(PostersWindow):
+    """The Modern (2027) theme's grid of an Other Videos section (Plex Uno's): its 16:9 tiles, three to a row, and no other
+    view."""
+    xmlFile = 'script-plex-ar16x9.xml'
+    VIEWTYPE = 'panel'
+    MULTI_WINDOW_ID = 0
+    ROW_SIZE = 3
+
+
+VIEWS_AR16X9 = {
+    'panel': Ar16x9Window,
+    'all': (Ar16x9Window,)
+}
+
+
+class TrackListWindow(ListViewSquareWindow):
+    """The Modern (2027) theme's list view of a music section (Plex Uno's): the Artist screen's Popular Tracks rows - title,
+    artist under it, duration - without the detail pane (setTrackRow())."""
+    xmlFile = 'script-plex-listview-tracks.xml'
+
+
+# a music section's views under the Modern (2027) theme: the same keys, the list its track rows
+VIEWS_SQUARE_MUSIC = {
+    'panel': SquaresWindow,
+    'list': TrackListWindow,
+    'all': (SquaresWindow, TrackListWindow)
+}
+
+# an Other Videos tile's art (Plex Uno's library grid)
+THUMB_WIDE_DIM = util.scaleResolution(512, 288)
+
+
+def viewsFor(section):
+    """The section's views: under the Modern (2027) theme an Other Videos section's 16:9 grid alone and a music section's
+    track list; PM4K's otherwise."""
+    if kodigui.themeShipsTemplates():
+        if collection.isOtherVideos(section):
+            return VIEWS_AR16X9
+        if section.TYPE == 'artist':
+            return VIEWS_SQUARE_MUSIC
+    if section.TYPE in ('artist', 'photo', 'photodirectory'):
+        return VIEWS_SQUARE
+    return VIEWS_POSTER
+
+
+def wideThumb(obj):
+    """An Other Videos film's 16:9 tile: its art, or its thumb, a frame too."""
+    return (obj.defaultArt or obj.defaultThumb).asTranscodedImageURL(*THUMB_WIDE_DIM)
+
+
+def setTrackRow(mli, obj):
+    """A row of the Modern (2027) theme's track list (includes/track_row.xml.tpl): a track's title, artist and duration; an
+    album's or artist's title, and an album's artist, so they read as rows there too."""
+    if obj.TYPE == 'track':
+        mli.setProperty('track.title', obj.title or '')
+        mli.setProperty('track.artist', obj.grandparentTitle or '')
+        mli.setProperty('track.duration', util.simplifiedTimeDisplay(obj.duration.asInt()))
+    else:
+        mli.setProperty('track.title', obj.defaultTitle or '')
+        mli.setProperty('track.artist', obj.parentTitle if obj.TYPE == 'album' else '')
+        mli.setProperty('track.duration', '')

@@ -127,3 +127,13 @@ class KodiLogProxyHandler(logging.Handler):
             self.log_func(self.format(record))
         except:
             self.handleError(record)
+
+
+def logUrllib3(clean):
+    """urllib3's debug lines into Kodi's log ("Debug requests"), each through clean(): its request lines carry the
+    query string, token and all. Returns the handler."""
+    handler = KodiLogProxyHandler(level=logging.DEBUG, log_func=lambda msg: log(clean(msg), prepend_msg="[urllib3]"))
+    logger = logging.getLogger("urllib3")
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    return handler

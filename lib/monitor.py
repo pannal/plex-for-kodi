@@ -9,7 +9,7 @@ from .kodi_util import ADDON_ID
 
 class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
     def __init__(self, *args, **kwargs):
-        xbmc.Monitor.__init__(self, *args, **kwargs)
+        super(UtilityMonitor, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly
         signalsmixin.SignalsMixin.__init__(self)
         self.device_sleeping = False
         self.tv_standby = False
@@ -157,10 +157,7 @@ class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
                 return
             self._skin_reloading = False
             from .windows import windowutils
-            if windowutils.HOME:
-                LOG("Skin reload settled ({}): restarting addon to recover UI", method)
-                windowutils.HOME.closeOption = "restart"
-                windowutils.HOME.doClose()
+            windowutils.restartAfterSkinReload(method)
             return
 
     def stopPlayback(self):

@@ -50,7 +50,8 @@ class ProviderSettingsTest(KodiTestCase):
     def setUp(self):
         super().setUp()
         ensure_plex_interface()
-        patch = mock.patch.object(plexapp, 'SERVERMANAGER', mock.Mock())
+        # About shows the server's version: a string, as Kodi 22 needs for a label
+        patch = mock.patch.object(plexapp, 'SERVERMANAGER', mock.Mock(selectedServer=mock.Mock(rawVersion='1.40.0')))
         patch.start()
         self.addCleanup(patch.stop)
 

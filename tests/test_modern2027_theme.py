@@ -22,6 +22,25 @@ from tests.base import MEDIA_DIR, make_engine
 MAY_BE_MISSING = {
     "playlist": {303},  # OPTIONS_BUTTON_ID, only compared in onClick (playlist.py); Plex Uno's look has no Options button
     "music_current_playlist": {201},  # POSITION_IMAGE_ID, declared but never used
+    # Home (201) and Search (202) in the header: the library shell (library.xml.tpl) has none, the sidebar's own
+    # Home and Search entries doing their job
+    "posters": {201, 202},
+    "genres": {201, 202},
+    # INFO_BUTTON_ID, only compared in onClick/onFocus (subitems.py): Plex Uno's show screen has no Info button, its
+    # summary opens instead
+    "seasons": {301},
+    # SETTINGS_BUTTON_ID (305), only compared in onClick: Plex Uno's episode screen has no playback settings button;
+    # SEASONS_LIST_ID's 401: the Modern (2027) theme's season tabs are 205 (EpisodesWindow.useSeasonTabs())
+    "episodes": {305, 401},
+    # ROLES_LIST_ID: Plex Uno's post-play has no cast row (VideoPlayerWindow builds it only where the template has it)
+    "video_player": {403},
+    # DISCOVER_LIST_BASE_ID/DISCOVER_GROUP_BASE_ID: Plex Uno's person screen has no Discover rows - its credits are on
+    # the Filmography screen (PersonWindow builds the rows only where the template has no Filmography button)
+    "person": {401, 501},
+    # PM4K's transport row (repeat, shuffle, prev, skip back, play/pause, stop, skip forward, next, playlist) and its
+    # selection indicator group: Plex Uno's OSD has none - the Modern (2027) theme's player opens seekdialog_modern2027.Modern2027SeekDialog,
+    # with Repeat and Shuffle as Settings rows and the play queue as a card row
+    "seek_dialog": {203, 401, 402, 405, 406, 407, 408, 410},
 }
 THEME_DIR = os.path.join(REPO_ROOT, "resources", "skins", "Main", "1080i", "templates", "themes", "modern-2027")
 
@@ -74,6 +93,15 @@ class Modern2027ThemeTest(unittest.TestCase):
 
         cls.modern2027 = compiled("modern-2027", [theme_dir])
         cls.base = compiled("modern-colored", [])
+
+    def test_the_compact_poster_views_are_the_small_poster_grid(self):
+        # Plex Uno has no compact variant: both compact views (ten across) show its small-poster grid
+        for name in ("posters-compact", "posters-small-compact"):
+            self.assertEqual(self.modern2027[name], self.modern2027["posters-small"], name)
+
+    def test_the_big_confirm_box_is_the_confirm_box(self):
+        # sized to its message by OptionsDialog.fitFrame(), up to 12 lines, then it scrolls
+        self.assertEqual(self.modern2027["options_dialog_big"], self.modern2027["options_dialog"])
 
     def test_every_modern2027_window_has_the_controls_its_python_uses(self):
         missing = {}

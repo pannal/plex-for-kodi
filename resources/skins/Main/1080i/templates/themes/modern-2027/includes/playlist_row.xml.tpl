@@ -57,8 +57,9 @@
    so each is its own group, gated on the row's 'video' and 'poster' properties and, for a poster,
    the window's playlist.mixed. art_x is the art's left edge, 6 - or, for a poster in a mixed
    playlist, 50, centring it in the 16:9 art's 6..148. text_x is 18px after the art, or the 16:9
-   rows' 166 for that poster. #}
-{% for shape, art_x, art_w, mask, text_x in (("square", 6, 80, "square-mask", 104), ("wide", 6, 142, "ar16x9-mask", 166), ("poster", 6, 53, "poster-mask", 77), ("poster_mixed", 50, 53, "poster-mask", 166)) %}
+   rows' 166 for that poster. art is the image: a film row's thumb is its 16:9 art (PM4K's own
+   template shows that), its poster is the 'poster' property. #}
+{% for shape, art_x, art_w, mask, text_x, art in (("square", 6, 80, "square-mask", 104, "ListItem.Thumb"), ("wide", 6, 142, "ar16x9-mask", 166, "ListItem.Thumb"), ("poster", 6, 53, "poster-mask", 77, "ListItem.Property(poster)"), ("poster_mixed", 50, 53, "poster-mask", 166, "ListItem.Property(poster)")) %}
 <control type="group">
     {% if shape == "square" %}
     <visible>String.IsEmpty(ListItem.Property(video))</visible>
@@ -76,7 +77,7 @@
         <posy>{{ vscale(10) }}</posy>
         <width>{{ art_w }}</width>
         <height>{{ vscale(80) }}</height>
-        <texture background="true" diffuse="script.plex/masks/{{ mask }}.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
+        <texture background="true" diffuse="script.plex/masks/{{ mask }}.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[{{ art }}]</texture>
         <aspectratio scalediffuse="false">scale</aspectratio>
     </control>
 {% if shape != "square" %}

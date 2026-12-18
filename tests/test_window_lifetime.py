@@ -50,6 +50,7 @@ class WindowLifetimeTest(KodiTestCase):
         ensure_plex_interface()
         self.app = SignalsMixin()
         self.bus = SignalsMixin()
+        self.bus.currentTrack = lambda: None  # nothing playing: the music screens ask for the cover
         self.monitor = SignalsMixin()
         self.patch(plexapp.util, 'APP', self.app)
         self.patch(plexapp, 'ACCOUNT', SimpleNamespace(hasPlexPass=lambda: False))

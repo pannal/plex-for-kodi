@@ -28,6 +28,7 @@ def picker(options, on_choice=None, selected_idx=None):
     w.optionsList = mock.Mock()
     w.setFocusId = mock.Mock()
     w.doClose = mock.Mock()
+    w.hasFrame = False  # PM4K's template: no Modern (2027) card frame to size
     return w
 
 

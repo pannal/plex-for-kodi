@@ -345,7 +345,10 @@
                             <texture>script.plex/white-square.png</texture>
                             <colordiffuse>80000000</colordiffuse>
                         </control>
+                        <!-- An album's title alone (album.title, its artist on the line below): its Label carries both, on two
+                             lines, for PM4K's own template. -->
                         <control type="label">
+                            <visible>String.IsEmpty(ListItem.Property(album.title))</visible>
                             <scroll>false</scroll>
                             <posx>0</posx>
                             <posy>{{ vscale(249) }}</posy>
@@ -356,6 +359,19 @@
                             <aligny>center</aligny>
                             <textcolor>FFFFFFFF</textcolor>
                             <label>$INFO[ListItem.Label]</label>
+                        </control>
+                        <control type="label">
+                            <visible>!String.IsEmpty(ListItem.Property(album.title))</visible>
+                            <scroll>false</scroll>
+                            <posx>0</posx>
+                            <posy>{{ vscale(249) }}</posy>
+                            <width>240</width>
+                            <height>{{ vscale(34) }}</height>
+                            <font>font10</font>
+                            <align>center</align>
+                            <aligny>center</aligny>
+                            <textcolor>FFFFFFFF</textcolor>
+                            <label>$INFO[ListItem.Property(album.title)]</label>
                         </control>
                         <control type="label">
                             <visible>!String.IsEmpty(ListItem.Property(album.artist))</visible>
@@ -439,7 +455,10 @@
                                 <texture>script.plex/white-square.png</texture>
                                 <colordiffuse>80000000</colordiffuse>
                             </control>
+                            <!-- An album's title alone (album.title, its artist on the line below): its Label carries both, on two
+                                 lines, for PM4K's own template. -->
                             <control type="label">
+                                <visible>String.IsEmpty(ListItem.Property(album.title))</visible>
                                 <scroll>Control.HasFocus(101)</scroll>
                                 <posx>0</posx>
                                 <posy>{{ vscale(249) }}</posy>
@@ -450,6 +469,19 @@
                                 <aligny>center</aligny>
                                 <textcolor>FFFFFFFF</textcolor>
                                 <label>$INFO[ListItem.Label]</label>
+                            </control>
+                            <control type="label">
+                                <visible>!String.IsEmpty(ListItem.Property(album.title))</visible>
+                                <scroll>Control.HasFocus(101)</scroll>
+                                <posx>0</posx>
+                                <posy>{{ vscale(249) }}</posy>
+                                <width>240</width>
+                                <height>{{ vscale(34) }}</height>
+                                <font>font10</font>
+                                <align>center</align>
+                                <aligny>center</aligny>
+                                <textcolor>FFFFFFFF</textcolor>
+                                <label>$INFO[ListItem.Property(album.title)]</label>
                             </control>
                             <control type="label">
                                 <visible>!String.IsEmpty(ListItem.Property(album.artist))</visible>
