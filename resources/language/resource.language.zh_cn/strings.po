@@ -3623,3 +3623,15 @@ msgstr ""
 msgctxt "#35403"
 msgid "Jellyfin"
 msgstr ""
+
+msgctxt "#35404"
+msgid "Connect to a server"
+msgstr ""
+
+msgctxt "#35405"
+msgid "Press OK to continue"
+msgstr ""
+
+msgctxt "#35406"
+msgid "Change server type"
+msgstr ""

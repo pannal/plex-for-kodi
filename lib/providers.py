@@ -18,20 +18,38 @@ JELLYFIN = 'jellyfin'
 ORDER = (SILO, PLEX, JELLYFIN)  # left to right on the server picker
 DEFAULT = PLEX
 SETTING = 'server_type'
+PENDING = 'server_type_pending'  # Change server type's choice, for the next run to start (start())
 
-# module: the provider's start-up module under lib; label: (string id, English fallback)
-Provider = namedtuple('Provider', ('id', 'module', 'label'))
+# module: the provider's start-up module under lib; label: (string id, English fallback); hiddenSections and
+# hiddenSettings: the settings screen's sections and settings the server type doesn't read, hidden there (their
+# defaults stay, for the code that still reads them)
+Provider = namedtuple('Provider', ('id', 'module', 'label', 'hiddenSections', 'hiddenSettings'))
+
+# plex.tv and Plex server connections
+_PLEX_SECTIONS = frozenset(('network',))
+# read only by a Plex server's transcoder (subtitles burned in, SSA styling), its subtitle auto-sync, its cinema
+# trailers and pre-rolls, and its request cache
+_PLEX_SETTINGS = frozenset(('burn_subtitles', 'burn_ssa', 'auto_sync', 'preplay_preroll', 'preplay_preroll_first',
+                            'preplay_trailers', 'cache_requests', 'persist_requests_cache'))
 
 _PROVIDERS = {
-    PLEX: Provider(PLEX, 'plex', (35401, 'Plex')),
-    SILO: Provider(SILO, 'silo', (35402, 'Silo')),
-    JELLYFIN: Provider(JELLYFIN, 'jellyfin', (35403, 'Jellyfin')),
+    PLEX: Provider(PLEX, 'plex', (35401, 'Plex'), frozenset(), frozenset()),
+    # a Silo server keeps its own watchlist
+    SILO: Provider(SILO, 'silo', (35402, 'Silo'), _PLEX_SECTIONS, _PLEX_SETTINGS),
+    # Jellyfin has no watchlist
+    JELLYFIN: Provider(JELLYFIN, 'jellyfin', (35403, 'Jellyfin'), _PLEX_SECTIONS,
+                       _PLEX_SETTINGS | {'use_watchlist', 'watchlist_auto_remove'}),
 }
 
 
 def get(provider_id):
     """The provider with this id; KeyError for an unknown one."""
     return _PROVIDERS[provider_id]
+
+
+def active():
+    """The provider in use: the chosen one, or Plex before one has been chosen."""
+    return get(activeId() or DEFAULT)
 
 
 def activeId():
@@ -43,6 +61,40 @@ def activeId():
 def setActive(provider_id):
     get(provider_id)
     util.setSetting(SETTING, provider_id)
+
+
+def setPending(provider_id):
+    """Change server type: the next add-on run starts provider_id, and saves it once it's ready (start())."""
+    get(provider_id)
+    util.setSetting(PENDING, provider_id)
+
+
+def start(pick, previous=None):
+    """Start the server type to use: True once one is ready, False when the user gave up on a first start.
+
+    pick(focused): the server picker on focused's tile, answering the type chosen or None (Back); only called when a
+    choice is needed, so a normal start never loads it. A saved type starts as before (on Switch server's new server:
+    previous). On first start, or with a type Change server type left pending, the chosen type starts and is saved
+    once ready; one given up or failed goes back to the picker on its tile, where Back starts the saved type again,
+    or ends a first start.
+    """
+    saved = activeId()
+    pending = util.getSetting(PENDING, '')
+    if pending:
+        util.setSetting(PENDING, '')
+    chosen = pending if pending in _PROVIDERS else None
+    if chosen is None:
+        if saved:
+            return init(saved, previous)
+        chosen = pick(DEFAULT)
+
+    while chosen:
+        if init(chosen):
+            setActive(chosen)
+            return True
+        chosen = pick(chosen)
+
+    return init(saved) if saved else False
 
 
 def load(provider_id):
