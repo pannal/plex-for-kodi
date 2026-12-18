@@ -17,7 +17,7 @@ from lib.logging import service_log as log, paramify
 
 class ServiceMonitor(xbmc.Monitor):
     def __init__(self, *args, **kwargs):
-        xbmc.Monitor.__init__(self, *args, **kwargs)
+        super(ServiceMonitor, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly
         self.device_sleeping = False
 
     def onNotification(self, sender, method, data):

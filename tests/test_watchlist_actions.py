@@ -40,6 +40,8 @@ class WatchlistActionsTest(KodiTestCase):
                          False if key == 'home_confirm_actions' else get_setting(key, *args, **kwargs)),
             patch.object(playback_sync, 'supersedeWrites', return_value=None),
             patch.object(watchlist.pnUtil, 'ACCOUNT', SimpleNamespace(isOffline=False)),
+            # the shows here have ended: a show still airing stays on (test_watchlist_show_ended.py)
+            patch.object(watchlist, 'showFinished', return_value=True),
         ]
         # Capture only the cloud removal boundary; exercise the real window,
         # common watch action, plexnet mark/reload, and completion properties.
@@ -251,10 +253,16 @@ class WatchlistActionsTest(KodiTestCase):
         win.showPanelControl = Mock()
         win.showPanelControl.getSelectedItem.return_value = mli
         win.doRefill = Mock()
-        with patch.object(library.dropdown, 'showDropdown', return_value={'key': 'remove_from_watchlist'}):
-            self.assertTrue(win.itemOptions())
-        self.removal.assert_called_once_with(self.item.guid, self.item)
-        win.doRefill.assert_called_once()
+        for theme in ('modern-colored', 'modern-2027'):
+            with self.subTest(theme=theme):
+                library.util.setSetting('theme', theme)
+                with patch.object(library.dropdown, 'showDropdown', return_value={'key': 'remove_from_watchlist'}), \
+                        patch.object(library.itemmenu, 'choose', return_value='remove_from_watchlist'):
+                    self.assertTrue(win.itemOptions())
+                self.removal.assert_called_once_with(self.item.guid, self.item)
+                win.doRefill.assert_called_once()
+                self.removal.reset_mock()
+                win.doRefill.reset_mock()
 
     def test_cancelled_show_confirmation_keeps_watch_state_and_watchlist(self):
         for screen in ('home', 'library'):

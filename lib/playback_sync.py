@@ -16,6 +16,8 @@ _PENDING = []
 _PENDING_LOCK = threading.RLock()
 _READ_REVISIONS = {}
 _PROGRESS_REVISIONS = {}
+# set by the add-on's exit (shutdown()): the worker ends once the jobs queued so far ran
+_STOP = threading.Event()
 
 
 def readRevision(server):
@@ -35,6 +37,8 @@ def _work():
         try:
             job = _JOBS.get(timeout=0.2)
         except Empty:
+            if _STOP.is_set():
+                break
             continue
         try:
             job.run()
@@ -60,6 +64,11 @@ def submit(job):
         _JOBS.put(job)
 
 
+def shutdown():
+    """The add-on's exit: its last thread check (main.waitForThreads()) waits for every thread, this worker too."""
+    _STOP.set()
+
+
 def supersedeWrites(item):
     """A manual choice supersedes matching writes, including those from closed views."""
     scope = accountScope()
@@ -76,7 +85,13 @@ def supersedeWrites(item):
     return scope if pending else None
 
 
-def finishWatchChange(item, watched, scope):
+def finishWatchChange(item, watched, scope, source=None):
+    """source: the file whose history this is (version_progress.chosen(), read before the change reloads item)."""
+    from lib import version_progress
+    if source is None:
+        version_progress.mark(item)  # no one file's (or a season or show): every file's earlier history gives way
+    else:
+        version_progress.record(item, bool(watched), source)
     item.set('viewOffset', 0)
     item.set('viewCount', max(1, item.get('viewCount', 0).asInt()) if watched else 0)
     if item.TYPE in ('show', 'season'):
@@ -214,9 +229,9 @@ class PlaybackReturnJob(object):
 
             if self.urls and self.current():
                 try:
+                    # No VACUUM: it rewrote the whole file (see PlexInterface.shutdownCache())
                     for url in self.urls:
                         client.session.cache.delete_url(url)
-                    client.session.cache.vacuum()
                 except Exception:
                     util.ERROR('Playback return: cache invalidation failed')
 

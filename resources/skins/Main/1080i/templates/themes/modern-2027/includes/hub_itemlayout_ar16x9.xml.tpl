@@ -1,0 +1,84 @@
+<!-- 16x9 item layout (512x288) - uses hub_id variable.
+     Card recipe matches the episode screen's row (script-plex-episodes.xml.tpl's fixedlist 400)
+     exactly, on request (2026-09-20): 512x288 art under ar16x9-mask.png, 536x312
+     drop-shadow-directional.png plate with the art inset (3,3), the inset 496x5 progress bar,
+     the top-right episode-number badge and the paired watched indicator to its left. Grew from
+     352x198 (was a 395-wide item). Deliberately NOT the episode screen's off-focus colordiffuse
+     dimming - every tile here renders at full brightness. No caption lines under the art any
+     more either - the hero overlay carries the focused item's title/episode code instead.
+     Item width 544 = 512 art + 32 gap: the art sits 8px into the item (the outer group's own 5 +
+     the card group's 3), so adjacent tiles' art is 32px apart - same as the poster and square
+     hub tiles, and the episode screen itself. -->
+<itemlayout width="544" condition="String.IsEqual(Window.Property(hub.display.{{ hub_id }}),ar16x9)">
+    <control type="group">
+        <!-- 5, not 55: compensates for the parent grouplist's posx moving from 55 to 105
+             (see script-plex-recommended.xml.tpl) so this item's resting position is unchanged. -->
+        <posx>5</posx>
+        <!-- Always top-anchored - see hub_itemlayout_poster.xml.tpl's own matching comment for why
+             peek-above's crop no longer needs a manual per-type posy override here. 52 matches
+             that file's own offset so every row type has the same title-to-art gap;
+             ROW_CONTENT_HEIGHT (library.py) is derived from it. -->
+        <posy>{{ vscale(52) }}</posy>
+        <control type="group">
+            <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
+            <posx>3</posx>
+            <posy>3</posy>
+            <!-- The shadow starts three pixels outside the artwork, as in the focused layout. -->
+            <control type="image">
+                <posx>-3</posx>
+                <posy>-3</posy>
+                <width>536</width>
+                <height>{{ vscale(312) }}</height>
+                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
+            </control>
+            <control type="image">
+                <!-- Fill for is.photo's letterboxed thumb below - photos keep their full frame
+                     (no crop) so this shows through wherever the image doesn't reach. -->
+                <visible>!String.IsEmpty(ListItem.Property(is.photo))</visible>
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>512</width>
+                <height>{{ vscale(288) }}</height>
+                <texture>script.plex/masks/ar16x9-mask.png</texture>
+                <colordiffuse>FF191B1E</colordiffuse>
+            </control>
+            <!-- Non-photo card art: placeholder, poster fallback when fanart 404s, then primary thumb. -->
+            <control type="group">
+                <visible>String.IsEmpty(ListItem.Property(is.photo))</visible>
+                {% include "includes/ar16x9_card_art.xml.tpl" %}
+            </control>
+            <control type="image">
+                <!-- Real photos vary wildly in aspect ratio - crop-to-fill (like posters/art) would
+                     chop off arbitrary parts of someone's actual photo, so these get shown whole
+                     and letterboxed instead, matching Plex's own photo hub presentation. -->
+                <visible>!String.IsEmpty(ListItem.Property(is.photo))</visible>
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>512</width>
+                <height>{{ vscale(288) }}</height>
+                <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
+                <aspectratio scalediffuse="false">keep</aspectratio>
+            </control>
+            <!-- Progress bar: the poster tile's inset pill (8px in from each side, 3px above
+                 the art's bottom edge, progress-bar-mask-496.png rounded ends), not the old
+                 full-width strip. -->
+            {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
+            <!-- Episode-number badge, top-right (episode.number - createEpisodeListItem(),
+                 library.py; only episodes carry it, so clips/photos in a 16:9 hub get no badge).
+                 Verbatim copy of the episode screen's own badge - see script-plex-episodes.xml.tpl
+                 for the paired/standalone mask reasoning. -->
+            {% include "includes/hub_episode_badge.xml.tpl" %}
+            <!-- Watched indicator: paired to the badge's left when there is one (episode screen's
+                 own geometry - bl-only mask so the two badges meet in a flush seam), otherwise
+                 standalone in the art's top-right corner with the default rounded mask. -->
+            <control type="group">
+                <visible>!String.IsEmpty(ListItem.Property(episode.number))</visible>
+                {% include "includes/watched_indicator.xml.tpl" with xoff=472 & uw_size=35 & wbg_w=40 & wbg="script.plex/masks/badge-mask-bl-only.png" %}
+            </control>
+            <control type="group">
+                <visible>String.IsEmpty(ListItem.Property(episode.number))</visible>
+                {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=35 & wbg_w=40 %}
+            </control>
+        </control>
+    </control>
+</itemlayout>

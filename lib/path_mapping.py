@@ -215,7 +215,9 @@ class PathMappingManager(object):
         try:
             f = xbmcvfs.File(self.mapfile, "w")
             try:
-                f.write(json.dumps(self.PATH_MAP))
+                # Kodi's File.write() reports a failed write by returning False, not by raising
+                if f.write(json.dumps(self.PATH_MAP)) is False:
+                    raise IOError("write failed")
             finally:
                 f.close()
         except:
