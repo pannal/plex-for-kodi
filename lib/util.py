@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 from __future__ import absolute_import
 
+import colorsys
 import gc
+import hashlib
+import weakref
 import os
 import sys
 import re
@@ -14,6 +17,7 @@ import contextlib
 import subprocess
 import unicodedata
 import pprint
+import textwrap
 
 import six.moves.urllib.request, six.moves.urllib.parse, six.moves.urllib.error
 import six
@@ -161,6 +165,37 @@ def sortTitle(title):
     return title.startswith('The ') and title[4:] or title
 
 
+# About this many characters of font10 to a line of the Modern (2027) theme's 590-wide message boxes (wrappedLines())
+WRAP_CHARS = 52
+
+
+def wrappedLines(text, width=WRAP_CHARS):
+    """How many lines text takes in a message box, wrapped at word boundaries at about width characters: Kodi's
+    formatting tags ([B], [COLOR ...]) take no room, an empty line still one. Plex Uno measures the glyphs; a count of
+    characters errs a line either way."""
+    lines = 0
+    for para in re.sub(r'\[/?[A-Z]+[^\]]*\]', '', text or '').split('\n'):
+        lines += max(1, len(textwrap.wrap(para, width)))
+    return lines
+
+
+def widenParagraphBreaks(text):
+    """A summary for a big block of prose: every paragraph break a blank line, as sources differ (some double their
+    breaks, some don't, some put a stray space on the blank line), and a typewriter "--" an en dash."""
+    if not text:
+        return text
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
+    text = re.sub(r'(?m)^[ \t]+$', '', text)
+    text = normalizeDashes(text)
+    return re.sub(r'(?<!\n)\n(?!\n)', '\n\n', text)
+
+
+def normalizeDashes(text):
+    """A typewriter double hyphen ("the Beatles -- and their story") as an en dash: Kodi draws two hyphens with a gap.
+    Only runs of exactly two, so "---" rules and hyphenated words are left alone."""
+    return re.sub(r'(?<!-)--(?!-)', u'\u2013', text)
+
+
 def durationToText(seconds):
     """
     Converts seconds to a short user friendly string
@@ -215,6 +250,66 @@ def durationToShortText(ms, shortHourMins=False, shortSeconds=False, noSpaces=Fa
         secs /= 1000
         return '{0}{1}s'.format(round(secs) if shortSeconds and round(secs) == int(secs) else secs, "" if noSpaces else " ")
     return noSpaces and '0s' or '0 s'
+
+
+def durationToHoursMinutes(ms):
+    """Total runtime as hours and minutes ("146h 39m", "3h", "25m"), never rolling over into days, for playlist totals
+    that often run past one. '' for none."""
+    if not ms:
+        return ''
+    hours, mins = divmod(int(ms) // 60000, 60)
+    return ' '.join(p for p in (hours and '{0}h'.format(hours), mins and '{0}m'.format(mins)) if p)
+
+
+def playlistSubtitle(playlistType, count, duration):
+    """A playlist's line under its title: its item count in its own kind's word ("24 tracks", "12 videos"), then the
+    total runtime after a bullet when there is one."""
+    if playlistType == 'audio':
+        text = T(35074, '{} track') if count == 1 else T(35073, '{} tracks')
+    elif playlistType == 'video':
+        text = T(35157, '{} video') if count == 1 else T(35156, '{} videos')
+    else:
+        text = T(35158, '{} item') if count == 1 else T(35055, '{0} items')
+    parts = [text.format(count)]
+    runtime = durationToHoursMinutes(duration)
+    if runtime:
+        parts.append(runtime)
+    return u' \u2022 '.join(parts)
+
+
+def standInThumb(fallback):
+    """A stand-in image (a skin path such as script.plex/thumb_fallbacks/music.png) as an item's own thumb, by its
+    absolute path: Kodi only draws an image's fallback when the image that failed isn't the fallback itself."""
+    return os.path.join(translatePath(ADDON.getAddonInfo('path')), 'resources', 'skins', 'Main', 'media',
+                        *fallback.split('/'))
+
+
+# The hero's summary box (three lines of font10, 813 wide) holds about this many characters
+SUMMARY_BOX_CHARS = 330
+
+
+def summaryForBox(text, limit=SUMMARY_BOX_CHARS):
+    """A summary for a small summary box: tabs flattened, blank lines dropped, and cut at a word before `limit`
+    with an ellipsis. Kodi lays a textbox's text out whole each time it changes, and the hero's changes on every move
+    along a row."""
+    if not text:
+        return ''
+    text = u'\n'.join(line.strip() for line in str(text).replace('\t', ' ').splitlines() if line.strip())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    if ' ' in cut:
+        cut = cut.rsplit(None, 1)[0]
+    return cut.rstrip(u' ,;:-') + u'\u2026'
+
+
+def remainingTimeToShortText(ms):
+    """Time left as the Modern (2027) theme's Resume button shows it: minutes up to 90 ("82m"), then hours and minutes
+    ("1h35m"), no spaces."""
+    mins = int(round(ms / 60000.0))
+    if mins <= 90:
+        return '{0}m'.format(mins)
+    return '{0}h{1}m'.format(mins // 60, mins % 60)
 
 
 def cleanLeadingZeros(text):
@@ -800,15 +895,90 @@ def getProgressImage(obj, perc=None, view_offset=None):
     return 'script.plex/progress/{0}.png'.format(pct)
 
 
-def backgroundFromArt(art, width=1920, height=1080, background=colors.noAlpha.Background):
+# Hue offset per corner, applied to _fakeBackgroundPanelCorners()'s single hashed base hue - a
+# small spread rather than one flat wash, so a faked panel still reads as a soft gradient like a
+# real one. Kept subtle (max 0.08 = ~29 degrees) so adjacent corners stay harmonious, not clashing.
+_FAKE_CORNER_HUE_OFFSETS = (('topLeft', -0.04), ('topRight', 0.04), ('bottomLeft', -0.08), ('bottomRight', 0.08))
+
+
+def _fakeBackgroundPanelCorners(seed, maxValue=0.3, saturation=0.4):
+    """Deterministic, neutral-but-colorful stand-in for real ultraBlurColors - used when an item
+    has none (Photo/PhotoDirectory/most Music items, or any item the server just didn't return it
+    for). A flat black/default panel reads as dull next to titles that do have real per-item
+    color, so this hashes a stable identifier (the item's ratingKey, ideally) into a base hue and
+    spreads it gently across the 4 corners (see _FAKE_CORNER_HUE_OFFSETS) - same HSV value clamp
+    and a similarly modest fixed saturation as the real path, so a faked panel reads as "the same
+    kind of tasteful dark panel", not a visually distinct fallback. md5, not the builtin hash():
+    Python's string hash is randomized per-process (PYTHONHASHSEED) unless disabled, which would
+    make the same item's fake color change every time Kodi restarts - md5 is stable forever, so a
+    given item always gets the same color, no flicker across sessions or hub-row scrolling.
+    """
+    base_hue = (int(hashlib.md5(str(seed).encode('utf-8')).hexdigest(), 16) % 360) / 360.0
+    result = {}
+    for corner, offset in _FAKE_CORNER_HUE_OFFSETS:
+        r, g, b = colorsys.hsv_to_rgb((base_hue + offset) % 1.0, saturation, maxValue)
+        result[corner] = 'FF{:02X}{:02X}{:02X}'.format(round(r * 255), round(g * 255), round(b * 255))
+    return result
+
+
+def backgroundPanelCorners(ultraBlurColors, seed=None, maxValue=0.3):
+    """
+    The Modern (2027) theme's colour panel's 4 corner colours (lib/panel_texture.py), from the item's ultraBlurColors - the server's
+    per-corner colours for its art - rather than pixels of the art itself (Kodi's Python has no image library).
+
+    Each corner's HSV *value* (not HSL lightness) goes through softPanelValue(): dark colours as they are, bright
+    ones rolled off, so the panel never glares while a bright corner still reads brighter than a middling one.
+
+    Returns a dict of up to 4 ARGB hex strings keyed 'topLeft'/'topRight'/'bottomLeft'/'bottomRight'. When the item
+    has no ultraBlurColors data at all: falls back to _fakeBackgroundPanelCorners(seed) if a seed was given (value
+    maxValue), otherwise returns {} - no panel, the window's own colour.
+    """
+    if not ultraBlurColors:
+        if seed is not None:
+            return _fakeBackgroundPanelCorners(seed, maxValue=maxValue)
+        return {}
+
+    result = {}
+    for corner in ('topLeft', 'topRight', 'bottomLeft', 'bottomRight'):
+        rgbHex = ultraBlurColors.get(corner)
+        if not rgbHex:
+            continue
+        try:
+            r, g, b = (int(rgbHex[i:i + 2], 16) for i in (0, 2, 4))
+        except (ValueError, TypeError):
+            continue
+        h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+        v = softPanelValue(v)
+        r, g, b = colorsys.hsv_to_rgb(h, s, v)
+        result[corner] = 'FF{:02X}{:02X}{:02X}'.format(round(r * 255), round(g * 255), round(b * 255))
+    return result
+
+
+# The colour panel's brightness curve for the server's corner colours: HSV value unchanged up to the knee, then
+# rolled off towards knee + rolloff. Chosen on 2026-11-03 against Animal's 715 films and shows: their median panel
+# lands halfway between the old hard 0.3 cap's and Plex's own current apps' (which apply no limit at all), while
+# unlike a raised hard cap a bright corner still reads brighter than a middling one.
+SOFT_PANEL_KNEE = 0.15
+SOFT_PANEL_ROLLOFF = 0.342
+
+
+def softPanelValue(v):
+    if v <= SOFT_PANEL_KNEE:
+        return v
+    return SOFT_PANEL_KNEE + SOFT_PANEL_ROLLOFF * math.tanh((v - SOFT_PANEL_KNEE) / SOFT_PANEL_ROLLOFF)
+
+
+def backgroundFromArt(art, width=1920, height=1080, background=colors.noAlpha.Background, blur=None, opacity=None):
+    """The background's transcode of art: blurred and dimmed by the background settings, unless told otherwise (the
+    Modern (2027) theme's hero art is sharp and opaque)."""
     if not art:
         return
 
     w, h = scaleResolution(width, height, by=addonSettings.backgroundResolutionScalePerc)
     return art.asTranscodedImageURL(
         w, h,
-        blur=addonSettings.backgroundArtBlurAmount2,
-        opacity=addonSettings.backgroundArtOpacityAmount2,
+        blur=addonSettings.backgroundArtBlurAmount2 if blur is None else blur,
+        opacity=addonSettings.backgroundArtOpacityAmount2 if opacity is None else opacity,
         background=background
     )
 
@@ -993,6 +1163,79 @@ def dumpSettings():
 def garbageCollect():
     gc.collect(2)
 
+
+
+def windowRef(window):
+    """A weak reference to a window or dialog about to be closed and dropped, for
+    collectIfAlive(). None when it can't be weakly referenced, which collectIfAlive() treats as
+    still alive."""
+    try:
+        return weakref.ref(window)
+    except TypeError:
+        return None
+
+
+def collectIfAlive(ref):
+    """Collect only if a closed window or dialog outlived its caller's last reference.
+
+    Kodi destroys a Python window's native side only once the Python object is freed, and hands
+    Python windows a fixed range of IDs, so one caught in a reference cycle lingers until a full
+    collection, and Python rarely runs one on its own. Every close used to force one just in case:
+    100-300 ms on the AM6B, stopping every Python thread, in the middle of closing a menu (E4 in
+    the navigation review). Refcounting frees a window without cycles the moment its caller drops
+    it, so this only collects when the weak reference says that didn't happen, and logs which
+    window it was so the cycle can be found.
+    """
+    window = ref() if ref is not None else True
+    if window is None:
+        return
+    name = type(window).__name__ if ref is not None else 'window'
+    del window
+    DEBUG_LOG("Closed {0} still referenced, collecting, by: {1}", name,
+              _describeReferrers(ref) if ref is not None else 'unknown')
+    gc.collect(2)
+    if ref is not None and ref() is not None:
+        DEBUG_LOG("Closed {0} still referenced after collecting, by: {1}", name, _describeReferrers(ref))
+
+
+def _describeReferrers(ref):
+    """What still refers to a closed window, for collectIfAlive()'s log: each referrer's type, a
+    bound method's name and what holds it, an instance attribute's owner and name."""
+    import sys
+    window = ref()
+    here = sys._getframe()
+    out = []
+    # Plain loops: a comprehension naming window would hold it in a closure cell on older Pythons,
+    # which would then show up as a referrer.
+    referrers = gc.get_referrers(window)
+    for r in referrers:
+        if r is here:
+            continue
+        kind = type(r).__name__
+        if kind == 'method':
+            holders = []
+            for h in gc.get_referrers(r):
+                if h is not here and h is not referrers:
+                    holders.append(type(h).__name__)
+            out.append('{0}.{1} (held by {2})'.format(type(window).__name__, r.__func__.__name__,
+                                                     ', '.join(holders) or 'nothing'))
+        elif isinstance(r, dict):
+            owner = 'dict'
+            for o in gc.get_referrers(r):
+                if getattr(o, '__dict__', None) is r:
+                    owner = type(o).__name__
+                    break
+            keys = []
+            for k, v in r.items():
+                if v is window:
+                    keys.append(str(k))
+            out.append('{0}.{1}'.format(owner, '/'.join(keys[:3])))
+        else:
+            out.append(kind)
+    del referrers
+    out.append('refcount {0}'.format(sys.getrefcount(window) - 2))
+    del window
+    return '; '.join(out)
 
 def cleanupCacheFolder():
     try:

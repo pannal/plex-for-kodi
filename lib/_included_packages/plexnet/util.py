@@ -228,7 +228,14 @@ def hideToken(token):
 
 
 def cleanToken(url):
-    return re.sub(r'X-Plex-Token=[^&]+', 'X-Plex-Token=****', url)
+    # Strip Plex tokens, Kodi pipe Authorization headers, and Jellyfin MediaBrowser tokens before logging
+    cleaned = re.sub(r'X-Plex-Token=[^&]+', 'X-Plex-Token=****', url)
+    cleaned = re.sub(r'([?&]st=)[^&]+', r'\1****', cleaned)
+    cleaned = re.sub(r'([?&]api_?key=)[^&|]+', r'\1****', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'([|&?]Authorization=)[^&\s]+', r'\1****', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'(Token=)"[^"]*"', r'\1"****"', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'(Token=)[^",\s&|]+', r'\1****', cleaned, flags=re.IGNORECASE)
+    return re.sub(r'(Token%3D(?:%22)?)(?:(?!%22|%2C|&|\s).)+', r'\1****', cleaned, flags=re.IGNORECASE)
 
 
 def mask(v):
@@ -496,6 +503,14 @@ class RepeatingCounterTimer(Timer):
     def count(self):
         self.ticks += 1
         self._function(*self.args, **self.kwargs)
+
+    def stop(self):
+        """Cancel, wait for the thread and drop the callback. The timer refers to itself (its function is
+        self.count), so a stopped one lingers until a full collection, keeping the callback's owner (a closed seek
+        dialog) alive with it."""
+        self.cancel()
+        self.join()
+        self._function = None
 
     def reset(self):
         super(RepeatingCounterTimer, self).reset()

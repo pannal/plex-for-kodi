@@ -1,5 +1,6 @@
 from __future__ import absolute_import
 import time
+import select
 import socket
 import six
 import os
@@ -19,6 +20,9 @@ except ImportError:
 from requests.adapters import HTTPAdapter, Retry
 from requests.compat import urlparse
 from requests_cache import CachedSession
+import threading
+
+from .util import cleanToken
 
 #from six.moves.http_client import HTTPConnection
 import errno
@@ -140,6 +144,11 @@ class AsyncConnectionMixin:
                 if sock is not None:
                     #sock.shutdown(socket.SHUT_RDWR)
                     sock.close()
+            except BaseException:
+                # cancelled or timed out: don't leak the half-open socket
+                if sock is not None:
+                    sock.close()
+                raise
 
         if err is not None:
             raise err
@@ -147,21 +156,28 @@ class AsyncConnectionMixin:
             raise socket.error("getaddrinfo returns an empty list")
 
     def _connect(self, sock, sa):
+        # Try at once, then wait until the socket is writable (connected or failed) instead of sleeping a
+        # fixed 10 ms per round: a LAN connect completes in well under a millisecond. The wait is capped at
+        # 50 ms so a cancel or abort is still noticed promptly.
+        status = sock.connect_ex(sa)
         while not self._canceled and not ABORT_FLAG_FUNCTION():
-            time.sleep(0.01)
             self._check_timeout()  # this should be done at the beginning of each loop
-            status = sock.connect_ex(sa)
             if not status or status in (errno.EISCONN, WIN_EISCONN):
                 break
-            elif status in (errno.EINPROGRESS, WIN_EWOULDBLOCK):
+            elif status in (errno.EINPROGRESS, errno.EALREADY, WIN_EWOULDBLOCK):
                 # extend the deadline once at most, otherwise count towards our connect timeout
                 if not self.deadline_extended:
                     self.deadline = time.time() + self._timeout.getConnectTimeout()
                     self.deadline_extended = True
+                select.select([], [sock], [], 0.05)
+            else:
+                # an error status: retry at the old pace until the deadline, as before
+                time.sleep(0.01)
 
             # elif status in (errno.EWOULDBLOCK, errno.EALREADY) or (os.name == 'nt' and status == errno.WSAEINVAL):
             #     pass
             yield
+            status = sock.connect_ex(sa)
 
         if self._canceled or ABORT_FLAG_FUNCTION():
             if DEBUG_REQUESTS:
@@ -379,6 +395,7 @@ class StoppableRetry(Retry):
 
 class Session(CachedSession):
     def __init__(self, *args, **kwargs):
+        self._cacheState = threading.local()
         kwargs['cache_name'] = os.path.join(TEMP_PATH, "pm4k_requests_cache")
         kwargs['backend'] = "sqlite"
         kwargs['fast_save'] = True
@@ -389,10 +406,27 @@ class Session(CachedSession):
         self.mount('https://', AsyncHTTPAdapter(max_retries=StoppableRetry(MAX_RETRIES)))
         self.mount('http://', AsyncHTTPAdapter(max_retries=StoppableRetry(MAX_RETRIES)))
 
+    # Whether the cache is off for the request being made: request() sets it and CachedSession's send() and request()
+    # read it, all on the requesting thread. Each thread its own, as a server's session is every thread's asking it:
+    # shared, a request wanting the server's answer could have another's setting by the time it was sent, and be
+    # answered from the cache. Off until a request on the thread says otherwise.
+    @property
+    def _is_cache_disabled(self):
+        state = self.__dict__.get('_cacheState')
+        return getattr(state, 'disabled', True)
+
+    @_is_cache_disabled.setter
+    def _is_cache_disabled(self, value):
+        state = self.__dict__.get('_cacheState')
+        if state is None:
+            state = self._cacheState = threading.local()
+        state.disabled = value
+
     def request(self, method, url, *args, **kwargs):
         self._is_cache_disabled = not kwargs.pop('with_cache', False)
         if DEBUG_REQUESTS:
-            xbmc.log("Session.request: (cache enabled: %s) %s %s" % (not self._is_cache_disabled, method, url), xbmc.LOGINFO)
+            xbmc.log("Session.request: (cache enabled: %s) %s %s" % (not self._is_cache_disabled, method, cleanToken(url)),
+                     xbmc.LOGINFO)
         return CachedSession.request(self, method, url, *args, **kwargs)
 
     def cancel(self):

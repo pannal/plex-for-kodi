@@ -4,11 +4,12 @@ from .settings_util import getSetting
 from .properties_core import _setGlobalProperty
 from plexnet import signalsmixin
 from .logging import log as LOG
+from .kodi_util import ADDON_ID
 
 
 class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
     def __init__(self, *args, **kwargs):
-        xbmc.Monitor.__init__(self, *args, **kwargs)
+        super(UtilityMonitor, self).__init__(*args, **kwargs)  # Kodi 22 rejects the base class's __init__ called directly
         signalsmixin.SignalsMixin.__init__(self)
         self.device_sleeping = False
         self.tv_standby = False
@@ -72,7 +73,7 @@ class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
             return
 
         LOG("Notification: {} {} {}".format(sender, method, data))
-        if sender == 'script.plexmod' and method.endswith('RESTORE'):
+        if sender == ADDON_ID and method.endswith('RESTORE'):
             from .windows import kodigui, windowutils
 
             def exit_mainloop():
@@ -80,8 +81,8 @@ class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
                 try:
                     windowutils.HOME.doClose()
                 except:
-                    xbmc.executebuiltin('StopScript(script.plexmod)')
-                    xbmc.executebuiltin('RunScript(script.plexmod)')
+                    xbmc.executebuiltin('StopScript({})'.format(ADDON_ID))
+                    xbmc.executebuiltin('RunScript({})'.format(ADDON_ID))
 
             if not kodigui.BaseFunctions.lastWinID:
                 LOG("No lastWinID, restarting")
@@ -156,10 +157,7 @@ class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
                 return
             self._skin_reloading = False
             from .windows import windowutils
-            if windowutils.HOME:
-                LOG("Skin reload settled ({}): restarting addon to recover UI", method)
-                windowutils.HOME.closeOption = "restart"
-                windowutils.HOME.doClose()
+            windowutils.restartAfterSkinReload(method)
             return
 
     def stopPlayback(self):

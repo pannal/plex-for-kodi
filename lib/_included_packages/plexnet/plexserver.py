@@ -174,8 +174,10 @@ class PlexServer(plexresource.PlexResource, signalsmixin.SignalsMixin):
         if search_query:
             q = '/hubs/search'
             params['query'] = search_query.lower()
-            if section:
-                params['sectionId'] = section
+            # what limits a search to one library: PMS ignores sectionId here. Only a library's own id: Playlists',
+            # the Watchlist's and a collection's keys aren't libraries, and search everything
+            if section and str(section).isdigit():
+                params['contentDirectoryID'] = section
 
             if count is not None:
                 params['limit'] = count
@@ -371,7 +373,8 @@ class PlexServer(plexresource.PlexResource, signalsmixin.SignalsMixin):
                 if url not in base[cache_ref]:
                     base[cache_ref].append(url)
                     if util.DEBUG_REQUESTS:
-                        util.DEBUG_LOG('Storing URL for cached response in {0}: {1}: {2}'.format(base_key, cache_ref, url))
+                        util.DEBUG_LOG('Storing URL for cached response in {0}: {1}: {2}'.format(base_key, cache_ref,
+                                                                                               util.cleanToken(url)))
 
             data = response.text.encode('utf8')
         except asyncadapter.TimeoutException:

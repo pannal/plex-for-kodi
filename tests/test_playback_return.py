@@ -664,6 +664,26 @@ class PlaybackReturnTest(KodiTestCase):
                 worker.join(1)
             self.assertFalse(worker.is_alive())
 
+    def test_shutdown_ends_the_worker_once_its_queued_jobs_ran(self):
+        # the add-on's exit waits for every thread: a worker still waiting for jobs made it hard-exit, which skipped
+        # realExit() and with it any restart of the add-on
+        release, ran, abort = threading.Event(), threading.Event(), threading.Event()
+        with patch.object(playback_sync, '_JOBS', Queue()), patch.object(playback_sync, '_WORKER', None), \
+                patch.object(playback_sync, '_STOP', threading.Event()), \
+                patch.object(playback_sync.util, 'MONITOR', SimpleNamespace(abortRequested=abort.is_set)):
+            playback_sync.submit(SimpleNamespace(run=lambda: release.wait(1)))
+            playback_sync.submit(SimpleNamespace(run=ran.set))
+            worker = playback_sync._WORKER
+            try:
+                playback_sync.shutdown()
+                release.set()
+                worker.join(2)
+                self.assertFalse(worker.is_alive())
+                self.assertTrue(ran.is_set())
+            finally:
+                abort.set()
+                worker.join(1)
+
 
 class CacheSnapshotTest(KodiTestCase):
     def test_collecting_urls_does_not_modify_live_invalidation_lists(self):

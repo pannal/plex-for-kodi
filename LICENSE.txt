@@ -1331,3 +1331,28 @@ hourglass by shariful islam from <a href="https://thenounproject.com/browse/icon
 Wait for Calendar by Smashicons from <a href="https://thenounproject.com/browse/icons/term/wait-for-calendar/" target="_blank" title="Wait for Calendar Icons">Noun Project</a> (CC BY 3.0)
 
 Other unlisted icons under CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+
+-------------------------------------------------------------------------
+
+Jellyfin logo
+
+resources/skins/Main/media/script.plex/jellyfin/logo.png is the Jellyfin icon from
+https://github.com/jellyfin/jellyfin-ux (branding/ios/icon-transparent.png), resized to 160 x 160 pixels.
+Copyright the Jellyfin project, licensed under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+The add-on shows it on its Jellyfin sign-in screens to name the server it signs in to; it is not the add-on's own
+logo or icon.
+
+-------------------------------------------------------------------------
+
+Server picker artwork
+
+resources/skins/Main/media/script.plex/server_picker/ holds the server picker's art:
+- plex.jpg, silo.jpg, jellyfin.jpg and their -blur.jpg copies: the picker's tile backgrounds, made for this add-on.
+- jellyfin-logo.png is the Jellyfin banner for dark backgrounds from https://github.com/jellyfin/jellyfin-ux
+  (branding/SVG/banner-dark.svg), rendered at 555 x 150 pixels on a transparent canvas. Copyright the Jellyfin
+  project, licensed under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+- silo-logo.png is Silo's white wordmark (https://siloserver.org/brand/silo-wordmark-white.svg). Silo and the Silo
+  mark are trademarks of Silo Media L.L.C., shown with permission to name the server type.
+- plex-logo.png is the Plex logo (https://commons.wikimedia.org/wiki/File:Plex_logo_2022.svg) with white letters for
+  a dark background. Plex is a trademark of Plex, Inc., shown with permission to name the server type.
+None of them is the add-on's own logo or icon.

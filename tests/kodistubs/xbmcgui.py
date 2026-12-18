@@ -10,7 +10,7 @@ GUI windows are out of scope for this suite.
 
 from __future__ import absolute_import
 
-from kodienv import ENV
+from kodienv import ENV, SwigType, kodi_string, kodi_string_map
 
 INPUT_ALPHANUM = 0
 INPUT_NUMERIC = 1
@@ -54,6 +54,8 @@ ACTION_BIG_STEP_BACK = 20
 ACTION_PREVIOUS_MENU = 10
 ACTION_CONTEXT_MENU = 117
 ACTION_NAV_BACK = 92
+ACTION_PLAYER_FORWARD = 77
+ACTION_PLAYER_REWIND = 78
 ACTION_PLAYER_PLAY = 79
 ACTION_PLAYER_PLAYPAUSE = 229
 ACTION_FIRST_PAGE = 159
@@ -84,18 +86,19 @@ def getScreenHeight():
     return ENV.screen[1]
 
 
-class Window(object):
+class Window(object, metaclass=SwigType):
     def __init__(self, existingWindowId=-1):
         self.windowId = existingWindowId
 
     def getProperty(self, key):
-        return ENV.window_props[self.windowId].get(key, "")
+        return ENV.window_props[self.windowId].get(kodi_string(key, 'Window_getProperty', 2), "")
 
     def setProperty(self, key, value):
-        ENV.window_props[self.windowId][key] = value
+        key = kodi_string(key, 'Window_setProperty', 2)
+        ENV.window_props[self.windowId][key] = kodi_string(value, 'Window_setProperty', 3)
 
     def clearProperty(self, key):
-        ENV.window_props[self.windowId].pop(key, None)
+        ENV.window_props[self.windowId].pop(kodi_string(key, 'Window_clearProperty', 2), None)
 
     def clearProperties(self):
         ENV.window_props[self.windowId].clear()
@@ -129,11 +132,11 @@ class WindowDialog(Window):
     pass
 
 
-class ListItem(object):
+class ListItem(object, metaclass=SwigType):
     def __init__(self, label="", label2="", path="", offscreen=False):
-        self.label = label
-        self.label2 = label2
-        self.path = path
+        self.label = kodi_string(label, 'new_ListItem', 1)
+        self.label2 = kodi_string(label2, 'new_ListItem', 2)
+        self.path = kodi_string(path, 'new_ListItem', 3)
         self._props = {}
         self._art = {}
 
@@ -141,31 +144,31 @@ class ListItem(object):
         return self.label
 
     def setLabel(self, label):
-        self.label = label
+        self.label = kodi_string(label, 'ListItem_setLabel', 2)
 
     def getLabel2(self):
         return self.label2
 
     def setLabel2(self, label):
-        self.label2 = label
+        self.label2 = kodi_string(label, 'ListItem_setLabel2', 2)
 
     def getPath(self):
         return self.path
 
     def setPath(self, path):
-        self.path = path
+        self.path = kodi_string(path, 'ListItem_setPath', 2)
 
     def getProperty(self, key):
-        return self._props.get(key, "")
+        return self._props.get(kodi_string(key, 'ListItem_getProperty', 2), "")
 
     def setProperty(self, key, value):
-        self._props[key] = value
+        self._props[kodi_string(key, 'ListItem_setProperty', 2)] = kodi_string(value, 'ListItem_setProperty', 3)
 
     def setProperties(self, values):
-        self._props.update(values)
+        self._props.update(kodi_string_map(values, 'ListItem_setProperties', 2))
 
     def setArt(self, dictionary):
-        self._art.update(dictionary)
+        self._art.update(kodi_string_map(dictionary, 'ListItem_setArt', 2))
 
     def getArt(self, key):
         return self._art.get(key, "")
@@ -177,7 +180,7 @@ class ListItem(object):
         pass
 
 
-class Dialog(object):
+class Dialog(object, metaclass=SwigType):
     """
     Answers come from ENV.dialog_answers (a deque). Each call pops the next
     answer; an empty deque falls back to a neutral default (cancel/no/-1) so a
@@ -226,7 +229,7 @@ class Dialog(object):
         return self._answer("textviewer", (heading, text), {}, None)
 
 
-class DialogProgress(object):
+class DialogProgress(object, metaclass=SwigType):
     def __init__(self):
         self.percent = 0
         self.closed = False
@@ -249,7 +252,7 @@ class DialogProgressBG(DialogProgress):
     pass
 
 
-class DialogBusy(object):
+class DialogBusy(object, metaclass=SwigType):
     def create(self):
         pass
 
@@ -263,7 +266,7 @@ class DialogBusy(object):
         return False
 
 
-class _Control(object):
+class _Control(object, metaclass=SwigType):
     def __init__(self, *args, **kwargs):
         pass
 
