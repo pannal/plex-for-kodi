@@ -263,6 +263,12 @@ class Mood(MediaTag):
 
 
 
+class Rating(MediaTag):
+    """<Rating image="imdb://image.rating" value="5.9" type="audience"/>: one of possibly several per item (each agent's
+    critic or audience score). .image/.value/.type come from PlexObject._setData()'s generic attribute capture."""
+    TYPE = 'Rating'
+
+
 class Role(MediaTag):
     TYPE = 'Role'
     FILTER = 'actor'

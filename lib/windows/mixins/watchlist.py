@@ -8,6 +8,13 @@ from lib.windows import dropdown
 from plexnet import plexapp, plexobjects, util as pnUtil, exceptions
 
 
+
+def watchlistServer(manager=None):
+    """The server the watchlist is on: the server manager's own watchlist server when it has one (a Silo server keeps
+    its watchlist itself), otherwise plex.tv's Discover server."""
+    manager = manager or plexapp.SERVERMANAGER
+    return manager.getWatchlistServer() if hasattr(manager, 'getWatchlistServer') else manager.getDiscoverServer()
+
 class WatchlistCheckBaseTask(backgroundthread.Task):
     def setup(self, server_uuid, guid, callback):
         self.server_uuid = server_uuid
@@ -171,7 +178,7 @@ def removeFromWatchlistBlind(guid, ref):
         if not guid or not guid.startswith("plex://"):
             return
 
-        server = pnUtil.SERVERMANAGER.getDiscoverServer()
+        server = watchlistServer()
 
         g = GUIDToRatingKey(guid)
         if not is_watchlisted(g, server):
@@ -390,7 +397,7 @@ class WatchlistUtilsMixin(object):
         backgroundthread.BGThreader.addTask(task)
 
     def _modifyWatchlist(self, item, method="addToWatchlist"):
-        server = pnUtil.SERVERMANAGER.getDiscoverServer()
+        server = watchlistServer()
 
         try:
             g = GUIDToRatingKey(item.guid)
