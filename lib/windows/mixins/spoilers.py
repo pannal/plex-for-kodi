@@ -1,4 +1,6 @@
 # coding=utf-8
+import threading
+
 from lib import util
 from lib.data_cache import dcm
 from lib.genres import GENRES_TV_BY_SYN
@@ -6,6 +8,12 @@ from plexnet import util as pnUtil
 
 
 class SpoilersMixin(object):
+    # off until cacheSpoilerSettings(): a screen not set up yet hides nothing
+    spoilerSetting = ()
+    noTitles = False
+    noImages = False
+    noSummaries = False
+
     def __init__(self, *args, **kwargs):
         self._noSpoilers = None
         self.spoilerSetting = ["unwatched"]
@@ -15,6 +23,12 @@ class SpoilersMixin(object):
         self.noResumeImages = False
         self.noSummaries = False
         self.spoilersAllowedFor = True
+        # spoilerCovered(): show genres this screen has looked up (show ratingKey -> tags, empty lists too, which the
+        # data cache drops), the shows being fetched and who's waiting on each, and the fetch queue
+        self._spoilerGenres = {}
+        self._spoilerWaiting = {}
+        self._spoilerQueue = []
+        self._spoilerLock = threading.Lock()
         self.cacheSpoilerSettings()
 
     def cacheSpoilerSettings(self):
@@ -76,12 +90,97 @@ class SpoilersMixin(object):
             return self._noSpoilers
         return nope
 
+    def spoilerCovered(self, ep, on_known=None):
+        """
+        Whether ep's spoilers are hidden - an episode the settings cover: unwatched, or never played with "In
+        progress", outside the allowed genres (as hideSpoilers()) - with no request on the calling thread, for a
+        screen that builds many items (the playlist screen, Search). Its show's genres come from this screen's own
+        record, then the data cache. When neither has them the answer is True - hiding is the safe way to be wrong -
+        and they're fetched on a worker, one show at a time, which then calls on_known(ep) (on that worker, while the
+        screen is open: spoilerScreenOpen()) so the item can be redone.
+        """
+        if getattr(ep, 'TYPE', None) != 'episode':
+            return False
+        if 'in_progress' in self.spoilerSetting:
+            # played once already: a re-watch in progress has nothing left to spoil
+            if ep.isPlayed:
+                return False
+        elif 'unwatched' in self.spoilerSetting:
+            if ep.isWatched:
+                return False
+        else:
+            return False
+        if not self.spoilersAllowedFor:
+            return True
+        key = ep.get('grandparentRatingKey')
+        if not key:
+            return True
+        key = u'{0}'.format(key)
+        with self._spoilerLock:
+            genres = self._spoilerGenres.get(key)
+        if genres is None:
+            genres = dcm.getCacheData("show_genres", key)
+            if genres:
+                with self._spoilerLock:
+                    self._spoilerGenres[key] = list(genres)
+            else:
+                self._fetchShowGenres(key, ep, on_known)
+                return True
+        return not any(GENRES_TV_BY_SYN.get(g) in self.spoilersAllowedFor for g in genres)
+
+    def spoilerScreenOpen(self):
+        """Whether spoilerCovered()'s callbacks may still touch this screen."""
+        return getattr(self, 'isOpen', True) and not getattr(self, '_closing', False)
+
+    def _fetchShowGenres(self, key, ep, on_known):
+        with self._spoilerLock:
+            waiting = self._spoilerWaiting.get(key)
+            if waiting is not None:
+                if on_known:
+                    waiting.append((ep, on_known))
+                return
+            self._spoilerWaiting[key] = [(ep, on_known)] if on_known else []
+            self._spoilerQueue.append((key, ep))
+            start = len(self._spoilerQueue) == 1
+        if start:
+            thread = threading.Thread(target=self._showGenresWorker, name='SpoilersMixin.genres')
+            thread.daemon = True
+            thread.start()
+
+    def _showGenresWorker(self):
+        while True:
+            with self._spoilerLock:
+                if not self._spoilerQueue:
+                    return
+                key, ep = self._spoilerQueue[0]
+            genres = []
+            try:
+                if self.spoilerScreenOpen() and not util.MONITOR.abortRequested():
+                    show = ep.show()
+                    genres = [g.tag for g in (show and show.genres() or [])]
+            except Exception as e:
+                # covered, then: no exemption without the genres
+                util.DEBUG_LOG("Spoilers: no genres for show {0}: {1}", key, e)
+            with self._spoilerLock:
+                self._spoilerGenres[key] = genres
+                waiting = self._spoilerWaiting.pop(key, [])
+                self._spoilerQueue.pop(0)
+            for item, on_known in waiting:
+                if not self.spoilerScreenOpen():
+                    break
+                try:
+                    on_known(item)
+                except Exception:
+                    util.ERROR()
+
     def hideSpoilers(self, ep, fully_watched=None, watched=None, use_cache=True):
         """
         returns boolean on whether we should hide spoilers for the given episode
         """
         watched = watched if watched is not None else ep.isWatched
-        fullyWatched = fully_watched if fully_watched is not None else ep.isFullyWatched
+        # "In progress" hides an episode until it's been played once: a re-watch in progress (played, with a resume
+        # point - not isFullyWatched) has nothing left to spoil
+        fullyWatched = fully_watched if fully_watched is not None else ep.isPlayed
         nspoil = self.getNoSpoilers(item=ep if not use_cache else None)
         return ((nspoil == 'funwatched' and not fullyWatched) or
                 (nspoil == 'unwatched' and not watched))

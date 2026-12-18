@@ -127,6 +127,8 @@ class GDMDiscovery(object):
         if not (util.INTERFACE.getPreference("gdm_discovery", False) or util.LOCAL_MODE) or self.isActive():
             return
 
+        # the last run's close() (discoveryFinished()) would stop this one before it broadcasts
+        self._close = False
         self.thread = threading.Thread(target=self._discover)
         self.thread.start()
 
@@ -184,7 +186,7 @@ class GDMDiscovery(object):
         hostname = addr[0]  # socket.gethostbyaddr(addr[0])[0]
 
         name = parseFieldValue(message, b"Name: ")
-        port = parseFieldValue(message, b"Port: ") or b"32400"
+        port = parseFieldValue(message, b"Port: ") or "32400"
         machineID = parseFieldValue(message, b"Resource-Identifier: ")
         secureHost = parseFieldValue(message, b"Host: ")
 

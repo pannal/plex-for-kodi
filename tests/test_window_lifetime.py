@@ -50,6 +50,7 @@ class WindowLifetimeTest(KodiTestCase):
         ensure_plex_interface()
         self.app = SignalsMixin()
         self.bus = SignalsMixin()
+        self.bus.currentTrack = lambda: None  # nothing playing: the music screens ask for the cover
         self.monitor = SignalsMixin()
         self.patch(plexapp.util, 'APP', self.app)
         self.patch(plexapp, 'ACCOUNT', SimpleNamespace(hasPlexPass=lambda: False))
@@ -68,6 +69,52 @@ class WindowLifetimeTest(KodiTestCase):
 
     def assertNoSubscribers(self, emitter):
         self.assertFalse(any(signal.slots for signal in emitter._signals.values()))
+
+    def test_a_released_library_host_does_not_trigger_a_full_collection(self):
+        class Host:
+            def __init__(self, *args, **kwargs):
+                self._multiWindow = kwargs['multi_window']
+
+            def modal(self):
+                pass
+
+        class Screen(kodigui.MultiWindow):
+            bgXML = path = theme = res = 'test'
+
+        with patch.object(kodigui, '_MWBackground', Host), patch.object(gc, 'collect') as collect:
+            screen = Screen.open(windows=[object])
+        self.assertIsNone(screen.exitCommand)
+        collect.assert_not_called()
+
+    def test_a_closed_library_screen_goes_while_its_background_is_there(self):
+        # Kodi leaves a Python window for the one it came from (the library's background) only once the object is
+        # freed. One kept by a reference cycle went with the next full collection, after the background: Kodi then
+        # fell back to its own Home and the add-on ran on with no window (2026-12-03).
+        screens = []
+
+        class Grid:
+            xmlFile = path = theme = res = 'test'
+
+            def __init__(self, *args):
+                self.cycle = self
+                screens.append(weakref.ref(self))
+
+            def modal(self):
+                library._allClosed = True
+
+            def onAction(self, action):
+                pass
+
+            def doClose(self):
+                pass
+
+        library = kodigui.MultiWindow(windows=[Grid])
+        self.patch(kodigui, 'MONITOR', SimpleNamespace(abortRequested=lambda: False))
+        gc.disable()
+        self.addCleanup(gc.enable)
+        library._open()
+        self.assertEqual(len(screens), 1)
+        self.assertIsNone(screens[0]())
 
     def seekDialog(self, server):
         handler = SimpleNamespace(player=SimpleNamespace(video=SimpleNamespace(server=server)),

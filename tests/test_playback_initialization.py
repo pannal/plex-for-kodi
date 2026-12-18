@@ -15,10 +15,11 @@ from unittest.mock import Mock, patch
 from kodienv import ENV
 ENV.abort_requested = True
 from lib import player
+from lib.kodi_util import GLOBAL_PROP_BASE
 from tests.base import KodiTestCase
 
 
-FLAG = 'script.plex.playback_initializing'
+FLAG = GLOBAL_PROP_BASE.format('playback_initializing')
 
 
 def number(value):
