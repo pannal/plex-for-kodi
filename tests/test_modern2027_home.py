@@ -7,6 +7,7 @@ from its template (a rail, a hero); PM4K's own Home template has neither and kee
 import copy
 import datetime
 import tempfile
+import threading
 import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 from unittest import mock
@@ -56,6 +57,8 @@ def window(hero=True, rail=True):
     win.hasRail = rail
     win._noSpoilers = 'off'
     win.noTitles = win.noSummaries = False
+    win._heroLogoLock = threading.Lock()
+    win._heroLogoItem = win._heroLogoRequest = win._heroLogoThread = None
     return win
 
 
@@ -75,7 +78,7 @@ def episode(**kw):
     return Item(**values)
 
 
-@mock.patch.object(util, 'clearLogoFrom', lambda item, w, h: 'logo://{0}x{1}'.format(w, h))
+@mock.patch.object(util, 'clearLogoFrom', lambda item, w, h, **kwargs: 'logo://{0}x{1}'.format(w, h))
 class HeroTest(KodiTestCase):
     def test_a_film(self):
         win = window()
@@ -137,6 +140,16 @@ class HeroTest(KodiTestCase):
         self.assertTrue(summary.endswith(u'\u2026'))
         self.assertLessEqual(len(summary), util.SUMMARY_BOX_CHARS + 1)
 
+    def test_the_summary_is_cut_to_three_lines_of_one_paragraph(self):
+        # The hero's box shows three lines and doesn't scroll: a longer text would sit cut off mid-sentence, and a
+        # paragraph break would spend the rest of its line.
+        win = window()
+        win.setHeroInfo(movie(summary=('word ' * 30) + '\n\n' + ('more ' * 60)))
+        summary = win.props['summary']
+        self.assertNotIn('\n', summary)
+        self.assertTrue(summary.endswith(u'\u2026'))
+        self.assertLessEqual(len(summary), home.HomeWindow.HERO_SUMMARY_CHARS + 1)
+
     def test_the_background_update_feeds_the_hero_only_with_one(self):
         for hero in (True, False):
             win = window(hero=hero)
@@ -146,6 +159,86 @@ class HeroTest(KodiTestCase):
                 win.updateBackgroundFrom(item)
                 base.assert_called_once_with(item)
                 self.assertEqual(win.setHeroInfo.call_count, int(hero))
+
+
+class HeroLogoScrollTest(KodiTestCase):
+    def test_uncached_logo_loads_without_delaying_the_title_or_overwriting_the_next_item(self):
+        from lib.data_cache import dcm
+
+        from .test_clear_logo import FakeLogo, png
+
+        win = window()
+        win._shuttingDown = win._closing = False
+        film = movie(clearLogo=FakeLogo('/logo/1'))
+        cache = {}
+
+        def finish_after_focus_moves(*args, **kwargs):
+            win.setHeroInfo(movie(title='Next'))
+            return SimpleNamespace(content=png(64, 16))
+
+        with mock.patch.object(util, 'getSetting', return_value=True), \
+                mock.patch.object(dcm, 'getCacheData', side_effect=lambda _, key, **kw: cache.get(key)), \
+                mock.patch.object(dcm, 'setCacheData', side_effect=lambda _, key, ratio, **kw: cache.update({key: ratio})), \
+                mock.patch.object(util.requests, 'get', side_effect=finish_after_focus_moves) as get, \
+                mock.patch.object(home.threading, 'Thread') as thread:
+            win.setHeroInfo(film)
+            self.assertEqual(('Heat', ''), (win.props['title'], win.props['clear.logo']))
+            get.assert_not_called()
+
+            win.setHeroInfo(film)
+            thread.return_value.start.assert_called_once()
+            thread.call_args.kwargs['target']()
+            self.assertEqual(('Next', ''), (win.props['title'], win.props['clear.logo']))
+
+            win.setHeroInfo(film)
+            self.assertIn('/photo/:/transcode?', win.props['clear.logo'])
+            get.assert_called_once()
+            thread.return_value.start.assert_called_once()
+
+
+class SidebarScrollTest(KodiTestCase):
+    def test_pending_hubs_do_not_delay_sidebar_input(self):
+        win = window()
+        win._shuttingDown = win._closing = False
+        win.tasks = [home.backgroundthread.Task()]
+        win.sectionChangeThread = None
+        win._sectionChangeLock = threading.Lock()
+        win.showBusy = mock.Mock()
+        with mock.patch.object(home.threading, 'Thread') as thread, \
+                mock.patch.object(util.MONITOR, 'waitFor') as wait:
+            win.sectionChanged()
+        wait.assert_not_called()
+        thread.return_value.start.assert_called_once()
+
+    def test_a_second_move_restarts_the_debounce_and_opens_only_the_latest_section(self):
+        win = window()
+        win._shuttingDown = win._closing = False
+        win.tasks = []
+        win.sectionChangeThread = None
+        win._sectionChangeLock = threading.Lock()
+        win.lastSection = 'Home'
+        win.sectionList = mock.Mock()
+        win.sectionList.getSelectedItem.return_value = SimpleNamespace(dataSource='Movies')
+        win._sectionReallyChanged = mock.Mock()
+        clock = [10.0]
+
+        def wait():
+            clock[0] = round(clock[0] + 0.1, 1)
+            if clock[0] == 10.3:
+                win.sectionList.getSelectedItem.return_value = SimpleNamespace(dataSource='Shows')
+                win.sectionChanged()
+            if clock[0] < 10.8:
+                win._sectionReallyChanged.assert_not_called()
+            return False
+
+        with mock.patch.object(home.threading, 'Thread') as thread, \
+                mock.patch.object(home.time, 'monotonic', side_effect=lambda: clock[0]), \
+                mock.patch.object(util.MONITOR, 'waitFor', side_effect=wait):
+            win.sectionChanged()
+            thread.call_args.kwargs['target']()
+
+        thread.return_value.start.assert_called_once()
+        win._sectionReallyChanged.assert_called_once_with('Shows')
 
 
 class TileTest(KodiTestCase):
@@ -237,6 +330,14 @@ class TemplateTest(KodiTestCase):
         for control_id in (home.HomeWindow.SECTION_LIST_ID, home.HomeWindow.SERVER_BUTTON_ID,
                            home.HomeWindow.USER_BUTTON_ID, home.HomeWindow.SEARCH_BUTTON_ID):
             self.assertIsNotNone(self.control(header, control_id), control_id)
+
+    def test_nothing_in_the_hero_moves_by_itself(self):
+        # A textbox that autoscrolls, or a label that scrolls its overflow, redraws the screen every frame for as long
+        # as Home sits still on an item with a long text.
+        hero = self.control(self.modern2027, home.HomeWindow.HERO_GROUP_ID)
+        self.assertEqual([c.get('type') for c in hero.iter('control') if c.find('autoscroll') is not None], [])
+        self.assertEqual([c.findtext('label') for c in hero.iter('control')
+                          if (c.findtext('scroll') or '').strip().lower() == 'true'], [])
 
     def test_pm4ks_home_has_neither(self):
         self.assertIsNone(self.control(self.pm4k, 9000))

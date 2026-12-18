@@ -4,10 +4,12 @@ derivation, session-end handling on 401, and 503/network unavailability. Tokens 
 """
 
 import hashlib
+from threading import RLock
 from urllib.parse import quote
 
 import requests
 from kodi_six import xbmc
+from requests.structures import CaseInsensitiveDict
 
 from .errors import JellyfinAuthError, JellyfinError, JellyfinUnavailable
 
@@ -86,6 +88,7 @@ class JellyfinClient:
         self.timeout = timeout
         self.onSessionEnded = None
         self._ended_token = None
+        self.sessionLock = RLock()
 
     def __repr__(self):
         return f'<JellyfinClient authenticated={bool(self.token)}>'
@@ -94,10 +97,10 @@ class JellyfinClient:
         return authorization_header(self.identity, self.username, self.token)
 
     def _headers(self, extra=None):
-        headers = {
+        headers = CaseInsensitiveDict({
             'Accept': 'application/json',
             'Authorization': self.auth_header(),
-        }
+        })
         if extra:
             headers.update(extra)
         return headers
@@ -106,19 +109,21 @@ class JellyfinClient:
         """Send a Jellyfin API request and return decoded JSON (or None for 204/empty). Raises JellyfinError types."""
         clean_path = path if path.startswith('/') else '/' + path
         log(f'{method} {clean_path}')
+        with self.sessionLock:
+            request_headers = self._headers(headers)
         try:
             response = self.session.request(
                 method,
                 self.base_url + clean_path,
                 params=params,
                 json=json,
-                headers=self._headers(headers),
+                headers=request_headers,
                 timeout=self.timeout,
             )
         except requests.RequestException as e:
             log(f'{method} {clean_path} failed: {type(e).__name__}')
             raise JellyfinUnavailable(0, type(e).__name__)
-        return self._result(response, method, clean_path)
+        return self._result(response, method, clean_path, request_headers)
 
     def get(self, path, *, params=None, headers=None):
         return self.request('GET', path, params=params, headers=headers)
@@ -135,7 +140,7 @@ class JellyfinClient:
     def dropIdleConnections(self):
         pass  # requests' session opens new connections itself after a sleep
 
-    def _result(self, response, method, path):
+    def _result(self, response, method, path, request_headers):
         status = response.status_code
         if status < 400:
             if status == 204 or not response.content:
@@ -148,10 +153,13 @@ class JellyfinClient:
         log(f'{method} {path} answered {status}')
         message = _error_message(response)
         if status == 401:
-            if self.token and self._ended_token != self.token:
-                self._ended_token = self.token
-                if self.onSessionEnded:
-                    self.onSessionEnded()
+            prepared = getattr(response, 'request', None)
+            sent = prepared.headers if prepared is not None else request_headers
+            with self.sessionLock:
+                if self.token and self._ended_token != self.token and sent.get('Authorization') == self.auth_header():
+                    self._ended_token = self.token
+                    if self.onSessionEnded:
+                        self.onSessionEnded()
             raise JellyfinAuthError(status, message)
         if status == 503:
             raise JellyfinUnavailable(status, message, retry_after=_retry_after(response))

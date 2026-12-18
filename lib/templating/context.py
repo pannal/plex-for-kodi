@@ -7,6 +7,7 @@ TEMPLATE_CONTEXTS = {
         "hub_count": 8,  # Default number of hub rows on home screen
         "addon_id": "script.plexmod",  # the running add-on's ID, for $ADDON[] string lookups (render_templates sets it)
         "search_hub_count": 12,  # Fixed search result rows; must match SearchDialog.SEARCH_HUB_COUNT
+        "panel_dither": "classic",  # how the Modern (2027) colour panel's dither goes on: panel_texture.mode() (render_templates)
     },
     "indicators": {
         "base": {

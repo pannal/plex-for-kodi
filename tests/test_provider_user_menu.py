@@ -90,6 +90,26 @@ class ProviderUserMenuTest(KodiTestCase):
         self.assertIsNone(win.closeOption)
         win.doClose.assert_not_called()
 
+    def test_sidebar_server_button_opens_the_current_providers_picker(self):
+        from lib import jellyfin, silo
+
+        for provider, module in (('silo', silo), ('jellyfin', jellyfin)):
+            with self.subTest(provider=provider):
+                util.setSetting('server_type', provider)
+                win = userMenuHome()
+                with mock.patch.object(module, 'pickServer', return_value='old-server') as pick, \
+                        mock.patch.object(module, 'deviceIdentity'):
+                    win.processCommand('HOME:@server')
+                pick.assert_called_once()
+                self.assertEqual(win.closeOption, {'switch_server': 'old-server'})
+
+    def test_expired_pin_closes_home_for_verification(self):
+        win = userMenuHome()
+        win.onVerificationRequired()
+        win.onVerificationRequired()
+        self.assertEqual(win.closeOption, 'verification_required')
+        win.doClose.assert_called_once_with()
+
     def test_watch_together_on_jellyfin_opens_syncplay(self):
         from lib import syncplay
 

@@ -91,7 +91,7 @@
             <posy>0</posy>
             <width>{{ art_w - 12 }}</width>
             <height>{{ vscale(6) }}</height>
-            <texture diffuse="script.plex/masks/progress-bar-mask.png">script.plex/white-square.png</texture>
+            <texture>script.plex/masks/progress-bar-mask.png</texture>
             <colordiffuse>E60A0F1A</colordiffuse>
         </control>
         <control type="image">

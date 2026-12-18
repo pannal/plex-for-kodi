@@ -8,6 +8,7 @@ Library browsing against Jellyfin's /Items, /Items/Filters2, /Items/Filters, /Us
 - per-library Recommended rows (/hubs/sections/<id> and server.hubs(section=...)) and their See more grids
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
 
 from .client import log
@@ -346,13 +347,17 @@ def jumpBar(client, library_id, args, section_type='', collection_type='', cache
             buckets = []
             prev_label = '#'
             prev_cum = 0
-            for letter in JUMP_LETTERS:
-                cum = _countItems(client, dict(base_params, nameLessThan=letter))
-                size = max(0, cum - prev_cum)
-                if size:
-                    buckets.append((prev_label, size))
-                prev_cum = max(prev_cum, cum)
-                prev_label = letter
+
+            def count_before(letter):
+                return _countItems(client, dict(base_params, nameLessThan=letter))
+
+            with ThreadPoolExecutor(max_workers=4, thread_name_prefix='jellyfin-letters') as pool:
+                for letter, cum in zip(JUMP_LETTERS, pool.map(count_before, JUMP_LETTERS)):
+                    size = max(0, cum - prev_cum)
+                    if size:
+                        buckets.append((prev_label, size))
+                    prev_cum = max(prev_cum, cum)
+                    prev_label = letter
             z_size = max(0, total - prev_cum)
             if z_size:
                 buckets.append(('Z', z_size))

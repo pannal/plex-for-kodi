@@ -83,6 +83,9 @@ class Action:
     def __eq__(self, other):
         return self.action_id == (other.getId() if isinstance(other, Action) else other)
 
+    # Kodi 22 RC1 routes Action inequality through the equality handler as well.
+    __ne__ = __eq__
+
     def __hash__(self):
         return hash(self.action_id)
 

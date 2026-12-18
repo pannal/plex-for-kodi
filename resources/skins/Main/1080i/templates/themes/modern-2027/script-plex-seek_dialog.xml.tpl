@@ -360,7 +360,7 @@
             <posy>0</posy>
             <width>1496</width>
             <height>{{ vscale(8) }}</height>
-            <texture diffuse="script.plex/masks/seekbar-mask-1496.png">script.plex/white-square.png</texture>
+            <texture>script.plex/masks/seekbar-mask-1496.png</texture>
             <colordiffuse>40FFFFFF</colordiffuse>
         </control>
         <control type="progress" id="206">
@@ -629,7 +629,7 @@
         <posy>0</posy>
         <width>304</width>
         <height>{{ vscale(172) }}</height>
-        <texture diffuse="script.plex/masks/ar16x9-mask-300.png">script.plex/white-square.png</texture>
+        <texture>script.plex/masks/ar16x9-mask-300.png</texture>
         <colordiffuse>FF000000</colordiffuse>
     </control>
     <control type="image">

@@ -223,9 +223,9 @@ class PlaybackReturnJob(object):
 
             if self.urls and self.current():
                 try:
+                    # No VACUUM: it rewrote the whole file (see PlexInterface.shutdownCache())
                     for url in self.urls:
                         client.session.cache.delete_url(url)
-                    client.session.cache.vacuum()
                 except Exception:
                     util.ERROR('Playback return: cache invalidation failed')
 

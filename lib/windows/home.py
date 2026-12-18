@@ -41,6 +41,9 @@ REACHABILITY_CHECK_INTERVAL = 600  # 10 Minutes
 PATH_MAPPING_PROBE_INTERVAL = 60  # 1 Minute
 HUB_PAGE_SIZE = 10
 
+# HomeWindow.setHubFocus(): one hub.focus change and its slide timer at a time
+_ROWS_SLIDE_LOCK = threading.Lock()
+
 MOVE_SET = frozenset(
     (
         xbmcgui.ACTION_MOVE_LEFT,
@@ -66,6 +69,8 @@ PLAYLIST_HUB_TITLES = {
 
 class HubsList(list):
     identifier = NO_HUB
+    libraryEmpty = None
+
     def init(self):
         self.lastUpdated = time.time()
         self.invalid = False
@@ -95,6 +100,11 @@ class SectionHubsTask(backgroundthread.Task):
             hubs.identifier = self.section.key
             if self.isCanceled():
                 return
+            if isinstance(self.section, plexlibrary.LibrarySection) and kodigui.themeShipsTemplates():
+                try:
+                    hubs.libraryEmpty = int(self.section.all(start=0, size=0).totalSize) == 0
+                except Exception:  # noqa: BLE001 - the rows are here: a failed count leaves "empty" unknown
+                    util.DEBUG_LOG('Could not get item count for section {}', self.section.key)
             # the Modern (2027) theme's colour panel: episodes in their season's colours (panel_colors.py), before they show;
             # albums' and tracks' covers after
             panel_colors.warm([item for hub in hubs for item in (hub.items or ())])
@@ -553,6 +563,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     CLEAR_LOGO_DIM = util.scaleResolution(722, 162)
     # an episode's (and a season's) show logo, smaller, with the episode's title under it
     CLEAR_LOGO_DIM_EPISODE = util.scaleResolution(660, 98)
+    # The summary box's three lines (813 wide, the skin's font10): about 200 characters of ordinary text, measured with
+    # Plextuary's Inter at 23px. A longer cut would wrap to a fourth line the box doesn't show.
+    HERO_SUMMARY_CHARS = 200
 
     # Hub base ID - hubs are dynamically generated starting from this ID
     HUB_BASE_ID = 400
@@ -710,7 +723,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.hubControls = None
         self.backgroundSet = False
         self.sectionChangeThread = None
-        self.sectionChangeTimeout = 0
+        self.sectionChangeTimeout = None
+        self._sectionChangeLock = threading.Lock()
+        self._heroLogoLock = threading.Lock()
+        self._heroLogoItem = None
+        self._heroLogoRequest = None
+        self._heroLogoThread = None
         self.lastFocusID = None
         self.lastNonOptionsFocusID = None
         self.sectionHubs = {}
@@ -838,9 +856,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
 
         if self.go_root:
-            self.setProperty('hub.focus', '')
+            self.setHubFocus('')
             # cancel any pending async section change so the focus call below doesn't trigger a redundant reload
-            self.sectionChangeTimeout = None
+            self.cancelSectionChange()
             # decide whether we need to switch the displayed hubs before overwriting state
             needs_hub_switch = self.lastHubs != home_section.key
             self.lastFocusID = self.SECTION_LIST_ID
@@ -853,6 +871,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # somehow we need to do this as well.
             xbmc.executebuiltin('Control.SetFocus({0}, {1})'.format(self.SECTION_LIST_ID, 0))
             self.go_root = False
+            # back from playback by the sidebar's Home entry: the on-deck rows are reloaded as on any other return
+            self._refreshDirtyOnDeckHubs()
             # set the hold deadline AT THE END so the 150ms window is measured from when the
             # post-branch event queue starts draining (showHubs can take several hundred ms,
             # which would otherwise blow past the deadline before any stray fires).
@@ -888,16 +908,22 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if self.getFocusId() != self.lastFocusID:
                     self.setFocusId(self.lastFocusID)
 
-        if self._odHubsDirty:
-            self._odHubsDirty = False
-            # If section is stale, do a full section refresh instead of individual
-            # hub updates. Running both causes race conditions and index errors.
-            hubs = self.sectionHubs.get(self.lastSection.key) if self.lastSection else None
-            if hubs is not None and time.time() - hubs.lastUpdated > HUBS_REFRESH_INTERVAL:
-                util.DEBUG_LOG('UpdateOnDeckHubs: Section stale, doing full refresh instead')
-                self.showHubs(self.lastSection, update=True)
-            else:
-                self._updateOnDeckHubs()
+        self._refreshDirtyOnDeckHubs()
+
+    def _refreshDirtyOnDeckHubs(self):
+        """onReInit(): reloads the on-deck rows (Continue Watching, On Deck) that playback or a watched-state change
+        marked dirty (updateOnDeckHubs()), whichever way Home is shown again."""
+        if not self._odHubsDirty:
+            return
+        self._odHubsDirty = False
+        # If section is stale, do a full section refresh instead of individual
+        # hub updates. Running both causes race conditions and index errors.
+        hubs = self.sectionHubs.get(self.lastSection.key) if self.lastSection else None
+        if hubs is not None and time.time() - hubs.lastUpdated > HUBS_REFRESH_INTERVAL:
+            util.DEBUG_LOG('UpdateOnDeckHubs: Section stale, doing full refresh instead')
+            self.showHubs(self.lastSection, update=True)
+        else:
+            self._updateOnDeckHubs()
 
     def checkPlexDirectHosts(self, servers, source="stored", *args, **kwargs):
         while self._checkingPD:
@@ -2275,6 +2301,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 sorted_hubs = HubsList(self.sortHubsByUserOrder(hubs, is_home=is_home, section_key=section.key))
                 sorted_hubs.lastUpdated = hubs.lastUpdated
                 sorted_hubs.invalid = hubs.invalid
+                sorted_hubs.libraryEmpty = hubs.libraryEmpty
 
                 self.sectionHubs[section.key] = sorted_hubs
 
@@ -2376,6 +2403,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('account:response', self.displayServerAndUser)
         plexapp.util.APP.on('account:online', self.onAccountOnline)
         plexapp.util.APP.on('account:session_ended', self.onSessionEnded)
+        plexapp.util.APP.on('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.on('change:no_episode_spoilers4', self.setDirty)
@@ -2411,6 +2439,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('account:response', self.displayServerAndUser)
         plexapp.util.APP.off('account:online', self.onAccountOnline)
         plexapp.util.APP.off('account:session_ended', self.onSessionEnded)
+        plexapp.util.APP.off('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.off('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
         plexapp.util.APP.off('change:no_episode_spoilers4', self.setDirty)
@@ -2658,7 +2687,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
                 elif action == xbmcgui.ACTION_MOUSE_LEFT_CLICK:
                     self.showServers(mouse=True)
-                    self.setBoolProperty('show.servers', True)
+                    if providers.active().id == providers.PLEX:
+                        self.setBoolProperty('show.servers', True)
                     return
             elif controlID == self.USER_BUTTON_ID:
                 if action == xbmcgui.ACTION_SELECT_ITEM:
@@ -2740,7 +2770,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     if util.addonSettings.fastBack and not optionsFocused and offSections \
                             and self.lastFocusID not in (self.USER_BUTTON_ID, self.SERVER_BUTTON_ID,
                                                          self.SEARCH_BUTTON_ID, self.SECTION_LIST_ID):
-                        self.setProperty('hub.focus', '0')
+                        self.setHubFocus('0')
                         self.setFocusId(self.SECTION_LIST_ID)
                         return
 
@@ -2845,7 +2875,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.lastFocusID = controlID
 
         if 399 < controlID < 500:
-            self.setProperty('hub.focus', str(self.hubFocusIndexes[controlID - 400]))
+            self.setHubFocus(str(self.hubFocusIndexes[controlID - 400]))
 
         if self.movingSection:
             return
@@ -2859,6 +2889,37 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         elif controlID != 250 and xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + !ControlGroup(100).HasFocus(0)'):
             util.setGlobalBoolProperty('off.sections', '1')
 
+    # How long rows.moving stays set once hub.focus changes, in seconds: the rows' slide (200 ms) and the rows above the
+    # focused one hiding once it is over (script-plex-home.xml.tpl), with a margin.
+    ROWS_SLIDE_HOLD = 0.4
+    _rowsSlide = None
+
+    def setHubFocus(self, value):
+        """hub.focus: the row the Modern (2027) Home's rows slide to. A change sets rows.moving for ROWS_SLIDE_HOLD, before the
+        slide starts: the cover over the rows (script-plex-home.xml.tpl) draws only then, as at rest the rows above
+        the focused one are hidden."""
+        with _ROWS_SLIDE_LOCK:
+            if value == self.getProperty('hub.focus'):
+                return
+            if self._rowsSlide is not None:
+                self._rowsSlide.cancel()
+            self.setProperty('rows.moving', '1')
+            self.setProperty('hub.focus', value)
+            token = object()
+            timer = threading.Timer(self.ROWS_SLIDE_HOLD, self._rowsSlid, (token,))
+            timer.daemon = True
+            timer.token = token
+            self._rowsSlide = timer
+            timer.start()
+
+    def _rowsSlid(self, token):
+        """The end of the slide setHubFocus() started, unless a later change has started its own."""
+        with _ROWS_SLIDE_LOCK:
+            if self._rowsSlide is None or self._rowsSlide.token is not token:
+                return
+            self._rowsSlide = None
+            self.setProperty('rows.moving', '')
+
     def markActiveSection(self, section):
         """The rail's mark on the section Home shows (is.active)."""
         for mli in self.sectionList:
@@ -2866,6 +2927,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     # the colour panel and its copy over the rows in the Modern (2027) theme's cover (includes/default_background.xml.tpl)
     PANEL_TEXTURE_CONTROLS = (2109, 2119)
+    # Both copies read this one property (script-plex-home.xml.tpl's panel_info): set with a setImage() each, they
+    # could start their crossfade a frame apart, drawing the cover's lower edge as a line for the length of the fade.
+    PANEL_TEXTURE_PROPERTY = 'home_panel'
 
     # the Modern (2027) theme's section tabs over a library section's rows (showSectionTabs())
     TAB_LIST_ID = 320
@@ -2894,8 +2958,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.tabList.selectItem(0)
 
     def showLibraryEmpty(self, section, empty):
-        """A library's rows came back with nothing in any of them (empty), or not: the Modern (2027) theme's "This library is
-        empty" (Window.Property(library.empty)), and its tabs row only while it has content (library.markSectionEmpty())."""
+        """Show PM4K's empty library message and update its tabs after checking the library's item count."""
         from . import library
         self.setBoolProperty('library.empty', empty)
         if library.markSectionEmpty(section, empty):
@@ -2964,17 +3027,16 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if offset is not None and offset.asInt():
             remaining = T(33615, '{time} left').format(time=ds.remainingTimeString)
 
+        logo_size = self.CLEAR_LOGO_DIM_EPISODE if small_logo else self.CLEAR_LOGO_DIM
         props = (
             ('title', title),
             ('hero.subtitle', subtitle),
             ('hero.type', ds_type),
             ('hero.small_logo', small_logo and '1' or ''),
             ('hero.no_art', ds_type in self.HERO_NO_ART_TYPES and '1' or ''),
-            ('clear.logo', util.clearLogoFrom(ds, *(self.CLEAR_LOGO_DIM_EPISODE if small_logo
-                                                    else self.CLEAR_LOGO_DIM))),
             ('episode.code', episode_code),
             ('duration', duration and util.durationToShortText(duration.asInt(), noSpaces=True) or ''),
-            ('summary', util.summaryForBox(summary)),
+            ('summary', util.summaryForBox(summary, self.HERO_SUMMARY_CHARS, joiner=u' ')),
             ('date', self._heroDate(ds, ds_type)),
             ('content.rating', rating and str(rating).split('/', 1)[-1] or ''),
             # the meta row's fields a hub item has no value for
@@ -2983,15 +3045,64 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             ('edition', getattr(ds, 'editionTitle', None) or ''),
             ('remainingTime', remaining),
         )
-        written = self._heroWritten
-        if written is None:
-            written = self._heroWritten = {}
-        for key, value in props:
-            if written.get(key) != value:
-                self.setProperty(key, value)
-                written[key] = value
-        # last, once everything under it is written; section changes set it (_sectionReallyChanged())
-        self.setBoolProperty('no_hero_art', False)
+        with self._heroLogoLock:
+            if self._heroWritten is None:
+                self._heroWritten = {}
+            for key, value in props:
+                self._writeHeroProperty(key, value)
+
+            logo = util.clearLogoFrom(ds, *logo_size, cache_only=True)
+            if logo is not None:
+                self._heroLogoItem = None
+                self._heroLogoRequest = None
+                self._writeHeroProperty('clear.logo', logo)
+            elif self._heroLogoItem is not ds:
+                self._heroLogoItem = ds
+                self._heroLogoRequest = (ds, logo_size)
+                self._writeHeroProperty('clear.logo', '')
+
+            # last, once everything under it is written; section changes set it (_sectionReallyChanged())
+            self.setBoolProperty('no_hero_art', False)
+
+            if self._heroLogoRequest is not None and self._heroLogoThread is None:
+                # Library fills wait for the shared worker pool. Logo requests have their own worker.
+                self._heroLogoThread = threading.Thread(
+                    target=self._loadHeroLogo, name='hero-logo', daemon=True
+                )
+                self._heroLogoThread.start()
+
+    def _writeHeroProperty(self, key, value):
+        if self._heroWritten.get(key) != value:
+            self.setProperty(key, value)
+            self._heroWritten[key] = value
+
+    def _loadHeroLogo(self):
+        """Measure one logo at a time and keep only the latest waiting request."""
+        try:
+            while True:
+                with self._heroLogoLock:
+                    if self._closing or self._shuttingDown or util.MONITOR.abortRequested():
+                        return
+                    request = self._heroLogoRequest
+                    if request is None:
+                        self._heroLogoThread = None
+                        return
+
+                item, size = request
+                logo = util.clearLogoFrom(item, *size)
+
+                with self._heroLogoLock:
+                    if self._closing or self._shuttingDown or util.MONITOR.abortRequested():
+                        return
+                    if request is self._heroLogoRequest:
+                        self._writeHeroProperty('clear.logo', logo)
+                        self._heroLogoRequest = None
+                        self._heroLogoThread = None
+                        return
+        finally:
+            with self._heroLogoLock:
+                if self._heroLogoThread is threading.current_thread():
+                    self._heroLogoThread = None
 
     @staticmethod
     def _heroDate(ds, ds_type):
@@ -3016,7 +3127,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         return year and str(year) or ''
 
     def goHome(self, **kwargs):
-        self.setProperty('hub.focus', '')
+        self.setHubFocus('')
         self.setFocusId(self.SECTION_LIST_ID)
         self.sectionList.setSelectedItemByPos(0)
         # set lastSection here already, otherwise tick() might interfere
@@ -3235,13 +3346,16 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     @busy.dialog()
     def serverRefresh(self, section=None):
+        self.cancelSectionChange()
+        with self._heroLogoLock:
+            self._heroLogoRequest = self._heroLogoItem = None
         backgroundthread.BGThreader.reset()
         if self.tasks:
             for task in self.tasks:
                 task.cancel()
 
         with self.lock:
-            self.setProperty('hub.focus', '')
+            self.setHubFocus('')
             self.displayServerAndUser()
             if plexapp.SERVERMANAGER.selectedServer:
                 self.loadLibrarySettings()
@@ -3365,7 +3479,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if mli.dataSource and mli.dataSource.key == sectionID:
                     self.sectionList.selectItem(mli.pos())
                     self.lastSection = mli.dataSource
-                    self.setProperty('hub.focus', '')
+                    self.setHubFocus('')
                     self.setFocusId(self.SECTION_LIST_ID)
                     self._sectionReallyChanged(self.lastSection)
 
@@ -4160,56 +4274,69 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.tasks = [t for t in self.tasks if t]
 
     def sectionChanged(self, force=False):
-        if self._shuttingDown:
+        if self._shuttingDown or self._closing:
             return
 
-        self.sectionChangeTimeout = time.time() + 0.5
+        with self._sectionChangeLock:
+            self.sectionChangeTimeout = time.monotonic() + (0 if force else 0.5)
+            if self.sectionChangeThread is None:
+                self.sectionChangeThread = threading.Thread(
+                    target=self._sectionChanged, name="sectionchanged", daemon=True
+                )
+                self.sectionChangeThread.start()
 
-        # wait 2s at max if we're currently awaiting any hubs to reload
-        # fixme: this can be done in a better way, probably
-        waited = 0
-        while any(self.tasks) and waited < util.MONITOR.waitAmount(2):
-            if waited > 5:
-                self.showBusy(True)
-            util.MONITOR.waitFor()
-            waited += 1
-        self.showBusy(False)
-
-        if force:
+    def cancelSectionChange(self):
+        with self._sectionChangeLock:
             self.sectionChangeTimeout = None
-            self._sectionChanged(immediate=True)
-            return
 
-        if not self.sectionChangeThread or (self.sectionChangeThread and not self.sectionChangeThread.is_alive()):
-            self.sectionChangeThread = threading.Thread(target=self._sectionChanged, name="sectionchanged")
-            self.sectionChangeThread.start()
+    def _sectionChanged(self):
+        started = time.monotonic()
+        busy = False
+        try:
+            while not self._shuttingDown and not self._closing:
+                now = time.monotonic()
+                with self._sectionChangeLock:
+                    deadline = self.sectionChangeTimeout
+                    if deadline is None:
+                        if busy:
+                            self.showBusy(False)
+                        self.sectionChangeThread = None
+                        return
+                    # Allow hub refreshes up to two seconds to finish, without holding up input.
+                    waiting = now - started < 2 and any(self.tasks)
+                    ready = now >= deadline and not waiting
+                    if ready:
+                        item = self.sectionList.getSelectedItem()
+                        self.sectionChangeTimeout = None
 
-    def _sectionChanged(self, immediate=False):
-        if self._shuttingDown:
-            return
+                show_busy = waiting and now - started >= 6 * util.MONITOR.wait_interval
+                if busy != show_busy:
+                    busy = show_busy
+                    self.showBusy(busy)
 
-        if not immediate:
-            if not self.sectionChangeTimeout:
-                return
-            while not util.MONITOR.waitFor():
-                # timing issue
-                if not self.sectionChangeTimeout:
+                if ready:
+                    if item is not None and self.lastSection != item.dataSource:
+                        self._sectionReallyChanged(item.dataSource)
+                    started = time.monotonic()
+                elif util.MONITOR.waitFor():
                     return
-                if time.time() >= self.sectionChangeTimeout:
-                    break
-
-        ds = self.sectionList.getSelectedItem().dataSource
-        if self.lastSection == ds:
-            return
-
-        self._sectionReallyChanged(ds)
+        finally:
+            with self._sectionChangeLock:
+                if self.sectionChangeThread is threading.current_thread():
+                    self.sectionChangeThread = None
+                    if busy:
+                        self.showBusy(False)
 
     def _sectionReallyChanged(self, section):
         with self.lock:
             while self.block_section_change:
-                util.MONITOR.waitFor()
+                if self._shuttingDown or self._closing or util.MONITOR.waitFor():
+                    return
 
-            self.setProperty('hub.focus', '')
+            if self._shuttingDown or self._closing:
+                return
+
+            self.setHubFocus('')
             if util.addonSettings.dynamicBackgrounds or self.hasHero:
                 self.backgroundSet = False
             if self.hasHero:
@@ -4221,8 +4348,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.showHubs(section)
 
         # timing issue
-        cur_sel_ds = self.sectionList.getSelectedItem().dataSource
-        if self.lastSection != cur_sel_ds:
+        current = self.sectionList.getSelectedItem()
+        if current is not None and self.lastSection != current.dataSource:
+            cur_sel_ds = current.dataSource
             util.DEBUG_LOG("Section changed in the "
                            "meantime from {} to {}, re-running the section change".format(
                             section.key,
@@ -4239,6 +4367,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             sorted_hubs.lastUpdated = hubs.lastUpdated
             sorted_hubs.invalid = hubs.invalid
             sorted_hubs.identifier = hubs.identifier
+            sorted_hubs.libraryEmpty = hubs.libraryEmpty
 
             self.sectionHubs[section.key] = sorted_hubs
             self.setBoolProperty('loading.content', False)
@@ -4624,7 +4753,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.setBoolProperty('no.content', True)
                 return
 
-            if not hubs and not section_stale:
+            if hubs is None:
                 for task in self.tasks:
                     if task.section == section:
                         backgroundthread.BGThreader.moveToFront(task)
@@ -4665,6 +4794,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
 
         util.DEBUG_LOG('Showing hubs - Section: {0} - Update: {1}', section.key, update)
+
+        if self.hasRail and hubs.libraryEmpty is not None:
+            self.showLibraryEmpty(section, hubs.libraryEmpty)
 
         # Get combined hubs including cross-section hubs if configured
         combined_hubs = self.getCombinedHubsForSection(section)
@@ -4751,10 +4883,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if not hasContent:
             self.setBoolProperty('no.content', True)
-        if self.hasRail and not is_home and not getattr(hubs, 'invalid', False):
-            # a library's rows, fetched: one with anything in it always has a Recently Added row with items - every
-            # row, shown or not, as hiding rows doesn't empty the library
-            self.showLibraryEmpty(section, not any(hub.items for hub in hubs))
 
         # store last visited hubslist identifier (e.g. section key or None for Home)
         self.lastHubs = hubs.identifier
@@ -5196,7 +5324,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if section.type in ('show', 'movie', 'artist', 'photo', 'mixed'):
             self.processCommand(opener.sectionClicked(section))
-            self.sectionChangeTimeout = None
+            self.cancelSectionChange()
         elif section.type in ('playlists',):
             self.processCommand(opener.handleOpen(playlists.PlaylistsWindow))
 
@@ -5223,6 +5351,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.changingServer = False
 
     def showServers(self, from_refresh=False, mouse=False):
+        if providers.active().id != providers.PLEX:
+            if not from_refresh:
+                self.doUserOption('switch_server')
+            return
+
         with self.lock:
             selection = None
             if from_refresh:
@@ -5397,6 +5530,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self._shuttingDown or self.closeOption:
             return
         self.closeOption = 'session_ended'
+        self.doClose()
+
+    def onVerificationRequired(self, *args, **kwargs):
+        if self._shuttingDown or self.closeOption:
+            return
+        self.closeOption = 'verification_required'
         self.doClose()
 
     def doUserOption(self, force_option=None):

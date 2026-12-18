@@ -107,3 +107,27 @@ class FocusTest(KodiTestCase):
         w._props['in.progress'] = '1'
         w.focusPlayButton()
         w.setFocusId.assert_called_with(preplay.PrePlayWindow.PLAY_BUTTON_ID)
+
+
+class ButtonIdsTest(KodiTestCase):
+    """305 and 307 are Resume and Restart under the Modern (2027) theme, and Settings and Media under PM4K's themes."""
+
+    def clicked(self, control_id, resume_buttons):
+        w = window(video(offset=600000), resume_buttons=resume_buttons)
+        w.sidebarClicked = mock.Mock(return_value=False)
+        for name in ('playVideo', 'settingsButtonClicked', 'mediaButtonClicked'):
+            setattr(w, name, mock.Mock())
+        w.onClick(control_id)
+        return w
+
+    def test_pm4k_themes_open_settings_and_media(self):
+        w = self.clicked(305, resume_buttons=False)
+        w.settingsButtonClicked.assert_called_once_with()
+        w.playVideo.assert_not_called()
+        w = self.clicked(307, resume_buttons=False)
+        w.mediaButtonClicked.assert_called_once_with()
+        w.playVideo.assert_not_called()
+
+    def test_the_modern2027_theme_resumes_and_restarts(self):
+        self.clicked(305, resume_buttons=True).playVideo.assert_called_once_with(resume=True)
+        self.clicked(307, resume_buttons=True).playVideo.assert_called_once_with(resume=False)

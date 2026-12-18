@@ -5,6 +5,8 @@ PM4K's own template has a row per type): every type's results in their rows' ord
 (art.type) with a line saying what it is. Its type buttons are 911-916, People among them.
 """
 
+from contextlib import nullcontext
+from threading import Lock
 from types import SimpleNamespace
 from unittest import mock
 
@@ -37,6 +39,43 @@ def dialog(section=''):
     win.showHub = mock.Mock(return_value=2100)
     win.historyList = mock.Mock()
     return win
+
+
+class SearchWorkerTest(KodiTestCase):
+    def test_a_query_typed_during_a_fetch_replaces_the_old_results(self):
+        win = dialog()
+        win.isActive = True
+        win._closing = False
+        win.sectionID = None
+        win.resultsThread = None
+        win._resultsLock = Lock()
+        win.edit = mock.Mock()
+        win.edit.getText.return_value = 'Alien'
+        win.propertyContext = lambda key: nullcontext()
+        win.showHubs = mock.Mock()
+        clock = [0.0]
+
+        def wait(seconds):
+            clock[0] += seconds
+            return False
+
+        def fetch(search_query, **kwargs):
+            if search_query == 'Alien':
+                win.edit.getText.return_value = 'Aliens'
+                win.updateResults()
+            return [search_query]
+
+        server = mock.Mock()
+        server.hubs.side_effect = fetch
+        with mock.patch.object(search.plexapp, 'SERVERMANAGER', SimpleNamespace(selectedServer=server)), \
+                mock.patch.object(search.threading, 'Thread') as thread, \
+                mock.patch.object(search.time, 'monotonic', side_effect=lambda: clock[0]), \
+                mock.patch.object(search.util.MONITOR, 'waitForAbort', side_effect=wait):
+            win.updateResults()
+            thread.call_args.kwargs['target']()
+
+        self.assertEqual([call.kwargs['search_query'] for call in server.hubs.call_args_list], ['Alien', 'Aliens'])
+        win.showHubs.assert_called_once_with(['Aliens'])
 
 
 class HasResultsTest(KodiTestCase):
@@ -136,3 +175,45 @@ class GridTest(KodiTestCase):
             return mock.Mock()
         win.getControl = getControl
         self.assertEqual([c.controlID for c in win.hubLists()], [2100])
+
+    def test_single_grid_keeps_its_own_down_navigation(self):
+        win = self.window()
+        win.getFocusId = lambda: 2100
+        self.assertFalse(win._skipEmptyRow(search.xbmcgui.ACTION_MOVE_DOWN))
+
+
+class SearchDrawTest(KodiTestCase):
+    def test_typing_goes_on_while_results_are_drawn(self):
+        from threading import Event, Thread
+
+        win = dialog()
+        win.isActive, win._closing, win.sectionID = True, False, None
+        win._resultsLock = Lock()
+        win.resultsThread = mock.Mock()  # a worker is running: typing only queues the query
+        win.edit = mock.Mock()
+        win.edit.getText.return_value = 'Aliens'
+        win.propertyContext = lambda key: nullcontext()
+        drawing, release = Event(), Event()
+
+        def draw(hubs):
+            drawing.set()
+            release.wait(5)
+
+        win.showHubs = draw
+        server = mock.Mock()
+        server.hubs.return_value = ['row']
+        request = win._searchRequest = (0, 'Alien')
+        with mock.patch.object(search.plexapp, 'SERVERMANAGER', SimpleNamespace(selectedServer=server)):
+            worker = Thread(target=win._reallyUpdateResults, args=(request,))
+            worker.start()
+            self.assertTrue(drawing.wait(5))
+            typing = Thread(target=win.updateResults)
+            typing.start()
+            typing.join(1)
+            blocked = typing.is_alive()
+            release.set()
+            worker.join(5)
+            typing.join(5)
+
+        self.assertFalse(blocked)
+        self.assertEqual(win._searchRequest[1], 'Aliens')

@@ -256,8 +256,8 @@ class PlexObject(Checks):
             except Exception as e:
                 util.LOG('Failed to delete cached URL {0}: {1}', util.cleanToken(url), e)
 
-        # compact DB
-        s.cache.vacuum()
+        # No VACUUM, which rewrites the whole file: later responses reuse the freed pages, and the file is compacted
+        # at shutdown when enough of it is free (lib/plex.py's PlexInterface.shutdownCache())
 
         base = util.CACHED_PLEX_URLS.get(util.INTERFACE.getRCBaseKey(), {})
 

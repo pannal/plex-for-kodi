@@ -285,3 +285,16 @@ class SiloStreamDetailTest(KodiTestCase):
         stream = next(s for s in self.part().streams if s.streamType.asInt() == 1)
 
         self.assertEqual(stream.videoCodecRendering, 'DV P8.1/HDR')
+
+
+class MissingItemTest(KodiTestCase):
+    def test_an_item_silo_cannot_give_is_none(self):
+        from xml.etree import ElementTree
+
+        from silonet.server import SiloServer
+
+        server = SiloServer.__new__(SiloServer)
+        for answer in (None, ElementTree.Element('MediaContainer')):
+            with self.subTest(answer=answer):
+                server.query = lambda key, answer=answer: answer
+                self.assertIsNone(server.getObject('/library/metadata/movie-1'))

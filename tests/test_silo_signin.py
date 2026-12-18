@@ -128,7 +128,7 @@ class SiloSignInTest(KodiTestCase):
         self.assertIn('refused', dialog.call_args[0][1])
 
     def test_the_card_shows_the_server_and_the_last_username(self):
-        ENV.settings['silo_username'] = 'sam'
+        ENV.settings['silo_username'] = 'jordan'
         window = pinWindow()
         window.abort = True
 
@@ -137,7 +137,7 @@ class SiloSignInTest(KodiTestCase):
         props = ENV.window_props[13001]
         self.assertEqual(
             (props.get('server.name'), props.get('subtitle'), props.get('address'), props.get('username')),
-            ('Silo', 'Sign in with an existing account.', 'http://silo.lan:8090', 'sam'),
+            ('Silo', 'Sign in with an existing account.', 'http://silo.lan:8090', 'jordan'),
         )
         self.assertEqual(props.get('password.enabled'), '1')
         self.assertEqual(
@@ -155,7 +155,7 @@ class SiloSignInTest(KodiTestCase):
         self.assertEqual(ENV.window_props[13001].get('password'), '\N{BULLET}\N{BULLET}')
 
     def test_password_sign_in_returns_the_session(self):
-        window = typed(pinWindow(), 'sam', 'pw')
+        window = typed(pinWindow(), 'jordan', 'pw')
         session = FakeSession(*OPTIONS, started(), FakeResponse(200, TOKENS), FakeResponse(200, {'status': 'canceled'}))
 
         result = self.signIn(session, window)
@@ -163,15 +163,15 @@ class SiloSignInTest(KodiTestCase):
         self.assertEqual((result.status, result.accessToken, result.profileId), ('approved', 'A1', None))
         login = session.calls[3]
         self.assertTrue(login['url'].endswith('/api/v2/auth/login'))
-        self.assertEqual(login['json'], {'username': 'sam', 'password': 'pw'})
+        self.assertEqual(login['json'], {'username': 'jordan', 'password': 'pw'})
         # the phone code it no longer needs is withdrawn
         self.assertTrue(session.calls[-1]['url'].endswith('/api/v2/auth/device/cancel'))
-        self.assertEqual(ENV.settings.get('silo_username'), 'sam')
+        self.assertEqual(ENV.settings.get('silo_username'), 'jordan')
         self.assertNotIn('pw', ENV.settings.values())
         self.assertTrue(window.closed)
 
     def test_a_wrong_password_keeps_the_card_open(self):
-        window = typed(pinWindow(), 'sam', 'bad')
+        window = typed(pinWindow(), 'jordan', 'bad')
         session = FakeSession(
             *OPTIONS, started(), problem(401, 'invalid_credentials'), polled('approved', tokens=TOKENS)
         )
@@ -182,7 +182,7 @@ class SiloSignInTest(KodiTestCase):
         self.assertEqual(result.status, 'approved')
         props = ENV.window_props[13001]
         self.assertIn('Wrong username or password', props.get('error'))
-        self.assertEqual((window.username, window.password, props.get('password')), ('sam', '', ''))
+        self.assertEqual((window.username, window.password, props.get('password')), ('jordan', '', ''))
         self.assertNotIn('silo_username', ENV.settings)
 
     def test_change_asks_for_another_server(self):
@@ -218,7 +218,7 @@ class SiloSignInTest(KodiTestCase):
     def test_typing_again_clears_the_last_error(self):
         window = pinWindow()
         window.showError('Wrong username or password.')
-        ENV.dialog_answers = deque(['sam'])
+        ENV.dialog_answers = deque(['jordan'])
 
         window.onClick(window.USERNAME_ID)
 
@@ -242,7 +242,7 @@ class SiloSignInTest(KodiTestCase):
         self.assertEqual((window.focused, ENV.window_props[13001].get('password.enabled')), (window.CHANGE_ID, ''))
 
     def test_too_many_attempts_says_so(self):
-        window = typed(pinWindow(), 'sam', 'pw')
+        window = typed(pinWindow(), 'jordan', 'pw')
         session = FakeSession(
             *OPTIONS, started(), problem(429, 'rate_limit_exceeded', headers={'Retry-After': '30'}), polled('denied')
         )

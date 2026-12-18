@@ -69,7 +69,7 @@
         <posy>{{ vscale(-3) }}</posy>
         <width>143</width>
         <height>{{ vscale(56) }}</height>
-        <texture diffuse="script.plex/masks/ring-mask-pill.png">script.plex/white-square.png</texture>
+        <texture>script.plex/masks/ring-mask-pill.png</texture>
         <colordiffuse>FFE9A20D</colordiffuse>
     </control>
     {% endif %}

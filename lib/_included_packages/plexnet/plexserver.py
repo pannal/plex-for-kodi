@@ -83,6 +83,9 @@ class PlexServer(plexresource.PlexResource, signalsmixin.SignalsMixin):
 
         self.server = self
         self.session = http.Session()
+        self._requestSessionLock = threading.Lock()
+        self._idleRequestSession = None
+        self._requestSessionsClosed = False
 
         self.owner = None
         self.owned = False
@@ -133,7 +136,24 @@ class PlexServer(plexresource.PlexResource, signalsmixin.SignalsMixin):
         return self.__str__()
 
     def close(self):
+        with self._requestSessionLock:
+            self._requestSessionsClosed = True
+            idle, self._idleRequestSession = self._idleRequestSession, None
+        if idle is not None:
+            idle.close()
         self.session.cancel()
+
+    def _takeRequestSession(self):
+        with self._requestSessionLock:
+            idle, self._idleRequestSession = self._idleRequestSession, None
+        return idle if idle is not None else asyncadapter.Session()
+
+    def _returnRequestSession(self, session, reusable):
+        with self._requestSessionLock:
+            if reusable and not self._requestSessionsClosed and self._idleRequestSession is None:
+                self._idleRequestSession = session
+                return
+        session.close()
 
     def get(self, attr, default=None):
         return default

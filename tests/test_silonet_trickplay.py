@@ -119,7 +119,8 @@ class SiloPreviewsTest(KodiTestCase):
         ensure_plex_interface()
 
     def played(self, watch, *more):
-        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201), ok(watch), *more)
+        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201), *more,
+                              routes={BASE + '/watch/movie-tmdb-718821': ok(watch)})
         srv = server(session)
         movie = tile(srv, MOVIE).reload()
         player = plexplayer.PlexPlayer(movie, 0)

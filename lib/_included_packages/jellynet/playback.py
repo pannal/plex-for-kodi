@@ -5,6 +5,7 @@ capped or incompatible items use the server's HLS TranscodingUrl. Stream authent
 url|Authorization=... pipe header syntax using Jellyfin's MediaBrowser Authorization header.
 """
 
+from threading import Lock
 from urllib.parse import quote, urlencode
 
 from . import detail, trackprefs
@@ -324,6 +325,7 @@ class Playback:
     def __init__(self, client):
         self.client = client
         self.sessions = {}
+        self._sessions_lock = Lock()
 
     def start(
         self,
@@ -448,22 +450,26 @@ class Playback:
             audio_stream_id=audio_stream_id,
             subtitle_stream_id=subtitle_stream_id,
         )
-        previous = self.sessions.pop(key, None)
+        with self._sessions_lock:
+            previous = self.sessions.pop(key, None)
         if previous is not None and previous.started and not previous.ended:
             previous.report_stopped()
-        self.sessions[key] = session
+        with self._sessions_lock:
+            self.sessions[key] = session
         log(f'playing {key} via {play_method}')
         return session
 
     def find_session(self, session_id=None, rating_key=None):
         """Return the active PlaybackSession matching rating_key or play_session_id, else None."""
+        with self._sessions_lock:
+            sessions = dict(self.sessions)  # start() and timeline() change it on other threads
         if rating_key is not None:
-            session = self.sessions.get(str(rating_key))
+            session = sessions.get(str(rating_key))
             if session is not None and not session.ended:
                 return session
         if session_id is not None:
             wanted = str(session_id)
-            for session in self.sessions.values():
+            for session in sessions.values():
                 if not session.ended and session.play_session_id == wanted:
                     return session
         return None
@@ -471,19 +477,22 @@ class Playback:
     def session_for(self, media_source_id):
         """Return the latest active PlaybackSession for media_source_id, or None."""
         wanted = str(media_source_id)
-        for session in reversed(list(self.sessions.values())):
+        with self._sessions_lock:
+            sessions = list(self.sessions.values())
+        for session in reversed(sessions):
             if not session.ended and session.media_source_id == wanted:
                 return session
         return None
 
-    def timeline(self, rating_key, state, milliseconds):
+    def timeline(self, rating_key, state, milliseconds, session):
         """Translate a Plex timeline update into Jellyfin Playing / Progress (+Ping) / Stopped calls."""
         key = str(rating_key)
-        session = self.sessions.get(key)
-        if session is None:
-            return
+        with self._sessions_lock:
+            if session is None or self.sessions.get(key) is not session:
+                return
+            if state == 'stopped':
+                del self.sessions[key]
         if state == 'stopped':
-            self.sessions.pop(key, None)
             session.report_stopped(milliseconds)
         elif not session.started:
             session.report_start(milliseconds, paused=state == 'paused')

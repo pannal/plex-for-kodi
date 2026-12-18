@@ -18,6 +18,7 @@ from lib import util
 from lib.util import T
 from . import opener
 from .dialog import showOptionsDialog
+from .grid_labels import seasonEpisode
 
 VIDEO_TYPES = ('episode', 'season', 'movie', 'show')
 # played as a whole, a server play queue of it: Play/Shuffle
@@ -73,14 +74,6 @@ def options(mli, watchlist=False):
     if ds.TYPE in ('album', 'track'):
         rows.append(('to_artist', T(32301, 'Go to Artist')))
     return rows
-
-
-def seasonEpisode(item):
-    """"S1 \u2022 E2", as the rows show it."""
-    if not item.get('index'):
-        return ''
-    return u'{0} \u2022 {1}'.format(T(32310, 'S').format(item.get('parentIndex')),
-                                    T(32311, 'E').format(item.get('index')))
 
 
 def heading(item):

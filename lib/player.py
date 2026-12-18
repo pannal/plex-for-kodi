@@ -3698,9 +3698,11 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 util.DEBUG_LOG("VideoMonitor: Started")
 
             if not self.isExternal:
+                # 0.0 is a time (paused at the start, a stream not yet advanced): only an exception means "not ready"
                 p_time = None
                 t_tries = 0
-                while not p_time and not util.MONITOR.abortRequested() and t_tries < 50 and not self.isExternal:
+                while (p_time is None and not util.MONITOR.abortRequested() and t_tries < 50 and not self.isExternal
+                       and not self._closed):
                     try:
                         self.currentTime = p_time = self.getTime()
                     except RuntimeError:

@@ -7,6 +7,7 @@ attempt's progress and stop. Responses are written inline in the shape of /api/v
 """
 
 import re
+from threading import Barrier
 from unittest import mock
 
 from plexnet import nowplayingmanager, plexplayer, serverdecision, util
@@ -55,6 +56,15 @@ def ok(body, status=200):
 
 # the played file's markers and chapters (silonet.watch), none
 NO_WATCH = FakeResponse(200, {'versions': []})
+WATCH_ROUTE = BASE + '/watch/movie-tmdb-718821'
+
+
+def playback_session(*responses):
+    return FakeSession(ok(MOVIE), ok(CAPABILITIES), *responses, routes={WATCH_ROUTE: NO_WATCH})
+
+
+def starts(session):
+    return [call for call in session.calls if call['url'] == BASE + '/playback/start']
 
 
 class SiloPlayTest(KodiTestCase):
@@ -62,8 +72,24 @@ class SiloPlayTest(KodiTestCase):
         super().setUp()
         ensure_plex_interface()
 
+    def test_the_watch_read_overlaps_negotiation(self):
+        both = Barrier(2)
+
+        def reply(response):
+            both.wait(timeout=0.5)
+            return response
+
+        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), routes={
+            BASE + '/playback/start': lambda: reply(ok(decision(), 201)),
+            BASE + '/watch/movie-tmdb-718821': lambda: reply(NO_WATCH),
+        })
+        movie = tile(server(session), MOVIE).reload()
+        video = plexplayer.PlexPlayer(movie, 0)
+        video.build()
+        self.assertEqual(video.metadata.streamUrls, ['http://silo.lan:8090/api/v2/stream/S1?st=t'])
+
     def built(self, *responses, offset=0):
-        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), *responses, NO_WATCH)
+        session = playback_session(*responses)
         srv = server(session)
         movie = tile(srv, MOVIE).reload()
         player = plexplayer.PlexPlayer(movie, offset)
@@ -73,23 +99,21 @@ class SiloPlayTest(KodiTestCase):
 
     def test_a_watch_party_plays_the_rooms_file(self):
         # D26: every member plays the room's file, and Silo keeps to it (allow_alternate_versions false)
-        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201), NO_WATCH)
+        session = playback_session(ok(decision(), 201))
         srv = server(session)
         movie = tile(srv, MOVIE).reload()
         srv.pinnedFiles[str(movie.ratingKey)] = 777
 
         plexplayer.PlexPlayer(movie, 0).build()
 
-        body = session.calls[2]['json']
+        body = starts(session)[0]['json']
         self.assertEqual((body['file_id'], body['allow_alternate_versions']), ('777', False))
 
     def test_a_movie_plays_its_original(self):
         player = self.built(ok(decision(), 201))
 
-        start = self.session.calls[2]
-        self.assertEqual(
-            (self.session.calls[1]['url'], start['url']), (BASE + '/playback/capabilities', BASE + '/playback/start')
-        )
+        start = starts(self.session)[0]
+        self.assertIn(BASE + '/playback/capabilities', [call['url'] for call in self.session.calls])
         body = start['json']
         self.assertEqual(
             (body['installation_id'], body['protocol_version'], body['file_id'], body['profile_id']),
@@ -118,7 +142,7 @@ class SiloPlayTest(KodiTestCase):
         self.assertIs(player.getServerDecision(), player)
 
     def built_with(self, quality=16, disableHdr=False):
-        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201), NO_WATCH)
+        session = playback_session(ok(decision(), 201))
         movie = tile(server(session), MOVIE).reload()
         settings = type(movie.settings)
         preference = settings.getPreference
@@ -131,7 +155,7 @@ class SiloPlayTest(KodiTestCase):
             mock.patch.object(settings, 'getPreference', getPreference),
         ):
             plexplayer.PlexPlayer(movie, 0).build()
-        return session.calls[2]['json']
+        return starts(session)[0]['json']
 
     def test_original_quality_has_no_cap(self):
         body = self.built_with(16)
@@ -155,7 +179,7 @@ class SiloPlayTest(KodiTestCase):
     def test_resuming_starts_where_it_was(self):
         player = self.built(ok(decision(start=596.5), 201), offset=600000)
 
-        self.assertAlmostEqual(self.session.calls[2]['json']['start_position'], 596.5)
+        self.assertAlmostEqual(starts(self.session)[0]['json']['start_position'], 596.5)
         self.assertEqual(player.metadata.playStart, 596)
 
     def test_a_transcode_with_the_whole_timeline_seeks_as_the_original_does(self):
@@ -190,7 +214,7 @@ class SiloPlayTest(KodiTestCase):
             problem(409, 'installation_changed'), ok(dict(CAPABILITIES, installation_id='inst-2')), ok(decision(), 201)
         )
 
-        self.assertEqual(self.session.calls[4]['json']['installation_id'], 'inst-2')
+        self.assertEqual(starts(self.session)[1]['json']['installation_id'], 'inst-2')
         self.assertEqual(player.metadata.streamUrls, ['http://silo.lan:8090/api/v2/stream/S1?st=t'])
 
 
@@ -198,7 +222,7 @@ class SiloProgressTest(KodiTestCase):
     def setUp(self):
         super().setUp()
         ensure_plex_interface()
-        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201), NO_WATCH)
+        session = playback_session(ok(decision(), 201))
         self.server = server(session)
         movie = tile(self.server, MOVIE).reload()
         plexplayer.PlexPlayer(movie, 0).build()
@@ -255,7 +279,7 @@ class SiloTimelinesTest(KodiTestCase):
         ensure_plex_interface()
 
     def test_a_timeline_is_progress(self):
-        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201), NO_WATCH, ok({'outcome': 'applied'}))
+        session = playback_session(ok(decision(), 201), ok({'outcome': 'applied'}))
         srv = server(session)
         movie = tile(srv, MOVIE).reload()
         plexplayer.PlexPlayer(movie, 0).build()
@@ -274,7 +298,7 @@ class SiloTimelinesTest(KodiTestCase):
         import threading
         import time
 
-        session = FakeSession(ok(MOVIE), ok(CAPABILITIES), ok(decision(), 201), NO_WATCH, ok({'outcome': 'applied'}))
+        session = playback_session(ok(decision(), 201), ok({'outcome': 'applied'}))
         srv = server(session)
         movie = tile(srv, MOVIE).reload()
         plexplayer.PlexPlayer(movie, 0).build()

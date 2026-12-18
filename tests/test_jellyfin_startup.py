@@ -4,6 +4,7 @@ Switch server menu, and session-end handling.
 """
 
 import json
+from contextlib import ExitStack
 from unittest import mock
 
 import requests
@@ -11,7 +12,7 @@ from jellynet import auth
 from jellynet.client import ClientIdentity, JellyfinClient
 from jellynet.discovery import Found
 from jellynet.server import JellyfinServer
-from jellynet.servermanager import JellyfinServerManager
+from lib.provider_server import ProviderServerManager
 from kodienv import ENV
 
 ENV.abort_requested = True
@@ -151,7 +152,6 @@ class JellyfinServerTest(KodiTestCase):
             'hasPreviews',
             'trickplayIndex',
             'isFavorite',
-            'setFavorite',
             'themeUrl',
             'rememberStream',
             'searchSubtitles',
@@ -168,7 +168,7 @@ class JellyfinServerTest(KodiTestCase):
         ]
         srv = make_server(FakeSession())
 
-        self.assertEqual(len(required), 28)
+        self.assertEqual(len(required), 27)
         for name in required:
             with self.subTest(method=name):
                 self.assertTrue(hasattr(srv, name), f'JellyfinServer missing {name}')
@@ -190,7 +190,7 @@ class JellyfinServerTest(KodiTestCase):
 
         session = FakeSession()
         with (
-            mock.patch.object(plexapp, 'SERVERMANAGER', JellyfinServerManager([make_server(session)])),
+            mock.patch.object(plexapp, 'SERVERMANAGER', ProviderServerManager([make_server(session)])),
             mock.patch.object(http.HttpRequest, '_cancel', False),
         ):
             plexapp.App().preShutdown()
@@ -222,6 +222,61 @@ class JellyfinStartupTest(KodiTestCase):
 
         return screen
 
+    def test_startup_and_switch_user_use_the_jellyfin_picker_with_saved_password_users(self):
+        from jellynet.account import JellyfinAccount
+
+        from lib import main, providers
+        from lib.windows import jellyfinuserselect
+
+        account = JellyfinAccount(JellyfinClient(STORED['base_url'], IDENTITY, session=FakeSession()))
+        account.recordAuth(auth_result())
+        account.recordAuth(auth_result('TOK-2', 'u2', 'bob'))
+        jellyfin.chooseUser(account)
+        providers.setActive(providers.JELLYFIN)
+
+        def pick(user_id):
+            self.assertTrue(account.getHomeUser(user_id).isProtected)
+            return account.switchHomeUser(user_id)
+
+        monitor = mock.Mock()
+        monitor.abortRequested.return_value = False
+        first, last = mock.Mock(closeOption='switch'), mock.Mock(closeOption='exit')
+        playback = mock.Mock()
+        with ExitStack() as stack:
+            for obj, name, value in (
+                (plexapp, 'ACCOUNT', account),
+                (plexapp, 'SERVERMANAGER', mock.Mock()),
+                (pnUtil, 'ACCOUNT', account),
+                (pnUtil, 'APP', mock.Mock()),
+                (pnUtil, 'INTERFACE', mock.Mock(playbackManager=playback)),
+                (main, 'BACKGROUND', mock.Mock(_winID=42)),
+                (main, 'background', mock.Mock()),
+                (main, 'backgroundthread', mock.Mock()),
+                (main, 'dcm', mock.Mock()),
+                (main, 'exit_timer', mock.Mock()),
+                (main, 'exit_timer_started', False),
+                (main, 'waitForThreads', mock.Mock()),
+                (main, 'player', mock.Mock()),
+                (main.util, 'MONITOR', monitor),
+                (main.util, 'CRON', mock.Mock()),
+                (main.util, 'shutdown', mock.Mock()),
+                (main.windowutils, 'HOME', None),
+                (main.windowutils, 'shutdownHome', mock.Mock()),
+                (providers, 'start', mock.Mock(return_value=True)),
+                (main.home.HomeWindow, 'create', mock.Mock(side_effect=[first, last])),
+                (main.userselect, 'start', mock.Mock(return_value='cancel')),
+                (jellyfinuserselect, 'start', mock.Mock(
+                    side_effect=lambda window_id: pick('u1' if not first.modal.called else 'u2')
+                )),
+            ):
+                stack.enter_context(mock.patch.object(obj, name, value))
+            main._main()
+            main.userselect.start.assert_not_called()
+            self.assertEqual(jellyfinuserselect.start.call_args_list, [mock.call(42), mock.call(42)])
+            self.assertEqual(account.ID, 'u2')
+            last.modal.assert_called_once_with()
+            self.assertEqual(playback.setUserID.call_args_list, [mock.call(account, reallyChanged=True)] * 2)
+
     def test_first_run_connects_to_a_server_then_signs_in(self):
         session = FakeSession(probe_ok(), PUBLIC_USERS)
 
@@ -236,7 +291,7 @@ class JellyfinStartupTest(KodiTestCase):
 
         connect_screen.assert_called_once()
         sign_in_screen.assert_called_once()
-        self.assertEqual([s.serverId for s in jellyfin.storedServers()], ['srv-1'])
+        self.assertEqual([s.serverId for s in jellyfin.SERVERS.all()], ['srv-1'])
         self.assertEqual(plexapp.ACCOUNT.ID, 'u1')
         self.assertTrue(plexapp.ACCOUNT.isAdmin)
         self.assertTrue(plexapp.ACCOUNT.isAuthenticated)
@@ -267,7 +322,7 @@ class JellyfinStartupTest(KodiTestCase):
             {'u1': {'user_id': 'u1', 'username': 'alice', 'access_token': 'TOK-OLD', 'is_admin': True}},
             'u1',
         )
-        self.found = [Found('http://192.168.1.250:8096', 'srv-1', 'Home Jellyfin')]
+        self.found = [Found('http://192.168.1.40:8096', 'srv-1', 'Home Jellyfin')]
         session = FakeSession(
             requests.ConnectionError('down'),
             probe_ok('srv-1'),
@@ -279,7 +334,7 @@ class JellyfinStartupTest(KodiTestCase):
             self.assertTrue(jellyfin.init(session=session))
 
         screen.assert_called_once()
-        self.assertEqual([s.baseUrl for s in jellyfin.storedServers()], ['http://192.168.1.250:8096'])
+        self.assertEqual([s.baseUrl for s in jellyfin.SERVERS.all()], ['http://192.168.1.40:8096'])
         self.assertEqual(plexapp.ACCOUNT.authToken, 'TOK-NEW')
 
     def test_a_server_that_stopped_answering_opens_connect_to_server(self):
@@ -352,7 +407,7 @@ class JellyfinStartupTest(KodiTestCase):
                 jellyfin.initAfterSwitch('srv-1', session=FakeSession(PUBLIC_USERS, ME_ALICE, PUBLIC_USERS))
             )
         self.assertEqual(plexapp.SERVERMANAGER.selectedServer.uuid, 'srv-1')
-        self.assertEqual(jellyfin.storedServers()[-1].serverId, 'srv-1')
+        self.assertEqual(jellyfin.SERVERS.all()[-1].serverId, 'srv-1')
 
     def test_session_end_closes_home_once(self):
         from lib.windows import home
@@ -366,3 +421,21 @@ class JellyfinStartupTest(KodiTestCase):
 
         self.assertEqual(win.closeOption, 'session_ended')
         win.doClose.assert_called_once_with()
+
+
+class UserListClickTest(KodiTestCase):
+    def test_a_click_with_no_user_selected_does_nothing(self):
+        from unittest import mock
+
+        from lib.windows import jellyfinuserselect
+
+        win = jellyfinuserselect.UserSelectWindow.__new__(jellyfinuserselect.UserSelectWindow)
+        win.userList = mock.Mock()
+        win.userList.getSelectedItem.return_value = None
+        win.userSelected = mock.Mock()
+        win.showForm = mock.Mock()
+
+        win.onClick(win.USER_LIST_ID)
+
+        win.userSelected.assert_not_called()
+        win.showForm.assert_not_called()

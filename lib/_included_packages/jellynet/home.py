@@ -11,6 +11,7 @@ LatestItemsExcludes and MyMediaExcludes). Empty or failing rows are omitted, row
 are deterministic across refreshes, and each row's key supports See more paging.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote
 
 from . import library
@@ -188,54 +189,49 @@ def _nextUpHub(client, limit):
     )
 
 
-def _latestHubs(client, limit):
-    hubs = []
-    for library_id, library_name in latestLibraries(client):
-        params = {
-            'parentId': library_id,
-            'groupItems': 'true',
-            'fields': HOME_FIELDS,
-            'enableUserData': 'true',
-        }
-        if limit:
-            params['limit'] = int(limit)
-        answer = library.fetchRow(client, '/Items/Latest', params, f'latest:{library_id}')
-        items, _ = library.itemsAndTotal(answer)
-        elements = itemElements(items, section_id=library_id, section_title=library_name or None)
-        if not elements:
-            continue
-        title = f'Latest {library_name}' if library_name else 'Recently Added'
-        key = f'{ROW_PATH}latest/{quote(library_id, safe="")}'
-        full = bool(limit) and len(items) >= int(limit)
-        hubs.append(
-            hubElement(
-                latestHubId(library_id),
-                title,
-                elements,
-                key,
-                total=len(elements),
-                more=full,
-            )
+def _latestHub(client, limit, library_id, library_name):
+    params = {
+        'parentId': library_id,
+        'groupItems': 'true',
+        'fields': HOME_FIELDS,
+        'enableUserData': 'true',
+    }
+    if limit:
+        params['limit'] = int(limit)
+    answer = library.fetchRow(client, '/Items/Latest', params, f'latest:{library_id}')
+    items, _ = library.itemsAndTotal(answer)
+    elements = itemElements(items, section_id=library_id, section_title=library_name or None)
+    if elements:
+        return hubElement(
+            latestHubId(library_id),
+            f'Latest {library_name}' if library_name else 'Recently Added',
+            elements,
+            f'{ROW_PATH}latest/{quote(library_id, safe="")}',
+            total=len(elements),
+            more=bool(limit) and len(items) >= int(limit),
         )
-    return hubs
 
 
 def homeRows(client, count=None, continue_watching_count=None):
     """Fetch Home's rows in the user's Jellyfin order as Plex <Hub> elements (empty rows omitted)."""
-    rows = []
+    order = sectionOrder(client)
     resume_limit = continue_watching_count if continue_watching_count else count
-    for kind in sectionOrder(client):
-        if kind == 'resume':
-            hub = _resumeHub(client, resume_limit)
-            if hub is not None:
-                rows.append(hub)
-        elif kind == 'nextup':
-            hub = _nextUpHub(client, count)
-            if hub is not None:
-                rows.append(hub)
-        elif kind == 'latestmedia':
-            rows.extend(_latestHubs(client, count))
-    return rows
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix='jellyfin-home') as pool:
+        futures = {}
+        if 'resume' in order:
+            futures['resume'] = [pool.submit(_resumeHub, client, resume_limit)]
+        if 'nextup' in order:
+            futures['nextup'] = [pool.submit(_nextUpHub, client, count)]
+        if 'latestmedia' in order:
+            futures['latestmedia'] = [pool.submit(_latestHub, client, count, library_id, name)
+                                      for library_id, name in latestLibraries(client)]
+        rows = []
+        for kind in order:
+            for future in futures.get(kind, ()):
+                row = future.result()
+                if row is not None:
+                    rows.append(row)
+        return rows
 
 
 def rowItems(client, row_spec, args=None, offset=None, limit=None):

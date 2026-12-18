@@ -28,10 +28,13 @@ def hubElement(kind, elements):
     return hub
 
 
-def searchHubs(client, query, count):
+def searchHubs(client, query, count, library_id=None):
     count = max(1, int(count or 10))
     grouped = {}
-    for item in _ask(client, '/api/v2/catalog', {'q': query, 'limit': TITLES_ASKED}):
+    params = {'q': query, 'limit': TITLES_ASKED}
+    if library_id:
+        params['library_id'] = library_id
+    for item in _ask(client, '/api/v2/catalog', params):
         kind = KINDS.get(item.get('type'))
         tile = itemElement(item) if kind else None
         if tile is not None and len(grouped.setdefault(kind, [])) < count:

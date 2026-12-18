@@ -631,7 +631,7 @@ class PlaybackReturnTest(KodiTestCase):
                                  query=lambda *a, **kw: calls.append(('fetch',)) or None)
         with patch.object(job, 'client', return_value=client):
             job.run()
-        self.assertEqual([c[0] for c in calls], ['delete', 'delete', 'vacuum', 'fetch'])
+        self.assertEqual([c[0] for c in calls], ['delete', 'delete', 'fetch'])
         self.assertEqual(len(self.screen.refreshed), 1)
 
     def test_real_dedicated_worker_serializes_jobs_and_is_reused(self):

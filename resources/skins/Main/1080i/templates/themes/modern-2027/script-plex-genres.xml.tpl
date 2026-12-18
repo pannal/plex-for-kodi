@@ -133,7 +133,7 @@
                     <posy>0</posy>
                     <width>399</width>
                     <height>{{ vscale(226) }}</height>
-                    <texture diffuse="script.plex/masks/ar16x9-mask-399.png">script.plex/white-square.png</texture>
+                    <texture>script.plex/masks/ar16x9-mask-399.png</texture>
                     <colordiffuse>55000000</colordiffuse>
                 </control>
                 <!-- Genre name -->
@@ -177,7 +177,7 @@
                         <posy>0</posy>
                         <width>399</width>
                         <height>{{ vscale(226) }}</height>
-                        <texture diffuse="script.plex/masks/ar16x9-mask-399.png">script.plex/white-square.png</texture>
+                        <texture>script.plex/masks/ar16x9-mask-399.png</texture>
                         <colordiffuse>55000000</colordiffuse>
                     </control>
                     <!-- Genre name -->
@@ -207,7 +207,7 @@
                             <posy>{{ vscale(-3) }}</posy>
                             <width>405</width>
                             <height>{{ vscale(232) }}</height>
-                            <texture diffuse="script.plex/masks/ring-mask-ar16x9-399.png">script.plex/white-square.png</texture>
+                            <texture>script.plex/masks/ring-mask-ar16x9-399.png</texture>
                             <colordiffuse>FFE9A20D</colordiffuse>
                         </control>
                     </control>

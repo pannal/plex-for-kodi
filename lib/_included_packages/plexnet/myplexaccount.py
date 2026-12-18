@@ -358,11 +358,6 @@ class MyPlexAccount(object):
         if timer:
             timer.cancel()
 
-    def resumeOfflineRetry(self):
-        """Asking again, if still offline: after something cancelled the retry."""
-        if self.isOffline:
-            self.scheduleOfflineRetry()
-
     def onOfflineRetryTimer(self):
         self.offlineRetry = None
         if not self.isOffline or util.LOCAL_MODE:

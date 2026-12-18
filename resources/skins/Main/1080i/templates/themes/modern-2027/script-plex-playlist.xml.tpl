@@ -27,7 +27,7 @@
         <posy>{{ vscale(-3) }}</posy>
         <width>394</width>
         <height>{{ vscale(394) }}</height>
-        <texture border="24">script.plex/drop-shadow-directional.png</texture>
+        <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
     </control>
     <control type="image">
         <posx>61</posx>

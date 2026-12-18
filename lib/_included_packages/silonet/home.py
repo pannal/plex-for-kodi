@@ -5,6 +5,7 @@ the layout (include_items), the rest from /api/v2/home/sections/{id}/items. Imag
 /api/v2/artwork paths, which SiloServer.buildUrl() makes absolute for Kodi.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
 
 from .client import log
@@ -62,23 +63,32 @@ def homeRows(client, count, continueWatchingCount, capabilities):
     layout = client.request('GET', '/api/v2/home/layout', params=params or None) or {}
     included = {s.get('id'): s for s in layout.get('included_sections') or []}
 
-    rows = []
-    for section in layout.get('sections') or []:
+    sections = layout.get('sections') or []
+    missing = []
+    for section in sections:
         continueWatching = section.get('section_type') == CONTINUE_WATCHING_TYPE
         limit = continueWatchingCount if continueWatching and continueWatchingCount else count
         answer = included.get(section['id'])
         if answer is None or (answer.get('has_more') and limit and len(answer.get('items') or []) < limit):
-            try:
-                answer = client.request(
-                    'GET',
-                    f'/api/v2/home/sections/{section["id"]}/items',
-                    params=rowLimit(limit, capabilities, 'section_item_limit_max'),
-                )
-            except SiloError as e:
-                log(f'home row {section.get("section_type")} failed: {e.status} {e.type}')
-                continue
-        rows.append(hubElement(dict(section, **(answer or {}))))
-    return rows
+            missing.append((section, limit))
+
+    def fetch(job):
+        section, limit = job
+        try:
+            answer = client.request(
+                'GET', f'/api/v2/home/sections/{section["id"]}/items',
+                params=rowLimit(limit, capabilities, 'section_item_limit_max'),
+            )
+            return section['id'], answer or {}
+        except SiloError as e:
+            log(f'home row {section.get("section_type")} failed: {e.status} {e.type}')
+            return section['id'], None
+
+    if missing:
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix='silo-home') as pool:
+            included.update(pool.map(fetch, missing))
+    return [hubElement(dict(section, **included[section['id']])) for section in sections
+            if included[section['id']] is not None]
 
 
 def rowItems(client, sectionId, capabilities):

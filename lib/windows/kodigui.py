@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 from __future__ import absolute_import
 
+import collections
 import functools
 import threading
 import time
 import traceback
 import os
+import weakref
 
 from kodi_six import xbmc
 from kodi_six import xbmcgui
@@ -19,6 +21,32 @@ from .. import util
 from plexnet import plexapp
 
 MONITOR = None
+
+# Guards a window's panel colours against its rest timer painting colours since left (BaseFunctions._setPanelCorners())
+_PANEL_LOCK = threading.Lock()
+
+
+def _panelRested(ref, values):
+    """The panel for values, on the rest timer's thread, unless the colours have moved on since or the window has gone.
+    Where the dither is baked in, the small texture crossfades in first and the bake follows once that fade is over: a
+    crossfade between two bakes reads both full-screen images on every frame, which on a 4K Mali-G52 cost a tenth of the
+    frame rate on a slow scroll (2026-12-03). The bake's own fade is over the same colours: only the grain fades in.
+    The bake (0.1 s) holds no window, so one closed meanwhile goes the moment it is dropped (_startPanelTimer())."""
+    window = ref()
+    if window is None or not window._paintRested(values):
+        return
+    del window
+    started = time.time()
+    baked = panel_texture.bake(values)
+    window = ref()
+    if baked and window is not None:
+        window._fadeInBake(values, baked, started)
+
+
+def _panelBakeFadedIn(ref, values, baked):
+    window = ref()
+    if window is not None:
+        window._bakeFadedIn(values, baked)
 
 
 def themeShipsTemplates():
@@ -67,9 +95,17 @@ class BaseFunctions(object):
     _panelColors = ('', '', '', '')
     _panelTexture = ''
     _absentPanelCopies = frozenset()
+    _panelTimer = None
+    # The colour panel holds while the focus moves, and changes once the focus has rested this long (seconds)
+    PANEL_REST = 0.3
+    # The panel's own crossfade, its <fadetime> (includes/background_panel.xml.tpl), in seconds
+    PANEL_FADE = 0.2
 
     # the Modern (2027) theme's colour panel (includes/background_panel.xml.tpl): its image; Home adds its cover's copy
     PANEL_TEXTURE_CONTROLS = (2109,)
+    # A global property the panel's images read their texture from (the template's panel_info), set instead of each
+    # image: one call changes every copy in the same frame. Empty: setImage() on each of PANEL_TEXTURE_CONTROLS.
+    PANEL_TEXTURE_PROPERTY = ''
     PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
     # The Modern (2027) theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
     # right lifted a touch with a faint cool cast (setNeutralPanel())
@@ -106,14 +142,67 @@ class BaseFunctions(object):
 
     def _setPanelCorners(self, corners):
         """The colour panel for these corner colours: one texture drawn from them (lib/panel_texture.py), which
-        crossfades from the last one by itself (its <fadetime>)."""
+        crossfades from the last one by itself (its <fadetime>). The first colours, and none, show at once; later ones
+        once the focus has rested (PANEL_REST), so the panel changes and crossfades once per stop, not on every move.
+        Where the dither is baked in (panel_texture.BAKE), the bake follows once the small texture has crossfaded in
+        (_panelRested())."""
         if getattr(self, 'started', False) and not self.hasPanel():
             return
         values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
-        if values == self._panelColors:
-            return
-        self._panelColors = values
-        self._paintPanelTexture(panel_texture.textureFor(values))
+        with _PANEL_LOCK:
+            if values == self._panelColors:
+                return
+            first = not self._panelTexture
+            self._panelColors = values
+            if self._panelTimer is not None:
+                self._panelTimer.cancel()
+                self._panelTimer = None
+            if first or not any(values):
+                self._paintPanelTexture(panel_texture.textureFor(values))
+                if any(values) and panel_texture.mode() == panel_texture.BAKE:
+                    self._restPanel(values, 0)
+            else:
+                self._restPanel(values, self.PANEL_REST)
+
+    def _restPanel(self, values, delay):
+        self._startPanelTimer(delay, _panelRested, values)
+
+    def _startPanelTimer(self, delay, step, *args):
+        """step(a weak reference to this window, *args) on a timer thread after delay. Weak, as the window keeps the
+        timer (_panelTimer): a timer holding the window too made a cycle only a full collection frees, long after the
+        window closed, and Kodi leaves a Python window only once the object is freed. The library's grid then went
+        after its background had, and Kodi fell back to its own Home with the add-on still running (2026-12-03)."""
+        timer = threading.Timer(delay, step, (weakref.ref(self),) + args)
+        timer.daemon = True
+        self._panelTimer = timer
+        timer.start()
+
+    def _paintRested(self, values):
+        """The small texture for values once the focus has rested (_panelRested()), unless the colours have moved on
+        since. Whether the bake follows."""
+        if values != self._panelColors:
+            return False
+        with _PANEL_LOCK:
+            if values != self._panelColors:
+                return False
+            small = panel_texture.textureFor(values)
+            if small != self._panelTexture:  # the first colours' is already fading in
+                self._paintPanelTexture(small)
+        return panel_texture.mode() == panel_texture.BAKE
+
+    def _fadeInBake(self, values, baked, started):
+        """The bake for values once its small texture has crossfaded in (PANEL_FADE from started), unless the colours
+        have moved on since."""
+        with _PANEL_LOCK:
+            if values == self._panelColors:
+                self._startPanelTimer(max(0.0, self.PANEL_FADE - (time.time() - started)), _panelBakeFadedIn,
+                                      values, baked)
+
+    def _bakeFadedIn(self, values, baked):
+        """The bake for values, once its small texture has crossfaded in, unless the colours have moved on since."""
+        with _PANEL_LOCK:
+            if values == self._panelColors:
+                self._paintPanelTexture(baked)
 
     def _paintPanelTexture(self, path=None):
         """The colour panel's texture straight onto its image with setImage(), not through
@@ -122,10 +211,14 @@ class BaseFunctions(object):
         cache: each set of colours is its own file. path: None repaints the remembered one."""
         if path is not None:
             self._panelTexture = path
+            panel_texture.showing(self, path)
         elif not self._panelTexture:
             return
         if not self.hasPanel():
             return  # not loaded yet (repaintPanel() at first init), or PM4K's template
+        if self.PANEL_TEXTURE_PROPERTY:
+            util.setGlobalProperty(self.PANEL_TEXTURE_PROPERTY, self._panelTexture)
+            return
         for cid in self.PANEL_TEXTURE_CONTROLS:
             if cid in self._absentPanelCopies:
                 continue
@@ -249,17 +342,6 @@ def releaseDialogDim():
     if DIALOG_DIM_HELD:
         DIALOG_DIM_HELD = False
         util.setGlobalProperty('dialog_dim', '')
-
-
-def releasesDialogDim(method):
-    """For an action run from a menu that held the dim: the dim comes off once it's done, whatever it did."""
-    @functools.wraps(method)
-    def wrapper(*args, **kwargs):
-        try:
-            return method(*args, **kwargs)
-        finally:
-            releaseDialogDim()
-    return wrapper
 
 
 def applyCarriedProps(window, props):
@@ -914,9 +996,13 @@ class _Guarded(object):
     __nonzero__ = __bool__
 
 
+# What a list item holds of the managed item it shows: the fields ManagedListItem._updateListItem() writes
+_Shown = collections.namedtuple('_Shown', 'ID label label2 thumbnailImage iconImage path properties')
+
+
 class ManagedListItem(object):
     __slots__ = ("_listItem", "dataSource", "properties", "label", "label2", "iconImage", "thumbnailImage", "path",
-                 "_ID", "_manager", "_valid")
+                 "_ID", "_manager", "_valid", "_shown")
 
     def __init__(self, label='', label2='', iconImage='', thumbnailImage='', path='', data_source=None,
                  properties=None):
@@ -925,6 +1011,8 @@ class ManagedListItem(object):
         # (getListItemFromManagedItem), which Kodi returns locked.
         self._listItem = xbmcgui.ListItem(label, label2, path=path, offscreen=True)
         self._manager = None  # before any write: listItem reads it for the list's WriteGuard
+        # Its list item holds all of its fields (see shownFields()): its own, once a list takes it, or after an update
+        self._shown = False
         # Every ListItem call takes Kodi's GUI lock, so skip the one that would set nothing (a grid's placeholders)
         if thumbnailImage or iconImage:
             self.setArt({"thumb": thumbnailImage, "icon": iconImage})
@@ -955,6 +1043,7 @@ class ManagedListItem(object):
             try:
                 self._listItem = self._manager.getListItemFromManagedItem(self)
             except RuntimeError:
+                self._shown = False  # a write it misses leaves the list item behind what its fields say
                 return None
 
         guard = getattr(self._manager, '_guard', None) if self._manager else None
@@ -974,16 +1063,44 @@ class ManagedListItem(object):
         li = self._listItem
         self._listItem = None
         self._manager._properties.update(self.properties)
+        self._shown = True
         return li
 
-    def _updateListItem(self):
-        self.listItem.setProperty('__ID__', self._ID)
-        self.listItem.setLabel(self.label)
-        self.listItem.setLabel2(self.label2)
-        self.setArt({"thumb": self.thumbnailImage, "icon": self.iconImage})
-        self.listItem.setPath(self.path)
+    def shownFields(self):
+        """What its list item holds of it (a _Shown), or None if that isn't known."""
+        if not self._shown:
+            return None
+        return _Shown(self._ID, self.label, self.label2, self.thumbnailImage, self.iconImage, self.path,
+                      dict(self.properties))
+
+    def _updateListItem(self, shown=None):
+        """Write its fields to its list item. shown: what that list item holds (the shownFields() of the item it showed
+        until now), when known: then only the fields that differ are written, as every ListItem call takes Kodi's GUI
+        lock."""
+        self._shown = False
+        if shown is not None and self._ID is None:
+            self._ID = shown.ID  # the list item keeps its ID
+        li = self.listItem
+        if shown is None or shown.ID != self._ID:
+            li.setProperty('__ID__', self._ID)
+        if shown is None or shown.label != self.label:
+            li.setLabel(self.label)
+        if shown is None or shown.label2 != self.label2:
+            li.setLabel2(self.label2)
+        art = {}
+        if shown is None or shown.thumbnailImage != self.thumbnailImage:
+            art["thumb"] = self.thumbnailImage
+        if shown is None or shown.iconImage != self.iconImage:
+            art["icon"] = self.iconImage
+        if art:
+            self.setArt(art)
+        if shown is None or shown.path != self.path:
+            li.setPath(self.path)
         for k in self._manager._properties.keys():
-            self.listItem.setProperty(k, self.properties.get(k) or '')
+            value = self.properties.get(k) or ''
+            if shown is None or (shown.properties.get(k) or '') != value:
+                li.setProperty(k, value)
+        self._shown = True
 
     def clear(self):
         self.label = ''
@@ -1031,6 +1148,11 @@ class ManagedListItem(object):
         return self.listItem.select(selected)
 
     def setArt(self, values):
+        # thumbnailImage and iconImage stay what the list item has (_updateListItem() writes them, see shownFields())
+        if "thumb" in values:
+            self.thumbnailImage = values["thumb"]
+        if "icon" in values:
+            self.iconImage = values["icon"]
         # Missing artwork must be an empty string at Kodi's native boundary.
         return self.listItem.setArt({key: '' if value is None else value
                                      for key, value in values.items()})
@@ -1130,7 +1252,9 @@ class ManagedControlList(object):
             return pos
         return 0
 
-    def _updateItems(self, bottom=None, top=None):
+    def _updateItems(self, bottom=None, top=None, shown=None):
+        """Write the items from bottom to top to their list items. shown: what each list item holds, by position (see
+        ManagedListItem.shownFields()), where known."""
         if bottom is None:
             bottom = 0
             top = self.size()
@@ -1143,11 +1267,12 @@ class ManagedControlList(object):
                     continue
 
                 mli = self.items[idx]
+                # In its fields before the update, which then writes it only to a list item that had another
+                mli.properties['index'] = str(idx)
                 self._properties.update(mli.properties)
                 mli._manager = self
                 mli._listItem = li
-                mli._updateListItem()
-                mli.setProperty('index', str(idx))
+                mli._updateListItem(shown[idx] if shown is not None and idx < len(shown) else None)
         except RuntimeError:
             #xbmc.log('kodigui.ManagedControlList._updateItems: Runtime error', xbmc.LOGINFO)
             util.ERROR('kodigui.ManagedControlList._updateItems: Runtime error')
@@ -1176,13 +1301,15 @@ class ManagedControlList(object):
         self.control.addItems([i._takeListItem(self, self._nextID()) for i in managed_items])
 
     def replaceItem(self, pos, mli):
-        self[pos].onDestroy()
-        self[pos].invalidate()
+        old = self[pos]
+        shown = old.shownFields()
+        old.onDestroy()
+        old.invalidate()
         self.items[pos] = mli
         li = self.control.getListItem(pos)
         mli._manager = self
         mli._listItem = li
-        mli._updateListItem()
+        mli._updateListItem(shown)
 
     def replaceItems(self, managed_items):
         if not self.items:
@@ -1191,7 +1318,11 @@ class ManagedControlList(object):
 
         oldSize = self.size()
 
+        # The list items keep what the old items showed, so each new item writes only what it changes. Taken before an
+        # old item is invalidated: a write to it after that reaches its fields and not its list item.
+        shown = []
         for i in self.items:
+            shown.append(i.shownFields())
             i.onDestroy()
             i.invalidate()
 
@@ -1216,7 +1347,7 @@ class ManagedControlList(object):
             elif pos >= size:
                 self.selectItem(size - 1)
 
-        return self._updateItems(0, self.size())
+        return self._updateItems(0, self.size(), shown)
 
     def getListItem(self, pos):
         li = self.control.getListItem(pos)
@@ -1413,6 +1544,7 @@ class ManagedControlList(object):
     def invalidate(self):
         for item in self.items:
             item._listItem = DUMMY_LIST_ITEM
+            item._shown = False
 
     def _guardedControl(self, control):
         return _Guarded(control, self._guard) if self._guard is not None else control
@@ -1507,21 +1639,34 @@ class MultiWindow(object):
     def open(cls, **kwargs):
         mw = cls(**kwargs)
         b = _MWBackground(mw.bgXML, mw.path, mw.theme, mw.res, multi_window=mw)
-        b.modal()
-        del b
-        import gc
-        gc.collect(2)
+        try:
+            b.modal()
+        finally:
+            b._multiWindow = None
+            ref = util.windowRef(b)
+            del b
+            util.collectIfAlive(ref)
         return mw
 
     def _open(self):
         while not MONITOR.abortRequested() and not self._allClosed:
             self._setupCurrent(self._next)
-            self._current.modal()
+            try:
+                self._current.modal()
+            finally:
+                for name in ('onFirstInit', 'onReInit', 'onClick', 'onFocus', 'onAction'):
+                    delattr(self._current, name)
 
-        self._current.doClose()
-        del self._current
-        del self._next
-        del self._currentOnAction
+        if self._current is not None:
+            self._current.doClose()
+            # Kodi leaves a Python window for the one it came from (the background, still open) only once the object
+            # is freed: one a reference cycle kept would go with a later collection, after the background, and Kodi
+            # would fall back to its own Home.
+            ref = util.windowRef(self._current)
+            self._current = None
+            del self._currentOnAction
+            util.collectIfAlive(ref)
+        self._next = None
 
     def setProperty(self, key, value):
         self._properties[key] = value

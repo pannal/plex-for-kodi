@@ -182,3 +182,36 @@ class WebSocketTest(KodiTestCase):
         server.sock.close()
 
         self.assertIsNone(sock.receive())
+
+
+class FailingSocket:
+    def __init__(self):
+        self.closed = False
+        self.sent = b''
+
+    def sendall(self, data):
+        self.sent += data
+        raise OSError('connection reset')
+
+    def close(self):
+        self.closed = True
+
+
+class HandshakeFailureTest(KodiTestCase):
+    def test_a_failed_handshake_closes_its_socket(self):
+        sock = FailingSocket()
+        client = ws.WebSocket('ws://silo.lan:8090/rooms', ['silo.room.v1'], connect=lambda address, timeout: sock)
+
+        with self.assertRaises(OSError):
+            client.open()
+
+        self.assertTrue(sock.closed)
+
+    def test_an_ipv6_host_is_bracketed(self):
+        sock = FailingSocket()
+        client = ws.WebSocket('ws://[fd00::5]:8090/rooms', ['silo.room.v1'], connect=lambda address, timeout: sock)
+
+        with self.assertRaises(OSError):
+            client.open()
+
+        self.assertIn(b'Host: [fd00::5]:8090\r\n', sock.sent)

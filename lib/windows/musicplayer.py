@@ -90,7 +90,7 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
             if not self.is_current_window:
                 return
         elif not self.ignoreStopCommands:
-            if not self.is_current_window and action != xbmcgui.ACTION_STOP:
+            if not self.is_current_window and action.getId() != xbmcgui.ACTION_STOP:
                 return
         try:
             if action == xbmcgui.ACTION_STOP:

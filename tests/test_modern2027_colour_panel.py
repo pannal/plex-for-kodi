@@ -9,6 +9,7 @@ import os
 import shutil
 import struct
 import tempfile
+import threading
 import zlib
 from types import SimpleNamespace
 from unittest import mock
@@ -89,6 +90,7 @@ class DialogPanelTest(KodiTestCase):
         image = Image()
         dlg.getControl = lambda cid: image
         with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True), \
+                mock.patch.object(panel_texture, 'mode', return_value=panel_texture.CLASSIC), \
                 mock.patch.object(panel_texture, 'textureFor', side_effect=lambda v: 'tex:' + '|'.join(v)):
             dlg.setNeutralPanel()
         self.assertEqual(image.images, [('tex:' + '|'.join(dlg.NEUTRAL_PANEL_CORNERS[c] for c in dlg.PANEL_CORNERS),
@@ -119,11 +121,31 @@ class Image(object):
         self.images.append((path, useCache))
 
 
+class RestTimer(object):
+    """threading.Timer that runs when the test lets the focus rest (PanelWindowTest.paint())."""
+    pending = []
+
+    def __init__(self, delay, fn, args=()):
+        self.fn, self.args, self.daemon = fn, args, False
+
+    def start(self):
+        RestTimer.pending.append(self)
+
+    def cancel(self):
+        RestTimer.pending.remove(self)
+
+
 class PanelWindowTest(KodiTestCase):
     def setUp(self):
         patcher = mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True)
         self.themed = patcher.start()
         self.addCleanup(patcher.stop)
+        RestTimer.pending = []
+        for target, name, value in ((threading, 'Timer', RestTimer),
+                                    (panel_texture, 'mode', mock.Mock(return_value=panel_texture.CLASSIC))):
+            patcher = mock.patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def window(self, panel=True, started=True):
         win = kodigui.BaseWindow.__new__(kodigui.BaseWindow)
@@ -149,8 +171,13 @@ class PanelWindowTest(KodiTestCase):
         return SimpleNamespace(ultraBlurColors=colours, get=lambda key, default=None: data.get(key, default), **data)
 
     def paint(self, win, ds):
+        """win's panel and hero art for ds, after the focus has rested on it."""
         with mock.patch.object(panel_texture, 'textureFor', side_effect=lambda v: 'tex:' + '|'.join(v)):
-            return win.updateBackgroundFrom(ds)
+            result = win.updateBackgroundFrom(ds)
+            while RestTimer.pending:
+                timer = RestTimer.pending.pop(0)
+                timer.fn(*timer.args)
+            return result
 
     def test_the_panel_and_the_sharp_hero_art(self):
         win = self.window()
