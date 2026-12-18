@@ -239,7 +239,7 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
         rating = lines.rating if lines.rating is not None else ('', '')
         mli.setProperty('rating.image', rating[0])
         mli.setProperty('rating', rating[1])
-        mli.setThumbnailImage(self.thumbFor(obj))
+        self._applyThumb(mli, obj)
         if obj.TYPE == 'photo':
             mli.setProperty('is.photo', '1')
         if obj.TYPE in self.VIDEO_TYPES:
@@ -248,6 +248,9 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
             mli.setProperty('unwatched.count', '')
             mli.setBoolProperty('unwatched.count.large', False)
             self.setWatchedInfo(obj, mli)
+
+    def _applyThumb(self, mli, obj):
+        mli.setThumbnailImage(self.thumbFor(obj))
 
     def thumbFor(self, obj):
         w, h = self.THUMB_DIM
@@ -289,6 +292,19 @@ class Ar16x9GridWindow(HubGridWindow):
     THUMB_DIM = util.scaleResolution(512, 288)
     ART_TYPES = ('movie', 'show', 'season', 'episode')
     FALLBACKS = dict(HubGridWindow.FALLBACKS, **{kind: 'movie16x9' for kind in ART_TYPES + ('clip',)})
+
+    def _applyThumb(self, mli, obj):
+        if obj.TYPE in self.ART_TYPES:
+            image, opts = self.wideArt(obj, self.hub.hubIdentifier)
+            mli.setThumbnailImage(image.asTranscodedImageURL(*self.THUMB_DIM, **opts))
+            poster_fallback = self.wideArtPosterFallback(obj, image, self.hub.hubIdentifier)
+            mli.setProperty(
+                'thumb.poster_fallback',
+                poster_fallback.asTranscodedImageURL(*self.THUMB_DIM) if poster_fallback else '',
+            )
+            return
+        mli.setThumbnailImage(HubGridWindow.thumbFor(self, obj))
+        mli.setProperty('thumb.poster_fallback', '')
 
     def thumbFor(self, obj):
         if obj.TYPE in self.ART_TYPES:

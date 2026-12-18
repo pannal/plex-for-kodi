@@ -9,8 +9,8 @@ from jellynet import detail, discovery_index, home
 from plexnet import video
 from lib import version_groups, version_sources
 from .base import KodiTestCase, ensure_plex_interface
-from .jellynet_fakes import FakeResponse
-from .jellynet_items import episode, jid, make_server, media_source, movie, page, series, view
+from .jellynet_fakes import FakeResponse, problem
+from .jellynet_items import audio_stream, episode, jid, make_server, media_source, movie, page, series, video_stream, view
 
 LAYOUT = ('', 'Aired')
 
@@ -27,7 +27,7 @@ class CopyFixesTest(KodiTestCase):
 
     def movies(self, second='tt2'):
         rows = [
-            movie(jid(i), ProviderIds=ids, MediaSources=[media_source(str(i), [])])
+            movie(jid(i), ProviderIds=ids, MediaSources=[media_source(str(i), [video_stream(0)])])
             for i, ids in (
                 (10, {'Tmdb': '42'}),
                 (20, {'Tmdb': '42', 'Imdb': 'tt1'}),
@@ -60,7 +60,7 @@ class CopyFixesTest(KodiTestCase):
                 jid(int(s['Id'], 16) + 2),
                 1,
                 ProviderIds={'Tvdb': '101'},
-                MediaSources=[media_source(str(int(s['Id'], 16)), [])],
+                MediaSources=[media_source(str(int(s['Id'], 16)), [video_stream(0)])],
             )
             for s in shows
         ]
@@ -184,3 +184,95 @@ class CopyFixesTest(KodiTestCase):
         version_groups.split(rows)
         self.assertEqual({r.get('versionSeries') for r in rows}, {jid(10)})
         self.assertEqual({r.get('versionSeriesAliases') for r in rows}, {(jid(20), jid(30))})
+
+    def test_batch_copy_with_empty_media_streams_hydrates_only_matched_item(self):
+        opened_dto = movie(
+            jid(10),
+            ProviderIds={'Tmdb': '42'},
+            MediaSources=[media_source('s10', [video_stream(0, Width=1920, Height=1080), audio_stream(1, 'eng')])],
+        )
+        matched_batch = movie(
+            jid(20),
+            ProviderIds={'Tmdb': '42'},
+            MediaSources=[media_source('s20', [], Name='Some.Raw.Filename.2160p.mkv')],
+        )
+        matched_full = movie(
+            jid(20),
+            ProviderIds={'Tmdb': '42'},
+            MediaSources=[
+                media_source(
+                    's20',
+                    [
+                        video_stream(0, Width=3840, Height=2160, VideoRangeType='HDR10'),
+                        audio_stream(1, 'eng', Codec='truehd', Channels=8, IsDefault=True),
+                    ],
+                    Name='Some.Raw.Filename.2160p.mkv',
+                )
+            ],
+        )
+        unmatched = movie(jid(30), ProviderIds={'Tmdb': '999'}, MediaSources=[media_source('s30', [])])
+
+        def items(params):
+            if 'ids' in params:
+                return page([matched_batch])
+            return page([opened_dto, matched_batch, unmatched])
+
+        server, session = make_server(
+            {
+                'GET /UserViews': page([view(jid(1), 'Movies 4K', 'movies')]),
+                'GET /Items': items,
+                f'GET /Items/{jid(20)}': matched_full,
+            }
+        )
+        self.manager._currentServerUUID = server.uuid
+        opened = video.Movie(detail.detailElement(opened_dto, section_id=jid(1), section_title='Movies'), server=server)
+        found = version_sources.discover(opened)
+        self.assertEqual(len(found), 2)
+        copy_source = next(s for s in found if str(s.item.ratingKey) == jid(20))
+        self.assertEqual(copy_source.media.videoResolution, '4k')
+        self.assertEqual(len(copy_source.media.parts[0].streams), 2)
+        self.assertEqual(len(session.asked(f'GET /Items/{jid(20)}')), 1)
+        self.assertEqual(session.asked(f'GET /Items/{jid(30)}'), [])
+
+    def test_hydration_respects_cancelled_and_falls_back_on_error(self):
+        opened_dto = movie(
+            jid(10),
+            ProviderIds={'Tmdb': '42'},
+            MediaSources=[media_source('s10', [video_stream(0)])],
+        )
+        matched_batch = movie(jid(20), ProviderIds={'Tmdb': '42'}, MediaSources=[media_source('s20', [])])
+        state = {'cancelled': False}
+
+        def items(params):
+            if 'ids' in params:
+                return page([matched_batch])
+            return page([opened_dto, matched_batch])
+
+        def hydrate_and_cancel(params):
+            state['cancelled'] = True
+            return movie(jid(20), ProviderIds={'Tmdb': '42'}, MediaSources=[media_source('s20', [video_stream(0)])])
+
+        server, _ = make_server(
+            {
+                'GET /UserViews': page([view(jid(1), 'Movies', 'movies')]),
+                'GET /Items': items,
+                f'GET /Items/{jid(20)}': hydrate_and_cancel,
+            }
+        )
+        self.manager._currentServerUUID = server.uuid
+        opened = video.Movie(detail.detailElement(opened_dto), server=server)
+        with mock.patch.object(server, '_rememberItem') as remember:
+            cancelled_found = discovery_index.matches(
+                opened, version_sources.external_ids(opened), lambda: state['cancelled'], version_sources.compatible
+            )
+        self.assertEqual(cancelled_found, [])
+        remember.assert_not_called()
+
+        # On a transient JellyfinError (500), hydration gracefully keeps the batch DTO
+        server.client.session.routes[f'GET /Items/{jid(20)}'] = problem(500, 'Server Error')
+        state['cancelled'] = False
+        recovered = discovery_index.matches(
+            opened, version_sources.external_ids(opened), lambda: False, version_sources.compatible
+        )
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(str(recovered[0].ratingKey), jid(20))

@@ -59,53 +59,5 @@
              and episodes too - checked live 2026-10-23), before the time-left pill (on request, 2026-10-23): that
              pill's dark box and size, the fields' text colour - shown only when the item has one, as wide as its
              text. -->
-        <control type="button">
-            <visible>!String.IsEmpty(Window.Property(edition)) + String.IsEmpty(Window.Property(unavailable))</visible>
-            <posx>23</posx>
-            <width>auto</width>
-            <height>{{ vscale(30) }}</height>
-            <font>font20</font>
-            <align>center</align>
-            <aligny>top</aligny>
-            <focusedcolor>FFD2CCCE</focusedcolor>
-            <textcolor>FFD2CCCE</textcolor>
-            <textoffsetx>10</textoffsetx>
-            <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturefocus>
-            <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturenofocus>
-            <label>$INFO[Window.Property(edition)]</label>
-        </control>
-        <control type="button">
-            <visible>!String.IsEmpty(Window.Property(remainingTime)) + String.IsEmpty(Window.Property(unavailable))</visible>
-            <!-- The fields' own 23px gap (the inner grouplist's itemgap above). -->
-            <posx>23</posx>
-            <posy>{{ vscale(2) }}</posy>
-            <width>auto</width>
-            <height>{{ vscale(30) }}</height>
-            <font>font20</font>
-            <align>center</align>
-            <aligny>top</aligny>
-            <textoffsety>{{ vscale(-2) }}</textoffsety>
-            <focusedcolor>FFE5A00D</focusedcolor>
-            <textcolor>FFE5A00D</textcolor>
-            <textoffsetx>10</textoffsetx>
-            <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturefocus>
-            <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturenofocus>
-            <label>$INFO[Window.Property(remainingTime)]</label>
-        </control>
-        <control type="button">
-            <visible>!String.IsEmpty(Window.Property(unavailable))</visible>
-            <posx>0</posx>
-            <width>auto</width>
-            <!-- 30, white-square-rounded.png, textoffsetx 10: as the time-left pill above. -->
-            <height>{{ vscale(30) }}</height>
-            <font>font20</font>
-            <align>center</align>
-            <aligny>top</aligny>
-            <focusedcolor>FFFFFFFF</focusedcolor>
-            <textcolor>FFFFFFFF</textcolor>
-            <textoffsetx>10</textoffsetx>
-            <texturefocus colordiffuse="FFAC3223" border="8">script.plex/white-square-rounded.png</texturefocus>
-            <texturenofocus colordiffuse="FFAC3223" border="8">script.plex/white-square-rounded.png</texturenofocus>
-            <label>$ADDON[{{ core.addon_id }} 32312]</label>
-        </control>
+        {% include "includes/meta_row_pills.xml.tpl" with source="Window.Property" %}
     </control>

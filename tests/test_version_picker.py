@@ -93,14 +93,32 @@ class PickerTest(KodiTestCase):
         first.setMediaChoice(first.media[0])
 
         def browse(title, options, **kwargs):
+            # Case 3: 2+ named editions -> Level 1 ('Editions') with active indicator + '>' chevron
+            self.assertEqual(title, 'Editions')
             self.assertIn('Original', str(options))
             self.assertIn('Extended', str(options))
             self.assertIn('20m', str(options))
-            self.assertTrue(next(row[2] for row in options if row[0] == 0))
-            expanded, _ = kwargs['on_choice']('details')
+            self.assertNotIn('Unlabelled', str(options))
+            orig_row = next(row for row in options if row[0] == ('edition', 'Original'))
+            self.assertTrue(orig_row[2])
+            self.assertEqual(orig_row[3].get('more'), '1')
+            # Drill into Level 2 ('Original')
+            lvl2_opts, _, lvl2_title = kwargs['on_choice'](('edition', 'Original'))
+            self.assertEqual(lvl2_title, 'Original')
+            self.assertTrue(next(row[2] for row in lvl2_opts if row[0] == 0))
+            # Toggle File details On -> side-card properties carry filename/tech, never directory path
+            expanded, toggle_idx = kwargs['on_choice']('details')
+            self.assertEqual(expanded[toggle_idx][0], 'details')
+            self.assertEqual(expanded[toggle_idx][3].get('checked'), '1')
+            file_row = next(row for row in expanded if row[0] == 0)
             for value in ('Movie.mkv', 'hevc', 'Mbps', 'MB'):
-                self.assertIn(value, str(expanded))
+                self.assertIn(value, str(file_row[3]))
             self.assertNotIn('/private', str(expanded))
+            # Back returns to Level 1 focusing the edition we came from
+            back_opts, back_idx, back_title = kwargs['on_back']()
+            self.assertEqual(back_title, 'Editions')
+            self.assertEqual(back_opts[back_idx][0], ('edition', 'Original'))
+            self.assertIsNone(kwargs['on_back']())
 
         with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=browse):
             version_menu.choose(window)
@@ -1109,3 +1127,288 @@ class PickerTest(KodiTestCase):
             with mock.patch.object(version_menu, 'showOptionsDialog', return_value=None) as dialog:
                 self.assertFalse(version_menu.ready(window))
             self.assertIn('unavailable', dialog.call_args.args[0])
+
+    def _rich_movie(
+        self,
+        key,
+        *,
+        edition='',
+        library='Movies 4K',
+        resolution='4k',
+        hdr='HDR10',
+        audio_codec='truehd',
+        audio_profile='atmos',
+        channels='8',
+        lang='English',
+        source_name='',
+        file_path='/media/Movie.2160p.mkv',
+        bitrate='48500',
+        size='24300000000',
+        duration='7200000',
+        view_offset='',
+        view_count='',
+    ):
+        node = film(key, edition=edition)
+        node.attrib.update(librarySectionTitle=library, librarySectionID=library or 'lib', duration=duration)
+        if view_offset:
+            node.set('viewOffset', view_offset)
+        if view_count:
+            node.set('viewCount', view_count)
+        media = node.find('Media')
+        media.attrib.update(
+            videoResolution=resolution,
+            videoCodec='hevc',
+            bitrate=bitrate,
+            duration=duration,
+        )
+        if source_name:
+            media.set('sourceName', source_name)
+        part = media.find('Part')
+        part.attrib.update(file=file_path, size=size)
+        if hdr:
+            ET.SubElement(part, 'Stream', id='v1', streamType='1', selected='1', videoRangeType=hdr)
+        if audio_codec:
+            ET.SubElement(
+                part,
+                'Stream',
+                id='a1',
+                streamType='2',
+                selected='1',
+                codec=audio_codec,
+                profile=audio_profile,
+                channels=channels,
+                language=lang,
+            )
+        return video.Movie(node, server=self.server)
+
+    def _picker_window(self, items, *, failed=False):
+        from lib import version_sources
+
+        choices = []
+        for item in items:
+            choices.extend(version_sources.sources(item))
+        first = items[0]
+        first.setMediaChoice(first.media[0])
+        lookup = version_sources.Lookup(first)
+        lookup.failed = failed
+        return mock.Mock(
+            video=first,
+            versionOrigin=first,
+            versionChoices=choices,
+            versionLookup=lookup,
+            versionPreferences=(),
+            versionMissing=False,
+            versionRow=None,
+            _writeGuard=kodigui.WriteGuard(),
+            tasks=[],
+            playBtnClicked=False,
+            fromPlayback=False,
+        )
+
+    def test_case1_single_edition_or_unlabeled_opens_directly_with_radio_rows_and_bottom_toggle(self):
+        uhd = self._rich_movie('1', library='Movies 4K', resolution='4k', source_name='Raw.UHD.Name.mkv')
+        hd = self._rich_movie(
+            '2',
+            library='',
+            resolution='1080',
+            hdr='SDR',
+            audio_codec='ac3',
+            audio_profile='',
+            channels='6',
+            file_path='/movies/Film.1080p.mkv',
+            size='4500000000',
+        )
+        window = self._picker_window([uhd, hd], failed=True)
+
+        # BUG-13: describe() must not append raw sourceName filename; details() keeps it
+        self.assertNotIn('Raw.UHD.Name.mkv', version_menu.describe(window.versionChoices[0]))
+        self.assertIn('Movie.2160p.mkv', version_menu.details(window.versionChoices[0]))
+        self.assertNotIn('Unlabelled', version_menu.heading(window.versionChoices[0]))
+
+        captured = {}
+
+        def browse(title, options, **kwargs):
+            captured['title'] = title
+            captured['options'] = options
+            captured['expanded'] = kwargs['on_choice']('details')
+
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=browse):
+            version_menu.choose(window)
+
+        self.assertEqual(captured['title'], 'Versions')
+        options = captured['options']
+        self.assertNotIn('Unlabelled', str(options))
+        # Row 0: Automatic with radio circle and '<res> · Chosen by <criterion>'
+        self.assertEqual(options[0][0], 'auto')
+        self.assertEqual(options[0][1][0], 'Automatic')
+        self.assertIn('4K', options[0][1][1])
+        self.assertIn('Chosen by', options[0][1][1])
+        self.assertEqual(options[0][3].get('radio'), '1')
+        # Row 1: first file has top divider + radio circle + '<Resolution> · <Library>' / '<HDR> · <Audio> · <Language>'
+        self.assertEqual(options[1][0], 0)
+        self.assertEqual(options[1][1][0], '4K \u00b7 Movies 4K')
+        self.assertIn('HDR10', options[1][1][1])
+        self.assertIn('TrueHD Atmos', options[1][1][1])
+        self.assertIn('English', options[1][1][1])
+        self.assertTrue(options[1][2])
+        self.assertEqual(options[1][3].get('radio'), '1')
+        self.assertEqual(options[1][3].get('divider'), '1')
+        # Row 2: second file gracefully handles missing library -> '1080p'
+        self.assertEqual(options[2][0], 1)
+        self.assertEqual(options[2][1][0], '1080p')
+        self.assertEqual(options[2][3].get('radio'), '1')
+        self.assertNotIn('divider', options[2][3])
+        # Bottom toggle row (never middle): File details with divider, toggle, checked=''
+        self.assertEqual(options[3][0], 'details')
+        self.assertEqual(options[3][1], 'File details')
+        self.assertEqual(options[3][3], {'divider': '1', 'toggle': '1', 'checked': ''})
+        # Context action below File details with divider
+        self.assertEqual(options[4][0], 'retry')
+        self.assertEqual(options[4][3].get('divider'), '1')
+        # Toggling File details On populates side-card properties on file rows only
+        exp_opts, exp_idx = captured['expanded']
+        self.assertEqual(exp_idx, 3)
+        self.assertEqual(exp_opts[3][3].get('checked'), '1')
+        self.assertEqual(exp_opts[1][3].get('detail.title'), '4K \u00b7 Movies 4K')
+        self.assertIn('48.5 Mbps', exp_opts[1][3].get('detail.tech', ''))
+        self.assertIn('24.3 GB', exp_opts[1][3].get('detail.tech', ''))
+        self.assertEqual(exp_opts[1][3].get('detail.file'), 'Movie.2160p.mkv')
+        self.assertNotIn('detail.title', exp_opts[0][3])
+
+    def test_case2_mixed_unlabeled_and_named_editions_skips_unlabelled_and_drills_in_place(self):
+        unlabeled_4k = self._rich_movie('1', edition='', library='Movies 4K', resolution='4k')
+        unlabeled_hd = self._rich_movie('2', edition='', library='Movies', resolution='1080')
+        dc_4k = self._rich_movie('3', edition="Director's Cut", library='Movies 4K', resolution='4k', view_count='1')
+        window = self._picker_window([unlabeled_4k, unlabeled_hd, dc_4k])
+
+        def browse(title, options, **kwargs):
+            self.assertEqual(title, 'Versions')
+            self.assertNotIn('Unlabelled', str(options))
+            keys = [row[0] for row in options]
+            self.assertEqual(keys, ['auto', 0, 1, ('edition', "Director's Cut"), 'details'])
+            # Unlabeled copies are radio rows; named edition follows a divider with '>' chevron
+            self.assertEqual(options[1][3].get('radio'), '1')
+            self.assertEqual(options[2][3].get('radio'), '1')
+            ed_row = options[3]
+            self.assertEqual(ed_row[3].get('divider'), '1')
+            self.assertEqual(ed_row[3].get('more'), '1')
+            self.assertIn('Watched', ed_row[1][1])
+            # Selecting named edition opens its quality list in place
+            sub_opts, _, sub_title = kwargs['on_choice'](('edition', "Director's Cut"))
+            self.assertEqual(sub_title, "Director's Cut")
+            self.assertEqual([r[0] for r in sub_opts], ['auto', 2, 'details'])
+            # Back returns to top level focusing the edition row
+            back_opts, back_idx, back_title = kwargs['on_back']()
+            self.assertEqual(back_title, 'Versions')
+            self.assertEqual(back_opts[back_idx][0], ('edition', "Director's Cut"))
+
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=browse):
+            version_menu.choose(window)
+
+    def test_case3_multiple_named_editions_level2_auto_picks_that_editions_best(self):
+        orig = self._rich_movie('1', edition='Theatrical', library='Movies', resolution='1080')
+        ext_hd = self._rich_movie('2', edition='Extended', library='Movies', resolution='1080', duration='9000000')
+        ext_4k = self._rich_movie('3', edition='Extended', library='Movies 4K', resolution='4k', duration='9000000')
+        window = self._picker_window([orig, ext_hd, ext_4k])
+
+        def browse(title, options, **kwargs):
+            self.assertEqual(title, 'Editions')
+            ext_row = next(r for r in options if r[0] == ('edition', 'Extended'))
+            self.assertIn('4K/1080p', ext_row[1][1])
+            self.assertEqual(ext_row[3].get('more'), '1')
+            sub_opts, _, sub_title = kwargs['on_choice'](('edition', 'Extended'))
+            self.assertEqual(sub_title, 'Extended')
+            self.assertIn('4K', sub_opts[0][1][1])
+            return 'auto'
+
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=browse):
+            version_menu.choose(window)
+        self.assertEqual(window.video.ratingKey, '3')
+
+    def test_version_show_has_no_unlabelled_and_uses_radio_rows(self):
+        from plexnet import versions
+
+        from lib.windows import version_show
+
+        show_a = video.Show(
+            ET.Element('Directory', type='show', guid='plex://show/g', ratingKey='a', librarySectionID='a', librarySectionTitle='TV HD'),
+            server=self.server,
+        )
+        show_b = video.Show(
+            ET.Element('Directory', type='show', guid='plex://show/g', ratingKey='b', librarySectionID='b', librarySectionTitle='TV 4K'),
+            server=self.server,
+        )
+        ep_a = self.episode('11', 'a', '1080')
+        ep_b = self.episode('21', 'b', '4k')
+        entries = [(show_a, [ep_a]), (show_b, [ep_b])]
+        window = mock.Mock(mediaItem=show_a, showVersions=(versions.scope(show_a), entries, False))
+        window.subItemListControl.getSelectedItem.return_value = None
+
+        with mock.patch.object(version_show, 'showOptionsDialog', return_value=None) as dlg:
+            version_show.choose(window)
+
+        rows = dlg.call_args.args[1]
+        self.assertNotIn('Unlabelled', str(rows))
+        self.assertEqual(rows[0][0], ('auto', '*'))
+        self.assertEqual(rows[0][1][0], 'Automatic')
+        self.assertEqual(rows[0][3].get('radio'), '1')
+        self.assertEqual(rows[1][3].get('radio'), '1')
+        self.assertEqual(rows[1][3].get('divider'), '1')
+        self.assertIn('1080p \u00b7 TV HD', rows[1][1][0])
+        self.assertIn('4K \u00b7 TV 4K', rows[2][1][0])
+
+    def test_version_show_separates_unqualified_source_after_extended_edition(self):
+        from plexnet import versions
+
+        from lib.windows import dialog, version_show
+
+        show_ext = video.Show(
+            ET.Element(
+                'Directory',
+                type='show',
+                guid='plex://show/g',
+                ratingKey='a',
+                librarySectionID='a',
+                librarySectionTitle='TV 4K',
+                editionTitle='Extended',
+            ),
+            server=self.server,
+        )
+        show_plain = video.Show(
+            ET.Element(
+                'Directory',
+                type='show',
+                guid='plex://show/g',
+                ratingKey='b',
+                librarySectionID='b',
+                librarySectionTitle='TV HD',
+            ),
+            server=self.server,
+        )
+        ep_ext = self.episode('11', 'a', '4k')
+        ep_plain = self.episode('21', 'b', '1080')
+        entries = [(show_ext, [ep_ext]), (show_plain, [ep_plain])]
+        window = mock.Mock(mediaItem=show_ext, showVersions=(versions.scope(show_ext), entries, False))
+        window.subItemListControl.getSelectedItem.return_value = None
+
+        with mock.patch.object(version_show, 'showOptionsDialog', return_value=None) as dlg:
+            version_show.choose(window)
+
+        rows = dlg.call_args.args[1]
+        self.assertNotIn('Unlabelled', str(rows))
+        # Unqualified source comes before the Extended edition group so it is never nested under Extended
+        self.assertEqual(rows[0][0], ('auto', '*'))
+        self.assertEqual(rows[1][0], 0)
+        self.assertIn('1080p \u00b7 TV HD', rows[1][1][0])
+        self.assertEqual(rows[1][3].get('divider'), '1')
+        self.assertEqual(rows[1][3].get('radio'), '1')
+        self.assertIs(rows[2][0], dialog.GROUP)
+        self.assertEqual(rows[2][1], 'Extended')
+        self.assertEqual(rows[3][0], 1)
+        self.assertIn('4K \u00b7 TV 4K', rows[3][1][0])
+        self.assertEqual(rows[3][3].get('radio'), '1')
+
+        # Selecting the unqualified row (key 0) opens the unqualified show cleanly
+        with mock.patch.object(version_show, 'showOptionsDialog', return_value=0):
+            version_show.choose(window)
+        window.openItem.assert_called_once_with(item=show_plain)

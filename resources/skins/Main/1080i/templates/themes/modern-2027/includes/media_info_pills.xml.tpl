@@ -46,16 +46,33 @@
                     <disabledcolor>00000000</disabledcolor>
                     <shadowcolor>00000000</shadowcolor>
                     <texturefocus>-</texturefocus>
-                    <texturenofocus border="10" colordiffuse="E60A0F0D">{% if measure %}-{% else %}script.plex/white-square-rounded.png{% endif %}</texturenofocus>
+                    {% if measure %}
+                    <texturenofocus>-</texturenofocus>
+                    {% else %}
+                    <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
+                    {% endif %}
                 </control>
         {% if not measure %}
+                <control type="button">
+                    <visible>!String.IsEmpty({{ source }}({{ prop }}))</visible>
+                    <enable>false</enable>
+                    <width min="{{ padding + 1 }}" max="{{ pill_width }}">auto</width>
+                    <height>{{ vscale(36) }}</height>
+                    <font>font8</font>
+                    <textoffsetx>{{ padding / 2 }}</textoffsetx>
+                    <label>$INFO[{{ source }}({{ prop }})]{% if prop == 'video.res' %}$INFO[{{ source }}(video.rendering), ]{% endif %}</label>
+                    <disabledcolor>00000000</disabledcolor>
+                    <shadowcolor>00000000</shadowcolor>
+                    <texturefocus>-</texturefocus>
+                    <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
+                </control>
                 <control type="image">
                     <posx>{{ 22 - size / 2 }}</posx>
                     <posy>{{ top|vscale }}</posy>
                     <width>{{ size }}</width>
                     <height>{{ vscale(size) }}</height>
                     <aspectratio>keep</aspectratio>
-                    <texture colordiffuse="DDFFFFFF">script.plex/{{ icon }}.png</texture>
+                    <texture colordiffuse="FFFFFFFF">script.plex/{{ icon }}.png</texture>
                 </control>
                 <control type="label">
                     <posx>42</posx>
@@ -63,7 +80,7 @@
                     <height>{{ vscale(36) }}</height>
                     <font>font8</font>
                     <aligny>center</aligny>
-                    <textcolor>DDFFFFFF</textcolor>
+                    <textcolor>F2FFFFFF</textcolor>
                     <scroll>true</scroll>
                     <scrollspeed>35</scrollspeed>
                     <label>$INFO[{{ source }}({{ prop }})]{% if prop == 'video.res' %}$INFO[{{ source }}(video.rendering), ]{% endif %}</label>

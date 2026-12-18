@@ -112,15 +112,7 @@
             <texturenofocus>-</texturenofocus>
             <texturefocus>-</texturefocus>
         </control>
-        <control type="image">
-            <visible>Control.HasFocus(350)</visible>
-            <posx>56</posx>
-            <posy>{{ vscale(234) }}</posy>
-            <width>823</width>
-            <height>{{ vscale(100) }}</height>
-            <colordiffuse>33FFFFFF</colordiffuse>
-            <texture border="10">script.plex/white-square-rounded.png</texture>
-        </control>
+        {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(350)" & x=56 & y=vscale(234) & width=823 & height=vscale(100) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
 
         <!-- Play / Shuffle (CollectionWindow.playButtonClicked()): the album screen's button row
              (script-plex-album.xml.tpl, itself the Artist screen's) minus its More button -

@@ -814,6 +814,18 @@ class Settings(object):
                              "OLED screens. Pick Custom hex code to type any colour as RRGGBB, for example 101820. "
                              "Needs an addon restart.")
                 ),
+                OptionsSetting(
+                    'submenu_style',
+                    T(35645, 'Submenu style'),
+                    'replace',
+                    (('replace', T(35646, 'Replace')), ('cascade', T(35647, 'Cascade'))),
+                ).description(
+                    T(
+                        35648,
+                        'How nested menus open. Replace hides the previous menu cleanly and shows the next one in its '
+                        'place. Cascade opens each submenu outward beside the previous menu.',
+                    )
+                ),
                 BoolSetting(
                     'ui_no_crossfade', T(35424, 'Increase responsiveness: no crossfade'), False, theme_relevant=True
                 ).description(
@@ -936,6 +948,12 @@ class Settings(object):
                 ).description(
                     T(32999, "Instead of separating Continue Watching and On Deck hubs, behave like the modern "
                              "Plex clients, which combine those two types of hubs into one Continue Watching hub.")
+                ),
+                BoolSetting(
+                    'cw_use_posters', T(35630, 'Use cover art on Continue Watching'), False
+                ).description(
+                    T(35631, "Show vertical cover art (posters) instead of wide landscape thumbnails on "
+                             "Continue Watching rows.")
                 ),
                 BoolSetting(
                     'hubs_round_robin', T(33043, ''), False
@@ -1601,7 +1619,10 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
             return
         if hasattr(setting, "value_setter"):
             result = setting.value_setter()
-            if result is not None:
+            if result == -1:
+                setting.set(None)
+                mli.setLabel2(T(32447, "None"))
+            elif result is not None:
                 setting.set(result.code)
                 mli.setLabel2(str(result))
             return
@@ -1659,8 +1680,10 @@ class SchnorchelDialog(xbmcgui.WindowXMLDialog):
             pass
 
     def onAction(self, action):
-        code = action.getButtonCode()
         action_id = action.getId()
+        if action_id == xbmcgui.ACTION_MOUSE_MOVE:
+            return
+        code = action.getButtonCode()
         self.key = None
         if action_id not in (xbmcgui.ACTION_SELECT_ITEM, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
             self.key = None if code == 0 else actions.ActionKey(code)
@@ -1785,6 +1808,8 @@ class SettingsPickerDialog(dialog.SelectDialog):
     """
     xmlFile = 'script-plex-settings_picker.xml'
 
+    # Align panel top with the sidebar user card and UserMenuDialog (y=42)
+    FRAME_TOP = 42
     _aboutValue = ''
     _descPos = None
     _aboutPos = None
@@ -1804,8 +1829,14 @@ class SettingsPickerDialog(dialog.SelectDialog):
     PAD = 20
     MAX_LINES = 29
 
-    # the pickers open now, the topmost last: each hides the panel of the one under it, whose place its own takes
-    _open = []
+    # shared open floating-menu stack (alias for dialog.OPEN_FLOATING_MENUS)
+    _open = dialog.OPEN_FLOATING_MENUS
+    # mutable cell (Kodi 22's SWIG window metatype forbids assigning class attributes on WindowXMLDialog subclasses)
+    _goHomeState = [False]
+
+    def goHome(self, **kwargs):
+        self._goHomeState[0] = True
+        dialog.closeAllFloatingMenus(extra=self)
 
     def __init__(self, *args, **kwargs):
         dialog.SelectDialog.__init__(self, *args, **kwargs)
@@ -1817,16 +1848,9 @@ class SettingsPickerDialog(dialog.SelectDialog):
         self._aboutPos = None
 
     def onFirstInit(self):
-        if self._open:
-            self._open[-1].setProperty('covered', '1')
-        self._open.append(self)
         dialog.SelectDialog.onFirstInit(self)
 
     def onClosed(self):
-        if self in self._open:
-            self._open.remove(self)
-        if self._open:
-            self._open[-1].setProperty('covered', '')
         dialog.SelectDialog.onClosed(self)
 
     def onAction(self, action):
@@ -1850,20 +1874,23 @@ class SettingsPickerDialog(dialog.SelectDialog):
         if item and not item.getProperty('disabled'):
             super(SettingsPickerDialog, self).setChoice()
 
-    def showOptions(self):
+    def showOptions(self, focus=True):
         if not self.optionsList.size():
-            dialog.SelectDialog.showOptions(self)
+            dialog.SelectDialog.showOptions(self, focus=focus)
         else:
             # a refresh (a change, or back from a value picker): the rows updated in place, so the list keeps its
             # scroll and the row stays where it was
             self.optionsList.replaceItems(self.optionItems())
             self.fitFrame(len(self.options))
-            self.selectOption()
+            if focus:
+                self.selectOption()
         self.fitDescription()
 
     def _focusedRowY(self, pos):
-        top_pad = util.vscalei(self.HEADER_HEIGHT if getattr(self, 'heading', None) else self.PAD_Y)
-        list_top = util.vscalei(self.FRAME_TOP) + top_pad
+        list_top = getattr(self, '_listTop', None)
+        if list_top is None:
+            top_pad = util.vscalei(self.HEADER_HEIGHT if getattr(self, 'heading', None) else self.PAD_Y)
+            list_top = util.vscalei(self.FRAME_TOP) + top_pad
         row_offset = max(0, pos)
         if len(self.options) > self.MAX_ROWS:
             if pos <= 0:
@@ -1883,9 +1910,15 @@ class SettingsPickerDialog(dialog.SelectDialog):
             row_offset = min(row_offset, max(0, len(self.options) - 1))
         return list_top + row_offset * self.ROW_HEIGHT
 
+    def _companionX(self):
+        rect = getattr(self, '_frameRect', None)
+        if rect:
+            return rect[0] + rect[2] + 20
+        return self.DESC_X
+
     def _positionCompanion(self, control_id, attr, pos, card_height):
         target_y = self._focusedRowY(pos)
-        clamped = kodigui.clampMenuRect(self.DESC_X, target_y, self.DESC_WIDTH, util.vscalei(card_height))
+        clamped = kodigui.clampMenuRect(self._companionX(), target_y, self.DESC_WIDTH, util.vscalei(card_height))
         if clamped == getattr(self, attr, None):
             return
         setattr(self, attr, clamped)
@@ -1960,16 +1993,21 @@ class SettingsPickers(object):
                                         cls=SettingsPickerDialog, **kwargs)
 
     def show(self):
-        hidden = providers.active().hiddenSections
-        sectionIDs = [sectionID for sectionID in self.settings.SECTION_IDS if sectionID not in hidden]
-        sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
+        SettingsPickerDialog._goHomeState[0] = False
+        try:
+            hidden = providers.active().hiddenSections
+            sectionIDs = [sectionID for sectionID in self.settings.SECTION_IDS if sectionID not in hidden]
+            sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
 
-        def onSection(sectionID):
-            if self.showSection(sectionID):
-                return None  # Close the section picker before Home recompiles its XML.
-            return sections, sectionIDs.index(sectionID)
+            def onSection(sectionID):
+                if self.showSection(sectionID) or SettingsPickerDialog._goHomeState[0]:
+                    return None  # Close the section picker before Home recompiles its XML or returns Home.
+                return sections, sectionIDs.index(sectionID)
 
-        self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
+            self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
+            return 'HOME' if SettingsPickerDialog._goHomeState[0] else None
+        finally:
+            SettingsPickerDialog._goHomeState[0] = False
 
     def showSection(self, sectionID):
         label, settings = self.settings[sectionID]
@@ -1985,6 +2023,8 @@ class SettingsPickers(object):
         def onSetting(setting):
             previous_theme = setting.get() if setting.ID == 'theme' else None
             self.editSetting(setting)
+            if SettingsPickerDialog._goHomeState[0]:
+                return None
             if setting.ID == 'theme' and setting.get() != previous_theme:
                 return None
             return refreshed(setting)
@@ -2099,7 +2139,9 @@ class SettingsPickers(object):
             return
         if hasattr(setting, "value_setter"):
             result = setting.value_setter()
-            if result is not None:
+            if result == -1:
+                setting.set(None)
+            elif result is not None:
                 setting.set(result.code)
             return
         result = xbmcgui.Dialog().input(T(32417, 'Enter Port Number'), str(setting.get()), xbmcgui.INPUT_STRING)
@@ -2114,7 +2156,6 @@ class SettingsPickers(object):
 def openWindow():
     if kodigui.themeShipsTemplates():
         # the Modern (2027) theme's settings pickers, beside the sidebar
-        SettingsPickers().show()
-        return
+        return SettingsPickers().show()
     w = SettingsWindow.open()
     del w

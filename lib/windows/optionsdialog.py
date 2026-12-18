@@ -4,6 +4,7 @@ from threading import Timer
 
 import math
 
+from lib import menu_colors
 from lib import skin_fonts
 from lib import util
 from . import kodigui
@@ -29,6 +30,7 @@ class OptionsDialog(kodigui.BaseDialog):
     FRAME_SHADOW_ID = 202
     # the answers' grouplist (100) sits in this plain group: Kodi's Python can't fetch a grouplist
     BUTTONS_GROUP_ID = 203
+    FRAME_BORDER_ID = 204
     MESSAGE_ID = 300
     FRAME_WIDTH = 640
     HEADING = 66
@@ -68,7 +70,8 @@ class OptionsDialog(kodigui.BaseDialog):
             self.setProperty('button.0', self.button0)
 
         if kodigui.themeShipsTemplates():
-            # the Modern (2027) theme's box, sized and placed before it's shown (initialized)
+            # the Modern (2027) theme's box, tinted, sized and placed before it's shown (initialized)
+            menu_colors.apply_palette(self, neutral=False)
             self.fitFrame()
         self.setBoolProperty('initialized', True)
 
@@ -99,6 +102,7 @@ class OptionsDialog(kodigui.BaseDialog):
             self.getControl(self.MESSAGE_ID).setHeight(util.vscalei(message + self.DESCENDER_ROOM) if message else 0)
             self.getControl(self.BUTTONS_GROUP_ID).setPosition(20, util.vscalei(self.HEADING + message + gap))
             self.getControl(self.FRAME_BACKDROP_ID).setHeight(util.vscalei(height))
+            self.getControl(self.FRAME_BORDER_ID).setHeight(util.vscalei(height))
             self.getControl(self.FRAME_SHADOW_ID).setHeight(util.vscalei(height + 80))
             self.getControl(self.FRAME_GROUP_ID).setPosition((self.width - self.FRAME_WIDTH) // 2,
                                                              util.vscalei((self.height - height) // 2))

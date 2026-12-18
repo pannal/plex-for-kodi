@@ -42,26 +42,10 @@
                 <texture>script.plex/masks/ar16x9-mask.png</texture>
                 <colordiffuse>FF191B1E</colordiffuse>
             </control>
-            <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-            <control type="image">
+            <!-- Non-photo card art: placeholder, poster fallback when fanart 404s, then primary thumb. -->
+            <control type="group">
                 <visible>String.IsEmpty(ListItem.Property(is.photo))</visible>
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>512</width>
-                <height>{{ vscale(288) }}</height>
-                <texture>script.plex/masks/ar16x9-mask.png</texture>
-                <colordiffuse>0AFFFFFF</colordiffuse>
-            </control>
-            <control type="image">
-                <!-- fallback=: shown while ListItem.Thumb is empty (no URL yet) or failed - not while
-                     it loads; the placeholder card above covers that (hub_itemlayout_poster.xml.tpl). -->
-                <visible>String.IsEmpty(ListItem.Property(is.photo))</visible>
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>512</width>
-                <height>{{ vscale(288) }}</height>
-                <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                <aspectratio scalediffuse="false">scale</aspectratio>
+                {% include "includes/ar16x9_card_art.xml.tpl" %}
             </control>
             <control type="image">
                 <!-- Real photos vary wildly in aspect ratio - crop-to-fill (like posters/art) would

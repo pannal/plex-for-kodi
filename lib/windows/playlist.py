@@ -432,8 +432,16 @@ class PlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                    and self.spoilerCovered(episode, on_known=lambda ep, mli=mli: self._episodeSpoilerKnown(mli, ep)))
         if covered and self.noTitles:
             mli.setLabel(T(33008, '[Spoilers removed]'))
-        opts = covered and self.noImages and {'blur': util.addonSettings.episodeNoSpoilerBlur} or {}
-        mli.setThumbnailImage(episode.thumb.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM, **opts))
+        blur = util.addonSettings.episodeNoSpoilerBlur if (covered and self.noImages) else 0
+
+        def _apply_blurred(path, mli=mli, episode=episode):
+            if self.spoilerScreenOpen() and mli.dataSource is episode and self.noImages and self.spoilerCovered(episode):
+                mli.setThumbnailImage(path)
+
+        mli.setThumbnailImage(
+            self.episodeThumbURL(episode, *self.LI_AR16X9_THUMB_DIM, blur=blur,
+                                 on_blurred=_apply_blurred if blur else None)
+        )
         mli.setProperty('track.duration', util.durationToShortText(episode.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('watched', episode.isPlayed and '1' or '')

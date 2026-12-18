@@ -194,14 +194,7 @@
                 <posy>0</posy>
                 <!-- Both pills gated on Control.HasFocus(101) - Kodi renders the focusedlayout for
                      the selected item whether or not the list has focus (see the tracks list). -->
-                <control type="image">
-                    <visible>Control.HasFocus(101)</visible>
-                    <posx>0</posx>
-                    <posy>{{ vscale(4) }}</posy>
-                    <width>460</width>
-                    <height>{{ vscale(92) }}</height>
-                    <texture border="10" colordiffuse="33FFFFFF">script.plex/white-square-rounded.png</texture>
-                </control>
+                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(101)" & x=0 & y=vscale(4) & width=460 & height=vscale(92) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
                 <control type="image">
                     <visible>!Control.HasFocus(101)</visible>
                     <posx>0</posx>
@@ -215,15 +208,10 @@
         </focusedlayout>
     </control>
 
-    <control type="scrollbar" id="152">
-        <left>480</left>
-        <top>129</top>
-        <width>40</width>
-        <height>892</height>
-        <onleft>101</onleft>
-        <visible>true</visible>
-        {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=8 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
+    <control type="group">
+        <posx>0</posx>
+        <posy>129</posy>
+        {% include "includes/menu_scrollbar.xml.tpl" with bar_id=152 & visible="true" & x=480 & area=40 & inset=4 & height=892 & list_id=101 %}
     </control>
 </control>
-{% include "includes/dialog_gap_dim.xml.tpl" %}
 {% endblock controls %}

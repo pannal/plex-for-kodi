@@ -406,7 +406,7 @@ class Modern2027DropdownBehaviorTest(DropdownTestCase):
             self._modern_menu()
         for key in menu_colors.KEYS:
             self.assertTrue(self.dlg.getProperty(key), key)
-        self.assertTrue(self.dlg.getProperty('menu.surface').startswith('E6'))
+        self.assertTrue(self.dlg.getProperty('menu.surface').startswith('F5'))
         self.assertNotEqual(self.dlg.getProperty('menu.surface'), menu_colors.NEUTRAL_PALETTE['menu.surface'])
 
     def test_clamps_position_and_resizes_panel_and_border(self):
@@ -465,3 +465,132 @@ class Modern2027DropdownBehaviorTest(DropdownTestCase):
         rows = shown.call_args[0][1]
         self.assertEqual(rows[0][3], {'more': '1'})
         self.assertEqual(rows[1][3], {'divider': '1'})
+
+    def test_dropdown_on_first_init_positions_before_initialized_show_and_focus(self):
+        events = []
+        dlg = dropdown.DropdownDialog(
+            'script-plex-dropdown.xml', '', 'Main', '1080i', options=SORTS, pos=(105, 198)
+        )
+        native = OptionsList(dlg.OPTIONS_LIST_ID)
+        frame = {cid: mock.Mock() for cid in (100, 110, 111, 112)}
+        frame[100].setPosition.side_effect = lambda x, y: events.append(('position', x, y))
+        dlg.getControl = lambda cid: native if cid == dlg.OPTIONS_LIST_ID else frame[cid]
+
+        orig_set_prop = dlg.setProperty
+
+        def record_prop(key, value):
+            orig_set_prop(key, value)
+            if key in ('initialized', 'show'):
+                events.append((key, value))
+
+        dlg.setProperty = record_prop
+        dlg.setFocusId = lambda cid: events.append(('focus', cid))
+
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            dlg.onFirstInit()
+
+        names = [e[0] for e in events]
+        self.assertIn('position', names)
+        self.assertIn('initialized', names)
+        self.assertIn('show', names)
+        self.assertIn('focus', names)
+        self.assertLess(names.index('position'), names.index('initialized'))
+        self.assertLess(names.index('position'), names.index('show'))
+        self.assertLess(names.index('initialized'), names.index('focus'))
+        self.assertLess(names.index('show'), names.index('focus'))
+        self.assertEqual(dlg.getProperty('initialized'), '1')
+        self.assertEqual(dlg.getProperty('show'), '1')
+
+    def test_card_list_on_first_init_sizes_and_positions_before_initialized_show_and_focus(self):
+        events = []
+        dlg = dropdown.CardListDialog(
+            'script-plex-card_list.xml', '', 'Main', '1080i',
+            options=SORTS, pos=(337, 169), header='Libraries',
+        )
+        native = OptionsList(dlg.OPTIONS_LIST_ID)
+        frame = {cid: mock.Mock() for cid in (100, 110, 111, 112)}
+        frame[110].setHeight.side_effect = lambda h: events.append(('size110', h))
+        frame[111].setHeight.side_effect = lambda h: events.append(('size111', h))
+        frame[112].setHeight.side_effect = lambda h: events.append(('size112', h))
+        frame[100].setPosition.side_effect = lambda x, y: events.append(('position', x, y))
+        dlg.getControl = lambda cid: native if cid == dlg.OPTIONS_LIST_ID else frame[cid]
+
+        orig_set_prop = dlg.setProperty
+
+        def record_prop(key, value):
+            orig_set_prop(key, value)
+            if key in ('initialized', 'show'):
+                events.append((key, value))
+
+        dlg.setProperty = record_prop
+        dlg.setFocusId = lambda cid: events.append(('focus', cid))
+
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            dlg.onFirstInit()
+
+        expected_h = util.vscalei(dropdown.CardListDialog.FRAME_HEIGHT)
+        frame[111].setHeight.assert_called_once_with(expected_h)
+        frame[112].setHeight.assert_called_once_with(expected_h)
+        frame[110].setHeight.assert_called_once_with(expected_h + util.vscalei(80))
+
+        names = [e[0] for e in events]
+        init_idx = names.index('initialized')
+        show_idx = names.index('show')
+        focus_idx = names.index('focus')
+        for pre in ('size110', 'size111', 'size112', 'position'):
+            self.assertIn(pre, names)
+            self.assertLess(names.index(pre), init_idx)
+            self.assertLess(names.index(pre), show_idx)
+        self.assertLess(init_idx, focus_idx)
+        self.assertLess(show_idx, focus_idx)
+        self.assertEqual(dlg.getProperty('initialized'), '1')
+        self.assertEqual(dlg.getProperty('show'), '1')
+
+    def test_dropdown_select_item_waits_only_after_initialized_show_and_focus(self):
+        # Selecting a non-first row with select_item polls getSelectedPos(); it must run after
+        # group 100 is initialized, shown, and focused so hidden/unfocused lists cannot deadlock.
+        events = []
+        dlg = dropdown.DropdownDialog(
+            'script-plex-dropdown.xml', '', 'Main', '1080i',
+            options=SORTS, pos=(105, 198), select_item=SORTS[1],
+        )
+        native = OptionsList(dlg.OPTIONS_LIST_ID)
+        orig_select = native.selectItem
+        focused = {'list': False}
+
+        def gated_select(pos):
+            self.assertEqual(dlg.getProperty('initialized'), '1')
+            self.assertEqual(dlg.getProperty('show'), '1')
+            self.assertTrue(focused['list'])
+            events.append(('select', pos))
+            orig_select(pos)
+
+        native.selectItem = gated_select
+        frame = {cid: mock.Mock() for cid in (100, 110, 111, 112)}
+        frame[100].setPosition.side_effect = lambda x, y: events.append(('position', x, y))
+        dlg.getControl = lambda cid: native if cid == dlg.OPTIONS_LIST_ID else frame[cid]
+
+        orig_set_prop = dlg.setProperty
+
+        def record_prop(key, value):
+            orig_set_prop(key, value)
+            if key in ('initialized', 'show'):
+                events.append((key, value))
+
+        def record_focus(cid):
+            if cid == dlg.OPTIONS_LIST_ID:
+                focused['list'] = True
+            events.append(('focus', cid))
+
+        dlg.setProperty = record_prop
+        dlg.setFocusId = record_focus
+
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            dlg.onFirstInit()
+
+        names = [e[0] for e in events]
+        self.assertLess(names.index('position'), names.index('initialized'))
+        self.assertLess(names.index('initialized'), names.index('focus'))
+        self.assertLess(names.index('show'), names.index('focus'))
+        self.assertLess(names.index('focus'), names.index('select'))
+        self.assertEqual(dlg.lastSelectedItem, 1)

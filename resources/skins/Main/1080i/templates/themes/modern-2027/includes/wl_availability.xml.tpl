@@ -12,18 +12,51 @@
         <itemgap>15</itemgap>
         <orientation>horizontal</orientation>
         <usecontrolcoords>true</usecontrolcoords>
-        <control type="button">
-            <width>auto</width>
+        <control type="grouplist">
+            <width>400</width>
             <height>{{ vscale(34) }}</height>
-            <font>font12</font>
-            <align>center</align>
-            <aligny>center</aligny>
-            <focusedcolor>FFFFFFFF</focusedcolor>
-            <textcolor>FFFFFFFF</textcolor>
-            <textoffsetx>15</textoffsetx>
-            <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded-top-padded.png</texturefocus>
-            <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded-top-padded.png</texturenofocus>
-            <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 34005][/UPPERCASE]</label>
+            <itemgap>0</itemgap>
+            <orientation>horizontal</orientation>
+            <control type="group">
+                <width>30</width>
+                <height>{{ vscale(34) }}</height>
+                <control type="button">
+                    <enable>false</enable>
+                    <width min="48" max="360">auto</width>
+                    <height>{{ vscale(34) }}</height>
+                    <font>font12</font>
+                    <align>center</align>
+                    <aligny>center</aligny>
+                    <disabledcolor>00000000</disabledcolor>
+                    <shadowcolor>00000000</shadowcolor>
+                    <textoffsetx>15</textoffsetx>
+                    <texturefocus>-</texturefocus>
+                    <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
+                    <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 34005][/UPPERCASE]</label>
+                </control>
+                <control type="button">
+                    <enable>false</enable>
+                    <width min="48" max="360">auto</width>
+                    <height>{{ vscale(34) }}</height>
+                    <font>font12</font>
+                    <align>center</align>
+                    <aligny>center</aligny>
+                    <disabledcolor>FFFFFFFF</disabledcolor>
+                    <shadowcolor>00000000</shadowcolor>
+                    <textoffsetx>15</textoffsetx>
+                    <texturefocus>-</texturefocus>
+                    <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
+                    <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 34005][/UPPERCASE]</label>
+                </control>
+            </control>
+            <control type="label">
+                <width min="18" max="330">auto</width>
+                <height>{{ vscale(34) }}</height>
+                <font>font12</font>
+                <textcolor>00000000</textcolor>
+                <shadowcolor>00000000</shadowcolor>
+                <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 34005][/UPPERCASE]</label>
+            </control>
         </control>
         <control type="label">
             <width>1160</width>

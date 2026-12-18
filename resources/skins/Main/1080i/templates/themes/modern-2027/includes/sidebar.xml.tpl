@@ -17,6 +17,7 @@
     <!-- User button at top (overlays avatar area) -->
     <!-- The user and server buttons: 9002/9003 (windowutils.SIDEBAR_*), clear of the 201/202 most screens use for
          Home and Search; Home passes its own 202/201 (sidebar_user_id/sidebar_server_id). -->
+    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_user_id|default(9002) & y=vscale(42) & height=vscale(64) & bar_y=vscale(54) & bar_h=vscale(40) & fill="$INFO[Window.Property(menu.trigger)]" & border="$INFO[Window.Property(menu.trigger_border)]" %}
     <control type="button" id="{{ sidebar_user_id|default(9002) }}">
         <posx>8</posx>
         <!-- posy=42, not 30: measured against official Plex, the avatar's center sits at y=74, not the
@@ -32,7 +33,7 @@
         <onup>{{ sidebar_server_id|default(9003) }}</onup>
         {% if sidebar_search_id %}<ondown>{{ sidebar_search_id }}</ondown>{% else %}<ondown>{{ sidebar_list_id|default(9001) }}</ondown>{% endif %}
         {% include "includes/sidebar_right.xml.tpl" %}
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus>-</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>
     </control>
@@ -104,10 +105,11 @@
          from the sidebar or over one that did: the pickers, the sidebar's menu, Settings and Kodi's number pad
          and yes/no box it opens, the card list, the confirm box, the user menu, the file browser. Not Map key to
          home's key capture (settings.SchnorchelDialog): it's DialogNotification.xml, the toasts' window too. -->
-    {% with sidebar_open = "[ControlGroup(9000).HasFocus(0) | [!String.IsEmpty(Window(10000).Property(script.plex.sidebar_focus)) + [Window.IsVisible(script-plex-settings_select_dialog.xml) | Window.IsVisible(script-plex-card_list.xml) | Window.IsVisible(script-plex-options_dialog.xml) | Window.IsVisible(script-plex-user_menu.xml) | Window.IsVisible(script-plex-sidebar_menu.xml) | Window.IsVisible(script-plex-settings_picker.xml) | Window.IsVisible(filebrowser) | Window.IsVisible(numericinput) | Window.IsVisible(yesnodialog)]]]" %}
+    {% with sidebar_open = "[ControlGroup(9000).HasFocus(0) | [!String.IsEmpty(Window(10000).Property(script.plex.sidebar_focus)) + [Window.IsVisible(script-plex-card_list.xml) | Window.IsVisible(script-plex-options_dialog.xml) | Window.IsVisible(script-plex-user_menu.xml) | Window.IsVisible(script-plex-sidebar_menu.xml) | Window.IsVisible(script-plex-settings_picker.xml) | Window.IsVisible(filebrowser) | Window.IsVisible(numericinput) | Window.IsVisible(yesnodialog)]]]" %}
     {% if sidebar_search_id %}
     <!-- Search as a button of its own above the list (Home's 203), drawn like the list's rows: Home's section list
          holds its sections alone. -->
+    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_search_id & y=vscale(132) & height=vscale(60) & bar_y=vscale(144) & bar_h=vscale(36) & fill="$INFO[Window.Property(menu.trigger)]" & border="$INFO[Window.Property(menu.trigger_border)]" %}
     <control type="button" id="{{ sidebar_search_id }}">
         <posx>8</posx>
         <posy>{{ vscale(132) }}</posy>
@@ -119,7 +121,7 @@
         <onup>{{ sidebar_user_id|default(9002) }}</onup>
         <ondown>{{ sidebar_list_id|default(9001) }}</ondown>
         {% include "includes/sidebar_right.xml.tpl" %}
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus>-</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>
     </control>
@@ -341,16 +343,8 @@
                 <posy>0</posy>
                 <width>300</width>
                 <height>{{ vscale(88) }}</height>
-                <!-- Focus highlight background (only when list itself has focus) -->
-                <control type="image">
-                    <visible>{% include "includes/sidebar_list_focused.xml.tpl" %}</visible>
-                    <posx>8</posx>
-                    <posy>{{ vscale(14) }}</posy>
-                    <width>284</width>
-                    <height>{{ vscale(60) }}</height>
-                    <texture border="10">script.plex/white-square-rounded.png</texture>
-                    <colordiffuse>33FFFFFF</colordiffuse>
-                </control>
+                <!-- Focus highlight pill + hairline border + right accent bar (only when list itself has focus) -->
+                {% include "includes/sidebar_focus_pill.xml.tpl" with control_id="" & y=vscale(14) & height=vscale(60) & bar_y=vscale(26) & bar_h=vscale(36) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
                 <!-- Active indicator bar (left edge) -->
                 <control type="image">
                     <visible>!String.IsEmpty(ListItem.Property(is.active))</visible>
@@ -537,6 +531,7 @@
 
     <!-- Server button at bottom of sidebar -->
     {% endwith %}
+    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_server_id|default(9003) & y=vscale(1009) & height=vscale(50) & bar_y=vscale(1019) & bar_h=vscale(30) & fill="$INFO[Window.Property(menu.trigger)]" & border="$INFO[Window.Property(menu.trigger_border)]" %}
     <control type="button" id="{{ sidebar_server_id|default(9003) }}">
         <posx>8</posx>
         <!-- posy=1009, not 990: measured against official Plex, the bottom gear icon's center sits at
@@ -554,7 +549,7 @@
         <onup>{{ sidebar_list_id|default(9001) }}</onup>
         {% include "includes/sidebar_right.xml.tpl" %}
         <ondown>{{ sidebar_user_id|default(9002) }}</ondown>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus>-</texturefocus>
         <texturenofocus>-</texturenofocus>
         <label> </label>
     </control>
@@ -573,26 +568,6 @@
             <width>30</width>
             <height>{{ vscale(30) }}</height>
             <texture>$INFO[Window.Property(server.icon)]</texture>
-        </control>
-        <!-- secure -->
-        <control type="image">
-            <visible>!String.IsEmpty(Window.Property(server.iconmod))</visible>
-            <posx>4</posx>
-            <posy>{{ vscale(16) }}</posy>
-            <width>14</width>
-            <height>{{ vscale(12) }}</height>
-            <texture>$INFO[Window.Property(server.iconmod2)]</texture>
-            <colordiffuse>FFEEEEEE</colordiffuse>
-        </control>
-        <!-- local -->
-        <control type="image">
-            <visible>String.IsEmpty(Window.Property(server.iconmod))</visible>
-            <posx>4</posx>
-            <posy>{{ vscale(30) }}</posy>
-            <width>14</width>
-            <height>{{ vscale(12) }}</height>
-            <texture>$INFO[Window.Property(server.iconmod2)]</texture>
-            <colordiffuse>FFEEEEEE</colordiffuse>
         </control>
         <!-- Server name (expanded only) -->
         <control type="label">

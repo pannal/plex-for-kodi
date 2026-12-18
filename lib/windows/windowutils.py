@@ -145,6 +145,7 @@ class SidebarMixin(object):
         """In onFirstInit(): fill the sidebar if the template has one. False when it hasn't."""
         if not hasControl(self, SIDEBAR_LIST_ID):
             return False
+        setSidebarFocus('')
         self.sidebarList = kodigui.ManagedControlList(self, SIDEBAR_LIST_ID, 12)
         self.buildSidebar()
         if HOME:
@@ -209,7 +210,38 @@ class SidebarMixin(object):
     def showSidebarUserMenu(self):
         """The user button: Home's user menu, the options of the server type on, over this screen. Back from it leaves
         the screen as it was; an option of USER_OPTIONS_IN_PLACE runs here, the rest on Home ('HOME:@user:<option>')."""
-        choice = HOME.pickUserOption()
+        from . import dialog
+
+        handled_in_cascade = []
+        if dialog.submenuStyle() == dialog.SUBMENU_CASCADE:
+            def on_cascade_choice(option):
+                if option not in ('settings', 'local_users'):
+                    return None
+                if option == 'settings':
+                    from . import settings
+                    go_home = settings.openWindow() == 'HOME'
+                    if HOME._applyTheme or go_home:
+                        handled_in_cascade.append('go_home')
+                        return None
+                else:
+                    from lib import localmode
+                    localmode.seedUsersFromServer(reselect=True)
+                if dialog.submenuStyle() != dialog.SUBMENU_CASCADE:
+                    handled_in_cascade.append('done')
+                    return None
+                rows = HOME._userMenuRows()
+                idx = next((i for i, r in enumerate(rows) if r[0] == option), 0)
+                return rows, idx
+
+            choice = HOME.pickUserOption(on_choice=on_cascade_choice)
+            if 'go_home' in handled_in_cascade:
+                self.goHomeRoot()
+                return
+            if 'done' in handled_in_cascade:
+                return
+        else:
+            choice = HOME.pickUserOption()
+
         if not choice:
             return
         if choice not in USER_OPTIONS_IN_PLACE:
@@ -217,8 +249,8 @@ class SidebarMixin(object):
             return
         if choice == 'settings':
             from . import settings
-            settings.openWindow()
-            if HOME._applyTheme:
+            go_home = settings.openWindow() == 'HOME'
+            if HOME._applyTheme or go_home:
                 # a new theme: Home draws the screens again in it (HomeWindow.onReInit())
                 self.goHomeRoot()
         elif choice == 'refresh_users':
@@ -265,8 +297,11 @@ class SidebarMixin(object):
         if controlID == SIDEBAR_LIST_ID:
             if self.sidebarList is not None and self._sidebarRevision != getattr(HOME, 'sidebarRevision', 0):
                 self.buildSidebar()
-            if self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID and self.sidebarList:
-                self.sidebarList.selectItem(self.sidebarList.size() - 1)
+            if self.sidebarList:
+                if self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID:
+                    self.sidebarList.selectItem(self.sidebarList.size() - 1)
+                elif self._previousSidebarFocus == SIDEBAR_USER_BUTTON_ID:
+                    self.sidebarList.selectItem(0)
             setSidebarFocus('list')
         elif controlID in (SIDEBAR_GROUP_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
             setSidebarFocus('other')

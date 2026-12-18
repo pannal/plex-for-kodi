@@ -144,6 +144,25 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
         screen.getFocusId = lambda: 302
         self.assertFalse(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
 
+    def test_down_from_user_selects_the_first_row_while_left_from_content_keeps_selection(self):
+        screen = Screen(section_key='1')
+        screen.setupSidebar()
+        select = screen.sidebarList.control.selectItem
+        select.reset_mock()
+
+        # Wrapping down past Server -> User -> sidebar list lands on the top item (0, Search)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_SERVER_BUTTON_ID)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_USER_BUTTON_ID)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
+        select.assert_called_once_with(0)
+
+        # Entering the sidebar from screen content keeps the list's current selection
+        select.reset_mock()
+        screen.trackSidebarFocus(302)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
+        select.assert_not_called()
+        windowutils.setSidebarFocus('')
+
     def test_an_items_library_key(self):
         self.assertEqual(windowutils.librarySectionKey(SimpleNamespace(librarySectionID=7)), '7')
         for item in (None, SimpleNamespace(), SimpleNamespace(librarySectionID='')):
@@ -157,6 +176,44 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
         self.assertEqual(util.getGlobalProperty('sidebar_focus'), 'other')
         screen.trackSidebarFocus(302)
         self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+    def test_setup_sidebar_and_anchored_dialogs_clear_stale_sidebar_focus(self):
+        from lib.windows import dialog, playersettings
+
+        windowutils.setSidebarFocus('list')
+        screen = Screen()
+        screen.setupSidebar()
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+        windowutils.setSidebarFocus('list')
+        dialog.SelectDialog(
+            'script-plex-settings_select_dialog.xml', '', 'Main', '1080i',
+            heading='Choose action', options=[('a', 'A')], non_playback=True,
+            anchor=(315, 660, 'top-left'),
+        )
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+        windowutils.setSidebarFocus('list')
+        video = SimpleNamespace(mediaChoice=True)
+        playersettings.VideoSettingsDialog(
+            'script-plex-video_settings_dialog.xml', '', 'Main', '1080i',
+            video=video, non_playback=True, anchor=(175, 660, 'top-left'),
+        )
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+    def test_sidebar_does_not_open_for_anchored_select_dialogs(self):
+        target = self.mktemp()
+        engine = make_engine(target)
+        engine.apply('modern-2027', lambda *args: None)
+        for name in ('script-plex-home.xml', 'script-plex-pre_play.xml', 'script-plex-episodes.xml'):
+            with open(os.path.join(target, name), 'r', encoding='utf-8') as fp:
+                xml_text = fp.read()
+            sidebar_xml = ET.tostring(
+                ET.fromstring(xml_text).find(".//control[@id='9000']"), encoding='unicode'
+            )
+            self.assertNotIn('script-plex-settings_select_dialog.xml', sidebar_xml, name)
+            self.assertIn('script-plex-sidebar_menu.xml', sidebar_xml, name)
+            self.assertIn('script-plex-user_menu.xml', sidebar_xml, name)
 
 
 class HomeSidebarTest(KodiTestCase):
@@ -200,6 +257,22 @@ class HomeSidebarTest(KodiTestCase):
                 self.assertEqual([(c.get('type'), c.findtext('focusposition')) for c in lists], [('list', None)])
                 # Search's row at the same height everywhere: Home's Search is a button above its list
                 self.assertEqual(lists[0].findtext('posy'), '206' if name == 'script-plex-home.xml' else '118')
+
+    def test_sidebar_omits_legacy_server_iconmod_badges(self):
+        # BUG-16: Home and all subscreens show the same clean server icon without 14x12 LAN/secure badges.
+        target = self.mktemp()
+        engine = make_engine(target)
+        engine.apply('modern-2027', lambda *args: None)
+        checked = 0
+        for name in ('script-plex-home.xml', 'script-plex-pre_play.xml', 'script-plex-posters.xml'):
+            with open(os.path.join(target, name), 'r', encoding='utf-8') as fp:
+                xml_text = fp.read()
+            self.assertNotIn('server.iconmod', xml_text, name)
+            self.assertNotIn('server.iconmod2', xml_text, name)
+            self.assertIn('menu.trigger', xml_text, name)
+            self.assertIn('menu.accent_focus', xml_text, name)
+            checked += 1
+        self.assertEqual(checked, 3)
 
     def test_short_home_sidebar_has_only_selectable_sections(self):
         win = home.HomeWindow.__new__(home.HomeWindow)

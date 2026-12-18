@@ -238,6 +238,86 @@ class OsdTest(KeyTestCase):
 
         self.assertEqual((self.dialog.selectedOffset, self.seeks()), (None, []))
 
+    def test_dpad_left_right_on_open_osd_seeks_instead_of_moving_focus_to_buttons(self):
+        """Simulate Kodi evaluating XML nav before Python onAction: with button.seek empty on open,
+        Left/Right must stay on MAIN_BUTTON_ID (100) and invoke timeline seeking, while Up reaches
+        all 6 inline buttons and Down opens the drawers."""
+        from .test_modern2027_osd import InlineOsdLayoutAndFocusTest
+
+        root = InlineOsdLayoutAndFocusTest.compile_modern2027('script-plex-seek_dialog.xml.tpl')
+
+        def xml_target(cid, tag):
+            ctrl = root.find(".//control[@id='{}']".format(cid))
+            for el in ctrl.findall(tag):
+                cond = el.get('condition')
+                if not cond:
+                    return el.text
+                if cond == '!String.IsEmpty(Window.Property(button.seek))' and self.dialog.getProperty('button.seek'):
+                    return el.text
+            return None
+
+        def kodi_dpad(action_id):
+            tag = {LEFT: 'onleft', RIGHT: 'onright', UP: 'onup', DOWN: 'ondown'}[action_id]
+            target = xml_target(str(self.focus), tag)
+            if target and target != 'noop':
+                self.focus = int(target)
+                self.dialog.onFocus(self.focus)
+            self.press(action_id)
+
+        self.dialog._rowSyncTimer = mock.Mock()
+        self.dialog.onFocus(self.dialog.MAIN_BUTTON_ID)
+        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+        self.assertEqual(self.dialog.getProperty('button.seek'), '')
+
+        # First Right press with button.seek empty MUST stay on 100 and seek forward +10s
+        kodi_dpad(RIGHT)
+        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+        self.assertEqual(self.dialog.selectedOffset, 110_000)
+        self.assertEqual(self.dialog.getProperty('button.seek'), '1')
+
+        # Reset and verify Left press with button.seek empty seeks back -10s
+        self.dialog.resetSeeking()
+        kodi_dpad(LEFT)
+        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+        self.assertEqual(self.dialog.selectedOffset, 90_000)
+
+        # Up leaves timeline for Settings (403), abandons seek, does NOT close OSD
+        kodi_dpad(UP)
+        self.assertEqual(self.focus, self.dialog.SETTINGS_BUTTON_ID)
+        self.assertTrue(self.osd_shown())
+        self.assertFalse(self.dialog._seeking)
+        self.assertEqual(self.dialog.getProperty('button.seek'), '')
+        self.assertIsNone(self.dialog.selectedOffset)
+
+        # Left traverses every inline button and wraps round-robin back to Settings (403);
+        # Right from Settings (403) wraps round-robin to Previous (404).
+        visited = [self.focus]
+        for _ in range(6):
+            kodi_dpad(LEFT)
+            visited.append(self.focus)
+        self.assertEqual(
+            visited,
+            [
+                self.dialog.SETTINGS_BUTTON_ID,
+                self.dialog.SUBTITLE_BUTTON_ID,
+                self.dialog.VS10_BUTTON_ID,
+                self.dialog.NEXT_BUTTON_ID,
+                self.dialog.PLAY_PAUSE_BUTTON_ID,
+                self.dialog.PREV_BUTTON_ID,
+                self.dialog.SETTINGS_BUTTON_ID,
+            ],
+        )
+        kodi_dpad(RIGHT)
+        self.assertEqual(self.focus, self.dialog.PREV_BUTTON_ID)
+
+        # Down returns to timeline (100), Down again opens Chapters (501), Down again opens Play queue (511)
+        kodi_dpad(DOWN)
+        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+        kodi_dpad(DOWN)
+        self.assertEqual(self.focus, self.dialog.BIG_SEEK_LIST_ID)
+        kodi_dpad(DOWN)
+        self.assertEqual(self.focus, self.dialog.QUEUE_LIST_ID)
+
 
 class OtherKeysTest(KeyTestCase):
     def test_play_pause_is_noted_for_the_resume(self):

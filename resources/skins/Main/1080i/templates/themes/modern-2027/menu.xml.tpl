@@ -21,7 +21,10 @@
 </control>
 <control type="group" id="100">
     <defaultcontrol>250</defaultcontrol>
-    <visible>!String.IsEmpty(Window.Property(show))</visible>
+    <visible>!String.IsEmpty(Window.Property(show)) + !String.IsEmpty(Window.Property(initialized))</visible>
+    {% if core.panel_crossfade %}
+    <animation effect="fade" start="0" end="100" time="90">Visible</animation>
+    {% endif %}
     <posx>0</posx>
     <posy>0</posy>
 {% block menu %}{% endblock %}

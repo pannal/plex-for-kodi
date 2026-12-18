@@ -5217,3 +5217,55 @@ msgstr ""
 msgctxt "#35602"
 msgid "Only file with media info"
 msgstr ""
+
+msgctxt "#35610"
+msgid "Chosen by {}"
+msgstr ""
+
+msgctxt "#35611"
+msgid "File details"
+msgstr ""
+
+msgctxt "#35630"
+msgid "Use cover art on Continue Watching"
+msgstr ""
+
+msgctxt "#35631"
+msgid "Show vertical cover art (posters) instead of wide landscape thumbnails on Continue Watching rows."
+msgstr ""
+
+msgctxt "#35640"
+msgid "Connect to Silo"
+msgstr ""
+
+msgctxt "#35641"
+msgid "Server address"
+msgstr ""
+
+msgctxt "#35642"
+msgid "http://192.168.1.10:8090"
+msgstr ""
+
+msgctxt "#35643"
+msgid "Enter the address of your Silo server."
+msgstr ""
+
+msgctxt "#35644"
+msgid "Connect to your Silo server to get started."
+msgstr ""
+
+msgctxt "#35645"
+msgid "Submenu style"
+msgstr ""
+
+msgctxt "#35646"
+msgid "Replace"
+msgstr ""
+
+msgctxt "#35647"
+msgid "Cascade"
+msgstr ""
+
+msgctxt "#35648"
+msgid "How nested menus open. Replace hides the previous menu cleanly and shows the next one in its place. Cascade opens each submenu outward beside the previous menu."
+msgstr ""

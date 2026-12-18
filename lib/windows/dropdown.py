@@ -65,6 +65,7 @@ class DropdownDialog(kodigui.BaseDialog):
         self.moveModeCallback = kwargs.get('move_mode_callback')  # Callback for move operations
         self.moveUpperBound = None  # First position that can't be moved to (separator boundary)
         self._justEnteredMoveMode = False  # Flag to skip the SELECT that entered move mode
+        self._moveEnteredAt = 0.0
         self._adjustedX = None  # Actual x position used after viewport clamping (set in onFirstInit)
         self._adjustedY = None  # Actual y position used after overflow adjustment (set in onFirstInit)
         self._lastMoveTime = 0  # Timestamp of last UP/DOWN action for wrap debounce
@@ -94,13 +95,24 @@ class DropdownDialog(kodigui.BaseDialog):
         list_height = int(math.ceil(min(row * self.maxRows, optLen * row + separators * self.separatorHeight) - 0.001))
         self.setBoolProperty('scroll', optLen > self.maxRows)
         self.optionsList = kodigui.ManagedControlList(self, self.OPTIONS_LIST_ID, self.maxRows)
-        openSubList = self.showOptions()
+        self.showOptions(focus=False, select=False)
         height = list_height + util.vscalei(86)
         ol_height = list_height
         modern = kodigui.themeShipsTemplates()
+        fixed_frame_h = getattr(self, 'FRAME_HEIGHT', None)
 
         shadowControl = self.getControl(110)
-        if self.header:
+        if fixed_frame_h:
+            panel_h = util.vscalei(fixed_frame_h)
+            shadowControl.setHeight(panel_h + util.vscalei(80))
+            self.getControl(111).setHeight(panel_h)
+            if modern:
+                try:
+                    self.getControl(getattr(self, 'FRAME_BORDER_ID', 112)).setHeight(panel_h)
+                except (RuntimeError, KeyError):
+                    pass
+            self._fixedFrameFitted = True
+        elif self.header:
             shadowControl.setHeight(height + util.vscalei(86))
             panel_h = height + 6
             self.getControl(111).setHeight(panel_h)
@@ -132,7 +144,6 @@ class DropdownDialog(kodigui.BaseDialog):
 
         if modern:
             panel_w = 640 if self.header else 324
-            fixed_frame_h = getattr(self, 'FRAME_HEIGHT', None)
             panel_h = (
                 util.vscalei(fixed_frame_h)
                 if fixed_frame_h
@@ -159,8 +170,11 @@ class DropdownDialog(kodigui.BaseDialog):
         if self.header:
             shadowControl.setPosition(-60, util.vscalei(-106))
 
+        self.setProperty('initialized', '1')
         self.setProperty('show', '1')
         self.setProperty('close.direction', self.closeDirection)
+        self.setFocusId(self.OPTIONS_LIST_ID)
+        openSubList = self._selectInitialOption()
         if self.closeOnPlaybackEnded:
             from lib import player
             player.PLAYER.on('session.ended', self.playbackSessionEnded)
@@ -182,11 +196,13 @@ class DropdownDialog(kodigui.BaseDialog):
             if action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN):
                 self._handleMoveAction(action)
                 return
-            elif action == xbmcgui.ACTION_SELECT_ITEM:
-                # Skip the SELECT that triggered entering move mode (onClick and onAction both fire)
+            elif action in (xbmcgui.ACTION_SELECT_ITEM, xbmcgui.ACTION_MOUSE_LEFT_CLICK):
+                # Skip the trailing SELECT/click from the same press that entered move mode (only within 0.5s and
+                # before any Up/Down move). Never swallow a real confirm press.
                 if self._justEnteredMoveMode:
                     self._justEnteredMoveMode = False
-                    return
+                    if (time.monotonic() - getattr(self, '_moveEnteredAt', 0.0)) < 0.5:
+                        return
                 self._confirmMove()
                 return
             elif action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
@@ -288,6 +304,7 @@ class DropdownDialog(kodigui.BaseDialog):
         self.movingItem = mli
         self.initialMovingPos = pos
         self._justEnteredMoveMode = skip_first_select  # Skip SELECT only for direct clicks (not sub-menu)
+        self._moveEnteredAt = time.monotonic()
         mli.setProperty('moving', '1')
         self.setProperty('moving', '1')
         return True
@@ -296,6 +313,8 @@ class DropdownDialog(kodigui.BaseDialog):
         """Handle Up/Down arrow keys while in moving mode."""
         if not self.movingItem:
             return
+        # Once the user starts moving the row, the opening select press has already passed.
+        self._justEnteredMoveMode = False
 
         current_pos = self.optionsList.getManagedItemPosition(self.movingItem)
         if current_pos is None:
@@ -312,8 +331,10 @@ class DropdownDialog(kodigui.BaseDialog):
         if target_pos is None or target_pos == current_pos:
             return
 
-        # Move the item
+        # Move the item (keep self.options in sync with self.optionsList)
         self.optionsList.moveItem(self.movingItem, target_pos)
+        if self.options and 0 <= current_pos < len(self.options) and 0 <= target_pos < len(self.options):
+            self.options.insert(target_pos, self.options.pop(current_pos))
         self.optionsList.selectItem(target_pos)
 
         # Notify callback of move (for live position updates)
@@ -365,7 +386,10 @@ class DropdownDialog(kodigui.BaseDialog):
 
         # Restore original position
         if old_pos is not None:
+            cur_pos = self.optionsList.getManagedItemPosition(mli)
             self.optionsList.moveItem(mli, old_pos)
+            if self.options and cur_pos is not None and 0 <= cur_pos < len(self.options) and 0 <= old_pos < len(self.options):
+                self.options.insert(old_pos, self.options.pop(cur_pos))
             self.optionsList.selectItem(old_pos)
 
         # Clear moving state
@@ -414,6 +438,7 @@ class DropdownDialog(kodigui.BaseDialog):
         self.optionsList = None
 
         self.setProperty('show', '')
+        self.setProperty('initialized', '')
 
         super(DropdownDialog, self).doClose()
 
@@ -504,7 +529,7 @@ class DropdownDialog(kodigui.BaseDialog):
         if not self.closeOnlyWithBack:
             self.doClose()
 
-    def showOptions(self):
+    def showOptions(self, focus=True, select=True):
         items = []
         options = []
         sids = None
@@ -549,6 +574,7 @@ class DropdownDialog(kodigui.BaseDialog):
                         first_separator_seen = True
 
         self.options = options
+        self._pendingSelection = (sids, hadSub)
 
         if len(items) > 1:
             items[0].setProperty('first', '1')
@@ -559,8 +585,15 @@ class DropdownDialog(kodigui.BaseDialog):
         self.optionsList.reset()
         self.optionsList.addItems(items)
 
-        self.setFocusId(self.OPTIONS_LIST_ID)
+        if focus:
+            self.setFocusId(self.OPTIONS_LIST_ID)
 
+        if select:
+            return self._selectInitialOption()
+        return False
+
+    def _selectInitialOption(self):
+        sids, hadSub = getattr(self, '_pendingSelection', (None, False))
         if self.selectIndex is not None:
             self.optionsList.setSelectedItemByPos(self.selectIndex)
             self.lastSelectedItem = self.selectIndex
@@ -644,18 +677,19 @@ class CardListDialog(DropdownHeaderDialog):
     def onFirstInit(self):
         menu_colors.apply_palette(self, neutral=False)
         self._paletteApplied = True
+        self._fixedFrameFitted = False
         self.column = self.columns[0]
         self.setProperty('picker.column', self.column)
         DropdownHeaderDialog.onFirstInit(self)
-        # the frame its fixed height, whatever the rows (DropdownDialog sized it to them)
-        height = util.vscalei(self.FRAME_HEIGHT)
-        self.getControl(111).setHeight(height)
-        if kodigui.themeShipsTemplates():
-            try:
-                self.getControl(self.FRAME_BORDER_ID).setHeight(height)
-            except RuntimeError:
-                pass
-        self.getControl(110).setHeight(height + util.vscalei(80))
+        if not self._fixedFrameFitted:
+            panel_h = util.vscalei(self.FRAME_HEIGHT)
+            self.getControl(111).setHeight(panel_h)
+            if kodigui.themeShipsTemplates():
+                try:
+                    self.getControl(self.FRAME_BORDER_ID).setHeight(panel_h)
+                except (RuntimeError, KeyError):
+                    pass
+            self.getControl(110).setHeight(panel_h + util.vscalei(80))
 
     def onAction(self, action):
         if (self.movingItem is None and action in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT)
@@ -682,14 +716,14 @@ class CardListDialog(DropdownHeaderDialog):
         DropdownHeaderDialog.setChoice(self)
 
 
-def showResumeMenu(offset, modern, pos, dialog_props=None):
+def showResumeMenu(offset, modern, pos, dialog_props=None, anchor=None):
     options = [
         {'key': 'resume', 'display': util.T(32429, 'Resume from {0}').format(util.timeDisplay(offset).lstrip('0').lstrip(':'))},
         {'key': 'play', 'display': util.T(32317, 'Play from beginning')}
     ]
     heading = util.T(32314, 'In Progress')
     if modern:
-        return showDetailMenu(options, heading, selected_idx=0, dialog_props=dialog_props)
+        return showDetailMenu(options, heading, selected_idx=0, dialog_props=dialog_props, anchor=anchor)
     return showDropdown(options, pos=pos, close_direction='none', set_dropdown_prop=False, header=heading,
                         dialog_props=dialog_props)
 

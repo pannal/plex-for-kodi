@@ -10,10 +10,10 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib import util  # noqa: E402
+from lib import menu_colors, util  # noqa: E402
 from lib.windows import info, playlist, preplay, subitems, tracks  # noqa: E402
 
-from .base import KodiTestCase, Modern2027TestCase  # noqa: E402
+from .base import KodiTestCase, Modern2027TestCase, make_engine  # noqa: E402
 
 LONG = ' '.join(['word'] * 200)
 
@@ -73,7 +73,53 @@ class SummaryDialogTest(KodiTestCase):
         dialog.setProperty = lambda key, value: dialog.props.__setitem__(key, value)
         dialog.setFocusId = mock.Mock()
         dialog.title, dialog.subtitle, dialog.info = 'Show', None, 'One.\nTwo.'
-        with mock.patch.object(info.kodigui, 'waitForVisibility'):
+        with mock.patch.object(info.kodigui, 'waitForVisibility'), mock.patch.object(
+            info.menu_colors, 'apply_palette', wraps=menu_colors.apply_palette
+        ) as applied:
             dialog.onFirstInit()
-        self.assertEqual(dialog.props, {'title': 'Show', 'subtitle': '', 'info': 'One.\n\nTwo.'})
+        applied.assert_called_once_with(dialog, neutral=False)
+        for key in menu_colors.KEYS:
+            self.assertIn(key, dialog.props)
+        self.assertEqual(dialog.props.get('initialized'), '1')
+        self.assertEqual(dialog.props['title'], 'Show')
+        self.assertEqual(dialog.props['subtitle'], '')
+        self.assertEqual(dialog.props['info'], 'One.\n\nTwo.')
         dialog.setFocusId.assert_called_once_with(102)
+
+    def test_right_slide_out_drawer_template(self):
+        import os
+        import xml.etree.ElementTree as ET
+
+        target = self.mktemp()
+        engine = make_engine(target)
+        engine.apply('modern-2027', lambda *args: None)
+        root = ET.parse(
+            os.path.join(target, 'script-plex-artist_info_dialog.xml')
+        ).getroot()
+        drawer = root.find("controls/control[@type='group']")
+        self.assertIsNotNone(drawer)
+        self.assertEqual(drawer.get('id'), '200')
+        self.assertEqual(
+            drawer.findtext('visible'),
+            '!String.IsEmpty(Window.Property(initialized))',
+        )
+        self.assertEqual(drawer.findtext('posx'), '1280')
+        self.assertEqual(drawer.findtext('posy'), '0')
+        self.assertEqual(drawer.findtext('width'), '640')
+        self.assertEqual(drawer.findtext('height'), '1080')
+        slides = [a for a in drawer.findall('animation') if a.get('effect') == 'slide']
+        self.assertEqual(
+            [(a.text.strip(), a.get('start'), a.get('end')) for a in slides],
+            [('Visible', '640,0', '0,0'), ('WindowClose', '0,0', '640,0')],
+        )
+        border_imgs = [
+            img
+            for img in drawer.findall("control[@type='image']")
+            if img.findtext('colordiffuse') == '$INFO[Window.Property(menu.border)]'
+        ]
+        self.assertEqual(len(border_imgs), 1)
+        self.assertEqual(border_imgs[0].findtext('posx'), '0')
+        self.assertEqual(border_imgs[0].findtext('width'), '1')
+        diffuses = [el.text for el in drawer.iter('colordiffuse')]
+        self.assertIn('$INFO[Window.Property(menu.surface)]', diffuses)
+        self.assertIn('$INFO[Window.Property(menu.border)]', diffuses)

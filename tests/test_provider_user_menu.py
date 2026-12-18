@@ -59,13 +59,14 @@ class ProviderUserMenuTest(KodiTestCase):
         self.assertNotIn('switch_server', options)
         self.assertLess(options.index('watch_together'), options.index('settings'))
 
-    def test_silo_and_jellyfin_offer_watch_together_and_switch_server_not_go_local(self):
+    def test_silo_and_jellyfin_offer_watch_together_not_go_local_or_switch_server(self):
         for server_type in ('silo', 'jellyfin'):
             with self.subTest(server_type):
                 options = self.menu(server_type)
                 self.assertNotIn('go_local', options)
+                self.assertNotIn('switch_server', options)
+                self.assertNotIn('server_selector', options)
                 self.assertLess(options.index('watch_together'), options.index('settings'))
-                self.assertLess(options.index('switch_server'), options.index('settings'))
 
     def test_switch_server_on_silo_closes_home_for_the_new_server(self):
         from lib import silo

@@ -628,8 +628,19 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
         if self.modern2027Layout:
             # the Modern (2027) theme's option picker, the filter showing ticked
             current = next((i for i, o in enumerate(options) if o['key'] == self.filmographyFilter), 0)
+            anchor = kodigui.anchorBelowControl(
+                self,
+                self.FILTER_BUTTON_ID,
+                origin=(120, util.vscalei(520)),
+                siblings=(301, self.FILTER_BUTTON_ID),
+                itemgap=30,
+                default_height=util.vscalei(50),
+                offset_y=8,
+                align='top-left',
+                fallback=(320, util.vscalei(578), 'top-left'),
+            )
             index = showOptionsDialog(T(35212, 'Filter'), [(i, o['display']) for i, o in enumerate(options)],
-                                      non_playback=True, menu=True, selected_idx=current)
+                                      non_playback=True, menu=True, selected_idx=current, anchor=anchor)
             choice = options[index] if index is not None else None
         else:
             choice = dropdown.showDropdown(

@@ -101,14 +101,7 @@
                          elsewhere on screen - live-confirmed on the Popular Tracks row this recipe
                          comes from. Two controls because a texture's colordiffuse can't be
                          switched on a condition. -->
-                    <control type="image">
-                        <visible>Control.HasFocus(101)</visible>
-                        <posx>0</posx>
-                        <posy>{{ vscale(4) }}</posy>
-                        <width>1650</width>
-                        <height>{{ vscale(92) }}</height>
-                        <texture border="10" colordiffuse="33FFFFFF">script.plex/white-square-rounded.png</texture>
-                    </control>
+                    {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(101)" & x=0 & y=vscale(4) & width=1650 & height=vscale(92) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
                     <control type="image">
                         <visible>!Control.HasFocus(101)</visible>
                         <posx>0</posx>

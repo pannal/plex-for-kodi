@@ -1439,6 +1439,25 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     def shuffleButtonClicked(self):
         self.playButtonClicked(shuffle=True)
 
+    MODERN_ACTION_ROW_IDS = (304, 326, 301, 306, 318, 319, 302, 308, 309, 305, 303)
+
+    def actionRowAnchor(self, control_id, fallback=None):
+        if not kodigui.themeShipsTemplates():
+            return None
+        return kodigui.anchorAboveControl(
+            self,
+            control_id,
+            origin=(105, util.vscalei(924)),
+            siblings=self.MODERN_ACTION_ROW_IDS,
+            default_width=70,
+            default_height=util.vscalei(51),
+            inset_x=8,
+            inset_y=util.vscalei(10),
+            offset_y=8,
+            align='bottom-left',
+            fallback=fallback,
+        )
+
     def settingsButtonClicked(self):
         mli = self.episodeListControl.getSelectedItem()
         if not mli or mli.dataSource is None or mli.getProperty("is.boundary"):
@@ -1449,7 +1468,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not episode.mediaChoice:
             playerObject = plexplayer.PlexPlayer(episode)
             playerObject.build()
-        playersettings.showDialog(video=episode, non_playback=True, anchor=(175, util.vscalei(900), 'bottom-left'))
+        anchor = self.actionRowAnchor(
+            self.SETTINGS_BUTTON_ID,
+            fallback=(175, util.vscalei(900), 'bottom-left'),
+        )
+        playersettings.showDialog(video=episode, non_playback=True, anchor=anchor)
         self.setItemAudioAndSubtitleInfo(episode, mli)
 
     def infoButtonClicked(self):
@@ -1553,9 +1576,12 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             elif not util.getSetting('assume_resume') or force_resume_menu:
                 self.resumeMenuOpen = True
                 try:
+                    resume_anchor = None
+                    if self.hasSeasonTabs:
+                        resume_anchor = self.actionRowAnchor(self.RESUME_BUTTON_ID)
                     choice = dropdown.showResumeMenu(
                         episode.viewOffset.asInt(), self.hasSeasonTabs or (from_auto_play and kodigui.themeShipsTemplates()),
-                        (660, "middle"), dialog_props=self.dialogProps if from_auto_play else None)
+                        (660, "middle"), dialog_props=self.dialogProps if from_auto_play else None, anchor=resume_anchor)
                 finally:
                     self.resumeMenuOpen = False
 
@@ -1655,14 +1681,18 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             options.append(dropdown.SEPARATOR)
 
         options.append({'key': 'to_show', 'display': T(32323, 'Go To Show')})
-        options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(
-            self.show_.getLibrarySectionTitle())})
+        section_title = self.show_.getLibrarySectionTitle() if self.show_ else ''
+        if section_title:
+            options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(section_title)})
 
         if 'items' in util.getSetting('cache_requests'):
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
         pos = None
-        anchor = (245, util.vscalei(900), 'bottom-left')
+        anchor = self.actionRowAnchor(
+            self.OPTIONS_BUTTON_ID,
+            fallback=(245, util.vscalei(900), 'bottom-left'),
+        )
         if self.hasSeasonTabs:
             choice = dropdown.showDetailMenu(options, anchor=anchor)
         else:
@@ -1745,7 +1775,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
         heading = T(32450, 'Choose Version')
         if self.hasSeasonTabs:
-            choice = dropdown.showDetailMenu(options, heading=heading, anchor=(245, util.vscalei(900), 'bottom-left'))
+            anchor = self.actionRowAnchor(
+                version_menu.BUTTON,
+                fallback=(245, util.vscalei(900), 'bottom-left'),
+            )
+            choice = dropdown.showDetailMenu(options, heading=heading, anchor=anchor)
         else:
             choice = dropdown.showDropdown(options, header=heading, with_indicator=True)
         if not choice:
@@ -1930,13 +1964,18 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                                          video.summary.strip().replace('\t', ' '))
 
             if "thumbnail" in types:
+                opts = self.getThumbnailOpts(video, fully_watched=fully_watched, watched=watched,
+                                             hide_spoilers=hide_spoilers)
+                blur = opts.get('blur') or 0
+
+                def _apply_blurred(path, mli=mli, video=video):
+                    if not getattr(self, 'closing', False) and self.spoilerScreenOpen() and mli.dataSource is video \
+                            and self.noImages and self.hideSpoilers(video):
+                        mli.setThumbnailImage(path)
+
                 methods.append(("setThumbnailImage",
-                                video.thumb.asTranscodedImageURL(
-                                    *self.THUMB_AR16X9_DIM,
-                                    **self.getThumbnailOpts(video, fully_watched=fully_watched, watched=watched,
-                                                            hide_spoilers=hide_spoilers)
-                                )
-                                ))
+                                self.episodeThumbURL(video, *self.THUMB_AR16X9_DIM, blur=blur,
+                                                     on_blurred=_apply_blurred if blur else None)))
 
         for property, value in properties.items():
             mli.setProperty(property, value)
@@ -1946,7 +1985,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def setItemInfo(self, video, mli):
         # video.reload(checkFiles=1)
-        mli.setProperty('background', util.backgroundFromArt(video.art, width=self.width, height=self.height))
+        bg_art = video.art
+        if self.noImages and self.noSpoilers != "off" and self.hideSpoilers(video):
+            bg_art = video.get('grandparentArt') or video.get('parentArt') or video.art
+        mli.setProperty('background', util.backgroundFromArt(bg_art, width=self.width, height=self.height))
         mli.setProperty('show.title', video.grandparentTitle or (self.show_.title if self.show_ else ''))
         mli.setProperty('duration', util.durationToText(video.duration.asInt()))
         mli.setProperty('video.rendering', video.videoCodecRendering)

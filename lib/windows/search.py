@@ -32,6 +32,7 @@ class HistoryItem(object):
 
 class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.SidebarMixin, SpoilersMixin):
     xmlFile = 'script-plex-search.xml'
+    HAS_PANEL = True
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
     res = '1080i'
@@ -551,9 +552,15 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
         if not covered and not redo:
             return
         mli.setLabel(covered and self.noTitles and T(33008, '[Spoilers removed]') or episode.title)
-        opts = covered and self.noImages and {'blur': util.addonSettings.episodeNoSpoilerBlur} or {}
-        if opts or redo:
-            mli.setThumbnailImage(episode.get('thumb').asTranscodedImageURL(*size, **opts))
+        blur = util.addonSettings.episodeNoSpoilerBlur if (covered and self.noImages) else 0
+        if blur or redo:
+            def _apply_blurred(path, mli=mli, episode=episode):
+                if self.spoilerScreenOpen() and mli.dataSource is episode and self.noImages and self.spoilerCovered(episode):
+                    mli.setThumbnailImage(path)
+
+            mli.setThumbnailImage(
+                self.episodeThumbURL(episode, *size, blur=blur, on_blurred=_apply_blurred if blur else None)
+            )
 
     # A result's type, last on the line under its title in the Modern (2027) theme's grid (typeLine())
     TYPE_NAMES = {

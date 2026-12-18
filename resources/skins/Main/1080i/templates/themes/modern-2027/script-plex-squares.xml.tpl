@@ -59,7 +59,7 @@
         <focusedcolor>FFFFFFFF</focusedcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -94,7 +94,7 @@
         <disabledcolor>FFFFFFFF</disabledcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -187,7 +187,7 @@
         <focusedcolor>FFFFFFFF</focusedcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -664,15 +664,15 @@
      position and drag-to-scroll, and that works wherever 152 sits in the tree. -->
 <control type="scrollbar" id="152">
     <visible>Integer.IsGreater(Container(101).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-    <left>1870</left>
+    <left>1882</left>
     <top>{{ vscale(150) }}</top>
-    <width>75</width>
+    <width>38</width>
     <height>910</height>
     <!-- Slide, not the old zoom-to-fill-the-vacated-header-space: the same -69 the scrubber
          beside it uses, so the two stay level now that they show together (they rest level, both
          at 150). Zooming this one instead left it growing past a scrubber that had merely moved. -->
     <animation effect="slide" end="0,{{ vscale(-69, negpos=True) }}" time="200" tween="quadratic" easing="out" condition="[Integer.IsGreater(Container(101).CurrentItem,6) + String.IsEmpty(Window.Property(content.filling))] | Integer.IsGreater(Window.Property(restore.item),6)">Conditional</animation>
-    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=15 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
+    {% include "includes/scrollbar_style.xml.tpl" with bar=8 & cap=4 & inset=4 & track="30000000" & color="66FFFFFF" & focus="DDFFFFFF" %}
     <!-- Back to the scrubber when it's showing too (alpha orderings); otherwise mirror the
          scrubber's own two-tier routing - the grid once the header has scrolled away, the button
          row while it's still up - since the scrubber isn't there to make that hop. -->

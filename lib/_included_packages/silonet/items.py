@@ -59,6 +59,8 @@ def itemElement(item):
     # what Plex Uno's watchlist code names an item by (its guid's last part: lib/windows/mixins/watchlist.py)
     attrs['guid'] = f'silo://{kind}/{contentId}'
     setIf(attrs, 'year', item.get('year'))
+    setIf(attrs, 'summary', item.get('overview'))
+    setIf(attrs, 'contentRating', item.get('content_rating'))
     setIf(attrs, 'thumb', item.get('poster_url'))
     setIf(attrs, 'art', item.get('backdrop_url'))
     setIf(

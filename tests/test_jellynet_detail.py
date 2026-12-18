@@ -619,3 +619,29 @@ class BatchAndSectionTest(DetailTestCase):
         server, _ = make_server({f'GET /Items/{MOVIE_ID}': FakeResponse(204)})
 
         self.assertIsNone(server.getObject(f'/library/metadata/{MOVIE_ID}'))
+
+    def test_single_media_source_with_empty_streams_inherits_top_level_media_streams(self):
+        top_streams = [
+            video_stream(0, Width=3840, Height=2160, VideoRangeType='HDR10'),
+            audio_stream(1, 'eng', Codec='truehd', Channels=8, IsDefault=True),
+        ]
+        bare_source = media_source(SOURCE_ID, [])
+        dto = full_movie(MediaSources=[bare_source], MediaStreams=top_streams)
+
+        root, _, _ = self.detail(dto)
+        item = root[0]
+        media = item.find('Media')
+        self.assertIsNotNone(media)
+        self.assertEqual(media.get('videoResolution'), '4k')
+        self.assertEqual(len(streams_of(root, 1)), 1)
+        self.assertEqual(len(streams_of(root, 2)), 1)
+        # caller's dict must not be mutated in place
+        self.assertEqual(bare_source['MediaStreams'], [])
+
+    def test_multiple_media_sources_do_not_borrow_top_level_streams_ambiguously(self):
+        dto = full_movie(
+            MediaSources=[media_source(jid(3), []), media_source(jid(4), [])],
+            MediaStreams=[video_stream(0, Width=3840, Height=2160)],
+        )
+        root, _, _ = self.detail(dto)
+        self.assertEqual(streams_of(root, 1), [])

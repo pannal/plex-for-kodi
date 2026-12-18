@@ -110,15 +110,7 @@
         <texturenofocus>-</texturenofocus>
         <texturefocus>-</texturefocus>
     </control>
-    <control type="image">
-        <visible>Control.HasFocus(350)</visible>
-        <posx>466</posx>
-        <posy>{{ vscale(169) }}</posy>
-        <width>823</width>
-        <height>{{ vscale(100) }}</height>
-        <colordiffuse>33FFFFFF</colordiffuse>
-        <texture border="10">script.plex/white-square-rounded.png</texture>
-    </control>
+    {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(350)" & x=466 & y=vscale(169) & width=823 & height=vscale(100) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
 
     {% block buttons %}
     <!-- The Album screen's button row, less More: this screen has never had a menu to put behind

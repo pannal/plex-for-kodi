@@ -46,7 +46,7 @@
         <focusedcolor>FFFFFFFF</focusedcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -78,7 +78,7 @@
         <disabledcolor>FFFFFFFF</disabledcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -161,7 +161,7 @@
         <focusedcolor>FFFFFFFF</focusedcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -207,7 +207,7 @@
         {% block listview_art %}
         {% include "includes/listview_art.xml.tpl" with fallback_dir="script.plex/modern-2027/thumb_fallbacks" %}
         {% endblock listview_art %}
-        {% include "includes/listview_detail_text.xml.tpl" with scroll_labels=True %}
+        {% include "includes/listview_detail_text.xml.tpl" with scroll_labels=True & divider_color="$INFO[Window.Property(menu.divider)]" %}
     </control>
 
     {% endblock listview_detail %}
@@ -218,7 +218,7 @@
         <posy>{{ vscale(125) }}</posy>
         <defaultcontrol>101</defaultcontrol>
 
-        {% include "includes/listview_list.xml.tpl" with list_onup=300 & list_onleft=210 & scroll_labels=True & pagecontrol_note=True %}
+        {% include "includes/listview_list.xml.tpl" with list_onup=300 & list_onleft=210 & scroll_labels=True & pagecontrol_note=True & divider_color="$INFO[Window.Property(menu.divider)]" & modern_focus=True %}
     </control>
 
     {% endblock listview_list %}
@@ -328,14 +328,14 @@
          to move into. -->
     <control type="scrollbar" id="152">
         <visible>Integer.IsGreater(Container(101).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-        <left>1870</left>
+        <left>1882</left>
         <!-- 150, not 15: rests level with the scrubber beside it. -->
         <top>{{ vscale(150) }}</top>
-        <width>75</width>
+        <width>38</width>
         <height>910</height>
         <!-- Back to the scrubber when it's showing too (alpha orderings), else the button row. -->
         <onleft condition="!String.IsEmpty(Window(10000).Property(script.plex.sort.alpha))">151</onleft>
         <onleft>300</onleft>
-        {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=15 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
+        {% include "includes/scrollbar_style.xml.tpl" with bar=8 & cap=4 & inset=4 & track="30000000" & color="66FFFFFF" & focus="DDFFFFFF" %}
     </control>
 {% endblock content %}

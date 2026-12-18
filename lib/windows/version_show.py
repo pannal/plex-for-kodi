@@ -80,18 +80,26 @@ def options(entries, number):
         library = str(show.get('librarySectionTitle') or T(35547, 'Source {}').format(show.ratingKey))
         section = str(show.get('librarySectionID')) if versions.provider(show.server) != 'silo' else ''
         for quality in [q for q in ranking.RESOLUTIONS if q in qualities] or ['']:
+            res_label = ranking.RESOLUTIONS.get(quality, '')
+            title = ' \u00b7 '.join(part for part in (res_label, library) if part)
             label = (
                 version_tv.coverage(subset, quality, max(total, len(subset)))
                 if quality
                 else T(35545, '{} episodes').format(len(subset))
             )
             result.append(
-                (show, (library, label), {'library': section, 'resolution': quality, 'show': str(show.ratingKey)})
+                (show, (title, label), {'library': section, 'resolution': quality, 'show': str(show.ratingKey)})
             )
     return result
 
 
-def choose(window):
+def _qualifier(candidate):
+    edition = str(candidate.get('editionTitle') or '')
+    ordering = str(candidate.get('episodeOrdering') or '')
+    return ' \u00b7 '.join(part for part in (edition, ordering) if part)
+
+
+def choose(window, anchor=None):
     if not getattr(window, 'showVersions', None):
         return
     scope, entries, failed = window.showVersions
@@ -104,23 +112,50 @@ def choose(window):
         sections.insert(0, (str(row.dataSource.index), row.dataSource.title))
     targets = []
     rows = []
-    for number, label in sections:
+    for sec_idx, (number, label) in enumerate(sections):
         identity = version_tv.preference_key(show, number)
         saved = version_state.get(show, 'tv', identity)
-        rows.append((('auto', number), label + ' - ' + T(35531, 'Automatic'), not saved))
-        previous = None
-        for candidate, description, wanted in options(entries, number):
-            edition = str(candidate.get('editionTitle') or T(35533, 'Unlabelled'))
-            if candidate.get('episodeOrdering'):
-                edition += ' - ' + str(candidate.episodeOrdering)
-            if edition != previous:
-                rows.append(optionGroup(label + ' - ' + edition))
-                previous = edition
-            rows.append((len(targets), description, saved == wanted))
+        auto_props = {'radio': '1'}
+        if sec_idx > 0 and rows:
+            auto_props['divider'] = '1'
+        rows.append((('auto', number), (T(35531, 'Automatic'), label), not saved, auto_props))
+        section_options = [
+            (_qualifier(candidate), candidate, description, wanted)
+            for candidate, description, wanted in options(entries, number)
+        ]
+        # Order unqualified sources before named edition/ordering groups so an unqualified source
+        # never appears visually nested under a preceding edition heading.
+        section_options.sort(key=lambda item: bool(item[0]))
+        previous = ''
+        first_in_section = True
+        for qualifier, candidate, description, wanted in section_options:
+            if qualifier and qualifier != previous:
+                heading = f'{label} \u00b7 {qualifier}' if len(sections) > 1 else qualifier
+                rows.append(optionGroup(heading))
+                previous = qualifier
+                first_in_section = False
+            props = {'radio': '1'}
+            if first_in_section:
+                props['divider'] = '1'
+                first_in_section = False
+            rows.append((len(targets), description, saved == wanted, props))
             targets.append((candidate, number, wanted))
     if failed:
-        rows.append(('retry', T(35538, 'Retry version lookup')))
-    picked = showOptionsDialog(T(35448, 'Versions'), rows, non_playback=True, trim=False)
+        retry_props = {'divider': '1'} if rows else {}
+        rows.append(('retry', T(35538, 'Retry version lookup'), False, retry_props))
+    if anchor is None and hasattr(window, 'actionRowAnchor'):
+        from . import version_menu
+
+        anchor = window.actionRowAnchor(version_menu.BUTTON)
+    selected_idx = next((i for i, r in enumerate(rows) if len(r) > 2 and r[2]), 0)
+    picked = showOptionsDialog(
+        T(35448, 'Versions'),
+        rows,
+        non_playback=True,
+        selected_idx=selected_idx,
+        trim=False,
+        anchor=anchor,
+    )
     if picked is None or scope != versions.scope(window.mediaItem):
         return
     if picked == 'retry':

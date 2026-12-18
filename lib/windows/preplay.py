@@ -483,11 +483,34 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def searchButtonClicked(self):
         self.processCommand(search.dialog(self, section_id=self.video.getLibrarySectionId() or None))
 
+    MODERN_ACTION_ROW_IDS = (304, 302, 305, 307, 326, 2302, 2303, 2304, 2305, 303, 308, 309, 325, 306)
+
+    def actionRowAnchor(self, control_id, fallback=None):
+        if not kodigui.themeShipsTemplates():
+            return None
+        return kodigui.anchorBelowControl(
+            self,
+            control_id,
+            origin=(105, util.vscalei(585)),
+            siblings=self.MODERN_ACTION_ROW_IDS,
+            default_width=70,
+            default_height=util.vscalei(51),
+            inset_x=8,
+            inset_y=util.vscalei(10),
+            offset_y=8,
+            align='top-left',
+            fallback=fallback,
+        )
+
     def settingsButtonClicked(self):
         if not self.video.mediaChoice:
             playerObject = plexplayer.PlexPlayer(self.video)
             playerObject.build()
-        playersettings.showDialog(video=self.video, non_playback=True, anchor=(175, util.vscalei(660), 'top-left'))
+        anchor = self.actionRowAnchor(
+            self.STREAM_SETTINGS_BUTTON_ID,
+            fallback=(175, util.vscalei(660), 'top-left'),
+        )
+        playersettings.showDialog(video=self.video, non_playback=True, anchor=anchor)
         self.setAudioAndSubtitleInfo()
 
     def infoButtonClicked(self):
@@ -523,7 +546,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             options.append({'key': 'to_show', 'display': T(32323, 'Go to Show')})
 
         if self.video.type in ('episode', 'movie'):
-            options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(self.video.getLibrarySectionTitle())})
+            section_title = self.video.getLibrarySectionTitle()
+            if section_title:
+                options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(section_title)})
 
         if watchtogether.offers(self.video):
             options.append({'key': 'watch_together', 'display': T(35260, 'Watch together')})
@@ -543,7 +568,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         # if False:
         #     options.append({'key': 'add_to_playlist', 'display': 'Add To Playlist'})
         if self.hasResumeButtons:
-            choice = dropdown.showDetailMenu(options, anchor=(315, util.vscalei(660), 'top-left'))
+            anchor = self.actionRowAnchor(
+                self.OPTIONS_BUTTON_ID,
+                fallback=(315, util.vscalei(660), 'top-left'),
+            )
+            choice = dropdown.showDetailMenu(options, anchor=anchor)
         else:
             x = 880
             if not util.getGlobalProperty('hide.resume'):
@@ -599,7 +628,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             options.append({'key': version, 'display': version.versionString(), 'indicator': ind})
         heading = T(32450, 'Choose Version')
         if self.hasResumeButtons:
-            choice = dropdown.showDetailMenu(options, heading=heading, anchor=(315, util.vscalei(660), 'top-left'))
+            anchor = self.actionRowAnchor(
+                version_menu.BUTTON,
+                fallback=(315, util.vscalei(660), 'top-left'),
+            )
+            choice = dropdown.showDetailMenu(options, heading=heading, anchor=anchor)
         else:
             choice = dropdown.showDropdown(options, header=heading, with_indicator=True)
         if not choice:
@@ -721,9 +754,14 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         resume = False
         if self.video.viewOffset.asInt() and not self.startOver:
             if not util.getSetting('assume_resume') or force_resume_menu:
+                resume_anchor = None
+                if self.hasResumeButtons:
+                    resume_anchor = self.actionRowAnchor(
+                        self.RESUME_BUTTON_ID if self.video.viewOffset.asInt() else self.PLAY_BUTTON_ID
+                    )
                 choice = dropdown.showResumeMenu(
                     self.video.viewOffset.asInt(), self.hasResumeButtons or (from_auto_play and kodigui.themeShipsTemplates()),
-                    (660, 441), dialog_props=self.dialogProps if from_auto_play else None)
+                    (660, 441), dialog_props=self.dialogProps if from_auto_play else None, anchor=resume_anchor)
 
                 if not choice:
                     return None

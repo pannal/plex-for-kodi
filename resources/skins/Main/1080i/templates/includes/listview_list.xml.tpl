@@ -74,7 +74,7 @@
                     <width>915</width>
                     <height>{{ vscale(2) }}</height>
                     <texture>script.plex/white-square.png</texture>
-                    <colordiffuse>40000000</colordiffuse>
+                    <colordiffuse>{% if divider_color %}{{ divider_color }}{% else %}40000000{% endif %}</colordiffuse>
                 </control>
             </control>
         </itemlayout>
@@ -130,7 +130,7 @@
                         <width>915</width>
                         <height>{{ vscale(2) }}</height>
                         <texture>script.plex/white-square.png</texture>
-                        <colordiffuse>40000000</colordiffuse>
+                        <colordiffuse>{% if divider_color %}{{ divider_color }}{% else %}40000000{% endif %}</colordiffuse>
                     </control>
                 </control>
 
@@ -138,6 +138,22 @@
                     <visible>Control.HasFocus(101)</visible>
                     <posx>63</posx>
                     <posy>{{ vscale(21) }}</posy>
+                    {% if modern_focus %}
+                    <control type="image">
+                        <posx>0</posx>
+                        <posy>0</posy>
+                        <width>1005</width>
+                        <height>{{ vscale(76) }}</height>
+                        <texture border="12" colordiffuse="$INFO[Window.Property(menu.focus)]">script.plex/menu/row-focus-10.png</texture>
+                    </control>
+                    <control type="image">
+                        <posx>0</posx>
+                        <posy>0</posy>
+                        <width>1005</width>
+                        <height>{{ vscale(76) }}</height>
+                        <texture border="12" colordiffuse="$INFO[Window.Property(menu.focus_border)]">script.plex/menu/row-border-10.png</texture>
+                    </control>
+                    {% else %}
                     <control type="image">
                         <posx>-40</posx>
                         <posy>{{ vscale(-40) }}</posy>
@@ -153,6 +169,7 @@
                         <texture border="12">script.plex/white-square-rounded.png</texture>
                         <colordiffuse>FFE5A00D</colordiffuse>
                     </control>
+                    {% endif %}
 
                     <control type="group">
                         {% include "includes/watched_indicator.xml.tpl" with xoff=973 & yoff=12 & uw_size=35 & with_count=True & force_nowbg=True & scale="large" & wbg="script.plex/white-square-rounded.png" %}
@@ -168,7 +185,7 @@
                                 <font>font12</font>
                                 <align>left</align>
                                 <aligny>center</aligny>
-                                <textcolor>DF000000</textcolor>
+                                <textcolor>{% if modern_focus %}FFFFFFFF{% else %}DF000000{% endif %}</textcolor>
                                 {% if scroll_labels %}<scroll>Control.HasFocus(101)</scroll>{% endif %}
                                 <label>[B]$INFO[ListItem.Label][/B]</label>
                             </control>
@@ -181,7 +198,7 @@
                                 <font>font10</font>
                                 <align>left</align>
                                 <aligny>center</aligny>
-                                <textcolor>FF000000</textcolor>
+                                <textcolor>{% if modern_focus %}FFFFFFFF{% else %}FF000000{% endif %}</textcolor>
                                 {% if scroll_labels %}<scroll>Control.HasFocus(101)</scroll>{% endif %}
                                 <label>[B]$INFO[ListItem.Label]/[/B]</label>
                             </control>

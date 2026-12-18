@@ -33,12 +33,15 @@ KEYS = (
     'menu.subtext',
     'menu.chevron',
     'menu.heading',
+    'menu.chip',
+    'menu.trigger',
+    'menu.trigger_border',
 )
 
-# Zero-chroma neutral charcoal palette (~90% opaque E6 surface) for OLED black,
+# Zero-chroma neutral charcoal palette (~96% opaque F5 surface) for OLED black,
 # neutral gray static backgrounds, achromatic artwork, and all in-playback OSD menus.
 NEUTRAL_PALETTE = {
-    'menu.surface': 'E61E1E20',
+    'menu.surface': 'F51E1E20',
     'menu.border': '26FFFFFF',
     'menu.sheen': '14FFFFFF',
     'menu.focus': 'FF4B4B50',
@@ -50,6 +53,9 @@ NEUTRAL_PALETTE = {
     'menu.subtext': 'FFA6A6AE',
     'menu.chevron': '66FFFFFF',
     'menu.heading': 'FFC6C6CE',
+    'menu.chip': 'CC242426',
+    'menu.trigger': 'E6303033',
+    'menu.trigger_border': '48FFFFFF',
 }
 
 # Saturation/chroma threshold below which a colour is treated as neutral gray/black.
@@ -162,19 +168,22 @@ def _build_tonal_palette(hue, sat):
         surf_rgb = _clamp_focus_contrast(hue, s_base * 0.72, 0.22, min_ratio=8.0, fg_rgb=text_rgb)
 
     focus_rgb = _clamp_focus_contrast(hue, s_base * 0.68, 0.52, min_ratio=4.6, fg_rgb=text_rgb)
+    chip_rgb = _clamp_focus_contrast(hue, s_base * 0.70, 0.26, min_ratio=7.0, fg_rgb=text_rgb)
+    trigger_rgb = _clamp_focus_contrast(hue, s_base * 0.68, 0.36, min_ratio=5.5, fg_rgb=text_rgb)
     sub_rgb = _clamp_foreground_contrast(hue, s_base * 0.36, 0.76, surf_rgb, min_ratio=4.6)
     heading_rgb = _clamp_foreground_contrast(hue, s_base * 0.42, 0.86, surf_rgb, min_ratio=5.2)
 
     border_rgb = colorsys.hsv_to_rgb(hue, s_base * 0.48, 0.88)
     sheen_rgb = colorsys.hsv_to_rgb(hue, s_base * 0.30, 0.96)
     focus_border_rgb = colorsys.hsv_to_rgb(hue, s_base * 0.40, 0.94)
+    trigger_border_rgb = colorsys.hsv_to_rgb(hue, s_base * 0.42, 0.94)
     accent_rgb = colorsys.hsv_to_rgb(hue, min(0.68, s_base * 0.95), 0.78)
     accent_focus_rgb = colorsys.hsv_to_rgb(hue, min(0.55, s_base * 0.75), 0.92)
     divider_rgb = colorsys.hsv_to_rgb(hue, s_base * 0.45, 0.86)
     chevron_rgb = colorsys.hsv_to_rgb(hue, s_base * 0.40, 0.86)
 
     return {
-        'menu.surface': _argb(0xE6 / 255.0, surf_rgb),
+        'menu.surface': _argb(0xF5 / 255.0, surf_rgb),
         'menu.border': _argb(0x2E / 255.0, border_rgb),
         'menu.sheen': _argb(0x14 / 255.0, sheen_rgb),
         'menu.focus': _argb(1.0, focus_rgb),
@@ -186,6 +195,9 @@ def _build_tonal_palette(hue, sat):
         'menu.subtext': _argb(1.0, sub_rgb),
         'menu.chevron': _argb(0x75 / 255.0, chevron_rgb),
         'menu.heading': _argb(1.0, heading_rgb),
+        'menu.chip': _argb(0xCC / 255.0, chip_rgb),
+        'menu.trigger': _argb(0xE6 / 255.0, trigger_rgb),
+        'menu.trigger_border': _argb(0x52 / 255.0, trigger_border_rgb),
     }
 
 
@@ -252,12 +264,11 @@ def cache_info():
     return _derive_cached.cache_info()
 
 
-def palette_for_active(neutral=False):
-    """Resolve the menu palette from current addon settings and active window panel colours."""
+def palette_for_corners(corners=(), neutral=False):
+    """Resolve the menu palette from current addon settings and explicit panel corner colours."""
     if neutral:
         return dict(NEUTRAL_PALETTE)
     from lib import util
-    from lib.windows import kodigui
 
     dynamic = bool(util.addonSettings.dynamicBackgrounds)
     static_hex = ''
@@ -266,11 +277,20 @@ def palette_for_active(neutral=False):
         preset = util.addonSettings.backgroundColour or ''
         static_hex = custom if parse_hex_rgb(custom) is not None else preset
     return derive_palette(
-        corners=kodigui.activePanelColors(),
+        corners=corners,
         dynamic=dynamic,
         static_hex=static_hex,
         neutral=False,
     )
+
+
+def palette_for_active(neutral=False):
+    """Resolve the menu palette from current addon settings and active window panel colours."""
+    if neutral:
+        return dict(NEUTRAL_PALETTE)
+    from lib.windows import kodigui
+
+    return palette_for_corners(corners=kodigui.activePanelColors(), neutral=False)
 
 
 def apply_palette(window, palette=None, neutral=False):
@@ -279,3 +299,11 @@ def apply_palette(window, palette=None, neutral=False):
     for key in KEYS:
         window.setProperty(key, resolved[key])
     return resolved
+
+
+def publishWindowPalette(window, corners=None, neutral=False):
+    """Resolve and publish menu.* Window.Properties onto a host window using its panel corners."""
+    if corners is None:
+        corners = getattr(window, '_panelColors', ()) or ()
+    palette = palette_for_corners(corners=corners, neutral=neutral)
+    return apply_palette(window, palette=palette)

@@ -61,20 +61,27 @@ class ServerList:
         servers = self.all()
         self.save([s for s in servers if s.serverId != serverId] + [s for s in servers if s.serverId == serverId])
 
-    def pick(self, add):
+    def pick(self, add, anchor=None, beside_sidebar=False):
         """
-        The user menu's Switch server: the stored servers, the one in use selected, then Add server, which asks add()
+        Switch server picker: the stored servers, the one in use selected, then Add server, which asks add()
         for a new one (its StoredServer, or None). The ID of the server in use when the user picked or added another
         one, which start-up then opens (initAfterSwitch()); else None.
         """
         servers = self.all()
         current = servers[-1].serverId if servers else None
         options = [(s.serverId, f'{s.name or s.baseUrl} ({s.baseUrl})') for s in servers]
+        kwargs = {
+            'non_playback': True,
+            'selected_idx': len(servers) - 1 if servers else None,
+        }
+        if anchor is not None:
+            kwargs['anchor'] = anchor
+        if beside_sidebar:
+            kwargs['beside_sidebar'] = True
         choice = showOptionsDialog(
             T(35311, 'Switch server'),
             options + [(ADD_SERVER, T(35312, 'Add server'))],
-            non_playback=True,
-            selected_idx=len(servers) - 1 if servers else None,
+            **kwargs,
         )
         if choice is None or choice == current:
             return None

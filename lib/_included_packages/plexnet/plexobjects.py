@@ -385,10 +385,11 @@ class PlexObject(Checks):
             lsid = self.getLibrarySectionId()
             if lsid:
                 data = self.server.query('/library/sections/{0}'.format(lsid))
-                title = data.attrib.get('title1')
-                if title:
-                    self.librarySectionTitle = title
-        return str(title)
+                if data is not None:
+                    title = data.attrib.get('title1')
+                    if title:
+                        self.librarySectionTitle = title
+        return str(title or '')
 
     def getLibrarySectionType(self):
         type_ = self.get('librarySectionType')
@@ -400,10 +401,11 @@ class PlexObject(Checks):
             lsid = self.getLibrarySectionId()
             if lsid:
                 data = self.server.query('/library/sections/{0}'.format(lsid))
-                type_ = data.attrib.get('type')
-                if type_:
-                    self.librarySectionTitle = type_
-        return type_
+                if data is not None:
+                    type_ = data.attrib.get('type')
+                    if type_:
+                        self.librarySectionTitle = type_
+        return type_ or ''
 
     def getLibrarySectionUuid(self):
         uuid = self.get("uuid") or self.get("librarySectionUUID")

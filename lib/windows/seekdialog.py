@@ -16,7 +16,7 @@ from plexnet.videosession import VideoSessionInfo, ATTRIBUTE_TYPES as SESSION_AT
 from six.moves import range
 
 import lib.cache
-from lib import util
+from lib import menu_colors, util
 from lib.kodijsonrpc import builtin
 from lib.util import T
 from lib.language_util import getNativeLanguages
@@ -3094,6 +3094,8 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
         self.playlist = self.handler.playlist
 
     def onFirstInit(self):
+        if kodigui.themeShipsTemplates():
+            menu_colors.apply_palette(self, neutral=True)
         self.handler.player.on('playlist.changed', self.playQueueCallback)
         self.handler.player.on('session.ended', self.sessionEnded)
         self.playlistListControl = kodigui.ManagedControlList(self, self.PLAYLIST_LIST_ID, 6)
@@ -3158,10 +3160,16 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
                     title = T(33008, '')
                 thumbnail_opts = self.getThumbnailOpts(episode, hide_spoilers=hide_spoilers)
 
+        blur = thumbnail_opts.get('blur') or 0
+        deferred = []
+        thumb = self.episodeThumbURL(
+            episode, *self.LI_AR16X9_THUMB_DIM, blur=blur,
+            on_blurred=(lambda path, d=deferred: d[0].setThumbnailImage(path) if d and not getattr(self, '_closing', False) else None) if blur else None,
+        )
         mli = kodigui.ManagedListItem(title, label2,
-                                      thumbnailImage=episode.thumb.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM,
-                                                                                        **thumbnail_opts),
+                                      thumbnailImage=thumb,
                                       data_source=episode)
+        deferred.append(mli)
         mli.setProperty('track.duration', util.durationToShortText(episode.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('unwatched', not episode.isWatched and '1' or '')

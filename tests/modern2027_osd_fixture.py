@@ -108,6 +108,7 @@ class Control:
     def __init__(self, y=0):
         self.y = y
         self.position = None
+        self.width = None
         self.percents = []
 
     def getY(self):
@@ -115,6 +116,9 @@ class Control:
 
     def setPosition(self, x, y):
         self.position = (x, y)
+
+    def setWidth(self, width):
+        self.width = width
 
     def setPercent(self, percent):
         self.percents.append(percent)

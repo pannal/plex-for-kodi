@@ -545,6 +545,27 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                 self.seasonClicked(mli)
                 return
 
+    MODERN_ACTION_ROW_IDS = (302, 326, 2302, 2303, 2304, 2305, 308, 309, 303, 304)
+
+    def actionRowAnchor(self, control_id, fallback=None):
+        if not kodigui.themeShipsTemplates():
+            return None
+        has_logo = bool(self.getProperty('clear.logo'))
+        origin_y = util.vscalei(508) if has_logo else util.vscalei(472)
+        return kodigui.anchorBelowControl(
+            self,
+            control_id,
+            origin=(105, origin_y),
+            siblings=self.MODERN_ACTION_ROW_IDS,
+            default_width=70,
+            default_height=util.vscalei(51),
+            inset_x=8,
+            inset_y=util.vscalei(10),
+            offset_y=8,
+            align='top-left',
+            fallback=fallback,
+        )
+
     def mediaButtonClicked(self):
         version_show.choose(self)
 
@@ -683,15 +704,19 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         # if False:
         #     options.append({'key': 'add_to_playlist', 'display': 'Add To Playlist'})
 
-        options.append(dropdown.SEPARATOR)
-
-        options.append({'key': 'to_section', 'display': u'Go to {0}'.format(self.mediaItem.getLibrarySectionTitle())})
+        section_title = self.mediaItem.getLibrarySectionTitle()
+        if section_title:
+            options.append(dropdown.SEPARATOR)
+            options.append({'key': 'to_section', 'display': u'Go to {0}'.format(section_title)})
 
         if 'items' in util.getSetting('cache_requests'):
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})
 
         pos = None
-        anchor = (245, util.vscalei(580), 'top-left')
+        anchor = self.actionRowAnchor(
+            self.OPTIONS_BUTTON_ID,
+            fallback=(245, util.vscalei(580), 'top-left'),
+        )
         if self.seasonTabsControl is not None or self.hasSummaryButton:
             choice = dropdown.showDetailMenu(options, anchor=anchor)
         else:
@@ -866,6 +891,24 @@ class ArtistWindow(ShowWindow):
     HUB_FOCUS_TIERS = {402: 1, 400: 2, 404: 3, 405: 4, 406: 5, 407: 6, 408: 7, 409: 8, 401: 9}
 
     hasTypeRows = False  # the template has Popular Tracks and a row per album type (the Modern (2027) theme)
+    MODERN_ACTION_ROW_IDS = (302, 303, 304)
+
+    def actionRowAnchor(self, control_id, fallback=None):
+        if not kodigui.themeShipsTemplates():
+            return None
+        return kodigui.anchorBelowControl(
+            self,
+            control_id,
+            origin=(115, util.vscalei(508)),
+            siblings=self.MODERN_ACTION_ROW_IDS,
+            default_width=70,
+            default_height=util.vscalei(51),
+            inset_x=8,
+            inset_y=util.vscalei(10),
+            offset_y=8,
+            align='top-left',
+            fallback=fallback,
+        )
 
     def backResetRows(self):
         # no Roles or Extras here; the albums are one row among others, not the screen's main selection

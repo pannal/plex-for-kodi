@@ -76,21 +76,26 @@
         <posy>{{ vscale(10) }}</posy>
         <width>{{ pill_width }}</width>
         <height>{{ vscale(51) }}</height>
-        <!-- 33FFFFFF: matches the library filter/sort dropdowns' own focus background
-             (library_posters.xml.tpl) and the sidebar's own focused-item highlight - see the
-             original Play overlay's own comment (this file's history) for why, not FFE5A00D. -->
-        <texture colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texture>
+        <texture border="12">script.plex/menu/row-focus-10.png</texture>
+        <colordiffuse>$INFO[Window.Property(menu.trigger)]</colordiffuse>
+    </control>
+    <control type="image">
+        <posx>-62</posx>
+        <posy>{{ vscale(10) }}</posy>
+        <width>{{ pill_width }}</width>
+        <height>{{ vscale(51) }}</height>
+        <texture border="12">script.plex/menu/row-border-10.png</texture>
+        <colordiffuse>$INFO[Window.Property(menu.trigger_border)]</colordiffuse>
     </control>
     <control type="image">
         <!-- Full 70-wide box, not shrunk to just the glyph - Kodi stretches to fit, it doesn't crop.
-             Redrawn here (same texture/colordiffuse as themed_button.xml.tpl's own texturefocus)
-             because this whole group draws on top of the real button in z-order - without
-             redrawing it, the pill beneath would sit over and dim the real icon. -->
+             Redrawn here in crisp white because this whole group draws on top of the real button
+             in z-order - without redrawing it, the pill beneath would sit over and dim the icon. -->
         <posx>-70</posx>
         <posy>0</posy>
         <width>70</width>
         <height>{{ attr.height|vscale }}</height>
-        <texture colordiffuse="{{ theme.buttons.focusColor|default('FFE5A00D') }}">{{ attr.icon_path|default(theme.assets.buttons.base) }}{{ name }}{{ theme.assets.buttons.focusSuffix }}.png</texture>
+        <texture colordiffuse="FFFFFFFF">{{ attr.icon_path|default(theme.assets.buttons.base) }}{{ name }}{{ theme.assets.buttons.focusSuffix }}.png</texture>
     </control>
     <control type="label"{% if label_id %} id="{{ label_id }}"{% endif %}>
         <!-- -8, not the icon glyph's own right edge: a 10px gap, on request (was 5px). Measured per

@@ -95,7 +95,8 @@ class Editor:
             except Exception:
                 util.showNotification(T(35521, 'Could not load libraries. Please retry.'))
                 return
-        edit_ranks(server, prefs, self.name, self.label, labels)
+        anchor = (325, util.vscalei(103), 'top-left') if kodigui.themeShipsTemplates() else None
+        edit_ranks(server, prefs, self.name, self.label, labels, anchor=anchor)
 
 
 def controls():
@@ -153,7 +154,7 @@ class RankDialog(dialog.SelectDialog):
         super().onAction(action)
 
 
-def edit_ranks(server, prefs, name, heading, labels):
+def edit_ranks(server, prefs, name, heading, labels, anchor=None):
     absent = []  # (key, its old rank's index, a mate still listed): saved ranks of what the list lacks right now
     if name == 'order':
         groups = [[key] for key in ranking.order(prefs)]
@@ -212,14 +213,15 @@ def edit_ranks(server, prefs, name, heading, labels):
                 actions.append((-2, T(35528, 'Tie with previous rank')))
             if key not in groups[-1]:
                 actions.append((2, T(35529, 'Tie with next rank')))
-        action = dialog.showOptionsDialog(labels[key], actions, non_playback=True, menu=True)
+        action = dialog.showOptionsDialog(labels[key], actions, non_playback=True, menu=True, anchor=anchor)
         if action is None:
             options = rows()
             return options, next(i for i, row in enumerate(options) if row[0] == key)
         return reorder(key, 1 if action > 0 else -1, abs(action) == 2)
 
     dialog.showOptionsDialog(
-        heading, rows(), non_playback=True, menu=True, cls=RankDialog, reorder=reorder, drop=drop, on_choice=clicked
+        heading, rows(), non_playback=True, menu=True, cls=RankDialog, reorder=reorder, drop=drop,
+        on_choice=clicked, anchor=anchor
     )
 
 

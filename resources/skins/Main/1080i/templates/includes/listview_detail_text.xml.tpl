@@ -46,7 +46,7 @@
     <width>630</width>
     <height>{{ vscale(2) }}</height>
     <texture>script.plex/white-square.png</texture>
-    <colordiffuse>40000000</colordiffuse>
+    <colordiffuse>{% if divider_color %}{{ divider_color }}{% else %}40000000{% endif %}</colordiffuse>
 </control>
 <control type="textbox">
     <posx>0</posx>

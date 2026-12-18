@@ -7,6 +7,9 @@ The playback settings dialog and playback menus in the Modern (2027) theme:
 - Clean anchor placement from PrePlay, Episodes, and SubItems action bars.
 """
 
+import os
+import tempfile
+import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 from unittest import mock
 
@@ -26,7 +29,7 @@ from lib.windows import (
     subitems,
 )
 
-from .base import KodiTestCase
+from .base import KodiTestCase, make_engine
 from .home_fixture import NativeList, Value
 
 
@@ -200,7 +203,7 @@ class Modern2027OsdSettingsTest(KodiTestCase):
 
     def test_osd_defaults_to_bottom_right_anchor_and_emits_more_and_sliders(self):
         dlg = self.make_dialog(parent=FakeModernOsd(shuffled=False, showing_ppi=False))
-        self.assertEqual(dlg.anchor, (1880, 910, 'bottom-right'))
+        self.assertEqual(dlg.anchor, (1904, 976, 'bottom-right'))
         for key in ('vs10', 'audio', 'subs', 'quality', 'repeat', 'kodi'):
             self.assertEqual(self.row(dlg, key).getProperty('more'), '1', key)
 
@@ -360,6 +363,147 @@ class Modern2027OsdSettingsTest(KodiTestCase):
         with mock.patch.object(playersettings.VideoSettingsDialog, 'open') as opened:
             playersettings.showDialog(FakeVideo(), non_playback=True, anchor=(175, 660, 'top-left'))
         self.assertEqual(opened.call_args.kwargs['anchor'], (175, 660, 'top-left'))
+
+    def test_on_first_init_positions_frame_before_initialized_and_focus(self):
+        events = []
+        dlg = playersettings.VideoSettingsDialog(
+            'script-plex-video_settings_dialog.xml', '', 'Main', '1080i',
+            video=FakeVideo(), via_osd=True, non_playback=False, parent=FakeModernOsd(),
+        )
+        props = {}
+
+        def record_prop(key, value):
+            props[key] = value
+            if key == 'initialized':
+                events.append(('initialized', value))
+
+        dlg.setProperty = record_prop
+        dlg.getProperty = lambda key: props.get(key, '')
+        dlg.setFocusId = lambda cid: events.append(('focus', cid))
+
+        native = NativeList(dlg.SETTINGS_LIST_ID)
+        native.setHeight = mock.Mock()
+        native.setWidth = mock.Mock()
+        controls = {
+            dlg.SETTINGS_LIST_ID: native,
+            dlg.FRAME_GROUP_ID: mock.Mock(),
+            dlg.FRAME_BACKDROP_ID: mock.Mock(),
+            dlg.FRAME_SHADOW_ID: mock.Mock(),
+            dlg.FRAME_BORDER_ID: mock.Mock(),
+        }
+        controls[dlg.FRAME_GROUP_ID].setPosition.side_effect = lambda x, y: events.append(('position', x, y))
+        dlg.getControl = lambda cid: controls[cid]
+
+        dlg.onFirstInit()
+
+        event_names = [e[0] for e in events]
+        self.assertIn('position', event_names)
+        self.assertIn('initialized', event_names)
+        self.assertIn('focus', event_names)
+        self.assertLess(event_names.index('position'), event_names.index('initialized'))
+        self.assertLess(event_names.index('initialized'), event_names.index('focus'))
+        self.assertEqual(props.get('initialized'), '1')
+        self.assertEqual(events[event_names.index('focus')], ('focus', dlg.SETTINGS_LIST_ID))
+
+    def test_modern2027_non_playback_omits_heading_and_shrinks_top_pad(self):
+        dlg = self.make_dialog(via_osd=False, non_playback=True, anchor=(175, 660, 'top-left'))
+        self.assertEqual(dlg.heading, '')
+        self.assertEqual(dlg.getProperty('heading'), '')
+        list_h = len(dlg.settingsList) * dlg.ROW_HEIGHT
+        expected_panel_h = list_h + util.vscalei(dlg.PAD_Y * 2)
+        self.controls[dlg.FRAME_BACKDROP_ID].setHeight.assert_called_with(expected_panel_h)
+        self.controls[dlg.FRAME_BORDER_ID].setHeight.assert_called_with(expected_panel_h)
+        for item in dlg.settingsList:
+            self.assertEqual(item.getProperty('menu'), '1', item.dataSource)
+
+    def test_modern2027_osd_sets_playback_settings_heading_and_stacked_menu_rows(self):
+        dlg = self.make_dialog(via_osd=True, non_playback=False)
+        self.assertEqual(dlg.heading, 'PLAYBACK SETTINGS')
+        self.assertEqual(dlg.getProperty('heading'), 'PLAYBACK SETTINGS')
+        list_h = len(dlg.settingsList) * dlg.ROW_HEIGHT
+        expected_panel_h = list_h + util.vscalei(dlg.HEADER_HEIGHT + dlg.PAD_Y)
+        self.controls[dlg.FRAME_BACKDROP_ID].setHeight.assert_called_with(expected_panel_h)
+        for item in dlg.settingsList:
+            self.assertEqual(item.getProperty('menu'), '1', item.dataSource)
+
+    def test_compiled_video_settings_xml_uses_stacked_rows_and_initialized_guard(self):
+        engine = make_engine(tempfile.mkdtemp(prefix='um4k-video-settings-'))
+        engine.apply('modern-2027', lambda at, steps, message: None)
+        path = os.path.join(engine.target_dir, 'script-plex-video_settings_dialog.xml')
+        with open(path, 'r', encoding='utf-8') as fp:
+            xml = fp.read()
+        root = ET.fromstring(xml)
+        group_200 = next(
+            ctrl for ctrl in root.findall('./controls/control')
+            if ctrl.get('type') == 'group' and ctrl.get('id') == '200'
+        )
+        visible = (group_200.findtext('visible') or '').strip()
+        self.assertTrue(
+            visible.startswith('!String.IsEmpty(Window.Property(initialized)) + '),
+            f'unexpected group 200 visible: {visible!r}',
+        )
+        # Stacked 2-line layout: no right-aligned Label2 inline value controls; bold menu Label over muted Label2.
+        labels = [ctrl for ctrl in group_200.iter('control') if ctrl.get('type') == 'label']
+        right_aligned_label2 = [
+            lbl for lbl in labels
+            if (lbl.findtext('align') or '').strip() == 'right'
+            and 'ListItem.Label2' in (lbl.findtext('label') or '')
+        ]
+        self.assertEqual(right_aligned_label2, [])
+        stacked_menu_labels = [
+            lbl for lbl in labels
+            if 'ListItem.Property(menu)' in (lbl.findtext('visible') or '')
+            and (lbl.findtext('font') or '').strip() == 'font20_title'
+            and (lbl.findtext('label') or '').strip() == '$INFO[ListItem.Label]'
+        ]
+        self.assertTrue(stacked_menu_labels, 'expected stacked font20_title menu labels')
+        stacked_label2 = [
+            lbl for lbl in labels
+            if (lbl.findtext('label') or '').strip() == '$INFO[ListItem.Label2]'
+            and (lbl.findtext('align') or '').strip() == 'left'
+        ]
+        self.assertTrue(stacked_label2, 'expected left-aligned stacked Label2 controls')
+
+    def test_floating_menu_two_line_rows_have_comfortable_vertical_spacing(self):
+        engine = make_engine(tempfile.mkdtemp(prefix='um4k-floating-row-spacing-'))
+        engine.apply('modern-2027', lambda at, steps, message: None)
+        self.assertEqual(playersettings.dialog.FloatingMenuFrameMixin.ROW_HEIGHT, util.vscalei(64))
+        self.assertEqual(playersettings.dialog.FloatingMenuFrameMixin.LIST_HEIGHT, 640)
+
+        for xml_name in (
+            'script-plex-video_settings_dialog.xml',
+            'script-plex-settings_select_dialog.xml',
+            'script-plex-wide_select_dialog.xml',
+            'script-plex-user_menu.xml',
+            'script-plex-settings_picker.xml',
+        ):
+            with self.subTest(xml=xml_name):
+                root = ET.parse(os.path.join(engine.target_dir, xml_name)).getroot()
+                lst = root.find(".//control[@id='100']")
+                self.assertEqual(lst.findtext('height'), '640')
+                for tag in ('itemlayout', 'focusedlayout'):
+                    layout = lst.find(tag)
+                    self.assertEqual(layout.get('height'), '64')
+                    line1 = next(
+                        ctrl
+                        for ctrl in layout.iter('control')
+                        if ctrl.get('type') == 'label'
+                        and ctrl.findtext('label') == '$INFO[ListItem.Label]'
+                        and '!String.IsEmpty(ListItem.Label2)' in (ctrl.findtext('visible') or '')
+                        and '!String.IsEmpty(ListItem.Property(menu))' in (ctrl.findtext('visible') or '')
+                    )
+                    line2 = next(
+                        ctrl
+                        for ctrl in layout.iter('control')
+                        if ctrl.get('type') == 'label'
+                        and ctrl.findtext('label') == '$INFO[ListItem.Label2]'
+                    )
+                    y1, h1 = int(line1.findtext('posy')), int(line1.findtext('height'))
+                    y2, h2 = int(line2.findtext('posy')), int(line2.findtext('height'))
+                    # Non-overlapping label boxes with >= 4px explicit box gap (center-to-center >= 26px)
+                    self.assertGreaterEqual(y2 - (y1 + h1), 4)
+                    self.assertGreaterEqual((y2 + h2 / 2.0) - (y1 + h1 / 2.0), 26.0)
+                    self.assertLessEqual(y2 + h2, 61)
 
 
 class PlaybackSettingsToggleTest(KodiTestCase):

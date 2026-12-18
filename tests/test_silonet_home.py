@@ -82,6 +82,25 @@ class HomeRowsTest(KodiTestCase):
 
         self.assertEqual([item.clearLogo for item in hub.items], [logo, show_logo, None])
 
+    def test_row_items_carry_overview_and_content_rating(self):
+        film = movie(1, 'Eragon', overview='A farm boy finds a dragon egg.', content_rating='PG')
+        ep = card(
+            'episode-7-1-2', 'episode', 'Episode 2',
+            series_id='series-7', overview='Ghost mystery begins.', content_rating='TV-Y7',
+        )
+        layout = dict(
+            LAYOUT,
+            included_sections=[{'id': '1', 'items': [film, ep], 'has_more': False}],
+        )
+        server, _ = make_server(routes(**{'GET /api/v2/home/layout': layout}))
+
+        hub = server.hubs(count=10)[0]
+
+        self.assertEqual(
+            [(item.summary, item.contentRating) for item in hub.items],
+            [('A farm boy finds a dragon egg.', 'PG'), ('Ghost mystery begins.', 'TV-Y7')],
+        )
+
     def test_only_rows_silo_cut_short_are_asked_again(self):
         server, session = make_server(routes())
 

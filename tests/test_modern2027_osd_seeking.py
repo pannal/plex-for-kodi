@@ -19,7 +19,7 @@ from lib import util  # noqa: E402
 from .base import KodiTestCase  # noqa: E402
 from .modern2027_osd_fixture import PAUSED, Control, OsdTestMixin, Playlist, marker  # noqa: E402
 
-BAR = 1496  # px
+BAR = 1404  # px
 
 
 def chapter(start):
@@ -46,7 +46,7 @@ class StepTest(SeekTestCase):
         self.assertEqual((self.player.told, self.dialog._seekPaused), ([], None))
         self.assertEqual((self.dialog.selectedOffset, self.dialog._seeking, get('button.seek')), (130_000, True, '1'))
         self.assertEqual((get('time.seek.current'), get('time.seek.left')), ('2:10', '24:30'))
-        self.assertEqual(self.dialog.selectionIndicator.position, (232 + int(130_000 / 1_600_000 * BAR), 990))
+        self.assertEqual(self.dialog.selectionIndicator.position, (250 + int(130_000 / 1_600_000 * BAR), 990))
 
     def test_already_paused_stays_paused(self):
         self.player.playState = PAUSED

@@ -217,14 +217,16 @@ TEMPLATE_CONTEXTS = {
                 "buttons": {"width": 70, "height": 70, "icon_path": "script.plex/modern-2027/buttons/player/modern/"},
                 "hitrect": {"x": 5, "y": 5, "w": 60, "h": 60},
             },
-            # The player OSD's icon buttons (script-plex-seek_dialog.xml.tpl, includes/osd_button.xml.tpl): each an
-            # action_row button over a pill 8 in and 10 down in its box (7.5 above the 35 glyph, 8.5 below, 9.5 either
-            # side), the boxes 64 apart (itemgap -6) so the pills are 10 apart. The icons are PM4K's player ones cut
-            # square: a button stretches its texture to its own box.
+            # The player OSD's inline icon buttons (script-plex-seek_dialog.xml.tpl, includes/osd_button.xml.tpl):
+            # all six buttons (Prev, Pause/Play, Next, VS10, CC, Settings) share one uniform 42x42 box with tight
+            # 3px cluster spacing, borderless idle state, and a bordered translucent focus pill.
             "osd_row": {
                 "icon_path": "script.plex/modern-2027/buttons/player/osd/",
-                "pill": {"x": 8, "y": 10, "w": 54, "h": 51},
-                "itemgap": -6,
+                "transport_icon_path": "script.plex/modern-2027/buttons/player/osd/",
+                "buttons": {"width": 42, "height": 42},
+                "hitrect": {"x": 0, "y": 0, "w": 42, "h": 42},
+                "pill": {"x": 0, "y": 0, "w": 42, "h": 42},
+                "itemgap": 3,
             },
         },
         "modern-colored": {
