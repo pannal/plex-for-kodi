@@ -69,6 +69,17 @@ class RoomPlayerTest(KodiTestCase):
         self.player.setPaused(True)
         self.assertEqual(xbmc.Player.calls, [('pause', None)])
 
+    def test_player_for_plays_the_item_from_the_seconds_in_over_the_window(self):
+        from lib.windows import videoplayer
+
+        for seconds, resume in ((0, False), (0.9, False), (1, True), (754.5, True)):
+            video, window = mock.Mock(), mock.Mock()
+            with self.subTest(seconds=seconds), mock.patch.object(videoplayer, 'play', return_value='cmd') as play:
+                room_player.player_for(window)(video, seconds)
+            video.set.assert_called_once_with('viewOffset', int(seconds * 1000))
+            play.assert_called_once_with(video=video, resume=resume, context=window)
+            window.processCommand.assert_called_once_with('cmd')
+
     def test_a_notice_carries_the_rooms_name(self):
         with mock.patch.object(util, 'showNotification') as notice:
             self.player.notify('The host left')

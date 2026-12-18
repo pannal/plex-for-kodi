@@ -376,6 +376,7 @@ def mediaElement(item_id, source, item_duration_ms=0):
                     'codec': a.get('Codec'),
                     'channels': a.get('Channels'),
                     'audioChannelLayout': a.get('ChannelLayout'),
+                    'profile': a.get('Profile'),
                     'bitrate': kbps(a.get('BitRate')),
                     'samplingRate': a.get('SampleRate'),
                     **languageAttrs(a.get('Language')),

@@ -14,7 +14,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True  # importing lib.windows starts lib.player's monitor thread otherwise
 
-from lib import util  # noqa: E402
+from lib import room_player, util  # noqa: E402
 from lib.windows import home  # noqa: E402
 
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
@@ -118,7 +118,7 @@ class ProviderUserMenuTest(KodiTestCase):
         win = userMenuHome()
         with mock.patch.object(home.plexapp, 'SERVERMANAGER', mock.Mock(selectedServer=server)), \
                 mock.patch.object(syncplay, 'open_syncplay') as opened, \
-                mock.patch.object(syncplay, 'player_for', return_value='play') as player_for:
+                mock.patch.object(room_player, 'player_for', return_value='play') as player_for:
             win.doUserOption('watch_together')
         opened.assert_called_once_with(server, 'play')
         player_for.assert_called_once_with(win)
@@ -133,7 +133,7 @@ class ProviderUserMenuTest(KodiTestCase):
             with self.subTest(in_party=party is not None), \
                     mock.patch.object(home.plexapp, 'SERVERMANAGER', mock.Mock(selectedServer=server)), \
                     mock.patch.object(watch_together, 'current', return_value=party), \
-                    mock.patch.object(watch_together, 'playerFor', return_value='play'), \
+                    mock.patch.object(room_player, 'player_for', return_value='play'), \
                     mock.patch.object(watch_together, 'joinParty') as join, \
                     mock.patch.object(watch_together, 'runParty') as run:
                 userMenuHome().doUserOption('watch_together')

@@ -93,10 +93,10 @@ class CommonMixin(object):
             # the reload below can drop a chosen file that went offline: its cut keeps this history
             source = version_progress.chosen(item) if item.TYPE in ('movie', 'episode') else None
 
-        if state:
-            item.markWatched(**kw)
-        else:
-            item.markUnwatched(**kw)
+        accepted = item.markWatched(**kw) if state else item.markUnwatched(**kw)
+        if accepted is False:
+            # the server didn't take it (timeout, 503): no local history, or it would outlive the server's cursor
+            return None
         if is_video:
             playback_sync.finishWatchChange(item, state, context, source)
         return state

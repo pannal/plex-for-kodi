@@ -73,29 +73,7 @@
                 <texture background="true" diffuse="script.plex/masks/square-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
                 <aspectratio scalediffuse="false">keep</aspectratio>
             </control>
-            <control type="group">
-                <!-- The poster tile's progress bar (hub_itemlayout_poster.xml.tpl), on request (2026-09-29):
-                     inset 8px, 3px above the art's bottom edge, pill-masked, the same colours. -->
-                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                <posx>8</posx>
-                <posy>{{ vscale(232) }}</posy>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>224</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture>script.plex/masks/progress-bar-mask-224.png</texture>
-                    <colordiffuse>E60A0F1A</colordiffuse>
-                </control>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>224</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture diffuse="script.plex/masks/progress-bar-mask-224.png">$INFO[ListItem.Property(progress)]</texture>
-                    <colordiffuse>FFE5A00D</colordiffuse>
-                </control>
-            </control>
+            {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=232 & w=224 & h=5 & mask="progress-bar-mask-224.png" & note="sq_item" %}
             <!-- hub.nolabels.<id> (LibraryWindow.getHubRenderFlags()'s no_labels, library.py):
                  music hubs (album/artist/track items) show bare art with nothing underneath, on
                  request (2026-09-20); photo and playlist hubs keep their captions. Row height

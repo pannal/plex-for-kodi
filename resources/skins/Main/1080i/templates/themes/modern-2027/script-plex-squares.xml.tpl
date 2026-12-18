@@ -308,30 +308,7 @@
                             <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
                         </control>
                         <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                        <control type="image">
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>240</width>
-                            <height>{{ vscale(240) }}</height>
-                            <texture>script.plex/masks/square-mask.png</texture>
-                            <colordiffuse>0AFFFFFF</colordiffuse>
-                        </control>
-                        <control type="image">
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>240</width>
-                            <height>{{ vscale(240) }}</height>
-                            <texture background="true" diffuse="script.plex/masks/square-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                            <!-- scalediffuse="false": without it, Kodi scales the diffuse mask
-                                 texture along with the aspectratio-adjusted art instead of
-                                 keeping it fixed to the control's own bounds - the mask's rounded
-                                 shape then drifts/stretches with the source art's own aspect
-                                 ratio instead of staying a clean 244x244 rounded square, live-
-                                 confirmed as square corners surviving on non-square-ish art.
-                                 Matches hub_itemlayout_square.xml.tpl/
-                                 hub_focusedlayout_square.xml.tpl's own identical guard. -->
-                            <aspectratio scalediffuse="false">scale</aspectratio>
-                        </control>
+                        {% include "includes/square_card_art.xml.tpl" with art_note=True %}
                         <!-- Photo subfolder only (see the note up top): the label band that makes
                              a folder tile read as a folder. Flush with the art's bottom edge, not
                              offset to the caption's own 9px, so it stays attached to the art. -->

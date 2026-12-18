@@ -7,7 +7,7 @@ from kodi_six import xbmc
 from kodi_six import xbmcgui
 
 from lib import backgroundthread
-from lib import util, version_groups
+from lib import util, version_groups, version_progress
 from lib.util import T
 from plexnet import util as plexnetUtil
 from . import busy
@@ -208,6 +208,8 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
     # the social link lines under the bio, one per link in Discover's order; the networks with an icon of their own
     SOCIAL_SLOTS = 3
     SOCIAL_ICONS = ('facebook', 'instagram', 'twitter')
+    # the credits a later page gave more copies (groupFilmographyByGuid()), whose cards onFilmographyExtended() redraws
+    filmographyChanged = ()
 
     # Override in subclasses
     CREDIT_TYPE = None      # passed to getDiscoverCredits — None fetches all types
@@ -380,6 +382,7 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
 
         newUniqueItems, newByGuid = self.groupFilmographyByGuid(items, existingByGuid=self.filmographyByGuid)
         self.filmographyItems.extend(newUniqueItems)
+        self.refreshFilmographyCards()
 
         newListItems = []
         for item in newUniqueItems:
@@ -402,6 +405,15 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
 
         self.filmographyListControl.selectItem(endPos)
         self.setProperty('filmography.count', str(len(self.filmographyItems)))
+
+    def refreshFilmographyCards(self):
+        """The cards already shown whose credit a later page gave another copy: its server line and progress."""
+        changed = self.filmographyChanged
+        if not changed or not self.modern2027Layout:
+            return
+        for mli in self.filmographyListControl:
+            if any(mli.dataSource is item for item in changed):
+                self.modern2027FilmographyCard(mli, mli.dataSource, mli.getProperty('media.type'))
 
     def onPersonDetails(self, details):
         if not details:
@@ -802,20 +814,27 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
         byGuid = existingByGuid if existingByGuid is not None else {}
         if items and getattr(items[0], 'TYPE', None) in version_groups.KINDS:
             if not version_groups.enabled(items, 'person'):
-                return items, {}
+                return list(items), {}
             # each earlier credit compared as all its copies: a hidden one can have the id a new row shares
             stand_ins = [version_groups.card(credit) if len(credit) > 1 else credit[0] for credit in byGuid.values()]
             prior = {id(stand_in): key for stand_in, key in zip(stand_ins, byGuid)}
             cards = []
+            changed = []
             for group in version_groups.split(stand_ins + list(items)):
                 first = group[0]
                 if id(first) in prior:
-                    byGuid[prior[id(first)]].extend(group[1:])
+                    credit = byGuid[prior[id(first)]]
+                    credit.extend(group[1:])
+                    if len(group) > 1:
+                        # the card on screen takes its copies' newest progress, as a new card does
+                        version_progress.cards(credit)
+                        changed.append(credit[0])
                 else:
                     best, _ = version_groups.representative(group)
                     best.versionCreditKey = (best.TYPE, str(best.ratingKey))
                     byGuid[best.versionCreditKey] = [best] + [i for i in group if i is not best]
                     cards.append(best)
+            self.filmographyChanged = changed
             return cards, byGuid
         uniqueItems = []
         seenGuids = set(byGuid.keys()) if existingByGuid else set()

@@ -15,6 +15,7 @@ MAX_RECORDS = 2000
 _LOCK = threading.Lock()
 _CACHE_KEY = None
 _CACHE = None
+_UNREADABLE = False  # the last _load() could not read an existing file (under _LOCK)
 
 
 def _store_path():
@@ -31,10 +32,11 @@ def _file_stamp(path):
 
 
 def _load():
-    global _CACHE_KEY, _CACHE
+    global _CACHE_KEY, _CACHE, _UNREADABLE
     _, path = _store_path()
     cache_key = (path, _file_stamp(path))
     if _CACHE_KEY == cache_key and _CACHE is not None:
+        _UNREADABLE = False
         return _CACHE
     store = OrderedDict()
     if cache_key[1] is not None or xbmcvfs.exists(path):
@@ -46,13 +48,17 @@ def _load():
                     if isinstance(v, dict):
                         store[k] = v
         except (OSError, ValueError, TypeError):
-            pass
+            # unreadable is not empty: don't cache it, and put_all() must not write over the file
+            _UNREADABLE = True
+            return store
+    _UNREADABLE = False
     _CACHE_KEY = cache_key
     _CACHE = store
     return store
 
 
 def _save(store):
+    """False when version_state.json couldn't be written: the store stays as it was."""
     global _CACHE_KEY, _CACHE
     profile, path = _store_path()
     payload = json.dumps(store)
@@ -74,9 +80,10 @@ def _save(store):
             os.remove(tmp)
         except OSError:
             pass
-        return
+        return False
     _CACHE_KEY = (path, _file_stamp(path))
     _CACHE = store
+    return True
 
 
 def can_store(item):
@@ -123,20 +130,34 @@ def shared_keys(item, kind, identity):
             yield key(item, kind, other if kind == 'edition' else (other,) + tuple(identity[1:]))
 
 
+def _conflicts(ids, known):
+    return bool(known and ids.keys() & known.keys() and not version_sources.compatible(ids, known))
+
+
 def get(item, kind, identity):
+    with _LOCK:
+        return _get(_load(), item, kind, identity)
+
+
+def _get(store, item, kind, identity):
+    """get() from store, read under _LOCK."""
     name = key(item, kind, identity)
     if not name:
         return {}
-    with _LOCK:
-        store = _load()
-        names = [name] + list(shared_keys(item, kind, identity)) + list(legacy_keys(item, kind, identity))
-        found = [(store[n].get('_at', 0), -i, n) for i, n in enumerate(names) if n in store]
-        if not found:
-            return {}
-        # copies with different IDs keep the record under several keys: the newest write, else this key
-        name = max(found)[2]
-        store.move_to_end(name)
-        return _plain(store[name])
+    names = [name] + list(shared_keys(item, kind, identity)) + list(legacy_keys(item, kind, identity))
+    ids = version_sources.external_ids(item)
+    # a newer alias of a title with conflicting IDs doesn't hide this title's own record
+    found = [
+        (store[n].get('_at', 0), -i, n)
+        for i, n in enumerate(names)
+        if n in store and not _conflicts(ids, store[n].get('ids'))
+    ]
+    if not found:
+        return {}
+    # copies with different IDs keep the record under several keys: the newest write, else this key
+    name = max(found)[2]
+    store.move_to_end(name)
+    return _plain(store[name])
 
 
 def _plain(value):
@@ -175,23 +196,42 @@ def _put(store, item, kind, identity, value):
                     del store[expired]
         return True
     removed = None
-    for old in [name] + list(shared_keys(item, kind, identity)) + list(legacy_keys(item, kind, identity)):
+    doomed = [name] + list(shared_keys(item, kind, identity)) + list(legacy_keys(item, kind, identity))
+    ids = version_sources.external_ids(item)
+    # cleared through another ID of the same title: its primary record and other aliases go too
+    for old in list(doomed):
+        primary = store.get(old, {}).get('_of')
+        known = store.get(primary, {}).get('ids')
+        if known and version_sources.compatible(ids, known):
+            doomed.append(primary)
+    doomed += [k for k, v in store.items() if v.get('_of') in doomed and k not in doomed]
+    for old in doomed:
         removed = store.pop(old, removed)
     return removed is not None
 
 
 def put(item, kind, identity, value):
-    put_all(item, [(kind, identity, value)])
+    return put_all(item, [(kind, identity, value)])
 
 
 def put_all(item, records):
-    """Several records in one write: none of them is saved without the others."""
+    """Several records in one write: none of them is saved without the others. A record of another item names it
+    first: (item, kind, identity, value). False when the write failed."""
+    return _write(item, lambda store: records)
+
+
+def _write(item, build):
+    """The records build(store) gives, in one write. build reads them from the store this write replaces, under
+    _LOCK: nothing written meanwhile is lost or decided on from an older copy."""
     with _LOCK:
         # Publish a new snapshot only after the write succeeds. Keep existing hashed keys readable.
         store = _load().copy()
-        changed = [_put(store, item, kind, identity, value) for kind, identity, value in records]
+        if _UNREADABLE:
+            return
+        changed = [_put(store, *(record if len(record) == 4 else (item,) + tuple(record))) for record in build(store)]
         if any(changed):
-            _save(store)
+            return _save(store)
+        return True
 
 
 def title(item):
@@ -215,8 +255,23 @@ def title(item):
     return item.TYPE, identifier, parent
 
 
+def stale(record, item):
+    """True when an item this record was written beside has another saved file now. Only a release that doesn't know
+    these records changes that file without them, so the item's own choice is the newer one."""
+    seen = record.get('seen')
+    if not isinstance(seen, dict):
+        return False
+    for rating_key, media in seen.items():
+        now = versions.saved_choice(item, rating_key)
+        if now is not None and now != media:
+            return True
+    return False
+
+
 def saved(item, edition):
     record = get(item, 'choice', (title(item), edition))
+    if stale(record, item):
+        return {}
     known = record.get('ids', {})
     ids = version_sources.external_ids(item)
     if ids.keys() & known.keys() and not version_sources.compatible(ids, known):
@@ -224,18 +279,71 @@ def saved(item, edition):
     return record
 
 
-def remember(source, manual):
+def remember(source, manual, origin=None):
+    """origin: the item the choice was made from, when it isn't the chosen file's."""
     item = source.item
+    # the items' own saved files as these records are written (stale())
+    seen = {str(i.ratingKey): versions.saved_choice(i) for i in (item, origin) if i is not None}
+    seen = {k: v for k, v in seen.items() if v is not None}
     value = {}
     if manual:
-        value = dict(versions.identity(source.media), item=str(item.ratingKey), ids=version_sources.external_ids(item))
-    put_all(
+        value = dict(
+            versions.identity(source.media), item=str(item.ratingKey), ids=version_sources.external_ids(item), seen=seen
+        )
+    return put_all(
         item,
         [
             ('choice', (title(item), source.edition_id), value),
-            ('edition', title(item), {'edition': source.edition_id, 'manual': manual, 'item': str(item.ratingKey)}),
+            (
+                'edition',
+                title(item),
+                {
+                    'edition': source.edition_id,
+                    'manual': manual,
+                    'item': str(item.ratingKey),
+                    'ids': version_sources.external_ids(item),
+                    'seen': seen,
+                },
+            ),
         ],
     )
+
+
+def move_edition(source, new, label):
+    """A Jellyfin file's edition label changed (the Versions menu): label, its record ({} clears it), and what its old
+    edition files for this file - its history, its saved choice and the title's edition preference naming them - go
+    in one write, so the new name never names records left under the old one. A saved choice of new that names
+    another file stays, and so does this file's under the old name. Records of the old edition's other files stay,
+    so files can be given editions apart. False when the write failed."""
+    item, old = source.item, source.edition_id
+    named, rating_key, media_id = title(item), str(item.ratingKey), str(source.media.id)
+
+    def records(store):
+        found = [('label', source.key, label)]
+        if old == new:
+            return found
+        history = _get(store, item, 'progress', (named, old))
+        if history.get('item') == rating_key and history.get('file') == media_id:
+            if history.get('at', 0) > _get(store, item, 'progress', (named, new)).get('at', 0):
+                found.append(('progress', (named, new), history))
+            found.append(('progress', (named, old), {}))
+            played = _get(store, item, 'played', rating_key)
+            if played.get('edition') == old:
+                found.append(('played', rating_key, dict(played, edition=new)))
+        choice = _get(store, item, 'choice', (named, old))
+        taken = _get(store, item, 'choice', (named, new))
+        mine = (rating_key, media_id)
+        # a choice new already has for another file stays the viewer's choice of that edition
+        if (choice.get('item'), choice.get('media')) == mine and (
+            not taken or (taken.get('item'), taken.get('media')) == mine
+        ):
+            found += [('choice', (named, new), choice), ('choice', (named, old), {})]
+            preference = _get(store, item, 'edition', named)
+            if preference.get('edition') == old:
+                found.append(('edition', named, dict(preference, edition=new)))
+        return found
+
+    return _write(item, records)
 
 
 def match(choices, record):

@@ -18,15 +18,7 @@ from plexnet import plexlibrary, plexobjects, video  # noqa: E402
 
 from lib.windows import search  # noqa: E402
 
-from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
-
-
-class Server(object):
-    uuid = 'server-a'
-    name = 'Animal'
-
-    def getImageTranscodeURL(self, path, width, height, **extras):
-        return ''
+from .base import KodiTestCase, Server, ensure_plex_interface  # noqa: E402
 
 
 def hub(kind, items):

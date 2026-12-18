@@ -20,7 +20,7 @@ from plexnet import plexpeople, watchtogether
 
 import lib.player  # noqa: F401 - see above
 from lib import plex_watch_together as pwt
-from lib import util, watch_together
+from lib import room_player, util
 from lib.windows import dialog, plexroomdialog
 from lib.windows import watchtogether as dispatcher
 
@@ -935,7 +935,7 @@ class DispatcherTest(KodiTestCase):
     def test_plex_opens_its_rooms_hosts_an_item_and_home_closing_leaves_the_relay(self):
         util.setSetting('server_type', 'plex')
         with mock.patch.object(pwt, 'openRoom') as openRoom, mock.patch.object(pwt, 'hostItem') as hostItem, \
-                mock.patch.object(watch_together, 'playerFor', return_value='play') as playerFor, \
+                mock.patch.object(room_player, 'player_for', return_value='play') as playerFor, \
                 mock.patch.object(pwt, 'leaveCurrent') as leaveCurrent:
             dispatcher.openRoom('server', 'window')
             dispatcher.start('video', 'window')

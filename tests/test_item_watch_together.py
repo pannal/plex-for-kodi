@@ -12,7 +12,7 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib import plex_watch_together, syncplay, util, watch_together  # noqa: E402
+from lib import plex_watch_together, room_player, syncplay, util, watch_together  # noqa: E402
 from lib.windows import episodes, preplay  # noqa: E402
 
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
@@ -71,7 +71,7 @@ class ItemWatchTogetherTest(KodiTestCase):
         for kind, options in (('movie', preplayOptions), ('episode', episodeOptions)):
             item = video(kind)
             with self.subTest(kind), mock.patch.object(plex_watch_together, 'hostItem') as host, \
-                    mock.patch.object(watch_together, 'playerFor', return_value='play'):
+                    mock.patch.object(room_player, 'player_for', return_value='play'):
                 options(item, choice='watch_together')
             host.assert_called_once_with(item, 'play')
 
@@ -84,7 +84,7 @@ class ItemWatchTogetherTest(KodiTestCase):
         for kind, options in (('movie', preplayOptions), ('episode', episodeOptions)):
             item = video(kind)
             with self.subTest(kind), mock.patch.object(syncplay, 'start_with_item') as start, \
-                    mock.patch.object(syncplay, 'player_for', return_value='play') as player_for:
+                    mock.patch.object(room_player, 'player_for', return_value='play') as player_for:
                 window, _ = options(item, choice='watch_together')
             start.assert_called_once_with(item, 'play')
             player_for.assert_called_once_with(window)
@@ -94,7 +94,7 @@ class ItemWatchTogetherTest(KodiTestCase):
         for kind, options in (('movie', preplayOptions), ('episode', episodeOptions)):
             item = video(kind)
             with self.subTest(kind), mock.patch.object(watch_together, 'pickItem') as pick, \
-                    mock.patch.object(watch_together, 'playerFor', return_value='play'):
+                    mock.patch.object(room_player, 'player_for', return_value='play'):
                 options(item, choice='watch_together')
             pick.assert_called_once_with(item, None, 'play')
             item.server.fileId.assert_called_once_with(item)

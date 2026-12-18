@@ -1688,6 +1688,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             extra_kwargs['directly_from_watchlist'] = True
             extra_kwargs['external_item'] = True
 
+        # a card of several copies opens the one it stands for, or asks which edition (other items come back as they are)
+        opened = version_groups.open_card(mli.dataSource)
+        if opened is None:
+            return
+
         if mli.dataSource.TYPE == 'collection':
             prevItemType = self.librarySettings.getItemType() or ITEM_TYPE
             self.processCommand(opener.open(mli.dataSource))
@@ -1696,11 +1701,11 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             if ITEM_TYPE == 'episode' or mli.dataSource.TYPE == 'episode' or mli.dataSource.TYPE == 'season':
                 self.openItem(mli.dataSource)
             else:
-                self.processCommand(opener.handleOpen(subitems.ShowWindow, media_item=mli.dataSource, parent_list=self.showPanelControl, **extra_kwargs))
+                self.processCommand(opener.handleOpen(subitems.ShowWindow, media_item=opened, parent_list=self.showPanelControl, **extra_kwargs))
             if mli.dataSource.TYPE != 'season': # NOTE: A collection with Seasons doesn't have the leafCount/viewedLeafCount until you actually go into the season so we can't update the unwatched count here
                 updateUnwatchedAndProgress = True
         elif self.section.TYPE == 'movie' or mli.dataSource.TYPE == 'movie':
-            datasource = mli.dataSource
+            datasource = opened
             if datasource.isDirectory() and kodigui.themeShipsTemplates():
                 # the Modern (2027) theme's folder screen
                 self.processCommand(opener.handleOpen(collection.subDirWindowFor(self.section),

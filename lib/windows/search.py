@@ -8,7 +8,7 @@ import unicodedata
 from contextlib import nullcontext
 
 from kodi_six import xbmcgui, xbmc
-from plexnet import plexapp, plexobjects
+from plexnet import plexapp, plexobjects, versions
 
 from lib import util, version_groups
 from lib.util import T
@@ -420,7 +420,10 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
             return False
         picked = copies.chooseFrom(entries, False)
         if picked is not None:
-            self.openResult(picked[0])
+            try:
+                self.openResult(picked[0])
+            finally:
+                versions.forget_once()  # a pick no page took (the open failed) isn't kept for a later visit
         return True
 
     def hubLists(self):

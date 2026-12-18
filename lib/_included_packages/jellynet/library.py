@@ -537,33 +537,48 @@ def libraryRows(client, library_id, count=None, section_type='', collection_type
     return rows
 
 
+def clampedWindow(args, offset=None, limit=None):
+    """window(), with a start and size below zero raised to zero."""
+    start, size = window(args, offset, limit)
+    return max(0, start), None if size is None else max(0, size)
+
+
+def resumeRowPage(client, resume, params, fields, makeElements, start, size):
+    """One See more page of a Continue Watching (resume) or Next Up row: params it asks Jellyfin with besides its paging
+    (the library it is in, for a library's row), fields it asks for, makeElements(items) the page's cards; size 0
+    counts only."""
+    endpoint = '/UserItems/Resume' if resume else '/Shows/NextUp'
+    params = dict(params, enableTotalRecordCount='true')
+    if resume:
+        params['mediaTypes'] = 'Video'
+    if size == 0:
+        params['limit'] = 0
+        answer = client.get(endpoint, params=params) or {}
+        return container(totalSize=int(answer.get('TotalRecordCount') or 0), offset=start)
+    params['fields'] = fields
+    params['enableUserData'] = 'true'
+    if start or size is not None:
+        params['startIndex'] = start
+    if size is not None:
+        params['limit'] = size
+    answer = client.get(endpoint, params=params) or {}
+    items, total = itemsAndTotal(answer)
+    return container(makeElements(items), totalSize=total, offset=start)
+
+
 def libraryRowItems(client, library_id, row_kind, args=None, offset=None, limit=None):
     """Answer See more for one library Recommended row (/hubs/jellyfin/library/<id>/<kind>)."""
-    start, size = window(args or {}, offset, limit)
-    start = max(0, start)
-    if size is not None:
-        size = max(0, size)
+    start, size = clampedWindow(args or {}, offset, limit)
     if row_kind in ('continue_watching', 'next_up'):
-        endpoint = '/UserItems/Resume' if row_kind == 'continue_watching' else '/Shows/NextUp'
-        params = {
-            'parentId': library_id,
-            'enableTotalRecordCount': 'true',
-        }
-        if row_kind == 'continue_watching':
-            params['mediaTypes'] = 'Video'
-        if size == 0:
-            params['limit'] = 0
-            answer = client.get(endpoint, params=params) or {}
-            return container(totalSize=int(answer.get('TotalRecordCount') or 0), offset=start)
-        params['fields'] = GRID_FIELDS
-        params['enableUserData'] = 'true'
-        if start or size is not None:
-            params['startIndex'] = start
-        if size is not None:
-            params['limit'] = size
-        answer = client.get(endpoint, params=params) or {}
-        items, total = itemsAndTotal(answer)
-        return container(itemElements(items, section_id=library_id), totalSize=total, offset=start)
+        return resumeRowPage(
+            client,
+            row_kind == 'continue_watching',
+            {'parentId': library_id},
+            GRID_FIELDS,
+            lambda items: itemElements(items, section_id=library_id),
+            start,
+            size,
+        )
 
     if row_kind == 'latest':
         return latestPage(client, library_id, GRID_FIELDS, start, size)

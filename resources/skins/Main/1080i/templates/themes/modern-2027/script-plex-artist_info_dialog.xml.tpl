@@ -14,50 +14,15 @@
      (1270, 103), its right edge 10 from the screen's, the shadow 40 past it all round. The title, subtitle
      and summary 25 in, at the same offsets from the top as before; the summary 20 clear of the bottom. -->
 <!-- The full-screen dim behind it: 30% black, as the settings and pickers' (includes/option_card_frame.xml.tpl) -->
-<control type="image">
-    <posx>0</posx>
-    <posy>0</posy>
-    <width>1920</width>
-    <height>1080</height>
-    <texture>script.plex/white-square.png</texture>
-    <colordiffuse>4D000000</colordiffuse>
-</control>
+{% include "includes/dlg_dim.xml.tpl" %}
 <control type="group">
     <posx>1270</posx>
     <posy>{{ vscale(103) }}</posy>
-    <control type="image">
-        <posx>-40</posx>
-        <posy>{{ vscale(-40) }}</posy>
-        <width>720</width>
-        <height>{{ vscale(956) }}</height>
-        <texture border="42">script.plex/drop-shadow.png</texture>
-    </control>
-    <control type="image">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>640</width>
-        <height>{{ vscale(876) }}</height>
-        <texture border="10">script.plex/white-square-rounded.png</texture>
-        <!-- F2, 95%, one colour across the panel (on request, 2026-10-08) - was D3, 83%, with a
-             30000000 strip down its left 240 -->
-        <colordiffuse>F2111111</colordiffuse>
-    </control>
+{% include "includes/dlg_panel.xml.tpl" with note="F2, 95%, one colour across the panel (on request, 2026-10-08) - was D3, 83%, with a 30000000 strip down its left 240" %}
     <!-- Title: the settings and pickers' heading (includes/option_card_frame.xml.tpl) - font25_title,
          FFEEEEEE, centred in the panel's top 66, 560 wide from 40 in, scrolling when it's longer. Was font13
          made bold with [B], left-aligned, 20 down. -->
-    <control type="label">
-        <posx>40</posx>
-        <posy>0</posy>
-        <width>560</width>
-        <height>{{ vscale(66) }}</height>
-        <font>font25_title</font>
-        <align>center</align>
-        <aligny>center</aligny>
-        <textcolor>FFEEEEEE</textcolor>
-        <scroll>true</scroll>
-        <scrollspeed>15</scrollspeed>
-        <label>$INFO[Window.Property(title)]</label>
-    </control>
+    {% include "includes/dlg_title.xml.tpl" with prop="title" %}
     <!-- Subtitle - Episodes' own use only (its episode name, under the show title in "title" above);
          every other caller leaves Window.Property(subtitle) empty and this just doesn't render.
          Smaller/dimmer than the title (font10, FFD2CCCE - matches the summary's own textcolor

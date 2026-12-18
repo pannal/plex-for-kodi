@@ -12,7 +12,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from lib import util  # noqa: E402
-from lib.windows import playersettings, seekdialog_modern2027  # noqa: E402
+from lib.windows import optionsdialog, playersettings, seekdialog_modern2027  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 from .modern2027_osd_fixture import OsdTestMixin, Playlist  # noqa: E402
@@ -276,6 +276,19 @@ class ApplyChangesTest(SettingsTestCase):
         self.assertTrue(self.dialog.videoPausedForAudioStreamChange)
 
 
+    def test_the_seek_back_after_an_audio_switch_counts_from_the_start_of_the_title(self):
+        # the player's own time is the file's: in part two (it starts at 1800 s) the seek takes whole-title time
+        self.player.playerObject.startOffset = 1800
+        self.dialog.useAlternateSeek = True
+        self.player.position = 100.0
+        ENV.cond_visibility['Player.Paused'] = False
+        self.video.audio = 'ger-ac3'
+
+        self.assertTrue(self.dialog.applyVideoSettingsChanges())
+
+        self.assertEqual(self.seeks(), [(1_898_500, False)])
+
+
 class ButtonsTest(SettingsTestCase):
     def test_vs10s_player_info(self):
         for choice, opened in ((playersettings.VS10_PLAYER_INFO, True), (None, False)):
@@ -386,7 +399,7 @@ class DownloadTest(SettingsTestCase):
     def test_asking_which(self):
         util.setSetting('subtitle_download_from', 'ask')
         for button, plex in ((0, True), (1, False)):
-            with self.subTest(plex=plex), mock.patch.object(seekdialog_modern2027.optionsdialog, 'show', return_value=button):
+            with self.subTest(plex=plex), mock.patch.object(optionsdialog, 'show', return_value=button):
                 ENV.builtins.clear()
                 self.dialog.downloadPlexSubtitles.reset_mock()
 

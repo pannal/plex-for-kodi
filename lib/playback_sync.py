@@ -88,7 +88,10 @@ def supersedeWrites(item):
 def finishWatchChange(item, watched, scope, source=None):
     """source: the file whose history this is (version_progress.chosen(), read before the change reloads item)."""
     from lib import version_progress
-    version_progress.record(item, bool(watched), source)
+    if source is None:
+        version_progress.mark(item)  # no one file's (or a season or show): every file's earlier history gives way
+    else:
+        version_progress.record(item, bool(watched), source)
     item.set('viewOffset', 0)
     item.set('viewCount', max(1, item.get('viewCount', 0).asInt()) if watched else 0)
     if item.TYPE in ('show', 'season'):

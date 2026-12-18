@@ -4,6 +4,8 @@ user set in Jellyfin's own Home settings (DisplayPreferences homesection0-9), le
 then Favorites (decision D19); each row's See more pages through /jellyfin/home/<row>.
 """
 
+from jellynet import library
+
 from .base import KodiTestCase, ensure_plex_interface
 from .jellynet_fakes import problem
 from .jellynet_items import (
@@ -250,6 +252,17 @@ class HomeSeeMoreTest(KodiTestCase):
         self.assertEqual((root.get('totalSize'), root.get('offset'), len(root)), ('30', '20', 1))
         asked = session.asked('GET /UserItems/Resume')[0]
         self.assertEqual((asked['startIndex'], asked['limit'], asked['mediaTypes']), (20, 10, 'Video'))
+
+    def test_next_up_without_a_window_asks_for_the_whole_row(self):
+        server, session = make_server({'GET /Shows/NextUp': page([], total=0)})
+
+        root = server.query('/jellyfin/home/nextup')
+
+        self.assertEqual((root.get('totalSize'), root.get('offset'), len(root)), ('0', '0', 0))
+        self.assertEqual(
+            session.asked('GET /Shows/NextUp')[0],
+            {'enableTotalRecordCount': 'true', 'fields': library.GRID_FIELDS, 'enableUserData': 'true'},
+        )
 
     def test_next_up_counts_only(self):
         server, session = make_server({'GET /Shows/NextUp': page([], total=11)})

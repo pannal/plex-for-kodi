@@ -64,6 +64,8 @@ class VideoStartup(object):
     def __init__(self, player):
         self.submitted = False
         self.detectorToken = None
+        # the video this startup plays, set when a handler takes it (PlexPlayer._prepareVideo())
+        self.video = None
         with self._lock:
             VideoStartup._current = self
             player._preparingVideoStartup = self
@@ -639,10 +641,14 @@ class SeekPlayerHandler(BasePlayerHandler):
     def playQueued(self, restore, seeking):
         """Play the playlist's new current item. Back on a TV queue's version picker (version_tv.prepare() raises
         DecisionFailure) keeps the playing item: the playlist returns to it (restore) and the advance is declined."""
+        player = self.player
+        outgoing = player.video, player.playerObject
         try:
-            self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
+            player.playVideoPlaylist(self.playlist, handler=self, resume=False)
         except plexplayer.DecisionFailure:
-            util.DEBUG_LOG('SeekHandler: version choice cancelled, staying on the playing item')
+            util.DEBUG_LOG('SeekHandler: version choice cancelled or refused, staying on the playing item')
+            # a refusal can come after the player took the new item as its own: the playing one gets its state back
+            player.video, player.playerObject = outgoing
             if restore is not None:
                 self.playlist.setCurrent(restore)
             self.seeking = seeking
@@ -1103,6 +1109,22 @@ class SeekPlayerHandler(BasePlayerHandler):
             return int(self.playedThreshold)
         return int(server_thres)
 
+    def creditMarkerAtPlayhead(self):
+        """creditMarkerHit, also for a credits marker the playhead reached since the last tick stored it: a stop can
+        land up to a second after the marker starts, before the next tick."""
+        hit = self.creditMarkerHit
+        markers = self.dialog.markers if self.dialog else None
+        if not markers or hit == "final":
+            return hit
+        playhead = self.trueTime * 1000
+        for entry in markers:
+            marker = entry["marker"]
+            if entry["marker_type"] == "credits" and marker.startTimeOffset <= playhead:
+                if getattr(marker, "final", False):
+                    return "final"
+                hit = hit or "first"
+        return hit
+
     def getVideoWatched(self, ref=None):
         """
         0:at selected threshold percentage|1:at final credits marker position|2:at first credits marker position|3:earliest between threshold percent and first credits marker
@@ -1118,17 +1140,18 @@ class SeekPlayerHandler(BasePlayerHandler):
         playedAtBH = int(playedAtBH)
 
         watchedByPerc = self.getVideoPlayedFac(ref=ref) >= self.playedThresholdPerc / 100.0 or self.player.isExternal
+        creditMarkerHit = self.creditMarkerAtPlayhead()
 
         if playedAtBH == 0 or not self.player.video.has_credit_markers:
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to percentage: {}", watchedByPerc)
             return watchedByPerc
-        elif playedAtBH == 1 and self.creditMarkerHit == "final":
+        elif playedAtBH == 1 and creditMarkerHit == "final":
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to final credits marker")
             return True
-        elif playedAtBH == 2 and self.creditMarkerHit in ("first", "final"):
+        elif playedAtBH == 2 and creditMarkerHit in ("first", "final"):
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to first credits marker")
             return True
-        elif playedAtBH == 3 and (watchedByPerc or self.creditMarkerHit):
+        elif playedAtBH == 3 and (watchedByPerc or creditMarkerHit):
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to percentage or credits marker")
             return True
         return False
@@ -1139,6 +1162,11 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def triggerProgressEvent(self):
         if not self.player.video or self.player.video.isExtra:
+            return
+        owner = getattr(self._videoStartup, 'video', None)
+        if owner is not None and owner is not self.player.video:
+            # playVideoPlaylist() already moved the player on to the next item, whose startup isn't installed yet: this
+            # is a late stop or end of the outgoing file, whose progress next(), prev() or playAt() recorded first
             return
 
         rk = str(self.player.video.ratingKey)
@@ -1239,8 +1267,23 @@ class SeekPlayerHandler(BasePlayerHandler):
 
         if self.player.playerObject.hasMoreParts():
             self.updateNowPlaying(state=self.player.STATE_PAUSED)  # To for update after seek
+            if getattr(getattr(self.player.video, 'server', None), 'platform', None) == 'silo':
+                # the next file's start retires this file's attempt, and Silo drops a report for a retired one: let
+                # this file's end-of-file report be answered first, so Silo keeps its final position
+                plexapp.util.APP.nowplayingmanager.waitForTimelines(2)
             self.seeking = self.SEEK_IN_PROGRESS
-            self.player._playVideo(self.player.playerObject.getNextPartOffset(), seeking=self.seeking)
+            outgoing = self.player.playerObject
+            try:
+                self.player._playVideo(outgoing.getNextPartOffset(), seeking=self.seeking)
+            except plexplayer.DecisionFailure:
+                # the next file was refused: the playback ends here, with the progress it had
+                self.player.playerObject = outgoing
+                self.seeking = self.NO_SEEK
+                self.updateNowPlaying()
+                self.triggerProgressEvent()
+                self.hideOSD(delete=True)
+                if startupCurrent(self, startup):
+                    self.sessionEnded()
             return
 
         self.updateNowPlaying()
@@ -3055,6 +3098,10 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 return
             handler.reset()
             handler._videoStartup = startup
+            startup.video = self.video
+            if seeking in (handler.NO_SEEK, handler.SEEK_PLAYLIST):
+                # a new playback of this item, not a seek inside one: it starts with the progress of its own
+                handler._progressHld.pop(str(self.video.ratingKey), None)
         # Jellyfin's HLS VOD playlist always starts at segment 0 (the whole timeline), so baseOffset stays 0 and resume
         # or intro seeking uses Kodi's absolute seekOnStart instead of Plex's relative offset= transcode model
         setup_offset = 0 if (meta.isTranscoded and is_jellyfin) else offset

@@ -17,6 +17,18 @@ class SupportTest(KodiTestCase):
             vfs.File.side_effect = OSError
             util.dumpSettings()
 
+    def test_the_settings_dump_leaves_correction_text_out_of_the_log(self):
+        from lib import util
+
+        panel.util.setSetting('client.ID', 'device')
+        panel.correct('hdr', 'PrivateNote')
+        data = '<setting id="xml_cache.mpaResources">x</setting><setting id="%s">y</setting>' % panel.device_key()
+        with mock.patch.object(util, 'xbmcvfs') as vfs, mock.patch.object(util, 'DEBUG_LOG') as log:
+            vfs.File.return_value.read.return_value = data
+            util.dumpSettings()
+        self.assertTrue(log.called)
+        self.assertNotIn('PrivateNote', ' '.join(str(arg) for call in log.call_args_list for arg in call.args))
+
     def test_missing_hdr_label_does_not_hide_audio_or_prevent_undo(self):
         with mock.patch.object(panel.xbmc, 'getInfoLabel', side_effect=RuntimeError), mock.patch.object(
             panel.util, 'rpc'

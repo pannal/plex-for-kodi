@@ -98,9 +98,10 @@ class PlexHostsManager(object):
                 util.DEBUG_LOG("Found {} hosts in advancedsettings.xml", lambda: len(self._hosts))
 
     def write(self, hosts=None):
+        """Whether the hosts are in advancedsettings.xml now."""
         self._hosts = hosts or self._hosts
         if not self._hosts:
-            return
+            return False
         data = adv.getData()
         cd = "<advancedsettings>\n</advancedsettings>"
         if data:
@@ -116,8 +117,10 @@ class PlexHostsManager(object):
                                                                               for hostname, ip in self._hosts.items())))
         )
 
-        adv.write(finalxml)
+        if not adv.write(finalxml):
+            return False
         self._orig_hosts = dict(self._hosts)
+        return True
 
 
 pdm = PlexHostsManager()

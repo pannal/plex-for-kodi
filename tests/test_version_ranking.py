@@ -217,6 +217,154 @@ class RankingTest(KodiTestCase):
         self.assertEqual(plexplayer.PlexPlayer(item, forceUpdate=True).choice.part.id, 'file-b')
         self.assertIsNone(versions.requested(item))
 
+    def cuts(self, playable=True):
+        """One title: its Theatrical file is offline, its Director's Cut plays, and another library has a Theatrical copy."""
+        from plexnet import versions
+
+        server = mock.Mock(uuid='one')
+        node = film('1')
+        node[0].set('editionTitle', 'Theatrical')
+        node[0][0].set('accessible', '0')
+        cut = film('9')[0]
+        cut.set('editionTitle', "Director's Cut")
+        cut[0].set('accessible', '1' if playable else '0')
+        node.append(cut)
+        item = video.Movie(node, server=server)
+        versions.select(item, item.media[0])
+        other = film('2')
+        other[0].set('editionTitle', 'Theatrical')
+        return item, video.Movie(other, server=server)
+
+    def test_the_opened_cut_is_kept_when_its_own_file_is_offline(self):
+        from lib import version_ranking as ranking
+
+        item, other = self.cuts()
+        choices = sources(item) + sources(other)
+        self.assertEqual([s.media.id for s in choices], ['media-9', 'media-2'])
+        self.assertEqual([s.media.id for s in ranking.current_edition(choices, item)], ['media-2'])
+        # no copy of that cut plays anywhere: nothing is eligible, and Automatic leaves the item alone
+        self.assertEqual(ranking.current_edition(sources(item), item), [])
+        self.assertIsNone(ranking.apply_automatic(sources(item) + [], item=item))
+        self.assertEqual(item.mediaChoice.media.id, 'media-1')
+
+    def test_automatic_ranks_for_the_opened_item_when_none_of_its_files_play(self):
+        from lib import version_ranking as ranking
+
+        item, other = self.cuts(playable=False)
+        choices = sources(other)
+        self.assertEqual([s.media.id for s in ranking.current_edition(choices, item)], ['media-2'])
+        self.assertEqual(ranking.apply_automatic(choices, item=item).media.id, 'media-2')
+        self.assertEqual(other.mediaChoice.media.id, 'media-2')
+
+    def test_another_copys_saved_choice_is_the_only_file_of_it_ranked(self):
+        # ranking-m20, ranking-m29: playback plays a copy's saved file (mediadecisionengine), so ranking mustn't put
+        # another file of it on the page; a saved file that is gone leaves that copy out
+        from lib import version_ranking as ranking
+
+        server = mock.Mock(uuid='server', sourceType='plex')
+
+        def movie(key, *files):
+            node = film(key)
+            node.remove(node[0])
+            for media_key, resolution in files:
+                media = film(media_key)[0]
+                media.set('videoResolution', resolution)
+                node.append(media)
+            return video.Movie(node, server=server)
+
+        ranking.save(server, {'order': ['resolution']})
+        for saved, expected in (('media-b1080', 'media-b1080'), ('media-gone', 'media-a720')):
+            with self.subTest(saved=saved), mock.patch.object(ensure_plex_interface(), 'playbackManager', None):
+                opened = movie('a', ('a720', '720'))
+                other = movie('b', ('b4k', '4k'), ('b1080', '1080'))
+                other.manualVersion = {'media': saved, 'provider': 'plex'}
+                choices = sources(opened) + sources(other)
+                self.assertEqual(ranking.apply_automatic(choices, item=opened).media.id, expected)
+
+    def test_the_opened_library_is_the_origin_even_when_none_of_its_files_play(self):
+        from lib import version_ranking as ranking
+
+        item, other = self.cuts(playable=False)
+        item.set('librarySectionID', 'L0')
+        copies = []
+        for key, resolution in (('3', '720'), ('2', '4k')):
+            node = film(key)
+            node[0].set('editionTitle', 'Theatrical')
+            node[0].set('videoResolution', resolution)
+            copies.append(video.Movie(node, server=item.server))
+        ranking.save(item.server, {'order': ['library', 'resolution'], 'library': [['@opened']]})
+        choices = sources(copies[0]) + sources(copies[1])
+        # neither copy is in L0: the library criterion ties and resolution decides
+        self.assertEqual(ranking.apply_automatic(choices, item=item).media.id, 'media-2')
+
+    def test_the_file_the_server_marks_as_selected_names_the_cut_when_nothing_is_open(self):
+        from lib import version_ranking as ranking
+
+        node = film('1')
+        node[0].set('editionTitle', 'Theatrical')
+        cut = film('9')[0]
+        cut.set('editionTitle', "Director's Cut")
+        cut.set('selected', '1')
+        node.append(cut)
+        item = video.Movie(node, server=mock.Mock(uuid='one'))
+        item.mediaChoice = None
+        choices = sources(item)
+        eligible = ranking.current_edition(choices, item)
+        self.assertEqual([s.media.id for s in eligible], ['media-9'])
+        winner, _ = ranking.rank(eligible, {'disabled': list(ranking.CRITERIA)})
+        self.assertEqual(winner.media.id, 'media-9')
+
+    def test_a_silo_presentation_is_told_apart_by_its_parts(self):
+        from lib import version_ranking as ranking
+
+        server = mock.Mock(uuid='silo', sourceType='silo')
+        node = film('1')
+        node[0].set('editionTitle', 'Theatrical')
+        extended = film('1')[0]
+        ET.SubElement(extended, 'Part', id='file-2')
+        extended.remove(extended[0])
+        extended.set('editionTitle', 'Extended')
+        node.append(extended)
+        item = video.Movie(node, server=server)
+        # both presentations open with media id "media-1"; they differ in their parts
+        item.media[1].set('id', 'media-1')
+        choices = sources(item)
+        self.assertEqual([s.parts for s in choices], [('file-1',), ('file-2',)])
+        item.setMediaChoice(item.media[1])
+        self.assertEqual([s.edition for s in ranking.current_edition(choices, item)], ['Extended'])
+
+    def test_an_invalid_dolby_vision_label_is_not_dolby_vision(self):
+        from lib.version_ranking import values
+
+        self.assertEqual(values(source('a', hdr='DOVIInvalid'), 'hdr'), ())
+        self.assertEqual(values(source('a', hdr='DOVIWithHDR10'), 'hdr'), ('dv', 'HDR10'))
+        self.assertEqual(values(source('a', hdr='DOVIInvalid', DOVIProfile='8', DOVIBLCompatID='1'), 'hdr')[0], 'dv81')
+
+    def test_a_1440p_file_in_the_legacy_1080_bucket_ranks_as_1440p(self):
+        from lib.version_ranking import resolution
+
+        def media(bucket, width, height, **extra):
+            node = film('a')
+            node[0].attrib.update(videoResolution=bucket, width=width, height=height, **extra)
+            return sources(video.Movie(node))[0].media
+
+        self.assertEqual(resolution(media('1080', '2560', '1440')), '1440')
+        self.assertEqual(resolution(media('1080', '3440', '1440')), '1440')
+        self.assertEqual(resolution(media('1080', '1920', '1080')), '1080')
+        self.assertEqual(resolution(media('1080', '1920', '1200')), '1080')
+        self.assertEqual(resolution(media('1080', '2560', '1440', resolutionClass='1080')), '1080')
+
+    def test_a_jellyfin_dts_hd_ma_file_ranks_as_dts_hd_ma(self):
+        from jellynet import detail
+        from lib.version_ranking import values
+        from .jellynet_items import audio_stream, media_source, video_stream
+
+        node = film('a')
+        node.remove(node[0])
+        node.append(detail.mediaElement('a', media_source('a', [video_stream(0), audio_stream(1)])))
+        choice = sources(video.Movie(node))[0]
+        self.assertEqual(values(choice, 'audio'), ('dtsma',))
+
     def test_disabled_resolution_ignores_season_preference(self):
         from lib.version_ranking import rank
 
@@ -263,6 +411,20 @@ class RankingTest(KodiTestCase):
             controls = {s.ID: s for s in settings.Settings()['versions'][1]}
             controls['versions_edit_reset'].edit()
             self.assertEqual(ranking.read(server), {'ungrouped': ['home']})
+
+    def test_a_copy_the_server_could_not_read_loses_to_one_it_could(self):
+        # the rig, 2026-12-16: Jellyfin listed a copy of 1917 with no streams and no size first. Its file was gone
+        # (HTTP 404), and every comparison skipped it, so server order played it.
+        from lib.version_ranking import CRITERIA, rank
+
+        unread = sources(video.Movie(film('a')))[0]
+        readable = source('b', '1080')
+        self.assertEqual(rank([unread, readable], {}), (readable, 'Only file with media info'))
+        self.assertEqual(rank([unread, readable], {'disabled': list(CRITERIA)})[0], readable)
+        best = source('c', '4k')
+        self.assertEqual(rank([unread, readable, best], {}), (best, 'Resolution'))
+        # when the server could read none of them, its order stands
+        self.assertEqual(rank([unread, sources(video.Movie(film('d')))[0]], {})[0], unread)
 
     def test_unknown_audio_skips_that_comparison_and_dub_is_ignored(self):
         from lib.version_ranking import rank

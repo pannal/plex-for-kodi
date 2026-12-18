@@ -128,6 +128,10 @@ class PlexPart(plexobjects.PlexObject):
         if hasattr(server, 'rememberStream'):
             # a Silo server keeps a show's choice for its episodes (SiloServer.rememberStream())
             chosen = next((s for s in self.streams if s.id == streamId), None)
+            if video is not None:
+                # the viewer's own choice for this file, kept on the item through a reload, which selects the
+                # server's default again (PlexPlayer._buildJellyfin() holds Jellyfin playback to it)
+                vars(video).setdefault('explicitTracks', {})[(str(self.id), streamType)] = str(streamId or '')
             args = (video, streamType, chosen, list(self.streams))
             if _async:
                 threading.Thread(target=server.rememberStream, args=args, name='silo.trackpref').start()

@@ -40,38 +40,7 @@
          type shown in the sidebar's active orange - here by its label's own colour tag
          (showType()), since each is sized to its label (width auto) rather than a fixed tile.
          A click shows the type, as Search's do. -->
-    <control type="grouplist" id="910">
-        <visible>String.IsEmpty(Window.Property(loading))</visible>
-        <posx>61</posx>
-        <posy>{{ vscale(70) }}</posy>
-        <width>1694</width>
-        <height>{{ vscale(60) }}</height>
-        <orientation>horizontal</orientation>
-        <align>left</align>
-        <itemgap>3</itemgap>
-        <usecontrolcoords>true</usecontrolcoords>
-        <onleft>9000</onleft>
-        <onright>noop</onright>
-        <onup condition="Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))">204</onup>
-        <onup>noop</onup>
-        <ondown>101</ondown>
-        {% for i in range(8) %}
-        <control type="button" id="{{ 911 + i }}">
-            <visible>!String.IsEmpty(Window.Property(type.{{ i }}.label))</visible>
-            <width>auto</width>
-            <height>{{ vscale(60) }}</height>
-            <font>font12</font>
-            <align>center</align>
-            <aligny>center</aligny>
-            <textoffsetx>24</textoffsetx>
-            <textcolor>FFFFFFFF</textcolor>
-            <focusedcolor>FFFFFFFF</focusedcolor>
-            <texturenofocus colordiffuse="22FFFFFF" border="10">script.plex/white-square-rounded.png</texturenofocus>
-            <texturefocus colordiffuse="55FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
-            <label>$INFO[Window.Property(type.{{ i }}.label)]</label>
-        </control>
-        {% endfor %}
-    </control>
+    {% include "includes/pill_tab_row.xml.tpl" with pill_prop="type" & pill_count=8 & pill_visible="String.IsEmpty(Window.Property(loading))" & pill_audio_up=True %}
 
     <!-- Loading, and nothing found -->
     <control type="image">

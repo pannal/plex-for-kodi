@@ -10,6 +10,8 @@ from lib import version_progress
 from lib import version_sources as sources, version_ranking as ranking, version_state as state
 
 KINDS = ('movie', 'show', 'episode')
+# rows that list the next episode of each show the viewer is watching
+NEXT_UP_WORDS = ('nextup', 'next_up', 'ondeck')
 
 
 def enabled(items, area):
@@ -68,7 +70,8 @@ def add_to_group(index, item):
     return group
 
 
-def split(items):
+def bind_episodes(items):
+    """Give listed Jellyfin episodes the series key their cached copies share."""
     from jellynet.discovery_index import bind_cached
 
     episodes: dict = {}
@@ -77,6 +80,10 @@ def split(items):
             episodes.setdefault(id(item.server), []).append(item)
     for rows in episodes.values():
         bind_cached(rows, sources.compatible)
+
+
+def split(items):
+    bind_episodes(items)
     slots = []
     index = {}
     for item in items:
@@ -112,8 +119,14 @@ def representative(items):
     return items[0], len({str(i.get('editionTitle')) for i in items}) > 1
 
 
-def _clone(item):
-    result = type(item)(item.data, initpath=item.initpath, server=item.server, container=item.container)
+def _clone(item, into=None):
+    """A card for item; into: a card on screen, turned into item's card in place, so Home's tile keeps it."""
+    if into is None:
+        result = type(item)(item.data, initpath=item.initpath, server=item.server, container=item.container)
+    else:
+        result = into
+        vars(result).clear()
+        type(item).__init__(result, item.data, initpath=item.initpath, server=item.server, container=item.container)
     result.__dict__.update(vars(item))
     for cls in type(item).__mro__:
         for slot in getattr(cls, '__slots__', ()):
@@ -166,6 +179,36 @@ def open_card(item):
     return best
 
 
+def show_of(item):
+    """The show an episode belongs to across its copies, else None. A Jellyfin library's series is one copy of the
+    show (versionSeries: jellynet.home._nextUpElements()); a Plex show has one guid in every library."""
+    if getattr(item, 'TYPE', None) != 'episode' or not getattr(item, 'server', None):
+        return None
+    series = str(item.get('versionSeries') or item.get('grandparentGuid') or '')
+    if not series or series.startswith('local://'):
+        return None
+    return versions.scope(item)[:3], series, str(item.get('versionShowEdition')), str(item.get('versionShowOrder'))
+
+
+def first_per_show(items, shown):
+    """A next-up row's first episode of each show, in the server's order (the show watched last comes first). Copies
+    of a show keep their own watched state, so a copy that is behind offers an episode already watched in another.
+    The same episode from another copy stays: split() makes the two one card. shown: the row's cards on screen."""
+    first = {}
+    for item in shown:
+        key = show_of(item)
+        if key is not None:
+            first.setdefault(key, (str(item.get('parentIndex')), str(item.get('index'))))
+    kept = []
+    for item in items:
+        key = show_of(item)
+        episode = str(item.get('parentIndex')), str(item.get('index'))
+        if key is not None and first.setdefault(key, episode) != episode:
+            continue
+        kept.append(item)
+    return kept
+
+
 def area_for(hub, resume):
     name = str(getattr(hub, 'hubIdentifier', '')).lower()
     path = str(getattr(hub, 'key', '')).lower()
@@ -215,32 +258,55 @@ def area_for(hub, resume):
 
 def home(hub, items, resume, extend=False):
     area = area_for(hub, resume)
-    if not area or not enabled(items, area) or not any(getattr(i, 'TYPE', None) in KINDS for i in items):
+    if not area:
+        return items
+    # Count every raw row, grouped or not: the rail asks the server for the page after them.
+    hub.versionOffset = (vars(hub).get('versionOffset', 0) if extend else 0) + len(items)
+    if not enabled(items, area) or not any(getattr(i, 'TYPE', None) in KINDS for i in items):
         return items
     scope = versions.scope(items[0])[:3] if getattr(items[0], 'TYPE', None) in KINDS else None
     previous = vars(hub).get('versionCards', []) if extend and vars(hub).get('versionProfile') == scope else []
     hub.versionProfile = scope
-    hub.versionOffset = (vars(hub).get('versionOffset', 0) if extend else 0) + len(items)
+    if any(word in str(getattr(hub, 'hubIdentifier', '')).lower() for word in NEXT_UP_WORDS):
+        items = first_per_show(items, previous)
     added = []
     changed = []
+    recarded = []
     earlier = {id(i) for i in previous}
     for slot in split(previous + list(items)):
         if id(slot[0]) in earlier:
             if len(slot) > 1:
                 first = slot[0]
                 originals = vars(first).get('searchCopies') or [_clone(first)]
-                first.searchCopies = originals + slot[1:]
+                # a page can repeat a row already in the card
+                known = {(versions.scope(m)[:3], str(m.ratingKey)) for m in originals}
+                fresh = []
+                for copy in slot[1:]:
+                    ident = versions.scope(copy)[:3], str(copy.ratingKey)
+                    if ident not in known:
+                        known.add(ident)
+                        fresh.append(copy)
+                first.searchCopies = originals + fresh
                 first.versionScopeCard = versions.scope(first)
                 # the card already on screen takes its copies' newest progress, as card() gives a new one
                 shown = first.viewOffset.asInt(), first.viewCount.asInt()
                 version_progress.cards([first] + first.searchCopies)
-                if (first.viewOffset.asInt(), first.viewCount.asInt()) != shown:
+                best, _ = representative(first.searchCopies)
+                if best is not first.searchCopies[0]:
+                    # a later copy is the one the card opens now (open_card()): the card becomes that copy's
+                    copies = [best] + [i for i in first.searchCopies if i is not best]
+                    _clone(best, into=first)
+                    first.searchCopies = copies
+                    first.versionScopeCard = versions.scope(best)
+                    recarded.append(first)
+                elif (first.viewOffset.asInt(), first.viewCount.asInt()) != shown:
                     changed.append(first)
         else:
             added.append(card(slot))
     hub.versionCards = previous + added
-    # Home redraws these tiles (HomeWindow._showHub())
+    # Home redraws these tiles' progress, and draws the re-carded ones again (HomeWindow._showHub())
     hub.versionChanged = changed
+    hub.versionRecarded = recarded
     return added
 
 
@@ -262,7 +328,12 @@ class PagedCards:
         self.entries[start : start + len(items)] = items
         incoming = list(range(start, start + len(items)))
         self.loaded.update(incoming)
-        if start < self.next_start:
+        indexed = [self.entries[pos] for pos in self.loaded if self.entries[pos] and pos not in incoming]
+        unbound = {id(item) for item in indexed if not item.get('versionSeries')}
+        bind_episodes([item for item in self.entries if item])
+        # a copy cached since an earlier page binds episodes that are already indexed under their old key
+        rebound = any(item.get('versionSeries') for item in indexed if id(item) in unbound)
+        if start < self.next_start or rebound:
             # An earlier page can change which item represents a group.
             self.positions = list(range(len(self.entries)))
             self.visible = [False] * len(self.entries)

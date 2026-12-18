@@ -29,7 +29,13 @@ def load(window):
         try:
             shows = [show]
             if ranking.enabled(show.server, 'show'):
-                shows += version_sources.copies(show, stale)
+                section = str(show.get('librarySectionID') or '')
+                # another show in the same library is no other source to choose from
+                shows += [
+                    copy
+                    for copy in version_sources.copies(show, stale)
+                    if not section or str(copy.get('librarySectionID') or '') != section
+                ]
                 if versions.provider(show.server) == 'jellyfin' and len(shows) > 1:
                     from jellynet.discovery_index import bind_series
 
@@ -46,7 +52,7 @@ def load(window):
             failed = True
         if stale():
             return
-        version_tv.attach(show, entries)
+        version_tv.attach(show, entries, scope)
         multiple = failed or len(options(entries, '*')) > 1
         with guard.lock:
             if stale():
@@ -124,8 +130,12 @@ def choose(window):
         candidate, number, wanted = show, picked[1], {}
     else:
         candidate, number, wanted = targets[picked]
-    version_state.put(candidate, 'tv', version_tv.preference_key(candidate, number), wanted)
+    from . import version_menu
+
+    if not version_menu.kept(version_state.put(candidate, 'tv', version_tv.preference_key(candidate, number), wanted),
+                             choice=False):
+        return
     if candidate is not show and not version_sources.same_series(show, candidate):
         window.openItem(item=candidate)
     elif version_tv.series(show) != version_tv.series(candidate):
-        version_state.put(show, 'tv', version_tv.preference_key(show, number), wanted)
+        version_menu.kept(version_state.put(show, 'tv', version_tv.preference_key(show, number), wanted), choice=False)

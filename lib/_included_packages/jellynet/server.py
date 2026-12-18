@@ -695,9 +695,19 @@ class JellyfinServer(ProviderServer):
         return self._subtitlePolicy[1]
 
     def startPlayback(
-        self, item, part, seconds=0.0, audioIndex=None, subtitleIndex=None, quality='auto', bandwidthCap=None, hdr=True
+        self,
+        item,
+        part,
+        seconds=0.0,
+        audioIndex=None,
+        subtitleIndex=None,
+        quality='auto',
+        bandwidthCap=None,
+        hdr=True,
+        explicitTracks=(),
     ):
-        """Negotiate a Jellyfin playback session for item and its chosen part (version)."""
+        """Negotiate a Jellyfin playback session for item and its chosen part (version). explicitTracks: 'Audio',
+        'Subtitle', the tracks the viewer chose, which the session must keep (jellynet.playback.Playback.start())."""
         item_id = str(item.ratingKey)
         media_source_id = str(part.id) if part is not None and part.id else None
         video_stream_id, audio_stream_id, subtitle_stream_id = _partStreamIds(part, audioIndex, subtitleIndex)
@@ -721,6 +731,7 @@ class JellyfinServer(ProviderServer):
             subtitle_stream_id=subtitle_stream_id,
             fallback_tracks=fallback_tracks,
             exact_source=bool(versions.requested(item)),
+            explicit_tracks=explicitTracks,
         )
 
     def fileId(self, video):

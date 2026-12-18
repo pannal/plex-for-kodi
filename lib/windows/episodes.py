@@ -99,12 +99,14 @@ class EpisodesPaginator(pagination.MCLPaginator):
     thumbFallback = 'script.plex/thumb_fallbacks/show.png'
     _currentEpisode = None
     versionRows = None
+    seasonKey = None
 
     def __init__(self, control, parent_window, **kwargs):
         # a season merged with other libraries' copies (version_tv.season_items()): its count and its pages come from
         # one snapshot, so a season that discovery publishes later can't page rows the count doesn't cover
         season = getattr(parent_window, 'season', None)
         self.versionRows = version_tv.season_items(parent_window.show_, season.index) if season else None
+        self.seasonKey = getattr(season, 'ratingKey', None)
         super(EpisodesPaginator, self).__init__(control, parent_window, **kwargs)
         if self.versionRows is not None:
             self.leafCount = len(self.versionRows)
@@ -575,7 +577,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         # First reload the video to get all the other info
         self.initialEpisode.reload(checkFiles=1, **VIDEO_RELOAD_KW)
         self.autoplayOrigin = self.initialEpisode
-        selected = version_menu.direct(self.initialEpisode)
+        selected = version_menu.direct(self.initialEpisode, restart=bool(self.startOver))
         if selected is None:
             return False
         self.initialEpisode = selected
@@ -762,6 +764,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def _setup(self, from_redirect=False):
         (self.season or self.show_).reload(checkFiles=1, **VIDEO_RELOAD_KW)
+
+        # Next/Previous Season: a paginator keeps its season's rows and count, so the new season needs its own
+        if self.episodesPaginator and self.episodesPaginator.seasonKey != getattr(self.season, 'ratingKey', None):
+            self.episodesPaginator = None
 
         if not self.episodesPaginator:
             cls = ContinuousEpisodesPaginator if pagination.continuousRows(self.fromWatchlist) else EpisodesPaginator
@@ -1035,7 +1041,12 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                                              multiple=bool(item.getProperty('media.multiple')))
                     return
                 if controlID == self.PLAY_BUTTON_ID + 1000 and version_menu.valid(self):
-                    self.showPlayChoices(multiple=True, streams=True)
+                    item = self.episodeListControl.getSelectedItem()
+                    # no Resume and Restart buttons here: this menu is where a resume point offers them
+                    play = [(T(32316, 'Resume'), lambda: self.playButtonClicked(resume_now=True)),
+                            (T(32317, 'Play from beginning'), lambda: self.playButtonClicked(start_over=True))] \
+                        if item and item.dataSource and item.dataSource.viewOffset.asInt() else None
+                    self.showPlayChoices(multiple=True, streams=True, play=play)
                     return
                 if controlID in (self.PLAY_BUTTON_ID, self.PLAY_BUTTON_ID + 1000) and util.getSetting('assume_resume'):
                     self.playButtonClicked(force_resume_menu=True)
@@ -1527,12 +1538,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         else:
             episode = force_episode
 
+        # read first: a Play that stops here must not leave the answer for the next file of this item
+        confirmed = vars(episode).pop('versionConfirmed', None)
         if not episode.available():
             util.messageDialog(T(32312, 'unavailable'), T(32332, 'This item is currently unavailable.'))
             return
 
         resume = False
-        confirmed = vars(episode).pop('versionConfirmed', None)
         if confirmed is not None:
             resume_now = confirmed
         if episode.viewOffset.asInt() and not start_over:
@@ -1980,7 +1992,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             mli.setProperty('audio.channels', video.audioChannelsString(metadata.apiTranslate))
             mli.setProperty('video.rendering', video.videoCodecRendering)
             mli.setBoolProperty('unavailable', not video.available())
-            mli.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), video.media()))) > 1)
+            # a failed version lookup keeps the button, to retry it (version_menu.show_button())
+            retry = version_menu.valid(self) and self.versionRow is mli and (self.versionLookup.failed or self.versionMissing)
+            mli.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), video.media()))) > 1 or retry)
 
         directors = u' / '.join([d.tag for d in video.directors()][:2])
         directorsLabel = len(video.directors) > 1 and T(32401, u'DIRECTORS').upper() or T(32383,
@@ -2028,7 +2042,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     def setProgress(self, mli, view_offset=None):
         video = mli.dataSource
         view_offset = view_offset if view_offset is not None else video.viewOffset.asInt()
-        if view_offset:
+        if view_offset and video.duration.asInt():
             width = view_offset and (1 + int((view_offset / video.duration.asFloat()) * self.width)) or 1
             self.progressImageControl.setWidth(width)
         else:

@@ -1,6 +1,7 @@
 """Progress belongs to one cut, even when a provider exposes one shared position."""
 
 from unittest import mock
+from xml.etree import ElementTree as ET
 
 from kodienv import ENV
 
@@ -38,7 +39,8 @@ class ProgressTest(KodiTestCase):
         progress.reconcile(version_sources.sources(sibling))
         self.assertEqual(sibling.viewOffset.asInt(), 0)
         self.assertEqual(sibling.viewCount.asInt(), 1)
-        playback_sync.finishWatchChange(recent, False, None)
+        # the file Mark Unplayed passes (lib/windows/mixins/common.py): the only one
+        playback_sync.finishWatchChange(recent, False, None, progress.chosen(recent))
         progress.reconcile(version_sources.sources(sibling))
         self.assertEqual(sibling.viewCount.asInt(), 0)
         self.server.query.assert_not_called()
@@ -190,9 +192,21 @@ class ProgressTest(KodiTestCase):
         old = self.movie('a', 96000, 200)
         choices = version_sources.sources(old)
         progress.reconcile(choices)
-        playback_sync.finishWatchChange(old, False, None)
+        playback_sync.finishWatchChange(old, False, None, progress.chosen(old))
         progress.confirm(choices[0], choices, mock.Mock())
         self.assertEqual(old.viewOffset.asInt(), 0)
+
+    def test_mark_unplayed_with_no_file_chosen_cannot_restore_the_old_prompt(self):
+        from lib import version_progress as progress
+
+        item = self.two_runtimes(editions=('Theatrical', 'Extended'), offset=96000, when=200)
+        choices = version_sources.sources(item)
+        progress.reconcile(choices)
+        playback_sync.finishWatchChange(item, False, None, progress.chosen(item))
+        dialog = mock.Mock()
+        progress.confirm(choices[1], choices, dialog)
+        self.assertEqual(item.viewOffset.asInt(), 0)
+        dialog.assert_not_called()
 
     def test_an_old_profile_cannot_record_activity_for_the_new_profile(self):
         from lib import version_progress as progress
@@ -486,3 +500,258 @@ class ProgressTest(KodiTestCase):
         self.assertEqual(progress.local(other, '')['offset'], 12000)
         self.assertTrue(versions.remember(other, other.media[0]))
         self.assertIsNotNone(other.manualVersion)
+
+    def two_files(self, offset, when, second_duration=7700000, last_file=None):
+        """One movie with two files of the same edition and different runtimes; the provider's cursor on the item."""
+        node = film('a')
+        node.attrib.update(duration='7200000', viewOffset=str(offset), lastViewedAt=str(when))
+        node.find('Media').set('duration', '7200000')
+        extra = ET.SubElement(node, 'Media', id='media-b', duration=str(second_duration))
+        ET.SubElement(extra, 'Part', id='file-b')
+        if last_file:
+            node.set('lastFileID', last_file)
+        item = video.Movie(node, server=self.server)
+        choices = version_sources.sources(item)
+        return item, {source.media.id: source for source in choices}, choices
+
+    def test_an_unattributed_cursor_belongs_to_the_file_played_here_not_the_first_listed(self):
+        from lib import version_progress as progress
+
+        item, files, choices = self.two_files(500000, 200)
+        with mock.patch.object(progress, 'time', return_value=100):
+            progress.record(item, 900000, files['media-b'])
+        dialog = mock.Mock(return_value='restart')
+        progress.reconcile(choices)
+        self.assertIs(progress.confirm(files['media-b'], choices, dialog), files['media-b'])
+        self.assertEqual(item.viewOffset.asInt(), 500000)
+        dialog.assert_not_called()
+
+    def test_a_cursor_for_a_removed_file_is_not_given_to_another_edition(self):
+        from lib import version_progress as progress
+
+        item, files, choices = self.silo_cuts('9')
+        progress.reconcile(choices)
+        for source in choices:
+            dialog = mock.Mock()
+            progress.confirm(source, choices, dialog)
+            self.assertEqual(item.viewOffset.asInt(), 0)
+            dialog.assert_not_called()
+
+    def copies(self):
+        def copy(key, **ids):
+            node = film(key, guid='local://' + key)  # no agent: the external IDs identify the title
+            node.attrib.update(duration='7200000', **{'external_' + k: v for k, v in ids.items()})
+            return video.Movie(node, server=self.server)
+
+        return copy
+
+    def test_switching_to_automatic_through_a_copy_with_fewer_ids_clears_the_pick_everywhere(self):
+        from lib import version_state
+
+        copy = self.copies()
+        full, sparse = copy('a', imdb='tt1', tmdb='5'), copy('b', tmdb='5')
+        version_state.remember(version_sources.sources(full)[0], True)
+        version_state.remember(version_sources.sources(sparse)[0], False)
+        self.assertEqual(version_state.saved(full, ''), {})
+        self.assertEqual(version_state.get(full, 'edition', version_state.title(full)).get('manual'), False)
+
+    def test_clearing_a_pick_leaves_a_title_with_conflicting_ids_alone(self):
+        from lib import version_state
+
+        copy = self.copies()
+        first, other = copy('a', imdb='tt1', tmdb='5'), copy('c', imdb='tt2', tmdb='5')
+        version_state.remember(version_sources.sources(other)[0], True)
+        version_state.remember(version_sources.sources(first)[0], True)
+        version_state.remember(version_sources.sources(first)[0], False)
+        self.assertEqual(version_state.saved(other, '').get('item'), 'c')
+
+    def test_a_newer_alias_of_a_conflicting_title_cannot_hide_this_titles_pick_or_progress(self):
+        from lib import version_progress as progress, version_state
+
+        copy = self.copies()
+        first, other = copy('a', imdb='tt1', tmdb='5'), copy('c', imdb='tt2', tmdb='5')
+        version_state.remember(version_sources.sources(first)[0], True)
+        progress.record(first, 90000)
+        version_state.remember(version_sources.sources(other)[0], True)
+        progress.record(other, 30000)
+        self.assertEqual(version_state.saved(first, '').get('item'), 'a')
+        self.assertEqual(progress.local(first, '').get('offset'), 90000)
+        self.assertEqual(progress.local(other, '').get('offset'), 30000)
+
+    def test_an_unreadable_history_file_is_not_overwritten_by_the_next_write(self):
+        from lib import version_progress as progress, version_state
+
+        copy = self.copies()
+        first, second = copy('a', imdb='tt1'), copy('b', imdb='tt2')
+        progress.record(first, 90000)
+        version_state._CACHE = None  # a fresh process: the file is read again
+        with mock.patch.object(version_state.xbmcvfs, 'File', side_effect=OSError('busy')):
+            progress.record(second, 30000)
+        # the read works again
+        self.assertEqual(progress.local(first, '').get('offset'), 90000)
+        progress.record(second, 30000)
+        self.assertEqual(progress.local(first, '').get('offset'), 90000)
+        self.assertEqual(progress.local(second, '').get('offset'), 30000)
+
+    def labelled(self, key, edition, offset=0, when=0):
+        """A film whose file, not the item, carries the edition label (as Jellyfin's file names do)."""
+        node = film(key)
+        node.attrib.update(duration='7200000', viewOffset=str(offset), lastViewedAt=str(when))
+        node.find('Media').set('editionTitle', edition)
+        return video.Movie(node, server=self.server)
+
+    def test_a_card_reads_the_progress_recorded_under_its_files_edition(self):
+        from lib import version_progress as progress
+
+        progress.record(self.labelled('a', 'Extended'), 90000)
+        card = self.labelled('a', 'Extended')
+        progress.cards([card])
+        self.assertEqual(card.viewOffset.asInt(), 90000)
+
+    def show_episode(self, show_key):
+        """Episode 1x2 of a show listed once per edition (Plex TV editions): one agent GUID, a ratingKey each."""
+        node = ET.Element(
+            'Video', type='episode', ratingKey='ep-' + show_key, key='/library/metadata/ep-' + show_key,
+            guid='plex://episode/e', title='Episode', grandparentGuid='plex://show/s',
+            grandparentRatingKey=show_key, parentRatingKey='season-' + show_key, parentIndex='1', index='2',
+            duration='2400000', librarySectionID='1',
+        )
+        media = ET.SubElement(node, 'Media', id='media-' + show_key)
+        ET.SubElement(media, 'Part', id='file-' + show_key)
+        return video.Episode(node, server=self.server)
+
+    def test_a_continue_watching_card_reads_the_progress_of_its_shows_edition(self):
+        # tvstate-m18: playback files the progress under the show's edition and episode order, which only the
+        # opened show carries; a Home card of the same episode has neither
+        from lib import version_progress as progress
+
+        show = ET.Element('Directory', type='show', ratingKey='dvd', guid='plex://show/s', editionTitle='DVD',
+                          episodeOrdering='dvd')
+        played = self.show_episode('dvd')
+        version_sources.bind_series(played, video.Show(show, server=self.server))
+        progress.record(played, 90000)
+        card, other_edition = self.show_episode('dvd'), self.show_episode('remaster')
+        progress.cards([card])
+        progress.cards([other_edition])
+        self.assertEqual(card.viewOffset.asInt(), 90000)
+        self.assertEqual(other_edition.viewOffset.asInt(), 0)
+
+    def test_a_season_or_show_marked_unplayed_supersedes_its_episodes_older_history(self):
+        # tvstate-m13: the episodes' stored completions must not restore them as watched
+        from lib import version_progress as progress
+
+        for kind, key in (('season', 'season-s'), ('show', 's')):
+            with self.subTest(kind=kind):
+                episode = self.show_episode('s')
+                progress.record(episode, True)
+                parent = ET.Element('Directory', type=kind, ratingKey=key, key='/library/metadata/' + key)
+                progress.mark(video.Season(parent, server=self.server) if kind == 'season'
+                              else video.Show(parent, server=self.server))
+                self.assertEqual(progress.local(episode, ''), {})
+                progress.record(episode, 60000)  # played again after the mark
+                self.assertEqual(progress.local(episode, '').get('offset'), 60000)
+
+    def two_runtimes(self, editions=('', ''), offset=0, when=0):
+        """A film with two files of different runtimes (7200 and 8000 s); the catalog lists the first's."""
+        node = film('a')
+        node.attrib.update(duration='7200000', viewOffset=str(offset), lastViewedAt=str(when))
+        node.find('Media').attrib.update(duration='7200000', editionTitle=editions[0])
+        extra = ET.SubElement(node, 'Media', id='media-b', duration='8000000', editionTitle=editions[1])
+        ET.SubElement(extra, 'Part', id='file-b')
+        return video.Movie(node, server=self.server)
+
+    def test_a_cursor_no_file_was_named_for_belongs_to_no_file_in_particular(self):
+        # tvstate-M03: with no file named and none played here, list order mustn't make the first file its owner
+        from lib import version_progress as progress
+
+        item = self.two_runtimes(offset=900000, when=20)
+        first, second = version_sources.sources(item)
+        progress.reconcile([first, second])
+        dialog = mock.Mock(return_value='restart')
+        progress.confirm(second, [first, second], dialog)
+        self.assertNotIn('original', [row for row, label in dialog.call_args[0][1]])
+
+    def test_mark_played_with_no_file_chosen_writes_no_cuts_history(self):
+        # settings-m14: neither cut of a two-cut film is the one marked, and both cuts' earlier history gives way
+        from lib import version_progress as progress
+
+        item = self.two_runtimes(editions=('Theatrical', 'Extended'))
+        theatrical, extended = version_sources.sources(item)
+        progress.record(item, 300000, extended)
+        playback_sync.finishWatchChange(item, True, None, progress.chosen(item))
+        self.assertEqual(progress.local(item, 'Theatrical'), {})
+        self.assertEqual(progress.local(item, 'Extended'), {})
+
+    def test_mark_played_on_the_chosen_file_writes_its_cuts_history(self):
+        from lib import version_progress as progress
+
+        item = self.two_runtimes(editions=('Theatrical', 'Extended'))
+        theatrical, extended = version_sources.sources(item)
+        progress.record(item, 300000, theatrical)
+        item.mediaChoice = mock.Mock(media=extended.media)
+        playback_sync.finishWatchChange(item, True, None, progress.chosen(item))
+        self.assertEqual(progress.local(item, 'Extended').get('count'), 1)
+        self.assertEqual(progress.local(item, 'Theatrical').get('offset'), 300000)
+
+    def test_cards_of_differently_labelled_files_do_not_share_progress(self):
+        from lib import version_progress as progress
+
+        directors, theatrical = self.labelled('a', 'Director', 500000, 300), self.labelled('b', 'Theatrical')
+        progress.cards([directors, theatrical])
+        self.assertEqual(theatrical.viewOffset.asInt(), 0)
+        self.assertEqual(directors.viewOffset.asInt(), 500000)
+
+    def test_a_withheld_offset_still_updates_the_watched_state_from_the_newest_history(self):
+        from lib import version_progress as progress
+
+        original = self.movie('a', 900000, 20)
+        other = self.movie('b', 0, 10, duration=7700000)
+        other.set('viewCount', 1)
+        a, b = version_sources.sources(original)[0], version_sources.sources(other)[0]
+        progress.reconcile([a, b])
+        # the runtime differs by over a minute: the offset waits for the question, the watched state doesn't
+        self.assertEqual(other.viewOffset.asInt(), 0)
+        self.assertEqual(other.viewCount.asInt(), 0)
+        self.assertEqual(other.lastViewedAt.asInt(), 20)
+
+    def test_a_split_presentation_keeps_the_catalog_runtime_after_another_presentation_is_shown(self):
+        from lib import version_progress as progress
+        from silonet import detail
+
+        self.server.sourceType = 'silo'
+        self.server.pinnedFiles = {}
+        split = {'part_index': 1, 'versions': [{'file_id': 'a', 'duration': 1800}]}
+        last = {'part_index': 2, 'versions': [{'file_id': 'b'}]}  # its length is unknown
+        whole = {'part_index': 1, 'versions': [{'file_id': 'c', 'duration': 3650}]}
+        node = detail.detailElement(
+            {
+                'type': 'movie',
+                'content_id': 'm',
+                'title': 'Film',
+                'duration_seconds': 3700,
+                'playback_variants': [
+                    {'edition_key': 'split', 'parts': [split, last]},
+                    {'edition_key': 'whole', 'parts': [whole]},
+                ],
+            }
+        )
+        item = video.Movie(node, server=self.server)
+        choices = version_sources.sources(item)
+        progress.reconcile(choices)
+        item.set('duration', 3650000)  # the picker shows the other presentation (version_menu.refresh())
+        self.assertEqual(progress.duration(choices[0]), 3700000)
+
+    def test_a_replaced_part_under_the_same_media_id_is_not_the_same_file(self):
+        from lib import version_progress as progress
+
+        played = self.movie('a')
+        progress.record(played, 900000)
+        node = film('a')
+        node.attrib.update(duration='8000000')
+        node.find('Media/Part').set('id', 'file-replaced')
+        replaced = video.Movie(node, server=self.server)
+        choices = version_sources.sources(replaced)
+        progress.reconcile(choices)
+        dialog = mock.Mock(return_value='restart')
+        progress.confirm(choices[0], choices, dialog)
+        dialog.assert_called_once()

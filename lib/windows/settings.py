@@ -1344,6 +1344,30 @@ class Settings(object):
         return self.SETTINGS[key]
 
 
+def editIPSetting(setting):
+    """Ask what to do with an IP address setting (edit or clear, when it has a value), and set it. Returns the value it
+    was set to, or None when nothing changed."""
+    current = setting.get()
+    edit = True
+    if current:
+        edit = xbmcgui.Dialog().yesno(
+            T(32412, 'Edit Or Clear'),
+            T(32413, 'Edit IP address or clear the current setting?'),
+            nolabel=T(32414, 'Clear'),
+            yeslabel=T(32415, 'Edit')
+        )
+
+    if edit:
+        result = xbmcgui.Dialog().input(T(32416, 'Enter IP Address'), current, xbmcgui.INPUT_IPADDRESS)
+        if not result:
+            return None
+    else:
+        result = ''
+
+    setting.set(result)
+    return result
+
+
 class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
     xmlFile = 'script-plex-settings.xml'
     path = util.ADDON.getAddonInfo('path')
@@ -1559,25 +1583,9 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
         mli.setProperty('checkbox.checked', setting.get() and '1' or '')
 
     def editIP(self, mli, setting):
-        current = setting.get()
-        edit = True
-        if current:
-            edit = xbmcgui.Dialog().yesno(
-                T(32412, 'Edit Or Clear'),
-                T(32413, 'Edit IP address or clear the current setting?'),
-                nolabel=T(32414, 'Clear'),
-                yeslabel=T(32415, 'Edit')
-            )
-
-        if edit:
-            result = xbmcgui.Dialog().input(T(32416, 'Enter IP Address'), current, xbmcgui.INPUT_IPADDRESS)
-            if not result:
-                return
-        else:
-            result = ''
-
-        setting.set(result)
-        mli.setLabel2(result)
+        result = editIPSetting(setting)
+        if result is not None:
+            mli.setLabel2(result)
 
     def editInteger(self, mli, setting):
         result = xbmcgui.Dialog().input(T(32417, 'Enter Port Number'), str(setting.get()), xbmcgui.INPUT_NUMERIC)
@@ -2077,24 +2085,7 @@ class SettingsPickers(object):
         self.picker(setting.label, options(), on_choice=onToggle, selected_idx=ticked[-1] if ticked else None)
 
     def editIP(self, setting):
-        current = setting.get()
-        edit = True
-        if current:
-            edit = xbmcgui.Dialog().yesno(
-                T(32412, 'Edit Or Clear'),
-                T(32413, 'Edit IP address or clear the current setting?'),
-                nolabel=T(32414, 'Clear'),
-                yeslabel=T(32415, 'Edit')
-            )
-
-        if edit:
-            result = xbmcgui.Dialog().input(T(32416, 'Enter IP Address'), current, xbmcgui.INPUT_IPADDRESS)
-            if not result:
-                return
-        else:
-            result = ''
-
-        setting.set(result)
+        editIPSetting(setting)
 
     def editInteger(self, setting):
         result = xbmcgui.Dialog().input(T(32417, 'Enter Port Number'), str(setting.get()), xbmcgui.INPUT_NUMERIC)

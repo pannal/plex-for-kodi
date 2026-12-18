@@ -228,8 +228,11 @@ class SidebarMixin(object):
             from lib import localmode
             localmode.seedUsersFromServer(reselect=True)
 
-    def showPlayChoices(self, *, in_progress=False, shuffle=False, streams=False, multiple=False):
-        if in_progress:
+    def showPlayChoices(self, *, in_progress=False, shuffle=False, streams=False, multiple=False, play=None):
+        """play: (label, callback) entries for the Play and Resume ones, for a screen without Resume and Restart buttons"""
+        if play:
+            choices = list(play)
+        elif in_progress:
             choices = [(T(32316, 'Resume'), lambda: self.onClick(self.RESUME_BUTTON_ID)),
                        (T(32317, 'Play from beginning'), lambda: self.onClick(self.RESTART_BUTTON_ID))]
         else:

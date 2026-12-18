@@ -17,69 +17,8 @@
                  draws the selected tile of every row, focused or not, and a gate left from when only
                  the focused tile had a shadow (72f5cc1a) took it off the first tile of the row below
                  and of every row while the sidebar had focus. The ring (below) stays gated. -->
-            <control type="image">
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>264</width>
-                <height>{{ vscale(384) }}</height>
-                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-            </control>
-            <control type="group">
-                <posx>3</posx>
-                <posy>3</posy>
-                <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>240</width>
-                    <height>{{ vscale(360) }}</height>
-                    <texture>script.plex/masks/poster-mask.png</texture>
-                    <colordiffuse>0AFFFFFF</colordiffuse>
-                </control>
-                <control type="image">
-                    <!-- See hub_itemlayout_poster.xml.tpl's own copy of this control for the full
-                         reasoning (native fallback=, not a separate stacked/masked control). -->
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>240</width>
-                    <height>{{ vscale(360) }}</height>
-                    <texture background="true" diffuse="script.plex/masks/poster-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                    <aspectratio scalediffuse="false">scale</aspectratio>
-                </control>
-                <control type="group">
-                    <!-- See hub_itemlayout_poster.xml.tpl's own copy of this control for the full
-                         reasoning - kept identical here so the bar doesn't jump on focus change. -->
-                    <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                    <posx>8</posx>
-                    <posy>{{ vscale(352) }}</posy>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>224</width>
-                        <height>{{ vscale(5) }}</height>
-                        <texture>script.plex/masks/progress-bar-mask-224.png</texture>
-                        <colordiffuse>E60A0F1A</colordiffuse>
-                    </control>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>224</width>
-                        <height>{{ vscale(5) }}</height>
-                        <texture diffuse="script.plex/masks/progress-bar-mask-224.png">$INFO[ListItem.Property(progress)]</texture>
-                        <colordiffuse>FFE5A00D</colordiffuse>
-                    </control>
-                </control>
-                {% include "includes/watched_indicator.xml.tpl" with xoff=240 & uw_size=48 & wbg_w=34.4 & wbg_h=34.4 & with_count=True & scale="medium" %}
-            </control>
-            <control type="image">
-                <visible>Control.HasFocus({{ hub_id }})</visible>
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>246</width>
-                <height>{{ vscale(366) }}</height>
-                <texture>script.plex/masks/ring-mask-poster.png</texture>
-                <colordiffuse>FFE9A20D</colordiffuse>
-            </control>
+            {% include "includes/poster_card.xml.tpl" with art_note=True & progress_note="hub_focused" %}
+            {% include "includes/poster_focus_ring.xml.tpl" with ring_focus_id=hub_id %}
         </control>
     </control>
 </focusedlayout>

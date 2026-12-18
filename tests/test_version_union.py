@@ -359,3 +359,47 @@ class UnionTest(KodiTestCase):
         self.assertEqual(find(), ['a1', 'b1'])
         self.other.data.set('editionTitle', 'Different order')
         self.assertEqual(find(), ['a1'])
+
+    def gap_in_a_fresh_queue(self, unwatched):
+        version_tv.attach(
+            self.show,
+            [
+                (self.show, [self.episode(self.show, 1), self.episode(self.show, 3)]),
+                (self.other, [self.episode(self.other, 1), self.episode(self.other, 2)]),
+            ],
+        )
+        self.assertEqual([e.ratingKey for e in version_tv.season_items(self.show, '1')], ['a1', 'b2', 'a3'])
+        # the library gained episode 2 after the show opened
+        fresh = [self.episode(self.show, n) for n in (1, 2, 3)]
+        return [e.ratingKey for e in version_tv.queue(self.show, fresh, unwatched=unwatched)]
+
+    def test_an_episode_added_after_discovery_is_not_queued_beside_the_cached_gap_copy(self):
+        self.assertEqual(self.gap_in_a_fresh_queue(unwatched=True), ['a1', 'a2', 'a3'])
+        self.assertEqual(self.gap_in_a_fresh_queue(unwatched=False), ['a1', 'a2', 'a3'])
+
+    def test_one_identity_at_two_new_episode_numbers_rejects_the_candidate_listing(self):
+        original = [self.episode(self.show, 1), self.episode(self.show, 3)]
+        extra = [self.episode(self.other, 1), self.episode(self.other, 2, identity='plex://episode/9')]
+        extra.append(self.episode(self.other, 4, identity='plex://episode/9'))
+        version_tv.attach(self.show, [(self.show, original), (self.other, extra)])
+        self.assertEqual([e.ratingKey for e in version_tv.season_items(self.show, '1')], ['a1', 'a3'])
+
+    def test_a_manual_pick_from_another_library_is_not_reported_as_the_preferred_one_unavailable(self):
+        from lib import version_sources, version_state
+        from lib.windows import version_menu
+
+        first, copy = self.episode(self.show, 1), self.episode(self.other, 1)
+        for ep in (first, copy):
+            version_sources.bind_series(ep, self.show)
+        manager = mock.Mock(_currentServerUUID='tv', _currentUserID='viewer')
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_menu, 'direct', return_value=copy),
+            mock.patch('lib.util.showNotification') as notice,
+        ):
+            version_state.put(first, 'tv', version_tv.preference_key(first, '1'), {'library': 'a'})
+            version_tv.resolve(first)
+            self.assertEqual(notice.call_count, 1)  # the automatic fallback is told
+            version_state.remember(version_sources.sources(copy)[0], True)
+            version_tv.resolve(first)
+        self.assertEqual(notice.call_count, 1)  # the viewer's own pick is not

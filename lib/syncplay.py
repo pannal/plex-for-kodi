@@ -549,18 +549,6 @@ def _default_group_name(server):
     return T(35330, 'Watch together')
 
 
-def player_for(window):
-    """Return play(video, seconds) launching videoplayer over window and blocking while it plays."""
-
-    def play(video, seconds):
-        from lib.windows import videoplayer
-
-        video.set('viewOffset', int(seconds * 1000))
-        window.processCommand(videoplayer.play(video=video, resume=seconds >= 1, context=window))
-
-    return play
-
-
 def start_with_item(video, play):
     """Create a SyncPlay group if needed, set video as the new queue, and run the group loop."""
     server = video.getServer() if hasattr(video, 'getServer') else video.server

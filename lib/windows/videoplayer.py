@@ -751,6 +751,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
     def playVideo(self, prev=False):
         self.cancelTimer()
         resume = False
+        cursor = None
         try:
             if not self.next and self.playlist:
                 if prev:
@@ -762,7 +763,9 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                 video = self.next
                 if prev:
                     video = self.prev
-                    # when playing the previous video, move the playlist back as well
+                    # when playing the previous video, move the playlist back as well. A server play queue
+                    # tracks its item by ID and has no position, so only a local queue's is restored
+                    cursor = getattr(self.playlist, 'pos', None)
                     self.playlist.prev()
 
                 if not video:
@@ -776,8 +779,12 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                     video = (version_tv.prepare(self.playlist) if self.playlist.current() is video
                              else version_menu.direct(video))
                     if video is None:
+                        # cancelled: a retried Prev must start from the same queue position
+                        if cursor is not None:
+                            self.playlist.setCurrent(cursor)
                         return
                     resume = bool(vars(video).pop('versionConfirmed', False))
+                cursor = None
                 if not prev:
                     if video.viewOffset.asInt() and not resume:
                         choice = dropdown.showDropdown(
@@ -803,6 +810,8 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
             self.play(handler=self.handler, resume=resume)
         except DecisionFailure as failure:
+            if cursor is not None:
+                self.playlist.setCurrent(cursor)
             util.showNotification(failure.reason)
         except:
             util.ERROR()
@@ -821,12 +830,19 @@ def play(video=None, play_queue=None, resume=False, bgm=False, **kwargs):
         if w.playbackFailed:
             util.DEBUG_LOG("VideoPlayer: Playback failed, checking and waiting for open dialogs to close")
             ct = 0
-            if xbmcgui.getCurrentWindowDialogId() > 9999:
+            dialog = xbmcgui.getCurrentWindowDialogId()
+            if dialog > 9999:
                 util.LOG("VideoPlayer: Unexpected dialog open, waiting for it to close until closing window: {}",
-                         xbmcgui.getCurrentWindowDialogId())
-                while xbmcgui.getCurrentWindowDialogId() > 9999 and ct < util.MONITOR.waitAmount(10):
-                    util.MONITOR.waitFor()
+                         dialog)
+                # Kodi's own dialogs (below the add-on window IDs, like its "Playback failed" box) wait for the viewer
+                # however long that takes: closing this window under one makes Kodi refuse to show the window Play
+                # was pressed on again ("Activate of window ... refused because there are active modal dialogs")
+                # and leaves its Home on top. Others get 10 seconds.
+                while dialog > 9999 and (dialog < 13000 or ct < util.MONITOR.waitAmount(10)):
+                    if util.MONITOR.waitFor():
+                        break
                     ct += 1
+                    dialog = xbmcgui.getCurrentWindowDialogId()
         player.PLAYER.off('session.ended', w.sessionEnded)
         player.PLAYER.off('videowindow.closed', w.videoWindowClosed)
         player.PLAYER.off('post.play', w.postPlay)

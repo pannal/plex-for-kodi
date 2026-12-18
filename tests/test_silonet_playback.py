@@ -351,6 +351,103 @@ class SiloProgressTest(KodiTestCase):
         self.assertEqual(len(self.session.calls), 5)  # the 404'd progress; nothing after
 
 
+class SiloMultipartProgressTest(KodiTestCase):
+    """Kodi's timeline counts the whole presentation; an attempt plays one file and Silo counts that file's seconds."""
+
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+        files = [dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d) for i, d in enumerate((1800, 1900))]
+        parts = [{'part_index': i, 'versions': [v]} for i, v in enumerate(files, 1)]
+        film = dict(MOVIE, playback_variants=[{'parts': parts, 'total_duration': 3700}])
+        self.session = FakeSession(ok(film), ok(CAPABILITIES), ok(decision(start=60.0), 201),
+                                   routes={WATCH_ROUTE: NO_WATCH})
+        self.server = server(self.session)
+        movie = tile(self.server, film).reload()
+        plexplayer.PlexPlayer(movie, 1860000).build()
+
+    def timeline(self, state, ms):
+        self.server.reportTimeline({'ratingKey': 'movie-tmdb-718821', 'state': state, 'time': ms})
+
+    def test_progress_and_stop_carry_the_files_own_seconds(self):
+        self.session.queue(ok({'outcome': 'applied'}), ok({'outcome': 'stopped'}))
+
+        self.timeline('playing', 1900000)
+        self.timeline('stopped', 1910000)
+
+        progress, stop = self.session.calls[-2:]
+        self.assertEqual(progress['url'], BASE + '/playback/S1/progress')
+        self.assertEqual(progress['json']['position'], 100.0)
+        self.assertEqual(stop['json']['position'], 110.0)
+
+    def test_a_subtitle_replan_asks_from_the_files_own_second(self):
+        self.session.queue(ok({'outcome': 'applied'}), ok({'outcome': 'unplayable'}))
+
+        self.timeline('playing', 1900000)
+        self.server.playback.attempts['movie-tmdb-718821'].refresh()
+
+        self.assertEqual(self.session.calls[-1]['json']['position_seconds'], 100.0)
+
+
+class SiloPartChangeTest(KodiTestCase):
+    def test_a_subtitle_remembered_in_one_file_is_not_applied_to_the_next(self):
+        # playback-m02, m11: the cached subtitle index counts that file's tracks; the next file has its own selection
+        ensure_plex_interface()
+        files = [dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d) for i, d in enumerate((1800, 1900))]
+        parts = [{'part_index': i, 'versions': [v]} for i, v in enumerate(files, 1)]
+        film = dict(MOVIE, playback_variants=[{'parts': parts, 'total_duration': 3700}])
+        session = FakeSession(ok(film), ok(CAPABILITIES), ok(decision(), 201),
+                              ok({'outcome': 'stopped'}), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+        movie = tile(server(session), film).reload()
+        plexplayer.PlexPlayer(movie, 0).build()
+        self.assertIsNotNone(movie.selectedSubtitleStream(fallback=True))  # remembers the first file's track
+        plexplayer.PlexPlayer(movie, 1860000).build()
+        self.assertIsNone(movie.selectedSubtitleStream())
+
+
+class SiloUnknownFinalPartTest(KodiTestCase):
+    """A split film whose last file has no length: what Silo knows of the runtime still bounds that file's seeks."""
+
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+
+    def play(self, offset, total=None, **film_fields):
+        files = [dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d) for i, d in enumerate((1800, None))]
+        parts = [{'part_index': i, 'versions': [v]} for i, v in enumerate(files, 1)]
+        variant = {'parts': parts}
+        if total:
+            variant['total_duration'] = total
+        film = dict(MOVIE, playback_variants=[variant], **film_fields)
+        session = FakeSession(ok(film), ok(CAPABILITIES), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+        movie = tile(server(session), film).reload()
+        player = plexplayer.PlexPlayer(movie, offset)
+        player.build()
+        return movie, player
+
+    def test_the_last_file_has_what_remains_of_the_known_total(self):
+        _, player = self.play(1860000, total=3700)
+        self.assertEqual(player.metadata.partDuration, 1900000)
+        self.assertTrue(player.offsetIsValid(3000))
+        self.assertFalse(player.offsetIsValid(4000))
+
+    def test_the_last_file_has_what_remains_of_the_catalog_runtime(self):
+        movie, player = self.play(1860000)  # MOVIE's runtime is 123 minutes
+        self.assertEqual(movie.duration.asInt(), 7380000)
+        self.assertEqual(player.metadata.partDuration, 7380000 - 1800000)
+
+    def test_the_runtime_survives_a_split_with_flat_files_listed(self):
+        movie, _ = self.play(0, duration_seconds=3700)  # MOVIE lists a flat file of 7344 s, which is not the runtime
+        self.assertEqual(movie.duration.asInt(), 3700000)
+
+    def test_without_any_runtime_the_last_file_can_still_seek_in_place(self):
+        movie, player = self.play(1860000, runtime=0)
+        self.assertFalse(movie.duration.asInt())
+        self.assertEqual(player.metadata.partDuration, 0)
+        self.assertTrue(player.offsetIsValid(3000))
+        self.assertFalse(player.offsetIsValid(1000))
+
+
 class SiloTimelinesTest(KodiTestCase):
     """The player's timelines (nowplayingmanager) go to a Silo server's attempt, not to Plex's /:/timeline."""
 

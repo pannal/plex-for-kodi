@@ -22,22 +22,11 @@ from plexnet import plexapp  # noqa: E402
 from lib import util  # noqa: E402
 from lib.windows import busy, kodigui, photos, windowutils  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, Key  # noqa: E402
 from .home_fixture import NativeList, Value  # noqa: E402
 
 Window = photos.PhotoWindow
 BULLET = ' \N{BULLET} '
-
-
-class Key:
-    def __init__(self, action_id):
-        self.action_id = action_id
-
-    def __eq__(self, other):
-        return self.action_id == other
-
-    def getId(self):
-        return self.action_id
 
 
 LEFT, RIGHT = Key(xbmcgui.ACTION_MOVE_LEFT), Key(xbmcgui.ACTION_MOVE_RIGHT)

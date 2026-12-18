@@ -78,66 +78,12 @@
             <!-- Progress bar: the poster tile's inset pill (8px in from each side, 3px above
                  the art's bottom edge, progress-bar-mask-496.png rounded ends), not the old
                  full-width strip. -->
-            <control type="group">
-                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                <posx>8</posx>
-                <posy>{{ vscale(280) }}</posy>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>496</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture>script.plex/masks/progress-bar-mask-496.png</texture>
-                    <colordiffuse>E60A0F1A</colordiffuse>
-                </control>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>496</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture diffuse="script.plex/masks/progress-bar-mask-496.png">$INFO[ListItem.Property(progress)]</texture>
-                    <colordiffuse>FFE5A00D</colordiffuse>
-                </control>
-            </control>
+            {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
             <!-- Episode-number badge, top-right (episode.number - createEpisodeListItem(),
                  library.py; only episodes carry it, so clips/photos in a 16:9 hub get no badge).
                  Verbatim copy of the episode screen's own badge - see script-plex-episodes.xml.tpl
                  for the paired/standalone mask reasoning. -->
-            <control type="group">
-                <visible>!String.IsEmpty(ListItem.Property(episode.number))</visible>
-                <posx>472</posx>
-                <posy>0</posy>
-                <control type="image">
-                    <visible>{% if indicators.use_unwatched %}[!String.IsEmpty(ListItem.Property(unwatched)) + String.IsEmpty(ListItem.Property(watched))] | !String.IsEmpty(ListItem.Property(unwatched.count)){% else %}!String.IsEmpty(ListItem.Property(watched)) | !String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>40</width>
-                    <height>{{ vscale(32) }}</height>
-                    <texture>script.plex/masks/badge-mask-tr-only.png</texture>
-                    <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>{% if indicators.use_unwatched %}[String.IsEmpty(ListItem.Property(unwatched)) | !String.IsEmpty(ListItem.Property(watched))] + String.IsEmpty(ListItem.Property(unwatched.count)){% else %}String.IsEmpty(ListItem.Property(watched)) + String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>40</width>
-                    <height>{{ vscale(32) }}</height>
-                    <texture>script.plex/masks/badge-mask-tr.png</texture>
-                    <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
-                </control>
-                <control type="label">{# rendered big then zoomed down so it never truncates/ellipsizes at the badge's actual width #}
-                    <animation effect="zoom" start="33" end="33" time="0" reversible="false" center="auto" condition="true">Conditional</animation>
-                    <posx>-20</posx>
-                    <posy>{{ vscale(-8) }}</posy>
-                    <width>80</width>
-                    <height>{{ vscale(48) }}</height>
-                    <font>font32_title</font>
-                    <align>center</align>
-                    <aligny>center</aligny>
-                    <textcolor>{{ indicators.textcolor|default("FFFFFFFF") }}</textcolor>
-                    <label>$INFO[ListItem.Property(episode.number)]</label>
-                </control>
-            </control>
+            {% include "includes/hub_episode_badge.xml.tpl" %}
             <!-- Watched indicator: paired to the badge's left when there is one (episode screen's
                  own geometry - bl-only mask so the two badges meet in a flush seam), otherwise
                  standalone in the art's top-right corner with the default rounded mask. -->

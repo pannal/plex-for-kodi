@@ -76,8 +76,18 @@ def order(prefs):
     return list(dict.fromkeys(result + list(CRITERIA)))
 
 
+def widescreen_1440(media):
+    """Jellyfin's legacy videoResolution puts 2560x1440 (and ultrawide 1440p) in its 1080 bucket."""
+    try:
+        return 1200 <= int(media.get('height') or 0) < 1800 and int(media.get('width') or 0) >= 2400
+    except (TypeError, ValueError):
+        return False
+
+
 def resolution(media):
     value = str(media.get('resolutionClass') or media.get('videoResolution') or '').lower().rstrip('pi')
+    if value == '1080' and not media.get('resolutionClass') and widescreen_1440(media):
+        return '1440'
     if value in RESOLUTIONS:
         return value
     if value == '2160':
@@ -127,7 +137,7 @@ def ranges(stream):
     profile = str(stream.DOVIProfile)
     base = str(stream.DOVIBLCompatID)
     values = []
-    if profile or stream.DOVIPresent.asBool() or label.startswith('dovi'):
+    if profile or stream.DOVIPresent.asBool() or (label.startswith('dovi') and label != 'doviinvalid'):
         name = 'dv' + profile + (base if profile == '8' else '')
         values.append(name if name in HDR else 'dv')
     if stream.HDR10PlusPresent.asBool() or 'hdr10plus' in label or 'hdr10+' in label:
@@ -177,12 +187,26 @@ def video_rate(source):
         return 0
 
 
+def readable(source):
+    """Whether the server could read the file. It lists one it couldn't with no streams, resolution or audio,
+    often because the file is gone, and no comparison can weigh it."""
+    part = source.media.parts[0]
+    return bool(resolution(source.media) or source.media.get('audioCodec') or part.streams)
+
+
 def rank(choices, prefs, origin='', preferences=()):
     remaining = list(choices)
     if not remaining:
         return None, T(35514, 'No playable file')
     if len(remaining) == 1:
         return remaining[0], T(35515, 'Only file')
+    # Silo's own order already ranks its files (below)
+    if versions.provider(remaining[0].item.server) != 'silo':
+        known = [s for s in remaining if readable(s)]
+        if known and len(known) < len(remaining):
+            remaining = known
+            if len(remaining) == 1:
+                return remaining[0], T(35602, 'Only file with media info')
     enabled_order = [k for k in order(prefs) if k not in prefs.get('disabled', [])]
     if not enabled_order:
         # PlexMedia.get reads the original response. isSelected also reflects later local choices.
@@ -220,30 +244,61 @@ def rank(choices, prefs, origin='', preferences=()):
 
 
 def current_edition(choices, item):
-    current = item.mediaChoice
+    media = item.mediaChoice.media if item.mediaChoice else None
+
+    def opened(source):
+        # the open file, or a reloaded copy of it: Silo presentations can share a media ID and differ in their parts
+        return bool(media) and (
+            source.media is media
+            or (str(source.media.id) == str(media.id) and source.parts == tuple(str(p.id) for p in media.parts))
+        )
+
     local = [s for s in choices if s.item is item]
-    if not local:
-        # its own files are offline: the same cut from another library
-        local = version_sources.sources(item, offline=True)
+    if not local or (media and not any(opened(s) for s in local)):
+        # the open file is offline: it still names the cut, and the same cut may play from another library
+        everything = version_sources.sources(item, offline=True)
+        if not local or any(opened(s) for s in everything):
+            local = everything
     if not local:
         return []
-    edition = next(
-        (s.edition_id for s in local if current and current.media and current.media.id == s.media.id),
-        local[0].edition_id,
-    )
+    edition = next((s.edition_id for s in local if opened(s)), None)
+    if edition is None:
+        # nothing is open: the file the server marks as selected, else the first
+        marked = next((s for s in local if s.media.get('selected') in ('1', 'true')), local[0])
+        edition = marked.edition_id
     return [source for source in choices if source.edition_id == edition]
 
 
-def apply_automatic(choices, preferences=()):
+def opened_library(item):
+    """The library the viewer opened the title from, not that of the first file that survived discovery."""
+    return str(item.get('librarySectionID') or '')
+
+
+def honored(choices, item):
+    """choices as a ranking for item may offer them: another copy with a saved choice plays that file
+    (mediadecisionengine.MediaDecisionEngine.chooseMedia()), so only that file of it is offered, and none of it when
+    the saved file isn't there. All of choices when that leaves none."""
+    kept = []
+    for source in choices:
+        if source.item is not item:
+            saved = versions.requested(source.item)
+            if saved and versions.resolve(source.item, saved) is not source.media:
+                continue
+        kept.append(source)
+    return kept or list(choices)
+
+
+def apply_automatic(choices, preferences=(), item=None):
+    """item: the title the viewer opened, when none of its own files made it into choices."""
     if not choices:
         return None
-    item = choices[0].item
+    item = item or choices[0].item
     if versions.requested(item) or (
         versions.provider(item.server) == 'silo' and item.server.pinnedFiles.get(str(item.ratingKey))
     ):
         return None
-    eligible = current_edition(choices, item)
-    best, _ = rank(eligible, read(item.server), choices[0].library_id, preferences)
+    eligible = honored(current_edition(choices, item), item)
+    best, _ = rank(eligible, read(item.server), opened_library(item), preferences)
     if best:
         best.item.versionScope = versions.scope(best.item)
         best.item.automaticVersion = versions.identity(best.media)

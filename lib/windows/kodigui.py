@@ -190,6 +190,9 @@ class BaseFunctions(object):
                 update_active = False
         with _PANEL_LOCK:
             if update_active:
+                if isinstance(self, BaseDialog) and self._panelUnder is None:
+                    # the screen beneath's colours, back once this dialog closes (BaseDialog.doClose())
+                    self._panelUnder = _activePanelColors
                 _activePanelColors = values
             if values == self._panelColors:
                 return
@@ -934,6 +937,9 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
     __slots__ = ("_closing", "_winID", "started", "isOpen", "_errored", "_closeSignalled", "dialogProps")
 
+    # the active panel colours before this dialog published its own (_setPanelCorners()), None until it has
+    _panelUnder = None
+
     def __new__(cls, *args, **kwargs):
         # Kodi allocates the native dialog from its XML arguments. The keyword
         # options belong to the Python subclass and reach its __init__ separately.
@@ -1000,6 +1006,9 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
     def doClose(self, **kw):
         plexapp.util.APP.off('close.dialogs', self.onCloseSignal)
         self._closing = True
+        if self._panelUnder is not None:
+            setActivePanelColors(self._panelUnder)
+            self._panelUnder = None
         self.close()
         self.isOpen = False
 

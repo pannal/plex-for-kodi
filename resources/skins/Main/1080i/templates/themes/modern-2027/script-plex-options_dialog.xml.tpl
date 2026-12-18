@@ -39,19 +39,7 @@
         <height>{{ vscale(189) }}</height>
         <texture colordiffuse="F2111111" border="10">script.plex/white-square-rounded.png</texture>
     </control>
-    <control type="label">
-        <posx>40</posx>
-        <posy>0</posy>
-        <width>560</width>
-        <height>{{ vscale(66) }}</height>
-        <font>font25_title</font>
-        <align>center</align>
-        <aligny>center</aligny>
-        <textcolor>FFEEEEEE</textcolor>
-        <scroll>true</scroll>
-        <scrollspeed>15</scrollspeed>
-        <label>$INFO[Window.Property(header)]</label>
-    </control>
+    {% include "includes/dlg_title.xml.tpl" with prop="header" %}
     <!-- auto-scrolls only if a message ever outgrows its box (fitFrame() caps it at 12 lines) -->
     <control type="textbox" id="300">
         <posx>25</posx>

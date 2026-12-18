@@ -17,54 +17,13 @@
         <animation effect="zoom" start="100" end="104" time="100" center="259,{{ vscale(147) }}" reversible="false">Focus</animation>
         <animation effect="zoom" start="104" end="100" time="100" center="259,{{ vscale(147) }}" reversible="false">UnFocus</animation>
 {% endif %}
-        <control type="image">
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>536</width>
-            <height>{{ vscale(312) }}</height>
-            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-        </control>
+        {% include "includes/ar16x9_card_shadow.xml.tpl" %}
         <control type="group">
             <posx>3</posx>
             <posy>3</posy>
             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-            <control type="image">
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>512</width>
-                <height>{{ vscale(288) }}</height>
-                <texture>script.plex/masks/ar16x9-mask.png</texture>
-                <colordiffuse>0AFFFFFF</colordiffuse>
-            </control>
-            <control type="image">
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>512</width>
-                <height>{{ vscale(288) }}</height>
-                <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                <aspectratio scalediffuse="false">scale</aspectratio>
-            </control>
-            <control type="group">
-                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                <posx>8</posx>
-                <posy>{{ vscale(280) }}</posy>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>496</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture>script.plex/masks/progress-bar-mask-496.png</texture>
-                    <colordiffuse>E60A0F1A</colordiffuse>
-                </control>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>496</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture diffuse="script.plex/masks/progress-bar-mask-496.png">$INFO[ListItem.Property(progress)]</texture>
-                    <colordiffuse>FFE5A00D</colordiffuse>
-                </control>
-            </control>
+            {% include "includes/ar16x9_card_art.xml.tpl" %}
+            {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
             {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=35 & wbg_w=40 %}
             {% include "includes/grid_tile_captions.xml.tpl" with focused=focused & top1=299 & top2=329 & top3=354 & width=512 & rating_x=210 %}
         </control>

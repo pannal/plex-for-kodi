@@ -48,40 +48,7 @@
                 <texture background="true" diffuse="script.plex/masks/poster-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
                 <aspectratio scalediffuse="false">scale</aspectratio>
             </control>
-            <control type="group">
-                <!-- Matches official Plex's own poster progress bar: inset from the art's edges
-                     (not full-bleed) and lifted clear of the bottom corner (not flush with it),
-                     pill-shaped via the same diffuse-mask technique as the poster corners
-                     themselves (masks/progress-bar-mask-224.png, 448x10 - this 224x5 bar at 4K - with
-                     radius = half its height, so the ends stay round once fitted to the box).
-                     Track and fill share one identical box - the progress percentage asset
-                     (util.getProgressImage(), $INFO[ListItem.Property(progress)]) is always a
-                     fixed-width strip with only its own left portion opaque, so masking it at full
-                     box size still gives a clean rounded left cap and a plain straight-cut right
-                     edge wherever the fill happens to end, with no separate inset needed to hide
-                     square corners. Fill colour FFE5A00D matches official's measured fill exactly -
-                     it's also this skin's own existing accent gold (see e.g. the meta row's
-                     remainingTime pill). -->
-                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                <posx>8</posx>
-                <posy>{{ vscale(352) }}</posy>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>224</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture>script.plex/masks/progress-bar-mask-224.png</texture>
-                    <colordiffuse>E60A0F1A</colordiffuse>
-                </control>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>224</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture diffuse="script.plex/masks/progress-bar-mask-224.png">$INFO[ListItem.Property(progress)]</texture>
-                    <colordiffuse>FFE5A00D</colordiffuse>
-                </control>
-            </control>
+            {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=352 & w=224 & h=5 & mask="progress-bar-mask-224.png" & note="hub_item" %}
             {% include "includes/watched_indicator.xml.tpl" with xoff=240 & uw_size=48 & wbg_w=34.4 & wbg_h=34.4 & with_count=True & scale="medium" %}
         </control>
     </control>

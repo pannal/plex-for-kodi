@@ -23,7 +23,7 @@
 <control type="group" id="802">
     <!-- This is the buttonless OSD -->
     <visible>[!String.IsEmpty(Window.Property(show.OSD)) | [String.IsEmpty(Window.Property(is_plextuary)) + Window.IsVisible(seekbar)] | !String.IsEmpty(Window.Property(button.seek))] + !Window.IsVisible(osdvideosettings) + !Window.IsVisible(osdaudiosettings) + !Window.IsVisible(osdsubtitlesettings) + !Window.IsVisible(subtitlesearch) + !Window.IsActive(playerprocessinfo) + !Window.IsActive(selectdialog) + !Window.IsVisible(osdcmssettings)</visible>
-    <animation effect="fade" time="200" delay="200" end="0">Hidden</animation>
+    <animation effect="fade" time="200" delay="200" end="0">Hidden</animation>{% block seek_osd %}
     <control type="group">
         <visible>String.IsEmpty(Window.Property(is_plextuary)) + String.IsEmpty(Window.Property(settings.visible)) + [Window.IsVisible(seekbar) | Window.IsVisible(videoosd) | Player.ShowInfo]</visible>
         <animation effect="fade" start="100" end="0">Hidden</animation>
@@ -260,7 +260,7 @@
             <texture>script.plex/white-square.png</texture>
             <colordiffuse>FFE5A00D</colordiffuse>
         </control>
-    </control>
+    </control>{% endblock %}
 </control>
 <control type="button" id="800">
     <visible allowhiddenfocus="true">String.IsEmpty(Window.Property(show.OSD))</visible>
@@ -278,7 +278,7 @@
 <control type="group" id="803">
     <bottom>0</bottom>
     <height>{{ vscale(350) }}</height>
-    <visible>!String.IsEmpty(Window.Property(show.PPI)) + String.IsEmpty(Window.Property(settings.visible)) + String.IsEmpty(Window.Property(playlist.visible))</visible>
+    <visible>!String.IsEmpty(Window.Property(show.PPI)) + String.IsEmpty(Window.Property(settings.visible)){% block seek_ppi_hidden_by %} + String.IsEmpty(Window.Property(playlist.visible)){% endblock %}</visible>
     <animation effect="fade" start="0" end="100" time="300">Visible</animation>
     <animation effect="fade" start="100" end="0" time="200">Hidden</animation>
     <control type="image">
@@ -446,7 +446,7 @@
         <shadowcolor>black</shadowcolor>
     </control>
 </control>
-<control type="group" id="300">
+{% block seek_cards %}<control type="group" id="300">
     <visible>!String.IsEmpty(Window.Property(has.bif)) + !String.IsEmpty(Window.Property(bif.image)) + String.IsEmpty(Window.Property(show.chapters)) + [Control.HasFocus(100) | Control.HasFocus(501) | !String.IsEmpty(Window.Property(button.seek))] + [String.IsEmpty(Window.Property(no.osd.hide_info)) | !String.IsEmpty(Window.Property(show.OSD))] </visible>
     <animation effect="fade" time="100" delay="100" end="100">Visible</animation>
     <posx>0</posx>
@@ -1148,5 +1148,5 @@
         <focusedcolor>FF000000</focusedcolor>
         <label>$INFO[Window.Property(skipMarkerName)]</label>
     </control>
-</control>
+</control>{% endblock %}
 {% endblock controls %}

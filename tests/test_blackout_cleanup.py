@@ -54,11 +54,6 @@ class BlackoutCleanupTest(KodiTestCase):
         self.handler.blackoutDialog = self.dialog
         self.handler.blackout = self.handler.blackoutWasWanted = True
 
-    def patch(self, obj, name, value):
-        patcher = patch.object(obj, name, value)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def tearDown(self):
         self.releaseShow.set()
         for worker in self.workers:

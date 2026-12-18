@@ -5205,3 +5205,15 @@ msgstr ""
 msgctxt "#35573"
 msgid "Selected track unavailable. Please choose another track."
 msgstr ""
+
+msgctxt "#35600"
+msgid "Couldn't save this version choice. It applies to this playback only."
+msgstr ""
+
+msgctxt "#35601"
+msgid "Couldn't save this change."
+msgstr ""
+
+msgctxt "#35602"
+msgid "Only file with media info"
+msgstr ""

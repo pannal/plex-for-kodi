@@ -11,7 +11,6 @@ the Modern (2027) theme only (player.SeekPlayerHandler), so PM4K's own themes ke
 """
 from __future__ import absolute_import
 
-import re
 import threading
 import time
 import weakref
@@ -19,18 +18,12 @@ import weakref
 from kodi_six import xbmc
 from kodi_six import xbmcgui
 from plexnet import plexapp
-from plexnet.exceptions import ServerNotOwned, NotFound
-from plexnet.util import AttributeDict
-from plexnet.videosession import VideoSessionInfo, ATTRIBUTE_TYPES as SESSION_ATTRIBUTE_TYPES
 
 import lib.cache  # noqa: F401 (Plex Uno's methods as they are)
 from lib import util
 from lib.kodijsonrpc import builtin
-from lib.language_util import getNativeLanguages
 from lib.util import T
-from . import busy
 from . import kodigui
-from . import optionsdialog
 from . import playersettings
 from . import previews
 from . import seek_scan
@@ -332,94 +325,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.update()
 
         self.setBoolProperty("initialized", True)
-
-    def setup(self, duration, meta, offset=0, bif_url=None, title='', title2='', chapters=None, keepMarkerDef=False,
-              reused=False):
-        """
-        this is called by our handler and occurs earlier than onFirstInit.
-        """
-        keepMarkerDef = self.sameMarkerPart(meta) and keepMarkerDef
-        util.DEBUG_LOG("SeekDialog: setup, keepMarkerDef={}, offset={}", keepMarkerDef, offset)
-        self._duration = duration
-        self.title = title
-        self.title2 = title2
-        self.chapters = chapters or []
-        if not keepMarkerDef:
-            # a new item, not a transcode's seek restarting this one; before the title lines below use it
-            self.hidePreviews, self.hideTitles = self.spoilerHiding(self.player.video)
-        self.isDirectPlay = not meta.isTranscoded
-        self.isTranscoded = not self.isDirectPlay
-        self.setProperty('video.title', title)
-        self.setProperty('is.show', (self.player.video.type == 'episode') and '1' or '')
-        # set spoiler-relevant properties immediately; updateProperties() only runs after the window has rendered
-        # (fresh dialog) or possibly never (reused dialog without a playlist), which would briefly - or permanently -
-        # leak the episode title/times with the previous or empty property state (#279)
-        self.setBoolProperty('hide.title', self.hideTitles)
-        self.setBoolProperty('no.osd.hide_info', self.no_time_no_osd_spoilers)
-        self.setProperty('ep.year', (self.player.video.type == 'episode') and self.player.video.year or '')
-        self.setTitleLines()
-        self.setProperty('has.playlist', self.handler.playlist and '1' or '')
-        self.setProperty('shuffled', (self.handler.playlist and self.handler.playlist.isShuffled) and '1' or '')
-        self.setProperty('show.buffer', (util.addonSettings.playerShowBuffer and self.isDirectPlay) and '1' or '')
-        self.setProperty('theme', 'modern')
-        self.setBoolProperty("initialized", False)
-
-        self.killTimeKeeper()
-
-        self.playbackTime = 0
-        # a new video: its playing item moved, so the play queue row is rebuilt on the next button focus
-        self._queueRowStale = True
-
-        try:
-            if self.player.video.type == 'episode':
-                pbs = self.player.video.playbackSettings
-                util.DEBUG_LOG("Playback settings for {}: {}", self.player.video.ratingKey, pbs)
-
-                self.bingeMode = pbs.binge_mode
-                self.handler.inBingeMode = self.bingeMode
-
-                # don't auto skip intro when on binge mode on the first episode of a season
-                firstEp = self.player.video.index == '1'
-
-                if self.isDirectPlay or util.getUserSetting('auto_skip_in_transcode', True):
-                    self.autoSkipIntro = (self.bingeMode and not firstEp) or pbs.auto_skip_intro
-                    self.autoSkipCredits = self.bingeMode or pbs.auto_skip_credits
-
-                self.showIntroSkipEarly = self.bingeMode or pbs.show_intro_skip_early
-                self.handler.skipPostPlay = self.skipPostPlay = (self.bingeMode or pbs.skip_post_play_tv)
-
-            # in transcoded scenarios, when seeking, keep previous marker states, as the video restarts
-            if not keepMarkerDef:
-                self.resetMarkerStates()
-        except IndexError:
-            self.doClose(delete=True)
-            raise util.NoDataException
-
-        self.showChapters = util.getUserSetting('show_chapters', True) and (
-                bool(chapters) or (util.getUserSetting('virtual_chapters', True) and bool(self.markers)))
-        self.setProperty('has.chapters', self.showChapters and '1' or '')
-
-        self.baseOffset = offset
-        self.offset = 0
-        self.idleTime = None
-        self.setSeekPaused(None)
-        self.lastSubtitleNavAction = "forward"
-        self._ignoreTick = False
-        self._ignoreInput = False
-        self.bifURL = bif_url
-        self.hasBif = bool(self.bifURL)
-        if not keepMarkerDef:
-            # a new item, not a transcode's seek restarting this one: the last one's previews go, its own are
-            # downloaded once it's playing (tick())
-            previews.store.clear()
-            self._previewsStarted = False
-
-        if self.hasBif:
-            self.baseURL = re.sub(r'/\d+\?', '/{0}?', self.bifURL)
-
-        if reused:
-            self.reuseDialog()
-        self.update()
 
     def onAction(self, action):
         if kodigui.forwardSelectDialogAction(action):
@@ -797,139 +702,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         finally:
             kodigui.BaseDialog.doClose(self)
 
-    def showPPIDialog(self, real_ppi=False, debug=False):
-        from lib.cache import kcm
-        if self.getProperty('show.PPI'):
-            if real_ppi:
-                self.setProperty('show.PPI', '')
-                if debug:
-                    xbmc.executebuiltin('Action(playerdebug)')
-                    self._playerDebugActive = True
-                else:
-                    xbmc.executebuiltin('Action(playerprocessinfo)')
-                    self._playerNativePPIActive = True
-            return
-
-        for attrib in SESSION_ATTRIBUTE_TYPES.values():
-            self.setProperty('ppi.%s' % attrib.label, "")
-
-        self.setProperty('show.PPI', '1')
-        self.setProperty('ppi.Status', 'Loading ...')
-
-        def getVideoSession(currentVideo):
-            return currentVideo.server.findVideoSession(self.handler.sessionID, currentVideo.ratingKey)
-
-        if util.KODI_BUILD_NUMBER < 2090821:
-            try:
-                cache = int(xbmc.getInfoLabel('Player.ProgressCache')) - int(xbmc.getInfoLabel('Player.Progress'))
-                self.setProperty('ppi.Buffered', str(cache))
-            except:
-                pass
-
-        self.setProperty('ppi.BufferMB', str(kcm.memorySize))
-        if kcm.readFactor > 0:
-            self.setProperty('ppi.ReadFactor', str(kcm.readFactor))
-        else:
-            self.setProperty('ppi.AReadFactor', 'Adaptive')
-
-        tries = 0
-        while not self.player.started and tries < 50:
-            util.MONITOR.waitForAbort(0.1)
-            tries += 1
-
-        if tries >= 50:
-            self.hidePPIDialog()
-            return
-
-        info = None
-        currentVideo = self.player.video
-        try:
-            videoSession = None
-            elapsed = 0
-            while not videoSession:
-                if elapsed >= 2:
-                    raise NotFound
-
-                videoSession = getVideoSession(currentVideo)
-                if videoSession:
-                    break
-
-                util.MONITOR.waitForAbort(0.5)
-                elapsed += 0.5
-
-            # fill attributes
-            info = VideoSessionInfo(videoSession, currentVideo, currentVideo.server.anyLANConnection)
-
-        except ServerNotOwned:
-            # timeline response data fallback
-            elapsed = 0
-            try:
-                while not self.lastTimelineResponse:
-                    if elapsed > 10:
-                        raise NotFound
-
-                    util.MONITOR.waitForAbort(0.1)
-                    elapsed += 0.1
-
-                info = VideoSessionInfo(None, currentVideo,
-                                        currentVideo.server.anyLANConnection,
-                                        incompleteSessionData=self.lastTimelineResponse)
-            except NotFound:
-                self.setProperty('ppi.Status', 'Info not available (data not found)')
-
-            except:
-                util.ERROR()
-
-        except NotFound:
-            util.DEBUG_LOG("PPI: Couldn't find session: {}", self.handler.sessionID)
-            try:
-                for s in currentVideo.server.sessions:
-                    util.DEBUG_LOG(
-                        "PPI: candidate session: id={} ratingKey={} sessionKey={} playbackId={}, "
-                        "wanted: id={} ratingKey={}",
-                        s.session and s.session.id, s.ratingKey, getattr(s, "sessionKey", None),
-                        getattr(getattr(s, "player", None), "playbackId", None),
-                        self.handler.sessionID, currentVideo.ratingKey)
-            except:
-                util.ERROR()
-            self.setProperty('ppi.Status', 'Info not available (session not found)')
-
-        except:
-            util.ERROR()
-
-        if info:
-            self.setProperty('ppi.Status', '')
-            for attrib in info.attributes.values():
-                self.setProperty('ppi.%s' % attrib.label, attrib.value)
-
-    def skipChapter(self, forward=True, without_osd=False):
-        lastSelectedOffset = self.selectedOffset
-        util.DEBUG_LOG('chapter skipping from {0} with forward {1}', lastSelectedOffset, forward)
-        if forward:
-            nextChapters = [c for c in self.chapters if c.startTime() > lastSelectedOffset]
-            util.DEBUG_LOG('Found {0} chapters among {1}', lambda: len(nextChapters),
-                           lambda: len(self.chapters))
-            if len(nextChapters) == 0:
-                return False
-            chapter = nextChapters[0]
-        else:
-            startTimeLimit = lastSelectedOffset - 2000
-            if startTimeLimit < 0:
-                startTimeLimit = 0
-            lastChapters = [c for c in self.chapters if c.startTime() <= startTimeLimit]
-            util.DEBUG_LOG('Found {0} chapters among {1}', lambda: len(lastChapters),
-                           lambda: len(self.chapters))
-            if len(lastChapters) == 0:
-                return False
-            chapter = lastChapters[-1]
-
-        if chapter.tag:
-            util.DEBUG_LOG('Skipping to chapter: {}', chapter.tag)
-
-        util.DEBUG_LOG('New start time is {0}', lambda: chapter.startTime())
-        self.skipByOffset(chapter.startTime() - lastSelectedOffset, without_osd=without_osd)
-        return True
-
     def holdSafeSeekAt(self, pending):
         """
         With hold to scan on, when a step's auto-seek is due, given the one pending (a time, or None/0). A seek's
@@ -1169,31 +941,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.syncRows()
         self.updateRowHint(self.MAIN_BUTTON_ID)
 
-    def videoSettingsHaveChanged(self):
-        changed = AttributeDict(video=False, audio=False, subtitle=False, reload=False)
-        if self.player.video.settings.prefOverrides != self.initialVideoSettings:
-            changed.video = True
-            changed.reload = True
-        if self.player.video.selectedAudioStream() != self.initialAudioStream:
-            changed.audio = True
-            if not self.isDirectPlay:
-                changed.reload = True
-
-        if changed.video or changed.audio:
-            self.initialVideoSettings = dict(self.player.video.settings.prefOverrides)
-            self.initialAudioStream = self.player.video.selectedAudioStream()
-
-        sss = self.currentSubtitleStream()
-        if sss != self.initialSubtitleStream:
-            util.DEBUG_LOG("Subtitle changed from {} to {} (deselect: {})", self.initialSubtitleStream, sss,
-                           util.getSetting("disable_subtitle_languages"))
-            self.initialSubtitleStream = sss
-            changed.subtitle = True
-            if self.isTranscoded:
-                changed.reload = True
-
-        return changed
-
     def repeatMode(self):
         """'off', 'all' or 'one': the play queue's, or Kodi's own without one."""
         pl = self.handler.playlist
@@ -1284,87 +1031,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             self.doSeek(self.trueOffset(), settings_changed=True)
         self.lastSubtitleNavAction = "auto_sync"
 
-    def downloadSubtitles(self):
-        """
-        Subtitles from Plex or Kodi's own search, as the subtitle_download_from setting says (or asking). Run from
-        the Subtitles picker, left open beneath: the OSD stays as it is (Kodi's search window hides it).
-        """
-        subs_dl_source = util.getSetting('subtitle_download_from')
-        if subs_dl_source == 'ask':
-            button = optionsdialog.show(
-                T(33693, 'Download subtitles using'),
-                T(33704, 'Using which service?'),
-                'Plex',
-                'Kodi'
-            )
-
-            subs_dl_source = button == 0 and 'plex' or 'kodi'
-
-
-        if subs_dl_source == 'plex':
-            was_playing = False
-            if self.player.playState == self.player.STATE_PLAYING:
-                was_playing = True
-                self.player.pause()
-            downloaded = self.downloadPlexSubtitles(self.player.video)
-            if downloaded:
-                self.setSubtitles(honor_forced_subtitles_override=False,
-                                  honor_deselect_subtitles=False, ref=None)
-            elif downloaded is None:
-                if util.getSetting('subtitle_download_fallback'):
-                    subs_dl_source = 'kodi'
-            if was_playing and self.player.playState == self.player.STATE_PAUSED:
-                self.player.pause()
-
-        if subs_dl_source == 'kodi':
-            if self.handler and self.handler.player and self.handler.player.playerObject \
-                    and util.getSetting('calculate_oshash'):
-                meta = self.handler.player.playerObject.metadata
-                if not meta.size:
-                    util.LOG("Can't calculate OpenSubtitles hash because we're transcoding")
-
-                else:
-                    oss_hash = util.getOpenSubtitlesHash(meta.size, meta.streamUrls[0])
-                    if oss_hash:
-                        util.DEBUG_LOG("OpenSubtitles hash: {}", oss_hash)
-                        util.setGlobalProperty("current_oshash", oss_hash, base='videoinfo.{0}')
-            else:
-                util.setGlobalProperty("current_oshash", '', base='videoinfo.{0}')
-            self.lastSubtitleNavAction = "download"
-
-            # remove the Year info from the current video info tag for better OSS search results
-            t = self.player.getVideoInfoTag()
-            changed_info_tag = False
-            item = xbmcgui.ListItem()
-            item.setPath(self.player.getPlayingFile())
-            if t:
-                year = t.getYear()
-                if year:
-                    if util.KODI_VERSION_MAJOR >= 20:
-                        vi = item.getVideoInfoTag()
-                        vi.setYear(0)
-                    else:
-                        item.setInfo("video", {"year": 0})
-                    util.DEBUG_LOG("Removing videoInfo year for subtitle search")
-                    self.player.updateInfoTag(item)
-                    changed_info_tag = year
-
-            builtin.ActivateWindow('SubtitleSearch')
-            # wait for the window to activate
-            while not xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                util.MONITOR.waitForAbort(0.1)
-            # wait for the window to close
-            while xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                util.MONITOR.waitForAbort(0.1)
-
-            if changed_info_tag:
-                if util.KODI_VERSION_MAJOR >= 20:
-                    vi = item.getVideoInfoTag()
-                    vi.setYear(changed_info_tag)
-                else:
-                    item.setInfo("video", {"year": changed_info_tag})
-                self.player.updateInfoTag(item)
-
     def vs10ButtonClicked(self):
         """
         The VS10 button: the Settings dialog's VS10 Mode picker (playersettings.showVS10Dialog), tall at the right -
@@ -1373,40 +1039,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         """
         if playersettings.showVS10Dialog(anchor=playersettings.OSD_MENU_ANCHOR) is playersettings.VS10_PLAYER_INFO:
             xbmc.executebuiltin('ActivateWindow(playerprocessinfo)')
-
-    def currentSubtitleStream(self):
-        """The selected subtitle stream as videoSettingsHaveChanged() compares it."""
-        return self.player.video.selectedSubtitleStream(
-            deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or []))
-
-    def setSubtitles(self, do_sleep=False, honor_forced_subtitles_override=False, honor_deselect_subtitles=False,
-                     ref="_current_subtitle_idx"):
-        self.handler.setSubtitles(do_sleep=do_sleep, honor_forced_subtitles_override=honor_forced_subtitles_override,
-                                  honor_deselect_subtitles=honor_deselect_subtitles, ref=ref)
-        # What's on screen now is the baseline videoSettingsHaveChanged() compares with: set from anywhere but a
-        # settings change (a download, the subtitle keys, auto-sync), it was left behind - then choosing what it had
-        # been (Off, after a download into a video that had none) looked like no change, and nothing turned it off.
-        self.initialSubtitleStream = self.currentSubtitleStream()
-        if self.player.video.current_subtitle_is_embedded and util.CE_NEEDS_EMBEDDED_SEEKBACK:
-            # this is an embedded stream, seek back a second after setting the subtitle due to long standing kodi
-            # issue: https://github.com/xbmc/xbmc/issues/21086
-            util.DEBUG_LOG("Switching embedded subtitle stream, seeking due to Kodi issue #21086")
-
-            # true offset can be 0, which might lead to an infinite loop, seek to 100ms at least.
-            if self.handler.seekOnStart is not None:
-                util.DEBUG_LOG("Waiting for seekOnStart to apply: {}", self.handler.seekOnStart)
-
-            waited = 0
-            while self.handler.seekOnStart is not None and waited < 100 and not util.MONITOR.abortRequested():
-                util.MONITOR.waitForAbort(0.1)
-                waited += 1
-
-            if waited < 100:
-                seekBack = 1500 if self.useAlternateSeek else 100
-                self.doSeek(max(self.trueOffset() - seekBack, seekBack, 0))
-                return
-            util.LOG("Tried switching embedded subtitle stream to the correct one, but we've waited too long for "
-                      "seekOnStart.")
 
     def showSettings(self):
         with self.propertyContext('settings.visible'):
@@ -1448,7 +1080,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         if not xbmc.getCondVisibility('Player.Paused'):
                             self.videoPausedForAudioStreamChange = True
                             self.handler.player.control('pause')
-                        self.doSeek(offset=max(self.handler.player.getTime() * 1000 - 1500, 1500))
+                        # doSeek() takes whole-title time: this file starts at startOffset in it
+                        self.doSeek(offset=self.player.playerObject.startOffset * 1000
+                                    + max(self.handler.player.getTime() * 1000 - 1500, 1500))
                     return True
 
             util.LOG("Media settings have changed and are not directly applicable, restarting video: {}", changed)
@@ -1825,8 +1459,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._ignoreInput = settings_changed
         offset = self.selectedOffset if offset is None else offset
 
-        if self.countingDownMarker:
-            self.displayMarkers(cancelTimer=True)
+        self.cancelMarkerTimerForSeek()
 
         self.resetSkipSteps()
         self.updateProgress(offset=offset)
@@ -1841,50 +1474,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             self.handler.seek(offset, settings_changed=settings_changed, skip_alt_seek_fix=skip_alt_seek_fix)
         finally:
             self.resetSeeking()
-
-    def seekByOffset(self, offset, auto_seek=False, without_osd=False):
-        """
-        Sets the selected offset and updates the progress bar to visually represent the current seek
-        :param offset: offset to seek to
-        :param auto_seek: whether to automatically seek to :offset: after a certain amount of time
-        :param without_osd: indicates whether this seek was done with or without OSD
-        :return:
-        """
-        if self.selectedOffset is None:
-            self.selectedOffset = self.offset
-        lastSelectedOffset = self.selectedOffset
-        # If we are seeking forward and already past 5 seconds from end, don't seek at all
-        if lastSelectedOffset > self.duration - 5000 and offset > 0:
-            return False
-
-        self._seeking = True
-        self._seekingWithoutOSD = without_osd
-        sign = offset > 0 and 1 or -1
-        self.selectedOffset += max(abs(offset), self.useAlternateSeek and util.addonSettings.altseekValidSeekWindow or 0) * sign
-        # Don't skip past 5 seconds from end
-        if self.selectedOffset > self.duration - 5000:
-            # offset = +100, at = 80000, duration = 80007, realoffset = 2
-            self._forcedLastSkipAmount = self.duration - 5000 - lastSelectedOffset
-            self.selectedOffset = self.duration - 5000
-        # Don't skip back past 1 (0 is handled specially so seeking to 0 will not do a seek)
-        elif self.selectedOffset < 1:
-            # offset = -100, at = 5, realat = -95, realoffset = 1 - 5 = -4
-            self._forcedLastSkipAmount = 1 - lastSelectedOffset
-            self.selectedOffset = 1
-
-        self.updateProgress(set_to_current=False, no_osd=without_osd)
-        # after updateProgress(): the seek look and the seek point's times show with this step's values
-        self.setProperty('button.seek', '1')
-        self.beginSeeking()
-        # the skip button follows the seek point straight away, not on the next tick (about a second)
-        if self.initialized and not (self.handler.seekOnStart or self.handler.waitingForSOS or self.handler.seekBackTo):
-            try:
-                self.displayMarkers(offset=self.selectedOffset)
-            except Exception:
-                util.ERROR()
-        if auto_seek:
-            self.resetAutoSeekTimer()
-        return True
 
     def startPreviews(self):
         """
@@ -2022,114 +1611,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             self.setPlayed(current_w)
             self.setBarPercent(self.seekbarControl, w)
 
-    def waitForBuffer(self):
-        # current filesize in bytes
-        size = float(self.handler.player.video.mediaChoice.part.size)
-
-        # current buffer fill percentage
-        currentBufferPerc = int(xbmc.getInfoLabel("Player.ProgressCache")) - int(xbmc.getInfoLabel("Player.Progress"))
-
-        # configured buffer size
-        bufferBytes = lib.cache.kcm.memorySize * 1024 * 1024
-
-        # wait for the full buffer or for 10% of the file at max
-        # a full buffer is typically 30% of the configured cache value
-        sensibleBufferPerc = min(bufferBytes / size * 100.0 / 2.8, 10)
-
-        # can wait for buffer?
-        # we're relying on integer based percentages coming from kodi's internal ProgressCache.
-        # with a typical device buffer of 20-160 MB, this might be less than 1% of available buffer based on the playing
-        # media item. If we're below that value, wait for a defined amount of time instead of being smart.
-        if sensibleBufferPerc >= 1.0:
-            if currentBufferPerc < sensibleBufferPerc:
-                # pause
-                wasPlaying = False
-                if self.player.playState == self.player.STATE_PLAYING:
-                    util.DEBUG_LOG("SeekDialog.buffer: Waiting for buffer to reach {} (is: {}), pausing"
-                                   .format(sensibleBufferPerc, currentBufferPerc))
-                    self.player.pause()
-                    wasPlaying = True
-
-                waitedFor = 0
-                waitMax = util.addonSettings.bufferWaitMax
-                waitExceeded = False
-                self.waitingForBuffer = True
-                self.showOSD(focusButton=False)
-                with busy.BusyClosableMsgContext() as bc:
-                    # check for the buffer fill-state every 200ms
-                    # this may be canceled by the usual actions;
-                    # depending on who receives the cancel action, _abortBufferWait might be set by our onAction
-                    # or by the busy window via the context manager
-                    try:
-                        while not self._abortBufferWait and not bc.shouldClose and waitedFor < waitMax and \
-                                (int(xbmc.getInfoLabel("Player.ProgressCache")) -
-                                 int(xbmc.getInfoLabel("Player.Progress"))) < sensibleBufferPerc:
-                            curBuf = int(xbmc.getInfoLabel("Player.ProgressCache")) - \
-                                     int(xbmc.getInfoLabel("Player.Progress"))
-
-                            bc.setMessage("Buffer: {} %".format(int(curBuf / sensibleBufferPerc * 100)))
-
-                            xbmc.sleep(200)
-                            waitedFor += 0.2
-
-                            # report buffer state every 10 seconds
-                            if int(waitedFor) > 0 and int(waitedFor) % 10 == 0:
-                                util.DEBUG_LOG("SeekDialog.buffer: "
-                                               "Buffer filled {}/{}".format(curBuf, sensibleBufferPerc))
-                    except Exception:
-                        # Caught here, not let out: what follows resumes playback, which a failed
-                        # wait (an empty progress label, say) would otherwise leave paused.
-                        util.ERROR('SeekDialog.buffer: waiting for the buffer failed')
-
-                    # buffer wait canceled via busy window
-                    if bc.shouldClose:
-                        self._abortBufferWait = True
-
-                    # buffer timed out
-                    if waitedFor >= waitMax:
-                        waitExceeded = True
-
-                self.waitingForBuffer = False
-
-                if waitExceeded or self._abortBufferWait:
-                    if not self._abortBufferWait:
-                        util.showNotification(util.T(32917, "Couldn't fill buffer in time ({}s)").format(waitMax),
-                                              header="Buffer")
-                    self.stop()
-                    return True
-
-                if self.player.playState == self.player.STATE_PAUSED and wasPlaying:
-                    # resume
-                    util.DEBUG_LOG("SeekDialog.buffer: Buffer filled, resuming")
-                    self.player.pause()
-                    return True
-            else:
-                util.DEBUG_LOG("SeekDialog.buffer: Buffer already filled, not waiting for buffer")
-
-        else:
-            wait = util.addonSettings.bufferInsufficientWait
-            util.DEBUG_LOG("SeekDialog.buffer: Buffer is too small for us to see, waiting {} seconds", wait)
-            self.waitingForBuffer = True
-
-            wasPlaying = False
-            if self.player.playState == self.player.STATE_PLAYING:
-                self.player.pause()
-                wasPlaying = True
-
-            with busy.BusyClosableMsgContext() as bc:
-                try:
-                    bc.setMessage("Buffering")
-                    util.MONITOR.waitForAbort(wait)
-                except Exception:
-                    # Caught, as above: this runs from the player's tick.
-                    util.ERROR('SeekDialog.buffer: waiting failed')
-                finally:
-                    # Resume however the wait ended, or playback stays paused.
-                    self.waitingForBuffer = False
-                    if self.player.playState == self.player.STATE_PAUSED and wasPlaying:
-                        self.player.pause()
-                return True
-
     def onPlayBackResumed(self):
         util.DEBUG_LOG("SeekDialog: OnPlaybackResumed")
         if self._ignoreInput:
@@ -2199,68 +1680,81 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
         self.pausedAt = time.time()
 
+    # a scan ends with the playback it ran in; the rest is the PM4K OSD's
     def onPlayBackStopped(self):
-        util.DEBUG_LOG("SeekDialog: OnPlayBackStopped")
         self._endScan()
-        self.killTimeKeeper()
+        super(Modern2027SeekDialog, self).onPlayBackStopped()
 
     def onPlayBackEnded(self):
-        util.DEBUG_LOG("SeekDialog: OnPlayBackEnded")
         self._endScan()
-        self.killTimeKeeper()
+        super(Modern2027SeekDialog, self).onPlayBackEnded()
 
     def onPlayBackFailed(self):
-        util.DEBUG_LOG("SeekDialog: OnPlayBackFailed")
         self._endScan()
-        self.killTimeKeeper()
+        super(Modern2027SeekDialog, self).onPlayBackFailed()
 
-    def onTimeKeeperCallback(self, tick=True):
-        """
-        called by playbackTimer periodically, sets playback time/ends in UI
-        """
-        force_tick = self.handler.player.isExternal
+    def _setupHead(self, keepMarkerDef):
+        if not keepMarkerDef:
+            # a new item, not a transcode's seek restarting this one; before the title lines use it
+            self.hidePreviews, self.hideTitles = self.spoilerHiding(self.player.video)
+        # a new video: its playing item moved, so the play queue row is rebuilt on the next button focus
+        self._queueRowStale = True
 
-        # we might be a little early on slower systems
-        if not force_tick:
-            if not self.started or not self.handler.player.playerObject:
-                return
-
-            if self.stopPlaybackOnIdle:
-                if self.idleTime and time.time() - self.idleTime >= self.stopPlaybackOnIdle:
-                    util.LOG("Player has been idle for {}s, stopping.", int(time.time() - self.idleTime))
-                    self.handler.stoppedManually = True
-                    self.sendTimeline(state=self.player.STATE_STOPPED)
-                    self.handler.player.stopAndWait()
-                    return
-
-                # not paused for a scan: one can run a while with no key pressed
-                if not self.idleTime and not (self._seekPaused or self._scan) \
-                        and xbmc.getCondVisibility('Player.Paused'):
-                    self.idleTime = time.time()
-
-        # force_tick is enabled when we're using an external player. In this case we simply count the time spent while
-        # the external player is open and report that to the PMS
-        if tick and (xbmc.getCondVisibility('Player.HasVideo + Player.Playing') or force_tick):
-            self.timeKeeperTime += 1000
-            self.playbackTime += 1000
-
-        if force_tick:
-            return
-
-        # Update buffer state in PPI if open and old Kodi version
-        if util.KODI_BUILD_NUMBER < 2090821 and self.getProperty('show.PPI'):
+    def _showSeekStep(self, auto_seek):
+        # after updateProgress(): the seek look and the seek point's times show with this step's values
+        self.setProperty('button.seek', '1')
+        self.beginSeeking()
+        # the skip button follows the seek point straight away, not on the next tick (about a second)
+        if self.initialized and not (self.handler.seekOnStart or self.handler.waitingForSOS or self.handler.seekBackTo):
             try:
-                cache = int(xbmc.getInfoLabel('Player.ProgressCache')) - int(xbmc.getInfoLabel('Player.Progress'))
-                self.setProperty('ppi.Buffered', str(cache))
-            except:
-                pass
+                self.displayMarkers(offset=self.selectedOffset)
+            except Exception:
+                util.ERROR()
+        if auto_seek:
+            self.resetAutoSeekTimer()
 
-        # Only updateCurrent when not in DirectPlay mode. Otherwise the Kodi time functions will be used by the skin.
-        if self.isDirectPlay:
-            return
+    def _hideTitle(self):
+        return self.hideTitles
 
-        self.updateCurrent(
-            update_position_control=not self._seeking and not self._applyingSeek, atOffset=self.timeKeeperTime)
+    def _setupTail(self, duration, keepMarkerDef):
+        self.setSeekPaused(None)
+        if not keepMarkerDef:
+            # a new item, not a transcode's seek restarting this one: the last one's previews go, its own are
+            # downloaded once it's playing (tick())
+            previews.store.clear()
+            self._previewsStarted = False
+
+    # Caught, not let out: what follows a wait resumes playback, which a failed wait (an empty progress label, say)
+    # would otherwise leave paused. Both run from the player's tick.
+    def _bufferWaitLoop(self, bc, waitMax, sensibleBufferPerc):
+        try:
+            return super(Modern2027SeekDialog, self)._bufferWaitLoop(bc, waitMax, sensibleBufferPerc)
+        except Exception:
+            util.ERROR('SeekDialog.buffer: waiting for the buffer failed')
+            return 0
+
+    def _bufferWaitInsufficient(self, bc, wait):
+        try:
+            super(Modern2027SeekDialog, self)._bufferWaitInsufficient(bc, wait)
+        except Exception:
+            util.ERROR('SeekDialog.buffer: waiting failed')
+
+    def _subtitlesSet(self):
+        # What's on screen now is the baseline videoSettingsHaveChanged() compares with: set from anywhere but a
+        # settings change (a download, the subtitle keys, auto-sync), it was left behind - then choosing what it had
+        # been (Off, after a download into a video that had none) looked like no change, and nothing turned it off.
+        self.initialSubtitleStream = self.currentSubtitleStream()
+
+    def _lanConnection(self, video):
+        # the server the video plays from, not the one selected
+        return video.server.anyLANConnection
+
+    def _idleClockHeld(self):
+        # not paused for a scan: one can run a while with no key pressed
+        return bool(self._seekPaused or self._scan)
+
+    def _closePlaylistDialog(self):
+        pass
 
     def tick(self, offset=None, waitForBuffer=False):
         """
@@ -2376,21 +1870,3 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         if focusButton:
             # the timeline: OK there plays/pauses, left/right seek, down reaches the buttons
             self.setFocusId(self.MAIN_BUTTON_ID)
-
-    def hideOSD(self, skipMarkerFocus=False, closing=False):
-        util.DEBUG_LOG("SeekDialog: HideOSD: {}, {}", skipMarkerFocus, closing)
-        self.setProperty('show.OSD', '')
-        if closing:
-            self._closing = True
-            util.setGlobalProperty('show_osd', '')
-            util.setGlobalProperty('osd_active', '')
-            return
-
-        self.setFocusId(self.NO_OSD_BUTTON_ID)
-        if not skipMarkerFocus and not self.getProperty('show.markerSkip_OSDOnly') \
-                and self.getProperty('show.markerSkip') and not self.countingDownMarker:
-            self.setFocusId(self.SKIP_MARKER_BUTTON_ID)
-
-        self.resetSeeking()
-        self._osdHideAnimationTimeout = time.time() + self.OSD_HIDE_ANIMATION_DURATION
-        self._updateOSDSignal()

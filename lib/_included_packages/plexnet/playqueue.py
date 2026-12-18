@@ -215,6 +215,8 @@ class PlayQueue(signalsmixin.SignalsMixin):
         self.selectedId = None
         self.version = -1
         self.isShuffled = False
+        self.shuffleAsked = None  # the state of the /shuffle request in flight
+        self.shuffleNext = None  # the last state asked for meanwhile, sent once that one is answered
         self.isRepeat = False
         self.isRepeatOne = False
         self.isLocalPlayQueue = False
@@ -339,6 +341,10 @@ class PlayQueue(signalsmixin.SignalsMixin):
         if shuffle is None:
             shuffle = not self.isShuffled
 
+        if self.shuffleAsked is not None:
+            self.shuffleNext = shuffle
+            return
+
         if self.isShuffled == shuffle:
             return
 
@@ -351,8 +357,18 @@ class PlayQueue(signalsmixin.SignalsMixin):
 
         request = plexrequest.PlexRequest(self.server, "/playQueues/" + str(self.id) + command, "PUT")
         self.addRequestOptions(request)
-        context = request.createRequestContext("shuffle", callback.Callable(self.onResponse))
+        self.shuffleAsked = shuffle
+        context = request.createRequestContext("shuffle", callback.Callable(self.onShuffleResponse))
         util.APP.startRequest(request, context)
+
+    def onShuffleResponse(self, request, response, context):
+        try:
+            self.onResponse(request, response, context)
+        finally:
+            self.shuffleAsked = None
+            shuffle, self.shuffleNext = self.shuffleNext, None
+            if shuffle is not None:
+                self.setShuffle(shuffle)
 
     def setRepeat(self, repeat, one=False):
         if self.isRepeat == repeat and self.isRepeatOne == one:

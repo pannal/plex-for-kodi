@@ -135,6 +135,19 @@ class ButtonTest(MarkerTestCase):
             [('credits', 1_550_000, 1_600_000)],
         )
 
+    def test_an_intro_in_a_later_part_is_measured_from_the_start_of_that_part(self):
+        # Silo shifts a later file's markers onto the title's timeline: 60 s into part two is at 1660 s
+        self.patch(util.addonSettings, 'introMarkerMaxOffset', 600)
+        self.dialog = self.osd(duration=3_200_000)
+        self.player.playerObject.startOffset = 1600
+        self.dialog.setFocusId = mock.Mock()
+        self.markers(marker('intro', 1_660_000, 1_690_000))
+        self.showing(False)
+
+        self.at(1_600_000)
+
+        self.assertEqual([m['marker'].startTimeOffset for m in self.dialog.markers], [1_660_000])
+
     def test_without_plex_pass_no_markers(self):
         self.dialog._enableMarkerSkip = False
 

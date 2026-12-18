@@ -182,6 +182,7 @@ class Attempt:
         self.installationId = installationId
         self.request = request or {}  # the start request: its attempt id, capabilities and context, for a replan
         self.position = float(self.request.get('start_position') or 0)
+        self.partStart = 0.0  # where this file starts on the presentation's timeline, which Kodi's timelines count
         self.sessionId = decision['session_id']
         self.plan = plan
         self.delivery = plan.get('delivery') or ''
@@ -266,9 +267,10 @@ class Attempt:
         return True
 
     def _sample(self, seconds, paused):
-        self.position = max(0.0, seconds)
+        seconds = max(0.0, seconds - self.partStart)
+        self.position = seconds
         self.sequence += 1
-        return {'sequence': self.sequence, 'position': round(max(0.0, seconds), 3), 'is_paused': bool(paused)}
+        return {'sequence': self.sequence, 'position': round(seconds, 3), 'is_paused': bool(paused)}
 
     def progress(self, seconds, paused=False):
         """A progress sample. A session Silo has ended (404, 410) is let go: nothing more is sent for it."""

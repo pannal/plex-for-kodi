@@ -21,13 +21,7 @@
             <animation effect="zoom" start="104" end="100" time="100" center="259,{{ vscale(147) }}" reversible="false">UnFocus</animation>
             <posx>0</posx>
             <posy>0</posy>
-            <control type="image">
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>536</width>
-                <height>{{ vscale(312) }}</height>
-                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-            </control>
+            {% include "includes/ar16x9_card_shadow.xml.tpl" %}
             <control type="group">
                 <posx>3</posx>
                 <posy>3</posy>
@@ -71,64 +65,10 @@
                     <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
                     <aspectratio scalediffuse="false">keep</aspectratio>
                 </control>
-                <control type="group">
-                    <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                    <posx>8</posx>
-                    <posy>{{ vscale(280) }}</posy>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>496</width>
-                        <height>{{ vscale(5) }}</height>
-                        <texture>script.plex/masks/progress-bar-mask-496.png</texture>
-                        <colordiffuse>E60A0F1A</colordiffuse>
-                    </control>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>496</width>
-                        <height>{{ vscale(5) }}</height>
-                        <texture diffuse="script.plex/masks/progress-bar-mask-496.png">$INFO[ListItem.Property(progress)]</texture>
-                        <colordiffuse>FFE5A00D</colordiffuse>
-                    </control>
-                </control>
+                {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
                 <!-- Episode-number badge + watched indicator - see hub_itemlayout_ar16x9.xml.tpl's
                      own copies. -->
-                <control type="group">
-                    <visible>!String.IsEmpty(ListItem.Property(episode.number))</visible>
-                    <posx>472</posx>
-                    <posy>0</posy>
-                    <control type="image">
-                        <visible>{% if indicators.use_unwatched %}[!String.IsEmpty(ListItem.Property(unwatched)) + String.IsEmpty(ListItem.Property(watched))] | !String.IsEmpty(ListItem.Property(unwatched.count)){% else %}!String.IsEmpty(ListItem.Property(watched)) | !String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>40</width>
-                        <height>{{ vscale(32) }}</height>
-                        <texture>script.plex/masks/badge-mask-tr-only.png</texture>
-                        <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
-                    </control>
-                    <control type="image">
-                        <visible>{% if indicators.use_unwatched %}[String.IsEmpty(ListItem.Property(unwatched)) | !String.IsEmpty(ListItem.Property(watched))] + String.IsEmpty(ListItem.Property(unwatched.count)){% else %}String.IsEmpty(ListItem.Property(watched)) + String.IsEmpty(ListItem.Property(unwatched.count)){% endif %}</visible>
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>40</width>
-                        <height>{{ vscale(32) }}</height>
-                        <texture>script.plex/masks/badge-mask-tr.png</texture>
-                        <colordiffuse>{{ indicators.watched_bg|default("CC000000") }}</colordiffuse>
-                    </control>
-                    <control type="label">{# rendered big then zoomed down so it never truncates/ellipsizes at the badge's actual width #}
-                        <animation effect="zoom" start="33" end="33" time="0" reversible="false" center="auto" condition="true">Conditional</animation>
-                        <posx>-20</posx>
-                        <posy>{{ vscale(-8) }}</posy>
-                        <width>80</width>
-                        <height>{{ vscale(48) }}</height>
-                        <font>font32_title</font>
-                        <align>center</align>
-                        <aligny>center</aligny>
-                        <textcolor>{{ indicators.textcolor|default("FFFFFFFF") }}</textcolor>
-                        <label>$INFO[ListItem.Property(episode.number)]</label>
-                    </control>
-                </control>
+                {% include "includes/hub_episode_badge.xml.tpl" %}
                 <control type="group">
                     <visible>!String.IsEmpty(ListItem.Property(episode.number))</visible>
                     {% include "includes/watched_indicator.xml.tpl" with xoff=472 & uw_size=35 & wbg_w=40 & wbg="script.plex/masks/badge-mask-bl-only.png" %}

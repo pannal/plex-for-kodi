@@ -93,6 +93,28 @@ class JellyfinCopiesTest(KodiTestCase):
                 hub = home._nextUpHub(server.client, 10)
                 self.assertEqual({e.get('versionSeries') for e in hub}, {opened.versionSeries})
 
+    def test_see_more_groups_listed_episodes_that_arrive_in_separate_chunks(self):
+        server, eps = self.jelly()
+        version_sources.discover(video.Episode(detail.detailElement(eps[0]), server=server))
+        listed = [video.Episode(detail.detailElement(e), server=server) for e in eps]
+        pages = version_groups.PagedCards(2)
+        self.assertEqual(len(pages.update(0, listed[:1])), 2)
+        shown = pages.update(1, listed[1:])
+        self.assertEqual(len(shown), 1)
+        self.assertEqual(len(shown[0].searchCopies), 2)
+        # the same two rows in the other order group alike
+        again = version_groups.PagedCards(2)
+        again.update(1, [video.Episode(detail.detailElement(eps[1]), server=server)])
+        self.assertEqual(len(again.update(0, [video.Episode(detail.detailElement(eps[0]), server=server)])), 1)
+
+    def test_a_listed_episode_without_provider_ids_still_finds_the_verified_copy(self):
+        server, eps = self.jelly()
+        bare = {key: value for key, value in eps[0].items() if key != 'ProviderIds'}
+        opened = video.Episode(detail.detailElement(bare), server=server)
+        # the discovery index verified the other library's episode by the IDs it lists
+        found = version_sources.discover(opened)
+        self.assertEqual(sorted({str(s.item.ratingKey) for s in found}), sorted([eps[0]['Id'], eps[1]['Id']]))
+
     def test_a_series_choice_made_on_either_copy_reaches_its_episodes(self):
         from lib import version_tv
         from lib.windows import kodigui, version_show

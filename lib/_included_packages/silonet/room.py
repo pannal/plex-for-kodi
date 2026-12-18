@@ -14,6 +14,7 @@ import uuid
 from datetime import datetime, timezone
 
 from lib import ws
+from lib.socket_loop import SocketLoop
 
 from .client import log
 from .errors import SiloError
@@ -169,12 +170,16 @@ def isoTime(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'  # noqa: UP017
 
 
-class RoomSocket:
+class RoomSocket(SocketLoop):
     """
     The room socket, held open on its own thread (start()) or the caller's (run()): every frame goes to onMessage,
     pongs set the server's clock. Ends (ended says why) when the room closes, another device takes this membership,
-    or a ticket is refused; stop() ends it from here.
+    or a ticket is refused; stop() ends it from here. A frame sent while not connected is dropped (send(): the room's
+    next command or snapshot says what to do).
     """
+
+    name = 'room socket'
+    log = staticmethod(log)
 
     def __init__(self, client, room, onMessage, socketFactory=ws.WebSocket, wait=None):
         self.client, self.room, self.onMessage = client, room, onMessage
@@ -206,34 +211,6 @@ class RoomSocket:
     @property
     def connected(self):
         return self._sock is not None
-
-    def send(self, message):
-        """Send a frame while connected; False when not (it is dropped: the room's next command or snapshot says what
-        to do)."""
-        with self._lock:
-            sock = self._sock
-        if sock is None:
-            return False
-        try:
-            sock.send(json.dumps(message))
-            return True
-        except OSError:
-            return False
-
-    def run(self):
-        failures = 0
-        while not self._stopped.is_set() and self.ended is None:
-            sock = self._connect()
-            if sock is None:
-                if self.ended is None:
-                    failures += 1
-                    self.wait(min(30, 2**failures))
-                continue
-            failures = 0
-            self._listen(sock)
-            if self.ended is None and not self._stopped.is_set():
-                self.wait(1)
-        log(f'room socket ended: {self.ended or "stopped"}')
 
     def _connect(self):
         try:

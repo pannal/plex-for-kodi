@@ -642,18 +642,6 @@ def _askHost():
     return KEEP_WATCHING if choice is None else choice
 
 
-def playerFor(window):
-    """play() for runParty(): the item from seconds in, in the player window over window, blocking while it plays."""
-
-    def play(video, seconds):
-        from lib.windows import videoplayer
-
-        video.set('viewOffset', int(seconds * 1000))
-        window.processCommand(videoplayer.play(video=video, resume=seconds >= 1, context=window))
-
-    return play
-
-
 def partyRows(party):
     """The party screen's rows from the room as it stands, as SelectDialog options: (key, label, ticked) - every row
     with its own tick, so none is ticked as the dialog's current choice."""

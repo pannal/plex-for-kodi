@@ -7,7 +7,7 @@ or Kodi's callback scheduling.
 from __future__ import absolute_import
 
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from kodienv import ENV
 ENV.abort_requested = True
@@ -64,11 +64,6 @@ class DialogIdentityTest(KodiTestCase):
         self.patch(kodigui.xbmcgui, 'Window', self.lookup)
         self.patch(kodigui.xbmcgui.WindowXMLDialog, 'show', lambda dialog: self.show(dialog))
         self.patch(kodigui.xbmcgui.WindowXMLDialog, 'close', lambda dialog: self.close(dialog))
-
-    def patch(self, obj, name, value):
-        patcher = patch.object(obj, name, value)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     def lookup(self, window_id):
         if window_id not in self.live:

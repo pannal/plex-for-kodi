@@ -1,6 +1,7 @@
 # coding=utf-8
 from __future__ import absolute_import
 
+import math
 import time
 
 from kodi_six import xbmc, xbmcgui
@@ -19,6 +20,7 @@ class DropdownDialog(kodigui.BaseDialog):
     width = 1920
     height = 1080
     optionHeight = util.vscalei(66)
+    optionRows = 66  # a row's height before scaling: the templates' rows are vscale() of it, not optionHeight
     # rows shown before the list scrolls (the templates size the scrollbar to match)
     maxRows = 14
     separatorHeight = util.vscalei(2)
@@ -86,12 +88,15 @@ class DropdownDialog(kodigui.BaseDialog):
         self.setProperty('header', self.header)
         optLen = len(list(filter(lambda x: x != SEPARATOR, self.options)))
         separators = len(list(filter(lambda x: x == SEPARATOR, self.options)))
+        # the templates' rows are vscale()d to a fraction of a pixel: a list of the rounded optionHeight is shorter than its
+        # rows, so Kodi pages it with the last one clipped (14 options at 1920x1200, where 'scroll' is False)
+        row = util.vscale(self.optionRows)
+        list_height = int(math.ceil(min(row * self.maxRows, optLen * row + separators * self.separatorHeight) - 0.001))
         self.setBoolProperty('scroll', optLen > self.maxRows)
         self.optionsList = kodigui.ManagedControlList(self, self.OPTIONS_LIST_ID, self.maxRows)
         openSubList = self.showOptions()
-        height = min(self.optionHeight * self.maxRows,
-                     optLen * self.optionHeight + separators * self.separatorHeight) + util.vscalei(86)
-        ol_height = height - util.vscalei(86)
+        height = list_height + util.vscalei(86)
+        ol_height = list_height
         modern = kodigui.themeShipsTemplates()
 
         shadowControl = self.getControl(110)
@@ -622,6 +627,7 @@ class CardListDialog(DropdownHeaderDialog):
         listID, rowHeight, self.maxRows = self.TALL if tall else self.SHORT
         self.OPTIONS_LIST_ID = listID
         self.optionHeight = util.vscalei(rowHeight)
+        self.optionRows = rowHeight
         # before it's shown, so the other list never shows
         self.setProperty('tall', tall and '1' or '')
         # Over an open picker (a sidebar menu's Manage recommended rows) its dim is already behind this: none of its own

@@ -30,6 +30,7 @@ def _read_parent(server, kind, parent, section, cancelled):
     """Page through one permitted library or matching show using identity fields only."""
     rows = {}
     offset = 0
+    total = 0
     while not cancelled():
         response = (
             server.client.get(
@@ -49,7 +50,11 @@ def _read_parent(server, kind, parent, section, cancelled):
             or {}
         )
         page = response.get('Items') or []
+        total = int(response.get('TotalRecordCount') or total)
         if not page:
+            if offset < total:
+                # an absent or empty page before the advertised total: never cache the rows read so far as complete
+                raise ConnectionError('Incomplete Jellyfin index')
             break
         for row in page:
             identifiers = ids(row)
@@ -60,7 +65,7 @@ def _read_parent(server, kind, parent, section, cancelled):
             layout = (row.get('EditionTitle') or '', row.get('DisplayOrder') or '')
             rows[str(row['Id'])] = (identifiers, section, layout if kind == 'Series' else parent)
         offset += len(page)
-        if offset >= int(response.get('TotalRecordCount') or offset):
+        if offset >= (total or offset):
             break
     else:
         return None  # cancelled part-way: never a complete listing, even if the lookup is live again
@@ -97,8 +102,16 @@ def series_keys(shows, sid, compatible):
     keys = sorted(
         key for key, (values, _, layout) in shows.items() if layout == original[2] and compatible(original[0], values)
     )
-    # A sparse ID must not bridge two shows with conflicting IDs.
-    if any(not compatible(shows[a][0], shows[b][0]) for i, a in enumerate(keys) for b in keys[:i]):
+    if not keys:
+        return ()
+    # A sparse ID must not bridge two shows with conflicting IDs: not only among the opened show's copies, but among
+    # everything that would take the same key (a sparse show's key reaches the conflicting shows on both sides).
+    first = shows[keys[0]][0]
+    group = sorted(
+        {key for key, (values, _, layout) in shows.items() if layout == original[2] and compatible(first, values)}
+        | set(keys)
+    )
+    if any(not compatible(shows[a][0], shows[b][0]) for i, a in enumerate(group) for b in group[:i]):
         return ()
     return tuple(keys)
 
@@ -143,8 +156,9 @@ def bind_cached(items, compatible):
             near = {other for pair in shows[sid][0].items() for other in by_id[pair]} if sid in shows else ()
             found[sid] = series_keys({key: shows[key] for key in near}, sid, compatible)
         keys = found[sid]
-        # an empty display order is Jellyfin's default order, a layout like any other (matches() binds it too)
-        if len(keys) > 1 and not item.get('versionSeries'):
+        # an empty display order is Jellyfin's default order, a layout like any other (matches() binds it too);
+        # a page that held only some copies (Next Up) bound the lowest of those, not the key full discovery gives
+        if len(keys) > 1:
             bind_episode(item, keys, shows[sid][2])
 
 
@@ -202,6 +216,8 @@ def matches(item, wanted, cancelled, compatible):
             )
             or {}
         )
+        if cancelled():
+            return []  # before anything is built: the conversion writes to the server's shared item cache
         for dto in response.get('Items') or []:
             key = str(dto.get('Id') or '')
             if key not in batch or dto.get('Type') != kind or not compatible(wanted, ids(dto)):
@@ -220,5 +236,14 @@ def matches(item, wanted, cancelled, compatible):
                     if dto.get('SeriesId') != rows[key][2]:
                         continue
                     bind_episode(candidate, series, original[2])
-                result.append(candidate)
-    return result
+                result.append((candidate, ids(dto)))
+    # Copies that disagree with each other are ambiguous even when each agrees with the opened title (it may have
+    # only some of the IDs): which one is the copy is unknown, and their progress must not be pooled.
+    return [
+        candidate
+        for candidate, values in result
+        if not any(
+            other is not candidate and any(values[k] != others[k] for k in values.keys() & others.keys())
+            for other, others in result
+        )
+    ]

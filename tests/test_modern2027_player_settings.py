@@ -317,8 +317,8 @@ class Modern2027OsdSettingsTest(KodiTestCase):
             refreshed = on_choice(playersettings.SUBTITLE_AUTO_SYNC)
             self.assertIsNotNone(refreshed)
             new_options, new_idx = refreshed
-            # focus stays on Auto-Sync: a second OK toggles it again instead of choosing a subtitle
-            self.assertIs(new_options[new_idx][0], playersettings.SUBTITLE_AUTO_SYNC)
+            # the radio dot stays on the playing subtitle (SelectDialog keeps the focus on the toggled Auto-Sync row)
+            self.assertIs(new_options[new_idx][0], video.selectedSubtitleStream())
             new_auto = next(o for o in new_options if o[0] is playersettings.SUBTITLE_AUTO_SYNC)
             self.assertEqual(new_auto[3]['checked'], '1')
 

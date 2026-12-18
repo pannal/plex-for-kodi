@@ -389,15 +389,18 @@ class Video(media.MediaItem, AudioCodecMixin):
 
     def markWatched(self, **kwargs):
         path = '/:/scrobble?key=%s&identifier=com.plexapp.plugins.library' % self.ratingKey
-        self.server.query(path)
+        # raw: an empty 200 answer is b'', and None means the request never completed (timeout, 503)
+        accepted = self.server.query(path, raw=True) is not None
         self.clearCache()
         self.reload(**kwargs)
+        return accepted
 
     def markUnwatched(self, **kwargs):
         path = '/:/unscrobble?key=%s&identifier=com.plexapp.plugins.library' % self.ratingKey
-        self.server.query(path)
+        accepted = self.server.query(path, raw=True) is not None
         self.clearCache()
         self.reload(**kwargs)
+        return accepted
 
     def removeFromContinueWatching(self, **kwargs):
         if hasattr(self.server, 'removeFromContinueWatching'):
@@ -690,6 +693,7 @@ class PlayableVideo(CachableItemsMixin, Video, media.RelatedMixin):
             reSelect = True
             mediaID = self.mediaChoice.media.id
             partID = self.mediaChoice.part.id
+            partIDs = [part.id for part in self.mediaChoice.media.parts]
             streamIDs = {}
             if self.mediaChoice.media.hasStreams():
                 if forceSubtitlesFromPlex:
@@ -704,14 +708,16 @@ class PlayableVideo(CachableItemsMixin, Video, media.RelatedMixin):
                     if stream and stream.id:
                         streamIDs[stream.streamType] = stream.id
                 if not subtitleStream:
-                    # subtitles off here: None keeps them off over a server default
-                    for stream in self.mediaChoice.part.streams:
-                        if stream.streamType.asInt() == stream.TYPE_SUBTITLE:
-                            streamIDs[stream.streamType] = None
-                            break
+                    # subtitles off here: None keeps them off over a server default. A track the audio language
+                    # hides is still selected: that is the language policy, not a choice to keep.
+                    subtitles = [s for s in self.mediaChoice.part.streams if s.streamType.asInt() == s.TYPE_SUBTITLE]
+                    if subtitles and not any(s.isSelected() for s in subtitles):
+                        streamIDs[subtitles[0].streamType] = None
 
         Video.reload(self, *args, **kwargs)
 
+        # presentations can open with the same media ID: the one resolved (or with the same parts) is the one to restore
+        wanted = None
         if requested:
             selected = versions.resolve(self, requested)
             if not selected:
@@ -720,13 +726,16 @@ class PlayableVideo(CachableItemsMixin, Video, media.RelatedMixin):
             if selected.id != mediaID:
                 versions.select(self, selected)
                 return self
+            wanted = selected
+        elif reSelect:
+            wanted = next((c for c in self.media if c.id == mediaID and [p.id for p in c.parts] == partIDs), None)
 
         # re-select selected IDs
         if reSelect:
             selMedia = None
             selPartIndex = 0
             for candidate in self.media:
-                if candidate.id == mediaID:
+                if candidate.id == mediaID and (wanted is None or candidate is wanted):
                     selMedia = candidate
                     for index, part in enumerate(candidate.parts):
                         if part.id == partID:

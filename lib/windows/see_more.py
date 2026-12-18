@@ -243,6 +243,10 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
         if obj.TYPE == 'photo':
             mli.setProperty('is.photo', '1')
         if obj.TYPE in self.VIDEO_TYPES:
+            # setWatchedInfo() only sets what is true: the tile's last card's tick and count would stay
+            mli.setBoolProperty('watched', False)
+            mli.setProperty('unwatched.count', '')
+            mli.setBoolProperty('unwatched.count.large', False)
             self.setWatchedInfo(obj, mli)
 
     def thumbFor(self, obj):

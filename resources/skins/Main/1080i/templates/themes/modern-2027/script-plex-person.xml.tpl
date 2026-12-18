@@ -257,16 +257,7 @@
                     <visible>!String.IsEmpty(Window.Property(filmography.available))</visible>
                     <posx>0</posx>
                     <posy>{{ vscale(25) }}</posy>
-                    <width>auto</width>
-                    <height>{{ vscale(60) }}</height>
-                    <font>font12</font>
-                    <align>center</align>
-                    <aligny>center</aligny>
-                    <textoffsetx>24</textoffsetx>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <focusedcolor>FFFFFFFF</focusedcolor>
-                    <texturenofocus colordiffuse="22FFFFFF" border="10">script.plex/white-square-rounded.png</texturenofocus>
-                    <texturefocus colordiffuse="55FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
+                    {% include "includes/pill_button_look.xml.tpl" %}
                     <onup condition="Control.IsVisible(310)">310</onup>
                     <onup condition="Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))">204</onup>
                     <onup>noop</onup>
@@ -386,89 +377,7 @@
                         <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                         {% endif %}
                         <!-- Ungated in the focused layout too, as on the grid: every card draws one. -->
-                        <control type="image">
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>264</width>
-                            <height>{{ vscale(384) }}</height>
-                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-                        </control>
-                        <control type="group">
-                            <posx>3</posx>
-                            <posy>3</posy>
-                            <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>240</width>
-                                <height>{{ vscale(360) }}</height>
-                                <texture>script.plex/masks/poster-mask.png</texture>
-                                <colordiffuse>0AFFFFFF</colordiffuse>
-                            </control>
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>240</width>
-                                <height>{{ vscale(360) }}</height>
-                                <texture background="true" diffuse="script.plex/masks/poster-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
-                            </control>
-                            <control type="group">
-                                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                                <posx>8</posx>
-                                <posy>{{ vscale(352) }}</posy>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>224</width>
-                                    <height>{{ vscale(5) }}</height>
-                                    <texture>script.plex/masks/progress-bar-mask-224.png</texture>
-                                    <colordiffuse>E60A0F1A</colordiffuse>
-                                </control>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>224</width>
-                                    <height>{{ vscale(5) }}</height>
-                                    <texture diffuse="script.plex/masks/progress-bar-mask-224.png">$INFO[ListItem.Property(progress)]</texture>
-                                    <colordiffuse>FFE5A00D</colordiffuse>
-                                </control>
-                            </control>
-                            {% include "includes/watched_indicator.xml.tpl" with xoff=240 & uw_size=48 & wbg_w=34.4 & wbg_h=34.4 & with_count=True & scale="medium" %}
-                            <control type="label">
-                                <scroll>{% if focused %}Control.HasFocus(400){% else %}false{% endif %}</scroll>
-                                <posx>0</posx>
-                                <posy>{{ vscale(371) }}</posy>
-                                <width>240</width>
-                                <height>{{ vscale(72) }}</height>
-                                <font>font10</font>
-                                <align>center</align>
-                                <textcolor>FFFFFFFF</textcolor>
-                                <label>$INFO[ListItem.Label]</label>
-                            </control>
-                            <control type="label">
-                                <scroll>{% if focused %}Control.HasFocus(400){% else %}false{% endif %}</scroll>
-                                <posx>0</posx>
-                                <posy>{{ vscale(401) }}</posy>
-                                <width>240</width>
-                                <height>{{ vscale(72) }}</height>
-                                <font>font8</font>
-                                <align>center</align>
-                                <textcolor>A0FFFFFF</textcolor>
-                                <label>$INFO[ListItem.Property(year)]</label>
-                            </control>
-                            <control type="label">
-                                <scroll>false</scroll>
-                                <posx>0</posx>
-                                <posy>{{ vscale(425) }}</posy>
-                                <width>240</width>
-                                <height>{{ vscale(72) }}</height>
-                                <font>font8</font>
-                                <align>center</align>
-                                <textcolor>A0FFFFFF</textcolor>
-                                <label>$INFO[ListItem.Property(copies)]</label>
-                            </control>
-                        </control>
+                        {% include "includes/poster_card.xml.tpl" with captions="includes/person_card_captions.xml.tpl" %}
                         {% if focused %}
                         <control type="image">
                             <visible>Control.HasFocus(400)</visible>

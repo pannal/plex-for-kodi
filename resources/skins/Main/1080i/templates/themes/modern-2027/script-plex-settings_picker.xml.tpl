@@ -42,7 +42,6 @@
 <control type="group" id="310">
     <visible>!String.IsEmpty(Window.Property(about.value)) + String.IsEmpty(Window.Property(covered))</visible>
     <animation effect="fade" start="0" end="100" time="150">Visible</animation>
-    <animation effect="fade" start="100" end="0" time="150">Hidden</animation>
     <posx>769</posx>
     <posy>{{ vscale(103) }}</posy>
     <control type="image">

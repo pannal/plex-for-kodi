@@ -58,11 +58,6 @@ class WindowLifetimeTest(KodiTestCase):
         self.patch(util, 'MONITOR', self.monitor)
         self.patch(kodigui.xbmcgui.WindowXMLDialog, 'setProperty', noop)
 
-    def patch(self, obj, name, value):
-        patcher = patch.object(obj, name, value)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def assertCollected(self, refs):
         gc.collect()
         self.assertTrue(all(ref() is None for ref in refs))

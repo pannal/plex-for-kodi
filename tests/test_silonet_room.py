@@ -8,6 +8,7 @@ end of the room or of this device's membership ending it. Responses are written 
 
 import json
 from typing import ClassVar
+from unittest import mock
 
 from silonet import room
 
@@ -274,6 +275,59 @@ class RoomSocketTest(KodiTestCase):
         link.run()
 
         self.assertFalse(link.send({'type': 'state_report'}))  # not connected any more
+
+    def test_a_frame_sent_from_a_message_handler_reaches_the_socket(self):
+        results = []
+        link = self.connection([{'type': 'snapshot', 'room': SNAPSHOT}, {'type': 'room_closed', 'reason': 'ended'}])
+        link.onMessage = lambda message: results.append(link.send({'type': 'state_report', 'on': message['type']}))
+
+        link.run()
+
+        self.assertEqual(results, [True, True])
+        # the pings come from their own thread, so they can land anywhere among the reports
+        reports = [frame for frame in FakeSocket.made[0].sent if frame['type'] == 'state_report']
+        self.assertEqual(
+            reports,
+            [{'type': 'state_report', 'on': 'snapshot'}, {'type': 'state_report', 'on': 'room_closed'}],
+        )
+
+    def test_a_send_that_fails_is_dropped(self):
+        results = []
+        link = self.connection([{'type': 'snapshot', 'room': SNAPSHOT}, {'type': 'room_closed', 'reason': 'ended'}])
+        link.onMessage = lambda message: results.append(link.send({'type': 'state_report'}))
+        original = FakeSocket.send
+
+        def failing(sock, text):
+            if json.loads(text)['type'] == 'state_report':
+                raise OSError('broken pipe')
+            original(sock, text)
+
+        with mock.patch.object(FakeSocket, 'send', failing):
+            link.run()
+
+        self.assertEqual(results, [False, False])
+
+    def test_a_failed_connection_backs_off_and_a_dropped_one_waits_briefly(self):
+        waits = []
+        link = self.connection(
+            [{'type': 'snapshot', 'room': SNAPSHOT}],
+            [{'type': 'room_closed', 'reason': 'ended'}],
+            responses=[ok(TICKET, 201)] * 3,  # the failed connection took its ticket too
+        )
+        link.wait = waits.append
+        factory = link.socketFactory
+        steps = [OSError('unreachable')]
+
+        def flaky(url, protocols):
+            if steps:
+                raise steps.pop(0)
+            return factory(url, protocols)
+
+        link.socketFactory = flaky
+        link.run()
+
+        self.assertEqual(waits, [2, 1])  # backoff after the failure (2^1), brief wait after the drop
+        self.assertEqual(link.ended, 'ended')
 
     def test_the_servers_clock_from_a_pong(self):
         link = self.connection()

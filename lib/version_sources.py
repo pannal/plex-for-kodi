@@ -29,13 +29,18 @@ class Source:
         return str(self.item.ratingKey), str(self.media.id), self.parts
 
 
+def provided_edition(item, media):
+    """The edition the server gives media, before a name the viewer gave it (Jellyfin's Versions menu)."""
+    return str(media.get('editionTitle') or item.get('editionTitle') or media.get('editionKey') or '')
+
+
 def sources(item, offline=False):
     """Playable files; offline=True: every file, offline or not (version_ranking.current_edition())."""
     result = []
     for media in item.media or ():
         if not media.parts or (not offline and any(not p.isAccessible() or not p.isAvailable() for p in media.parts)):
             continue
-        edition = str(media.get('editionTitle') or item.get('editionTitle') or media.get('editionKey') or '')
+        edition = provided_edition(item, media)
         library = str(item.get('librarySectionTitle') or '')
         section = str(item.get('librarySectionID') or '')
         if versions.provider(item.server) == 'jellyfin':
@@ -57,9 +62,14 @@ def agent_id(item):
     return guid
 
 
+# the legacy agent's GUIDs carry the same IDs as the modern one's
+LEGACY_AGENTS = {'com.plexapp.agents.imdb': 'imdb'}
+
+
 def external_ids(item):
     ids = {}
     agent, _, value = agent_id(item).partition('://')
+    agent = LEGACY_AGENTS.get(agent, agent)
     if agent in ('imdb', 'tmdb', 'tvdb') and value:
         ids[agent] = value.lower()
     for name in ('imdb', 'tmdb', 'tvdb'):
@@ -87,6 +97,11 @@ def same_title(left, right):
     return bool(agent_id(left)) and agent_id(left) == agent_id(right)
 
 
+def unverified(row):
+    """A matched agent GUID the listing gave no external IDs for."""
+    return bool(agent_id(row)) and not external_ids(row)
+
+
 def answered(server, path, params):
     """PlexServer.query() answers None for a timeout or a lost connection: a failed lookup, not one without copies."""
     data = server.query(path, params=params)
@@ -101,7 +116,7 @@ def plex_matches(item, cancelled):
         return []
     libraries = getattr(item.server, 'librariesByUuid', None)
     library_ids = tuple(sorted(libraries)) if isinstance(libraries, dict) else ()
-    key = versions.scope(item), library_ids, item.TYPE, guid
+    key = versions.scope(item), library_ids, item.TYPE, guid, tuple(sorted(external_ids(item).items()))
     cache = vars(item.server).get('_versionMatches')
     if not isinstance(cache, dict):
         cache = {}
@@ -111,7 +126,8 @@ def plex_matches(item, cancelled):
     guids = [guid] + [name + '://' + value for name, value in external_ids(item).items()]
     params = {'guid': ','.join(guids), 'type': plexobjects.SEARCHTYPES[item.TYPE], 'excludeFields': 'summary'}
     rows = plexobjects.listItems(item.server, '/library/all', data=answered(item.server, '/library/all', params))
-    keys = [str(row.ratingKey) for row in rows if row.ratingKey and same_title(item, row)]
+    # A listed row has no child IDs and the server matched it by an ID: only the detail check can rule it out.
+    keys = [str(row.ratingKey) for row in rows if row.ratingKey and (same_title(item, row) or unverified(row))]
     if not cancelled():
         # Only cache identities. Every open rechecks access and progress via the detail request.
         item.server._versionMatches = versions.cache_put(dict(cache), key, (monotonic() + 60, keys))
@@ -182,9 +198,15 @@ def verified_episodes(item, found, cancelled):
         return []
     bind_series(item, first)
     verified = []
+    accepted = [external_ids(first)]
     for ep in found:
         other = shows.get(ep.grandparentRatingKey)
         if other and same_series(first, other):
+            # a sparse show matches two others that contradict each other
+            ids = external_ids(other)
+            if any(ids[k] != known[k] for known in accepted for k in ids.keys() & known.keys()):
+                continue
+            accepted.append(ids)
             bind_series(ep, first)
             verified.append(ep)
     return verified
@@ -212,8 +234,10 @@ class Lookup:
             return []
         available = sources(self.item)
         try:
+            # Jellyfin's discovery index has verified a copy by the IDs it lists, which a row of Next Up may not carry
+            verified = versions.provider(self.item.server) == 'jellyfin'
             for copy in copies(self.item, self.stale):
-                if self.item.TYPE == 'episode' and not same_episode(self.item, copy):
+                if self.item.TYPE == 'episode' and not same_episode(self.item, copy, verified):
                     continue
                 available.extend(sources(copy))
         except Exception as error:
@@ -224,8 +248,8 @@ class Lookup:
         return list({s.key: s for s in available}.values())
 
 
-def same_episode(left, right):
-    if not same_title(left, right):
+def same_episode(left, right, verified=False):
+    if not verified and not same_title(left, right):
         return False
     if left.get('editionTitle') != right.get('editionTitle'):
         return False
@@ -233,8 +257,9 @@ def same_episode(left, right):
         return False
     if left.get('versionShowOrder') != right.get('versionShowOrder'):
         return False
+    # an unknown season or number proves nothing (season 0, the specials, is known)
     for key in ('parentIndex', 'index'):
-        if left.get(key) and right.get(key) and left.get(key) != right.get(key):
+        if not left.get(key) or not right.get(key) or left.get(key) != right.get(key):
             return False
     if (left.get('indexEnd') or left.index) != (right.get('indexEnd') or right.index):
         return False

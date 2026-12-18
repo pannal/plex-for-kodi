@@ -18,15 +18,16 @@ FADING = ('options_dialog', 'settings_select_dialog', 'wide_select_dialog', 'use
 
 def render(theme, overrides=None):
     """Every window the theme writes, its own templates too: {name: xml text}."""
-    engine = make_engine(tempfile.mkdtemp(prefix='um4k-fade-'))
-    if overrides:
-        engine.context.setdefault('core', {}).update(overrides)
-    engine.apply(theme, lambda at, steps, message: None)
     rendered = {}
-    for name in os.listdir(engine.target_dir):
-        if name.startswith('script-plex-') and name.endswith('.xml'):
-            with open(os.path.join(engine.target_dir, name), 'r', encoding='utf-8') as fp:
-                rendered[name[len('script-plex-'):-len('.xml')]] = fp.read()
+    with tempfile.TemporaryDirectory(prefix='um4k-fade-') as target:
+        engine = make_engine(target)
+        if overrides:
+            engine.context.setdefault('core', {}).update(overrides)
+        engine.apply(theme, lambda at, steps, message: None)
+        for name in os.listdir(engine.target_dir):
+            if name.startswith('script-plex-') and name.endswith('.xml'):
+                with open(os.path.join(engine.target_dir, name), 'r', encoding='utf-8') as fp:
+                    rendered[name[len('script-plex-'):-len('.xml')]] = fp.read()
     return rendered
 
 
@@ -47,7 +48,9 @@ class DialogFadeTest(KodiTestCase):
         # The fade is the AM6B redraw workaround, not decoration: "no crossfade" only drops the panel's crossfade.
         rendered = render('modern-2027', overrides={'panel_crossfade': False})
         for name in FADING:
-            self.assertEqual(len(closeFades(rendered[name])), 1, name)
+            fades = closeFades(rendered[name])
+            self.assertEqual(len(fades), 1, name)
+            self.assertEqual(fades[0].get('effect'), 'fade', name)
 
     def test_focused_menu_rows_use_opaque_text(self):
         # The focus colour is clamped to 4.5:1 against opaque white only (menu_colors._clamp_focus_contrast).
@@ -71,6 +74,13 @@ class DialogFadeTest(KodiTestCase):
             lists = [c for c in ET.fromstring(rendered[name]).iter('control') if c.get('id') == '100']
             on_right = {o.get('condition'): o.text for o in lists[0].findall('onright')}
             self.assertEqual(on_right, {more: 'noop', plain: '101'}, name)
+
+    def test_about_panel_fades_in_but_does_not_fade_out_its_cleared_text(self):
+        # Hidden would keep the panel up for its 150 ms with the label already empty (about.value is cleared on the move)
+        rendered = render('modern-2027')
+        about = [c for c in ET.fromstring(rendered['settings_picker']).iter('control') if c.get('id') == '310'][0]
+        animations = [(a.text or '').strip() for a in about.findall('animation')]
+        self.assertEqual(animations, ['Visible'])
 
     def test_pm4ks_themes_keep_none(self):
         rendered = render('modern')

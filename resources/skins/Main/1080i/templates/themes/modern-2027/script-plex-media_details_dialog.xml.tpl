@@ -21,48 +21,15 @@
      (1270, 103), its right edge 10 from the screen's, the shadow 40 past it all round, one F2111111 colour
      across it. The text 25 in, 20 clear above and below; the scrollbar where the pickers' is, 4 in from its right edge. -->
 <!-- The full-screen dim behind it: 30% black, as the settings and pickers' (includes/option_card_frame.xml.tpl) -->
-<control type="image">
-    <posx>0</posx>
-    <posy>0</posy>
-    <width>1920</width>
-    <height>1080</height>
-    <texture>script.plex/white-square.png</texture>
-    <colordiffuse>4D000000</colordiffuse>
-</control>
+{% include "includes/dlg_dim.xml.tpl" %}
 <control type="group">
     <posx>1270</posx>
     <posy>{{ vscale(103) }}</posy>
-    <control type="image">
-        <posx>-40</posx>
-        <posy>{{ vscale(-40) }}</posy>
-        <width>720</width>
-        <height>{{ vscale(956) }}</height>
-        <texture border="42">script.plex/drop-shadow.png</texture>
-    </control>
-    <control type="image">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>640</width>
-        <height>{{ vscale(876) }}</height>
-        <texture border="10">script.plex/white-square-rounded.png</texture>
-        <colordiffuse>F2111111</colordiffuse>
-    </control>
+{% include "includes/dlg_panel.xml.tpl" %}
     <!-- Title: "File info" (MediaDetailsDialog's heading), the settings and pickers' heading
          (includes/option_card_frame.xml.tpl) - font25_title, FFEEEEEE, centred in the panel's top 66 - and
          the text from that 66's foot, as the settings' rows start (and the Summary dialog's, under its title). -->
-    <control type="label">
-        <posx>40</posx>
-        <posy>0</posy>
-        <width>560</width>
-        <height>{{ vscale(66) }}</height>
-        <font>font25_title</font>
-        <align>center</align>
-        <aligny>center</aligny>
-        <textcolor>FFEEEEEE</textcolor>
-        <scroll>true</scroll>
-        <scrollspeed>15</scrollspeed>
-        <label>$INFO[Window.Property(heading)]</label>
-    </control>
+    {% include "includes/dlg_title.xml.tpl" with prop="heading" %}
     <control type="textbox">
         <posx>25</posx>
         <posy>{{ vscale(66) }}</posy>

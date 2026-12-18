@@ -317,6 +317,50 @@ class SyncPlaySocketTest(KodiTestCase):
         self.assertEqual(len(updates), 1)
         self.assertIsNone(link.ended)
 
+    def test_a_frame_is_sent_while_connected_and_dropped_when_not_or_failing(self):
+        client = make_client(FakeSession())
+        results = []
+        link = None
+
+        def on_command(command):
+            results.append(link.send({'MessageType': 'Echo'}))
+            link.stop()
+
+        link = syncplay.SyncPlaySocket(
+            client,
+            on_command=on_command,
+            socket_factory=make_factory([{'MessageType': 'SyncPlayCommand', 'Data': {'Command': 'Pause'}}]),
+            wait=lambda seconds: None,
+        )
+        self.assertFalse(link.send({'MessageType': 'Echo'}))  # not connected yet
+        link.run()
+        self.assertEqual(results, [True])
+        self.assertIn({'MessageType': 'Echo'}, FakeSocket.made[0].sent)
+
+        failed = []
+
+        def on_failing(command):
+            failed.append(link.send({'MessageType': 'Echo'}))
+            link.stop()
+
+        link = syncplay.SyncPlaySocket(
+            client,
+            on_command=on_failing,
+            socket_factory=make_factory([{'MessageType': 'SyncPlayCommand', 'Data': {'Command': 'Pause'}}]),
+            wait=lambda seconds: None,
+        )
+        original = FakeSocket.send
+
+        def failing(sock, text):
+            if json.loads(text)['MessageType'] == 'Echo':
+                raise OSError('broken pipe')
+            original(sock, text)
+
+        FakeSocket.send = failing
+        self.addCleanup(setattr, FakeSocket, 'send', original)
+        link.run()
+        self.assertEqual(failed, [False])
+
     def test_clock_offset_and_server_time(self):
         client = make_client(FakeSession())
         link = syncplay.SyncPlaySocket(client)

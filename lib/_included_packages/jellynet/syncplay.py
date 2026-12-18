@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 from lib import ws
+from lib.socket_loop import SocketLoop
 
 from .client import log
 from .errors import JellyfinError
@@ -162,12 +163,15 @@ def title_of(client, item_id):
 # --- Jellyfin SyncPlay WebSocket client ---
 
 
-class SyncPlaySocket:
+class SyncPlaySocket(SocketLoop):
     """
     Holds open Jellyfin's /socket WebSocket, answers KeepAlive/ForceKeepAlive messages,
     and dispatches SyncPlayCommand and SyncPlayGroupUpdate payloads to callbacks.
     Stops permanently on HTTP 401/403 or stop(); reconnects with exponential backoff on drops.
     """
+
+    name = 'syncplay socket'
+    log = staticmethod(log)
 
     def __init__(
         self, client, on_command=None, on_group_update=None, socket_factory=ws.WebSocket, wait=None, sync_time=False
@@ -222,33 +226,6 @@ class SyncPlaySocket:
             sock = self._sock
         if sock is not None:
             sock.close()
-
-    def send(self, message):
-        """Send a JSON envelope if connected; return False when disconnected or send fails."""
-        with self._lock:
-            sock = self._sock
-        if sock is None:
-            return False
-        try:
-            sock.send(json.dumps(message))
-            return True
-        except OSError:
-            return False
-
-    def run(self):
-        failures = 0
-        while not self._stopped.is_set() and self.ended is None:
-            sock = self._connect()
-            if sock is None:
-                if self.ended is None and not self._stopped.is_set():
-                    failures += 1
-                    self.wait(min(30, 2**failures))
-                continue
-            failures = 0
-            self._listen(sock)
-            if self.ended is None and not self._stopped.is_set():
-                self.wait(1)
-        log(f'syncplay socket ended: {self.ended or "stopped"}')
 
     def _connect(self):
         try:

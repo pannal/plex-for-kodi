@@ -96,6 +96,7 @@ class SiloMarkersTest(KodiTestCase):
         dialog._markers = None
         dialog.handler = mock.Mock()
         dialog.handler.player.video = movie
+        dialog.handler.player.playerObject.startOffset = 0  # a single file, as the real player object says
         with mock.patch.object(type(dialog), 'duration', 7344000, create=True):
             defs = dialog.markers
 

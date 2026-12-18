@@ -444,9 +444,8 @@ def showSubtitlesDialog(video, non_playback=False, session_id=None, with_downloa
                 # a transcode restarts the stream for it: close the picker, the caller toggles it
                 return None
             player.toggleSubtitleAutoSync(hide_osd=False)
-            rows, idx = subtitleOptions(video, withDownload, player)
-            # keep the focus on Auto-Sync: a second OK toggles it again instead of choosing a subtitle
-            return rows, next((i for i, row in enumerate(rows) if row[0] is SUBTITLE_AUTO_SYNC), idx)
+            # the index is the radio dot's (the playing subtitle): SelectDialog keeps the focus on the toggled Auto-Sync row
+            return subtitleOptions(video, withDownload, player)
         return None
 
     options, idx = subtitleOptions(video, withDownload, player)

@@ -87,6 +87,7 @@ class ManualVersionTest(KodiTestCase):
         self.assertEqual(query['offset'], ['42'])
 
     def test_resume_on_original_file_overrides_saved_encode_for_this_playback(self):
+        from lib import version_progress, version_sources
         from lib.windows import version_menu
 
         data = metadata(['hd', 'uhd'], True)
@@ -94,6 +95,8 @@ class ManualVersionTest(KodiTestCase):
         data[0].set('duration', '7000000')
         data[1].set('duration', '7600000')
         movie = video.Movie(data, server=self.server)
+        # played here on hd: the local history names the cursor's file (a Plex cursor names none, tvstate-M03)
+        version_progress.record(movie, 470000, version_sources.sources(movie)[0])
         copies.chooseVersion(movie, movie.media[1])
         with mock.patch.object(version_menu, 'showOptionsDialog', return_value='original') as prompt:
             selected = version_menu.direct(movie)
@@ -119,6 +122,8 @@ class ManualVersionTest(KodiTestCase):
         data[0].set('duration', '7000000')
         data[1].set('duration', '7600000')
         movie = video.Movie(data, server=self.server)
+        # played here on hd: the local history names the cursor's file (a Plex cursor names none, tvstate-M03)
+        version_progress.record(movie, 470000, version_sources.sources(movie)[0])
         copies.chooseVersion(movie, movie.media[1])
         choices = version_sources.sources(movie)
         version_state.remember(choices[1], True)
@@ -149,6 +154,8 @@ class ManualVersionTest(KodiTestCase):
         data[0].set('duration', '7000000')
         data[1].set('duration', '7600000')
         movie = video.Movie(data, server=self.server)
+        # played here on hd: the local history names the cursor's file (a Plex cursor names none, tvstate-M03)
+        version_progress.record(movie, 470000, version_sources.sources(movie)[0])
         copies.chooseVersion(movie, movie.media[1])
         choices = version_sources.sources(movie)
         version_progress.reconcile(choices)

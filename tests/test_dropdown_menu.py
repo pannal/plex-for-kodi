@@ -20,7 +20,7 @@ from plexnet import signalsmixin  # noqa: E402
 from lib import menu_colors, player, util  # noqa: E402
 from lib.windows import dialog, dropdown, kodigui  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, Key  # noqa: E402
 from .home_fixture import NativeList  # noqa: E402
 
 LIST = dropdown.DropdownDialog.OPTIONS_LIST_ID
@@ -30,17 +30,6 @@ ROW = dropdown.DropdownDialog.optionHeight
 class OptionsList(NativeList):
     def setHeight(self, height):
         self.height = height
-
-
-class Key:
-    def __init__(self, action_id):
-        self.action_id = action_id
-
-    def __eq__(self, other):
-        return self.action_id == other
-
-    def getId(self):
-        return self.action_id
 
 
 UP, DOWN, RIGHT = Key(xbmcgui.ACTION_MOVE_UP), Key(xbmcgui.ACTION_MOVE_DOWN), Key(xbmcgui.ACTION_MOVE_RIGHT)

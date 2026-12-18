@@ -111,7 +111,9 @@ class DataCacheManager(object):
                     d = json.dumps(self.DATA_CACHES)
                     if self.USE_GZ:
                         d = zlib.compress(d.encode("utf-8"))
-                    dcf.write(d)
+                    # Kodi's File.write() reports a failed write by returning False, not by raising
+                    if dcf.write(d) is False:
+                        raise IOError("write failed")
                 finally:
                     dcf.close()
                 LOG("Data cache written to: addon_data/{}/data_cache.json", ADDON_ID)

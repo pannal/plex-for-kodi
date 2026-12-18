@@ -82,27 +82,7 @@
     </control>
 {% if shape != "square" %}
     <!-- Progress: the hub tiles' inset pill, 6px in from the art's sides and bottom. -->
-    <control type="group">
-        <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-        <posx>{{ art_x + 6 }}</posx>
-        <posy>{{ vscale(78) }}</posy>
-        <control type="image">
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>{{ art_w - 12 }}</width>
-            <height>{{ vscale(6) }}</height>
-            <texture>script.plex/masks/progress-bar-mask.png</texture>
-            <colordiffuse>E60A0F1A</colordiffuse>
-        </control>
-        <control type="image">
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>{{ art_w - 12 }}</width>
-            <height>{{ vscale(6) }}</height>
-            <texture diffuse="script.plex/masks/progress-bar-mask.png">$INFO[ListItem.Property(progress)]</texture>
-            <colordiffuse>FFE5A00D</colordiffuse>
-        </control>
-    </control>
+    {% include "includes/card_progress_bar.xml.tpl" with x=art_x + 6 & y=78 & w=art_w - 12 & h=6 & mask="progress-bar-mask.png" %}
     {% include "includes/watched_indicator.xml.tpl" with xoff=art_x+art_w & yoff=10 & uw_size=24 & wbg_w=24 & wbg_h=24 %}
 {% endif %}
 

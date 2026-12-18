@@ -344,8 +344,12 @@ class Playback:
         subtitle_stream_id=None,
         fallback_tracks=None,
         exact_source=False,
+        explicit_tracks=(),
     ):
-        """Negotiate playback via POST /Items/{itemId}/PlaybackInfo and return a PlaybackSession."""
+        """Negotiate playback via POST /Items/{itemId}/PlaybackInfo and return a PlaybackSession. exact_source: the
+        viewer chose the file, which isn't substituted; explicit_tracks: 'Audio', 'Subtitle', tracks the viewer
+        chose, refused when the source doesn't list them. Another index is a default, which gives way to the
+        source's own when the source doesn't list it."""
         key = str(item_id)
         max_bitrate = int(bandwidth_cap_kbps) * 1000 if bandwidth_cap_kbps and int(bandwidth_cap_kbps) > 0 else None
         body = playback_info_body(
@@ -376,14 +380,17 @@ class Playback:
         source = _select_media_source(sources, media_source_id)
         if exact_source and (not media_source_id or str(source.get('Id') or '') != str(media_source_id)):
             raise JellyfinError(0, T(35572, 'Selected version unavailable. Please choose another version.'))
-        if exact_source:
-            streams = source.get('MediaStreams') or ()
-            for kind, index in (('Audio', audio_index), ('Subtitle', subtitle_index)):
-                if index is not None and index >= 0 and not any(
-                    stream.get('Type') == kind and stream.get('Index') == index
-                    for stream in streams if isinstance(stream, dict)
-                ):
-                    raise JellyfinError(0, T(35573, 'Selected track unavailable. Please choose another track.'))
+        streams = [stream for stream in (source.get('MediaStreams') or ()) if isinstance(stream, dict)]
+        listed = {(stream.get('Type'), stream.get('Index')) for stream in streams}
+        for kind, index in (('Audio', audio_index), ('Subtitle', subtitle_index)):
+            if index is None or index < 0 or (kind, index) in listed:
+                continue
+            if kind in explicit_tracks:
+                raise JellyfinError(0, T(35573, 'Selected track unavailable. Please choose another track.'))
+            if streams and kind == 'Audio':
+                audio_index = None
+            elif streams:
+                subtitle_index = None
         source_id = str(source.get('Id') or media_source_id or key)
         play_session_id = str(response.get('PlaySessionId') or '')
 

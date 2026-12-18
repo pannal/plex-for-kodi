@@ -4,7 +4,10 @@ from kodi_six import xbmcgui
 from plexnet import plexapp
 from lib.i18n import T
 from lib import util, version_ranking as ranking
-from . import dialog
+from . import dialog, kodigui
+
+
+HOME_AREAS = ('master', 'home', 'continue')
 
 
 def active_server():
@@ -41,7 +44,11 @@ class Toggle:
         else:
             old = prefs.get(self.group, [])
             prefs[self.group] = [k for k in old if k != self.name] + ([] if value else [self.name])
+        changed = self.group == 'ungrouped' and self.get() != bool(value)
         ranking.save(server, prefs)
+        if changed and self.name in HOME_AREAS:
+            # Home's loaded cards carry the old grouping: it reloads when it's shown again (HomeWindow.setDirty)
+            plexapp.util.APP.trigger('change:versions_grouping', value=value)
 
 
 class Editor:
@@ -118,6 +125,7 @@ def move(groups, value, target, tie=False):
 
 class RankDialog(dialog.SelectDialog):
     drag = None
+    PM4K_ROW_HEIGHT = 100  # script-plex-settings_select_dialog.xml.tpl; the Modern (2027) templates use ROW_HEIGHT
 
     def __init__(self, *args, **kwargs):
         self.reorder = kwargs.pop('reorder')
@@ -132,7 +140,8 @@ class RankDialog(dialog.SelectDialog):
         if action == getattr(xbmcgui, 'ACTION_MOUSE_DRAG_END', 109) and self.drag is not None:
             position, start = self.drag
             self.drag = None
-            offset = round((self.mouseYTrans(action.getAmount2()) - start) / self.ROW_HEIGHT)
+            row_height = self.ROW_HEIGHT if kodigui.themeShipsTemplates() else util.vscalei(self.PM4K_ROW_HEIGHT)
+            offset = round((self.mouseYTrans(action.getAmount2()) - start) / row_height)
             # rows, not ranks: tied values share a rank, so the row it's dropped on says where it goes
             if 0 <= position < len(self.options):
                 target = max(0, min(len(self.options) - 1, position + offset))
@@ -145,9 +154,13 @@ class RankDialog(dialog.SelectDialog):
 
 
 def edit_ranks(server, prefs, name, heading, labels):
+    absent = []  # (key, its old rank's index, a mate still listed): saved ranks of what the list lacks right now
     if name == 'order':
         groups = [[key] for key in ranking.order(prefs)]
     else:
+        for i, group in enumerate(prefs.get(name, [])):
+            mate = next((key for key in group if key in labels), None)
+            absent.extend((key, i, mate) for key in group if key not in labels)
         groups = [[key for key in group if key in labels] for group in prefs.get(name, [])]
         groups = [group for group in groups if group]
         remaining = [key for key in labels if not any(key in row for row in groups)]
@@ -159,13 +172,23 @@ def edit_ranks(server, prefs, name, heading, labels):
     def rows():
         return [(key, (labels[key], str(i))) for i, group in enumerate(groups, 1) for key in group]
 
+    def with_absent():
+        saved = [list(group) for group in groups]
+        for key, index, mate in absent:
+            rank = next((group for group in saved if mate in group), None)
+            if rank is not None:
+                rank.append(key)
+            else:
+                saved.insert(min(index, len(saved)), [key])
+        return saved
+
     def reorder(key, distance, tie=False):
         index = next(i for i, group in enumerate(groups) if key in group)
         target = index + distance
         if not tie and len(groups[index]) > 1 and distance < 0:
             target += 1
         groups[:] = move(groups, key, target, tie)
-        prefs[name] = [group[0] for group in groups] if name == 'order' else groups
+        prefs[name] = [group[0] for group in groups] if name == 'order' else with_absent()
         ranking.save(server, prefs)
         options = rows()
         return options, next(i for i, row in enumerate(options) if row[0] == key)

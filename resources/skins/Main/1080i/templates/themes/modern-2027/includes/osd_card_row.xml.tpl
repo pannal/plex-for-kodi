@@ -149,21 +149,7 @@
                     <visible>!String.IsEmpty(ListItem.Property(playing))</visible>
                     <posx>158</posx>
                     <posy>{{ vscale(64) }}</posy>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>64</width>
-                        <height>{{ vscale(64) }}</height>
-                        <texture colordiffuse="99000000">script.plex/indicators/circle-152.png</texture>
-                    </control>
-                    <control type="image">
-                        <posx>12.625</posx>
-                        <posy>{{ vscale(12.625) }}</posy>
-                        <width>38.75</width>
-                        <height>{{ vscale(38.75) }}</height>
-                        <texture>script.plex/indicators/tile-play.png</texture>
-                        <colordiffuse>CCE5A00D</colordiffuse>
-                    </control>
+                    {% include "includes/tile_play_badge.xml.tpl" with tile_icon="tile-play.png" & tile_icon_color="CCE5A00D" %}
                 </control>
                 <control type="label">
                     <posx>40</posx>
@@ -284,21 +270,7 @@
                         <visible>!String.IsEmpty(ListItem.Property(playing))</visible>
                         <posx>158</posx>
                         <posy>{{ vscale(64) }}</posy>
-                        <control type="image">
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>64</width>
-                            <height>{{ vscale(64) }}</height>
-                            <texture colordiffuse="99000000">script.plex/indicators/circle-152.png</texture>
-                        </control>
-                        <control type="image">
-                            <posx>12.625</posx>
-                            <posy>{{ vscale(12.625) }}</posy>
-                            <width>38.75</width>
-                            <height>{{ vscale(38.75) }}</height>
-                            <texture>script.plex/indicators/tile-play.png</texture>
-                            <colordiffuse>FFE5A00D</colordiffuse>
-                        </control>
+                        {% include "includes/tile_play_badge.xml.tpl" with tile_icon="tile-play.png" & tile_icon_color="FFE5A00D" %}
                     </control>
                     <control type="image">
                         <visible>Control.HasFocus({{ list_id }})</visible>

@@ -5,6 +5,7 @@ library's Recommended rows and their See more pages, admin refreshes, watched-st
 nothing maps.
 """
 
+from jellynet import library
 from kodienv import ENV
 
 from .base import KodiTestCase, ensure_plex_interface
@@ -447,6 +448,22 @@ class SeeMoreTest(KodiTestCase):
         asked = session.asked('GET /UserItems/Resume')[0]
         self.assertEqual(
             (asked['parentId'], asked['mediaTypes'], asked['startIndex'], asked['limit']), (FILMS, 'Video', 10, 10)
+        )
+
+    def test_next_up_without_a_window_asks_for_the_whole_row(self):
+        server, session = make_server({'GET /Shows/NextUp': page([movie(jid(1))], total=1)})
+
+        root = server.query(f'/hubs/jellyfin/library/{TV}/next_up')
+
+        self.assertEqual((root.get('totalSize'), root.get('offset'), len(root)), ('1', '0', 1))
+        self.assertEqual(
+            session.asked('GET /Shows/NextUp')[0],
+            {
+                'parentId': TV,
+                'enableTotalRecordCount': 'true',
+                'fields': library.GRID_FIELDS,
+                'enableUserData': 'true',
+            },
         )
 
     def test_next_up_counts_only(self):

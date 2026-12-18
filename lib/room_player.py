@@ -42,3 +42,16 @@ class RoomPlayer(xbmc.Player):
 
     def notify(self, text):
         util.showNotification(text, header=self.header)
+
+
+def player_for(window):
+    """play(video, seconds) for a room: the item from seconds in, in the player window over window, blocking while it
+    plays."""
+
+    def play(video, seconds):
+        from lib.windows import videoplayer
+
+        video.set('viewOffset', int(seconds * 1000))
+        window.processCommand(videoplayer.play(video=video, resume=seconds >= 1, context=window))
+
+    return play

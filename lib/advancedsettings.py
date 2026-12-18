@@ -32,18 +32,23 @@ class AdvancedSettings(object):
                 LOG('{}: No advancedsettings.xml found', ADDON_ID)
 
     def write(self, data=None):
-        self._data = data = data or self._data
+        data = data or self._data
         if not data:
             return
 
         try:
             f = xbmcvfs.File("special://profile/advancedsettings.xml", "w")
             try:
-                f.write(data)
+                # Kodi's File.write() reports a failed write by returning False, not by raising
+                if f.write(data) is False:
+                    raise IOError("write failed")
             finally:
                 f.close()
         except:
             ERROR("Couldn't write advancedsettings.xml")
+            return False
+        self._data = data
+        return True
 
 
 adv = AdvancedSettings()

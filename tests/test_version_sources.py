@@ -319,6 +319,81 @@ class SourcesTest(KodiTestCase):
         self.assertEqual(plex_matches(b, lambda: False), ['2'])
         self.assertEqual(self.server.query.call_count, 2)
 
+    def test_cached_matches_are_kept_per_set_of_external_ids(self):
+        from lib.version_sources import plex_matches
+
+        movie = video.Movie(film('1', 'plex://movie/a'), server=self.server)
+        self.server.query.side_effect = [response(), response(film('2', 'plex://movie/a'))]
+        self.assertEqual(plex_matches(movie, lambda: False), [])
+        movie.set('external_imdb', 'tt1')
+        self.assertEqual(plex_matches(movie, lambda: False), ['2'])
+        self.assertEqual(self.server.query.call_count, 2)
+
+    def test_a_legacy_imdb_guid_matches_the_same_title_under_the_modern_agent(self):
+        from lib.version_sources import external_ids, same_title
+
+        legacy = video.Movie(film('1', 'com.plexapp.agents.imdb://tt0468569?lang=en'), server=self.server)
+        modern = video.Movie(film('2', 'imdb://tt0468569'), server=self.server)
+        other = video.Movie(film('3', 'imdb://tt0000001'), server=self.server)
+        self.assertEqual(external_ids(legacy), {'imdb': 'tt0468569'})
+        self.assertTrue(same_title(legacy, modern))
+        self.assertFalse(same_title(legacy, other))
+
+    def test_a_row_the_server_matched_by_external_id_reaches_the_detail_check(self):
+        from lib.version_sources import discover
+
+        def titled(key, guid, imdb):
+            node = film(key, guid)
+            ET.SubElement(node, 'Guid', id='imdb://' + imdb)
+            return node
+
+        original = video.Movie(titled('1', 'plex://movie/a', 'tt1'), server=self.server)
+        # the listing's partial row has no child Guid entries, only its own agent GUID
+        self.server.query.side_effect = [
+            response(film('1', 'plex://movie/a'), film('2', 'plex://movie/b'), film('3', 'local://c')),
+            response(titled('2', 'plex://movie/b', 'tt1')),
+        ]
+        self.assertEqual([s.item.ratingKey for s in discover(original)], ['1', '2'])
+        self.assertEqual(self.server.query.call_args_list[1].args[0], '/library/metadata/2')
+
+    def test_copies_of_conflicting_parent_shows_are_not_both_accepted(self):
+        from lib.version_sources import verified_episodes
+
+        def show(key, *ids):
+            node = ET.Element('Directory', type='show', ratingKey=key, guid='plex://show/shared')
+            for identifier in ids:
+                ET.SubElement(node, 'Guid', id=identifier)
+            return node
+
+        def episode(key, show_key):
+            node = film(key, 'plex://episode/e')
+            node.set('type', 'episode')
+            node.set('grandparentRatingKey', show_key)
+            return video.Episode(node, server=self.server)
+
+        self.server.query.return_value = response(
+            show('1', 'tmdb://1'), show('2', 'tmdb://1', 'imdb://ttB'), show('3', 'tmdb://1', 'imdb://ttC')
+        )
+        item, b, c = episode('10', '1'), episode('20', '2'), episode('30', '3')
+        # the shows share TMDb 1 with the opened one, but contradict each other on IMDb
+        self.assertEqual(verified_episodes(item, [b, c], lambda: False), [b])
+
+    def test_an_episode_needs_a_known_season_on_both_sides_to_be_a_copy(self):
+        from lib.version_sources import same_episode
+
+        def episode(key, **attrs):
+            node = film(key, 'plex://episode/e')
+            node.attrib.update(type='episode', grandparentGuid='plex://show/s', index='1', **attrs)
+            return video.Episode(node, server=self.server)
+
+        self.assertTrue(same_episode(episode('1', parentIndex='1'), episode('2', parentIndex='1')))
+        self.assertFalse(same_episode(episode('1', parentIndex='1'), episode('2')))
+        self.assertFalse(same_episode(episode('1'), episode('2', parentIndex='1')))
+        self.assertFalse(same_episode(episode('1', parentIndex='1'), episode('2', parentIndex='2')))
+        # specials are season 0 on both
+        self.assertTrue(same_episode(episode('1', parentIndex='0'), episode('2', parentIndex='0')))
+        self.assertFalse(same_episode(episode('1', parentIndex='0'), episode('2', parentIndex='1')))
+
     def test_lookup_caches_keep_only_their_newest_entries(self):
         cache = {}
         for key in range(70):

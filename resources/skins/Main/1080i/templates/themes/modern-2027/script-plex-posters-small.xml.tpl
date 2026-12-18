@@ -102,29 +102,7 @@
                             <texture background="true" diffuse="script.plex/masks/poster-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
                             <aspectratio scalediffuse="false">scale</aspectratio>
                         </control>
-                        <control type="group">
-                            <!-- The poster grid's progress bar (script-plex-posters.xml.tpl) scaled to this 0.6-size
-                                 poster (2026-09-29): inset 5px, 5px clear of the bottom edge, 5px tall, pill-masked. -->
-                            <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                            <posx>5</posx>
-                            <posy>{{ vscale(203) }}</posy>
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>134</width>
-                                <height>{{ vscale(5) }}</height>
-                                <texture>script.plex/masks/progress-bar-mask.png</texture>
-                                <colordiffuse>E60A0F1A</colordiffuse>
-                            </control>
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>134</width>
-                                <height>{{ vscale(5) }}</height>
-                                <texture diffuse="script.plex/masks/progress-bar-mask.png">$INFO[ListItem.Property(progress)]</texture>
-                                <colordiffuse>FFE5A00D</colordiffuse>
-                            </control>
-                        </control>
+                        {% include "includes/card_progress_bar.xml.tpl" with x=5 & y=203 & w=134 & h=5 & mask="progress-bar-mask.png" & note="small" %}
                         {% include "includes/watched_indicator.xml.tpl" with xoff=144 & uw_size=38.4 & wbg_w=27.5 & wbg_h=27.5 & count_zoom=32 & with_count=True & scale="small" %}
                         <control type="label">
                             <visible>String.IsEmpty(ListItem.Property(subtitle)) + !String.IsEmpty(ListItem.Property(year))</visible>
@@ -224,29 +202,7 @@
                                 <texture background="true" diffuse="script.plex/masks/poster-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
                                 <aspectratio scalediffuse="false">scale</aspectratio>
                             </control>
-                            <control type="group">
-                                <!-- The poster grid's progress bar (script-plex-posters.xml.tpl) scaled to this 0.6-size
-                                     poster (2026-09-29): inset 5px, 5px clear of the bottom edge, 5px tall, pill-masked. -->
-                                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                                <posx>5</posx>
-                                <posy>{{ vscale(203) }}</posy>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>134</width>
-                                    <height>{{ vscale(5) }}</height>
-                                    <texture>script.plex/masks/progress-bar-mask.png</texture>
-                                    <colordiffuse>E60A0F1A</colordiffuse>
-                                </control>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>134</width>
-                                    <height>{{ vscale(5) }}</height>
-                                    <texture diffuse="script.plex/masks/progress-bar-mask.png">$INFO[ListItem.Property(progress)]</texture>
-                                    <colordiffuse>FFE5A00D</colordiffuse>
-                                </control>
-                            </control>
+                            {% include "includes/card_progress_bar.xml.tpl" with x=5 & y=203 & w=134 & h=5 & mask="progress-bar-mask.png" & note="small" %}
                             {% include "includes/watched_indicator.xml.tpl" with xoff=144 & uw_size=38.4 & wbg_w=27.5 & wbg_h=27.5 & count_zoom=32 & with_count=True & scale="small" %}
                             <control type="label">
                                 <visible>String.IsEmpty(ListItem.Property(subtitle)) + !String.IsEmpty(ListItem.Property(year))</visible>

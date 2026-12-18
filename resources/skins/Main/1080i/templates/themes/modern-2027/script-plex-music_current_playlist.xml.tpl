@@ -41,34 +41,7 @@
 </control>
 
 <!-- TRACK TEXT: the player screen's block, 1250 wide (75 = (1440 - 1250) / 2 - 20). -->
-<control type="group">
-    <posx>75</posx>
-    <posy>{{ vscale(785) }}</posy>
-    <control type="label">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1250</width>
-        <height>{{ vscale(61) }}</height>
-        <font>font45_title</font>
-        <align>center</align>
-        <aligny>top</aligny>
-        <scroll>true</scroll>
-        <scrollspeed>35</scrollspeed>
-        <textcolor>FFD2CCCE</textcolor>
-        <label>$INFO[MusicPlayer.Title]</label>
-    </control>
-    <control type="label">
-        <posx>0</posx>
-        <posy>{{ vscale(68) }}</posy>
-        <width>1250</width>
-        <height>{{ vscale(30) }}</height>
-        <font>font10</font>
-        <align>center</align>
-        <textcolor>FFD2CCCE</textcolor>
-        <shadowcolor>66000000</shadowcolor>
-        <label>$INFO[MusicPlayer.Artist]$INFO[MusicPlayer.Album, • ]</label>
-    </control>
-</control>
+{% include "includes/music_track_text.xml.tpl" with x=75 %}
 
 <!-- TIMES: the player screen's four labels either side of the bar, 104 wide, 20px clear of its
      ends - the elapsed ones ending at 104 (their posx is their RIGHT edge: Kodi subtracts the
@@ -152,123 +125,14 @@
      (unfocused / focused), and the scrubber (510, SEEK_IMAGE_ID - a <reveal> progress control
      driven by setSeekbarProgress(), currentplaylist.py). Python's BAR_X / BAR_RIGHT /
      SEEK_IMAGE_WIDTH there have to match the 124/1152 here. -->
-<control type="group">
-    <posx>124</posx>
-    <posy>{{ vscale(140) }}r</posy>
-    <control type="image">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1152</width>
-        <height>{{ vscale(8) }}</height>
-        <texture>script.plex/masks/seekbar-mask-1152.png</texture>
-        <colordiffuse>40FFFFFF</colordiffuse>
-    </control>
-    <control type="button" id="500">
-        <enable>Player.HasAudio</enable>
-        <hitrect x="0" y="-19" w="1152" h="48" />
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1152</width>
-        <height>{{ vscale(8) }}</height>
-        <ondown>400</ondown>
-        <onup>100</onup>
-        <texturefocus>-</texturefocus>
-        <texturenofocus>-</texturenofocus>
-        <label> </label>
-    </control>
-    <control type="progress">
-        <visible>!Control.HasFocus(500)</visible>
-        <description>Progressbar</description>
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1152</width>
-        <height>{{ vscale(8) }}</height>
-        <reveal>true</reveal>
-        <texturebg>script.plex/transparent-6px.png</texturebg>
-        <lefttexture>-</lefttexture>
-        <midtexture diffuse="script.plex/masks/seekbar-mask-1152.png">script.plex/white-square-6px.png</midtexture>
-        <righttexture>-</righttexture>
-        <overlaytexture>-</overlaytexture>
-        <colordiffuse>FFE5A00D</colordiffuse>
-        <info>Player.Progress</info>
-    </control>
-    <control type="progress">
-        <visible>Control.HasFocus(500)</visible>
-        <description>Progressbar</description>
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1152</width>
-        <height>{{ vscale(8) }}</height>
-        <reveal>true</reveal>
-        <texturebg>script.plex/transparent-6px.png</texturebg>
-        <lefttexture>-</lefttexture>
-        <midtexture diffuse="script.plex/masks/seekbar-mask-1152.png">script.plex/white-square-6px.png</midtexture>
-        <righttexture>-</righttexture>
-        <overlaytexture>-</overlaytexture>
-        <colordiffuse>FFAC5B00</colordiffuse>
-        <info>Player.Progress</info>
-    </control>
-    <control type="progress" id="510">
-        <visible>Control.HasFocus(500)</visible>
-        <animation effect="fade" time="100" delay="100" end="100">Visible</animation>
-        <description>Scrubber</description>
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>1152</width>
-        <height>{{ vscale(8) }}</height>
-        <reveal>true</reveal>
-        <texturebg>script.plex/transparent-6px.png</texturebg>
-        <lefttexture>-</lefttexture>
-        <midtexture diffuse="script.plex/masks/seekbar-mask-1152.png">script.plex/white-square-6px.png</midtexture>
-        <righttexture>-</righttexture>
-        <overlaytexture>-</overlaytexture>
-        <colordiffuse>FFE5A00D</colordiffuse>
-    </control>
-</control>
+{% include "includes/music_seekbar.xml.tpl" with x=124 & width=1152 & scrubber_id=510 & onup=100 %}
 
 <!-- Seek-time bubble, wrapped at the bar's x so updateSelectedProgress()'s setPosition() on 202
      is relative to the bar's left edge - as on the player screen. -->
 <control type="group">
     <posx>124</posx>
     <posy>0</posy>
-    <control type="group" id="202">
-        <visible>Control.HasFocus(500) + !String.IsEmpty(Window.Property(time.selection))</visible>
-        <posx>0</posx>
-        <posy>{{ vscale(184) }}r</posy>
-        <control type="group" id="203">
-            <posx>-50</posx>
-            <posy>0</posy>
-            <control type="image">
-                <animation effect="fade" time="100" delay="100" end="100">Visible</animation>
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>101</width>
-                <height>{{ vscale(39) }}</height>
-                <texture>script.plex/indicators/player-selection-time_box.png</texture>
-                <colordiffuse>D0000000</colordiffuse>
-            </control>
-            <control type="label">
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>101</width>
-                <height>{{ vscale(40) }}</height>
-                <font>font10</font>
-                <align>center</align>
-                <aligny>center</aligny>
-                <textcolor>FFFFFFFF</textcolor>
-                <label>$INFO[Window.Property(time.selection)]</label>
-            </control>
-        </control>
-        <control type="image">
-            <animation effect="fade" time="100" delay="100" end="100">Visible</animation>
-            <posx>-6</posx>
-            <posy>{{ vscale(39) }}</posy>
-            <width>15</width>
-            <height>{{ vscale(7) }}</height>
-            <texture>script.plex/indicators/player-selection-time_arrow.png</texture>
-            <colordiffuse>D0000000</colordiffuse>
-        </control>
-    </control>
+{% include "includes/music_seek_bubble.xml.tpl" %}
 </control>
 
 <!-- ================================================================================

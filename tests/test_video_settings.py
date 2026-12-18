@@ -20,7 +20,7 @@ from lib import util  # noqa: E402
 from lib.windows import kodigui, playersettings  # noqa: E402
 from lib.windows import settings  # noqa: E402,F401 - registers the settings' defaults, as lib/plex.py's import does
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, Key  # noqa: E402
 from .home_fixture import NativeList, Value  # noqa: E402
 
 T = playersettings.T
@@ -116,17 +116,6 @@ class Osd(SimpleNamespace):
 
     def getProperty(self, key):
         return self.props.get(key, '')
-
-
-class Key:
-    def __init__(self, action_id):
-        self.action_id = action_id
-
-    def __eq__(self, other):
-        return self.action_id == other
-
-    def getId(self):
-        return self.action_id
 
 
 UP, DOWN = Key(xbmcgui.ACTION_MOVE_UP), Key(xbmcgui.ACTION_MOVE_DOWN)

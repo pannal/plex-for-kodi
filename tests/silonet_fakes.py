@@ -3,18 +3,12 @@ A stand-in for requests.Session: hands out canned responses in order and records
 run without a network or a Silo server.
 """
 
-import threading
-
-from requests.structures import CaseInsensitiveDict
+from .http_fakes import BaseResponse, BaseRoutedSession, BaseSession, call_entry
 
 
-class FakeResponse:
+class FakeResponse(BaseResponse):
     def __init__(self, status=200, body=None, headers=None):
-        self.status_code = status
-        self._body = body
-        self.headers = CaseInsensitiveDict(headers or {})
-        if body is not None and 'Content-Type' not in self.headers:
-            self.headers['Content-Type'] = 'application/problem+json' if status >= 400 else 'application/json'
+        super().__init__(status, body, headers)
         self.content = b'' if body is None else b'{}'
 
     def json(self):
@@ -48,34 +42,13 @@ def problem(status, name, detail='', headers=None):
     return FakeResponse(status, body, headers)
 
 
-class FakeSession:
+class FakeSession(BaseSession):
     def __init__(self, *responses, routes=None):
-        self.responses = list(responses)
+        super().__init__(*responses)
         self.routes = routes or {}
-        self.calls = []
-        self.closed = False
-
-    def close(self):
-        self.closed = True
-
-    def queue(self, *responses):
-        self.responses.extend(responses)
-
-    def put(self, url, **kwargs):  # plexnet passes requests' session methods along (method=server.session.put)
-        return self.request('PUT', url, **kwargs)
 
     def request(self, method, url, params=None, json=None, headers=None, timeout=None, **options):
-        self.calls.append(
-            {
-                'method': method,
-                'url': url,
-                'params': params,
-                'json': json,
-                'headers': dict(headers or {}),
-                'timeout': timeout,
-                **options,
-            }
-        )
+        self.calls.append(call_entry(method, url, params, json, headers, timeout, **options))
         if url in self.routes:
             response = self.routes[url]
             return response() if callable(response) else response
@@ -87,7 +60,7 @@ class FakeSession:
         return response
 
 
-class RoutedSession:
+class RoutedSession(BaseRoutedSession):
     """
     A stand-in for requests.Session that answers by request rather than in order, for code that asks for several
     things at once (Home's rows) or pages through a listing. Routes are keyed 'METHOD /path' (no query string). A
@@ -95,34 +68,10 @@ class RoutedSession:
     callable taking the request's params and returning one of those. An unrouted request fails the test.
     """
 
-    def __init__(self, base_url, routes=None):
-        self.base_url = base_url.rstrip('/')
-        self.routes = dict(routes or {})
-        self.calls = []
-        self.closed = False
-        self._lock = threading.Lock()
-
-    def close(self):
-        self.closed = True
-
-    def put(self, url, **kwargs):
-        return self.request('PUT', url, **kwargs)
-
     def request(self, method, url, params=None, json=None, headers=None, timeout=None):
         path = url[len(self.base_url) :] if url.startswith(self.base_url) else url
         path = path.partition('?')[0]
-        with self._lock:
-            self.calls.append(
-                {
-                    'method': method,
-                    'path': path,
-                    'url': url,
-                    'params': params,
-                    'json': json,
-                    'headers': dict(headers or {}),
-                    'timeout': timeout,
-                }
-            )
+        self.record(method, path, url, params, json, headers, timeout)
         key = f'{method} {path}'
         if key not in self.routes:
             raise AssertionError(f'unexpected request: {key}')

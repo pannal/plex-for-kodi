@@ -17,22 +17,11 @@ ENV.abort_requested = True
 from lib import util  # noqa: E402
 from lib.windows import busy, dropdown, kodigui, musicplayer, opener, tracks  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, Key  # noqa: E402
 from .home_fixture import NativeList, Value  # noqa: E402
 
 TRACKS = tracks.AlbumWindow.TRACKS_LIST_ID
 OPTIONS_GROUP = 'ControlGroup({0}).HasFocus(0)'.format(tracks.AlbumWindow.OPTIONS_GROUP_ID)
-
-
-class Key:
-    def __init__(self, action_id):
-        self.action_id = action_id
-
-    def __eq__(self, other):
-        return self.action_id == other
-
-    def getId(self):
-        return self.action_id
 
 
 UP, DOWN = Key(xbmcgui.ACTION_MOVE_UP), Key(xbmcgui.ACTION_MOVE_DOWN)

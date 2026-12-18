@@ -14,7 +14,6 @@ says abort; setting abort_requested first lets it exit immediately.
 from __future__ import absolute_import
 
 import os
-import tempfile
 import xml.etree.ElementTree as ET
 from unittest import mock
 
@@ -25,6 +24,7 @@ ENV.abort_requested = True
 from lib.windows import dropdown, kodigui  # noqa: E402
 
 from .base import KodiTestCase, make_engine  # noqa: E402
+from .test_dropdown_menu import DropdownTestCase, option  # noqa: E402
 
 
 class FakeAction(object):
@@ -237,7 +237,7 @@ class Modern2027DropdownTemplateTest(KodiTestCase):
     """Modern (2027) dropdown templates use dynamic menu.* translucent chrome with zero legacy gold."""
 
     def _render(self, theme):
-        engine = make_engine(tempfile.mkdtemp(prefix='um4k-dropdown-'))
+        engine = make_engine(self.mktemp())
         engine.apply(theme, lambda at, steps, message: None)
         out = {}
         for name in ('dropdown', 'dropdown_header'):
@@ -286,3 +286,29 @@ class Modern2027DropdownTemplateTest(KodiTestCase):
         self.assertIn('FFE5A00D', rendered['dropdown'])
         self.assertIn('D3111111', rendered['dropdown'])
         self.assertNotIn('script.plex/menu/panel-fill-15.png', rendered['dropdown'])
+
+
+class ListHeightTest(DropdownTestCase):
+    """The list is as tall as its rows are: Kodi pages one with a row clipped, and shows its scrollbar."""
+
+    def scaled(self, ratio):
+        def vscale(h, r=2):
+            return round(h * ratio, r) if r > 0 else int(round(h * ratio))
+
+        for target, name, value in (
+            (dropdown.util, 'vscale', vscale),
+            (dropdown.DropdownDialog, 'optionHeight', vscale(66, 0)),
+        ):
+            patcher = mock.patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_every_row_fits_when_the_scale_leaves_a_fraction_of_a_pixel(self):
+        # 1920x1200: the template's rows are 59.4 high, the rounded optionHeight 59
+        self.scaled(0.9)
+        for count, scrolls in ((5, ''), (13, ''), (14, ''), (15, '1')):
+            with self.subTest(count=count):
+                self.menu([option('row {0}'.format(n)) for n in range(count)], cls=dropdown.DropdownHeaderDialog)
+                self.assertGreaterEqual(self.native.height, min(count, 14) * 59.4)
+                self.assertLess(self.native.height, min(count, 14) * 59.4 + 1)
+                self.assertEqual(self.dlg.getProperty('scroll'), scrolls)

@@ -17,24 +17,15 @@ ENV.abort_requested = True
 from lib import player, util  # noqa: E402
 from lib.windows import currentplaylist, kodigui, musicplayer, opener  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, Key as BaseKey  # noqa: E402
 
 WINDOW_ID = 13050
 TRACKS = ['track 1', 'track 2', 'track 3']
 
 
-class Key:
-    def __init__(self, action_id):
-        self.action_id = action_id
-
-    def __eq__(self, other):
-        return self.action_id == other
-
+class Key(BaseKey):
     # Reproduce Kodi 22 RC1 comparing Action objects to integer constants.
-    __ne__ = __eq__
-
-    def getId(self):
-        return self.action_id
+    __ne__ = BaseKey.__eq__
 
 
 STOP, BACK, UP = Key(xbmcgui.ACTION_STOP), Key(xbmcgui.ACTION_NAV_BACK), Key(xbmcgui.ACTION_MOVE_UP)

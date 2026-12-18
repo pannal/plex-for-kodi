@@ -10,7 +10,7 @@ from kodienv import ENV
 ENV.abort_requested = True
 import lib.cache  # noqa: E402
 from lib import util  # noqa: E402
-from lib.windows import seekdialog_modern2027  # noqa: E402
+from lib.windows import busy, seekdialog_modern2027  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 from .modern2027_osd_fixture import PAUSED, PLAYING, OsdTestMixin  # noqa: E402
@@ -47,7 +47,7 @@ class BufferTestCase(OsdTestMixin, KodiTestCase):
         super().setUp()
         self.setUpOsd()
         Busy.shown, Busy.closeOn = [], None
-        self.patch(seekdialog_modern2027.busy, 'BusyClosableMsgContext', Busy)
+        self.patch(busy, 'BusyClosableMsgContext', Busy)
         self.patch(lib.cache.kcm, 'memorySize', 20)  # MB
         self.patch(util.addonSettings, 'bufferWaitMax', 2)  # seconds
         self.patch(util.addonSettings, 'bufferInsufficientWait', 3)

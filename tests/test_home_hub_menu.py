@@ -8,7 +8,7 @@ clearing its cache - and what each choice does. The menu is answered by a stand-
 import json
 from unittest import mock
 
-from lib import util
+from lib import util, version_progress
 from lib.windows import home
 
 from .home_fixture import FILMS, HOME, Hub, RowsTestCase, Value, film, rows
@@ -174,6 +174,22 @@ class ChosenTest(MenuTestCase):
 
         self.item.removeFromContinueWatching.assert_called_once_with()
         self.win._updateOnDeckHubs.assert_called_once_with()
+
+    def test_removing_a_position_the_provider_cleared_clears_the_local_resume_record(self):
+        # Plex clears the position and reloads the item; the Kodi record of it would put it back (version_progress.cards())
+        self.item.removeFromContinueWatching.side_effect = lambda: setattr(self.item, 'viewOffset', Value('0'))
+
+        with mock.patch.object(version_progress, 'record') as record:
+            self.options('remove_cw')
+
+        record.assert_called_once_with(self.item, 0)
+
+    def test_removing_a_position_the_provider_keeps_leaves_the_local_record(self):
+        # Silo's dismissal only hides the card: the position stays, here too
+        with mock.patch.object(version_progress, 'record') as record:
+            self.options('remove_cw')
+
+        record.assert_not_called()
 
     def test_opening(self):
         cases = [

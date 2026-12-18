@@ -25,13 +25,7 @@
             <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(123) }}" reversible="false">UnFocus</animation>
             <posx>0</posx>
             <posy>0</posy>
-            <control type="image">
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>264</width>
-                <height>{{ vscale(264) }}</height>
-                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-            </control>
+            {% include "includes/square_card_shadow.xml.tpl" %}
             <control type="group">
                 <posx>3</posx>
                 <posy>3</posy>
@@ -75,29 +69,7 @@
                     <texture background="true" diffuse="script.plex/masks/square-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
                     <aspectratio scalediffuse="false">keep</aspectratio>
                 </control>
-                <control type="group">
-                    <!-- The poster tile's progress bar (hub_itemlayout_poster.xml.tpl), on request (2026-09-29):
-                         inset 8px, 3px above the art's bottom edge, pill-masked, the same colours. -->
-                    <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                    <posx>8</posx>
-                    <posy>{{ vscale(232) }}</posy>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>224</width>
-                        <height>{{ vscale(5) }}</height>
-                        <texture>script.plex/masks/progress-bar-mask-224.png</texture>
-                        <colordiffuse>E60A0F1A</colordiffuse>
-                    </control>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>224</width>
-                        <height>{{ vscale(5) }}</height>
-                        <texture diffuse="script.plex/masks/progress-bar-mask-224.png">$INFO[ListItem.Property(progress)]</texture>
-                        <colordiffuse>FFE5A00D</colordiffuse>
-                    </control>
-                </control>
+                {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=232 & w=224 & h=5 & mask="progress-bar-mask-224.png" & note="sq_item" %}
                 <!-- hub.nolabels.<id> - see hub_itemlayout_square.xml.tpl's own copy. -->
                 <control type="label">
                     <visible>String.IsEmpty(Window.Property(hub.nolabels.{{ hub_id }}))</visible>

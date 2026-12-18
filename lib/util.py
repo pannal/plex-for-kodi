@@ -54,7 +54,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 DEF_THEME = "modern-2027"
 MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
-THEME_VERSION = 187
+THEME_VERSION = 188
 
 # The Modern (2027) themes' IDs before the rename, and the IDs they became
 LEGACY_THEME_IDS = {"uno": DEF_THEME, "uno-compact": "modern-2027-compact"}
@@ -1179,6 +1179,8 @@ def dumpSettings():
             all_settings.remove(s)
             continue
 
+    # per-device report corrections are free text the viewer typed (windows/playback_support.py)
+    all_settings = [s for s in all_settings if not s.startswith("playback.support.")]
     remove_keys = ("xml_cache.mpaResources",)
     for key in remove_keys:
         all_settings.remove(key)

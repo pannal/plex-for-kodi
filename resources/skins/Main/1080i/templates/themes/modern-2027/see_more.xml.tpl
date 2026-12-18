@@ -86,37 +86,7 @@
          Filmography screen's type buttons as they are (script-plex-filmography.xml.tpl), the group
          shown in the sidebar's active orange by its label's colour tag. A grid without groups (a
          row's) has none; its tiles start higher instead (its own layouts). -->
-    <control type="grouplist" id="910">
-        <visible>!String.IsEmpty(Window.Property(grid.groups))</visible>
-        <posx>61</posx>
-        <posy>{{ vscale(70) }}</posy>
-        <width>1694</width>
-        <height>{{ vscale(60) }}</height>
-        <orientation>horizontal</orientation>
-        <align>left</align>
-        <itemgap>3</itemgap>
-        <usecontrolcoords>true</usecontrolcoords>
-        <onleft>9000</onleft>
-        <onright>noop</onright>
-        <onup>noop</onup>
-        <ondown>101</ondown>
-        {% for i in range(4) %}
-        <control type="button" id="{{ 911 + i }}">
-            <visible>!String.IsEmpty(Window.Property(group.{{ i }}.label))</visible>
-            <width>auto</width>
-            <height>{{ vscale(60) }}</height>
-            <font>font12</font>
-            <align>center</align>
-            <aligny>center</aligny>
-            <textoffsetx>24</textoffsetx>
-            <textcolor>FFFFFFFF</textcolor>
-            <focusedcolor>FFFFFFFF</focusedcolor>
-            <texturenofocus colordiffuse="22FFFFFF" border="10">script.plex/white-square-rounded.png</texturenofocus>
-            <texturefocus colordiffuse="55FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
-            <label>$INFO[Window.Property(group.{{ i }}.label)]</label>
-        </control>
-        {% endfor %}
-    </control>
+    {% include "includes/pill_tab_row.xml.tpl" with pill_prop="group" & pill_count=4 & pill_visible="!String.IsEmpty(Window.Property(grid.groups))" %}
     </control>
 
     <!-- GRID ############################################################################### -->

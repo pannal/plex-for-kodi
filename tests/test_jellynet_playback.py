@@ -278,14 +278,53 @@ class JellyfinPlaybackTest(KodiTestCase):
             plexplayer.PlexPlayer(movie).build()
         self.assertIn('version', failure.exception.reason.lower())
 
+    @staticmethod
+    def choose_audio(movie):
+        """The viewer picks the file's audio track (the Audio setting): an explicit track choice."""
+        movie.selectStream(movie.audioStreams[0], _async=False)
+
     def test_missing_manual_audio_track_refuses_substitution(self):
         from lib.windows import copies
 
         source = {'Id': 'src-1', 'SupportsDirectPlay': True, 'MediaStreams': [{'Type': 'Audio', 'Index': 9}]}
         movie = make_movie(make_server(FakeSession(playback_info_response(sources=[source]))))
         copies.chooseVersion(movie, movie.media[0])
+        self.choose_audio(movie)
         with self.assertRaises(serverdecision.DecisionFailure) as failure:
             plexplayer.PlexPlayer(movie).build()
+        self.assertIn('track', failure.exception.reason.lower())
+
+    def test_an_explicit_audio_track_is_held_to_without_a_chosen_file(self):
+        # jellyfin-m01
+        source = {'Id': 'src-1', 'SupportsDirectPlay': True, 'MediaStreams': [{'Type': 'Audio', 'Index': 9}]}
+        movie = make_movie(make_server(FakeSession(playback_info_response(sources=[source]))))
+        self.choose_audio(movie)
+        with self.assertRaises(serverdecision.DecisionFailure) as failure:
+            plexplayer.PlexPlayer(movie, forceUpdate=True).build()
+        self.assertIn('track', failure.exception.reason.lower())
+
+    def test_a_default_track_the_file_lacks_gives_way_to_the_sources_own(self):
+        # jellyfin-m02, m14, m16: only the file was chosen; its audio index is the item's default, not the viewer's
+        from lib.windows import copies
+
+        source = {'Id': 'src-1', 'SupportsDirectPlay': True, 'DefaultAudioStreamIndex': 9,
+                  'MediaStreams': [{'Type': 'Audio', 'Index': 9}]}
+        movie = make_movie(make_server(FakeSession(playback_info_response(sources=[source]))))
+        copies.chooseVersion(movie, movie.media[0])
+        plexplayer.PlexPlayer(movie).build()
+        self.assertEqual(movie.server.playback.sessions['item-1'].audio_stream_index, 9)
+
+    def test_an_explicit_track_a_reload_no_longer_lists_is_not_replaced_by_the_new_default(self):
+        # jellyfin-m13
+        movie = make_movie(make_server(FakeSession(playback_info_response())))
+        self.choose_audio(movie)
+        refreshed = ElementTree.Element('Video', type='movie', ratingKey='item-1', key='/library/metadata/item-1')
+        media = ElementTree.SubElement(refreshed, 'Media', id='src-1', duration='7200000')
+        part = ElementTree.SubElement(media, 'Part', id='src-1', key='/library/parts/src-1/file', duration='7200000')
+        ElementTree.SubElement(part, 'Stream', streamType='2', id='src-1.a5', index='5', codec='aac', selected='1')
+        movie.reload(data=refreshed)
+        with self.assertRaises(serverdecision.DecisionFailure) as failure:
+            plexplayer.PlexPlayer(movie, forceUpdate=True).build()
         self.assertIn('track', failure.exception.reason.lower())
 
     def test_refusals_use_the_translated_messages(self):
@@ -298,6 +337,7 @@ class JellyfinPlaybackTest(KodiTestCase):
             with self.subTest(expected=expected), mock.patch.object(ENV, 'strings', return_value=translated):
                 movie = make_movie(make_server(FakeSession(playback_info_response(sources=[source]))))
                 copies.chooseVersion(movie, movie.media[0])
+                self.choose_audio(movie)
                 with self.assertRaises(serverdecision.DecisionFailure) as failure:
                     plexplayer.PlexPlayer(movie).build()
                 self.assertEqual(failure.exception.reason, expected)
@@ -321,8 +361,22 @@ class JellyfinPlaybackTest(KodiTestCase):
                 session = FakeSession(playback_info_response(sources=[source]))
                 movie = make_movie(make_server(session))
                 copies.chooseVersion(movie, movie.media[0])
+                self.choose_audio(movie)
                 with self.assertRaises(serverdecision.DecisionFailure):
-                    plexplayer.PlexPlayer(movie).build()
+                    plexplayer.PlexPlayer(movie, forceUpdate=True).build()
+
+    def test_a_chosen_file_plays_on_a_sparse_answer_when_no_track_was_chosen(self):
+        # jellyfin-m14: the audio index sent is the file's default, which a sparse answer can't confirm
+        from lib.windows import copies
+
+        for fields in ({}, {'MediaStreams': []}):
+            with self.subTest(fields=fields):
+                source = dict(fields, Id='src-1', SupportsDirectPlay=True)
+                movie = make_movie(make_server(FakeSession(playback_info_response(sources=[source]))))
+                copies.chooseVersion(movie, movie.media[0])
+                player = plexplayer.PlexPlayer(movie)
+                player.build()
+                self.assertTrue(player.metadata.streamUrls)
 
     def test_chosen_version_and_tracks_sent(self):
         versions = [

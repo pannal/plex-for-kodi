@@ -6,7 +6,7 @@ puts the item on in it (on Plex, hosts a room on it). Each is imported only when
 """
 from __future__ import absolute_import
 
-from lib import providers
+from lib import providers, room_player
 
 
 def offered():
@@ -31,20 +31,20 @@ def openRoom(server, window):
     over."""
     if providers.activeId() == providers.PLEX:
         from lib import plex_watch_together, watch_together
-        plex_watch_together.openRoom(watch_together.playerFor(window))
+        plex_watch_together.openRoom(room_player.player_for(window))
         return
 
     if providers.activeId() == providers.JELLYFIN:
         from lib import syncplay
-        syncplay.open_syncplay(server, syncplay.player_for(window))
+        syncplay.open_syncplay(server, room_player.player_for(window))
         return
 
     from lib import watch_together
     party = watch_together.current(server)
     if party is None:
-        watch_together.joinParty(server, watch_together.playerFor(window))
+        watch_together.joinParty(server, room_player.player_for(window))
     else:
-        watch_together.runParty(party, watch_together.playerFor(window))
+        watch_together.runParty(party, room_player.player_for(window))
 
 
 def start(video, window):
@@ -53,16 +53,16 @@ def start(video, window):
     None for Silo to pick (Silo)."""
     if providers.activeId() == providers.PLEX:
         from lib import plex_watch_together, watch_together
-        plex_watch_together.hostItem(video, watch_together.playerFor(window))
+        plex_watch_together.hostItem(video, room_player.player_for(window))
         return
 
     if providers.activeId() == providers.JELLYFIN:
         from lib import syncplay
-        syncplay.start_with_item(video, syncplay.player_for(window))
+        syncplay.start_with_item(video, room_player.player_for(window))
         return
 
     from lib import watch_together
-    watch_together.pickItem(video, video.getServer().fileId(video), watch_together.playerFor(window))
+    watch_together.pickItem(video, video.getServer().fileId(video), room_player.player_for(window))
 
 
 def leave():
