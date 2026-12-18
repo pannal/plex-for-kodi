@@ -1,3 +1,4 @@
+# coding=utf-8
 from __future__ import absolute_import
 
 import re
@@ -78,7 +79,39 @@ MARKERS = OrderedDict([
         "markerAutoSkipped": False,
         "markerAutoSkipShownTimer": "_creditsSkipShownStarted",
         "markerSkipBtnTimeout": "skipCreditsButtonTimeout"
-    })
+    }),
+    # Silo's recap and next-episode preview markers (decision D16): a recap follows the intro's auto-skip setting
+    # and button, a preview the credits'
+    ("recap", {
+        "marker": None,
+        "name": T(35253, 'Skip recap'),
+        "autoSkipName": T(35254, 'Skipping recap'),
+        "overrideStartOff": None,
+        "countdown": None,
+        "countdown_initial": None,
+        "skipped": False,
+        "hidden": False,
+
+        "markerAutoSkip": "autoSkipIntro",
+        "markerAutoSkipped": False,
+        "markerAutoSkipShownTimer": "_introSkipShownStarted",
+        "markerSkipBtnTimeout": "skipIntroButtonTimeout",
+    }),
+    ("preview", {
+        "marker": None,
+        "name": T(35255, 'Skip preview'),
+        "autoSkipName": T(35256, 'Skipping preview'),
+        "overrideStartOff": None,
+        "countdown": None,
+        "countdown_initial": None,
+        "skipped": False,
+        "hidden": False,
+
+        "markerAutoSkip": "autoSkipCredits",
+        "markerAutoSkipped": False,
+        "markerAutoSkipShownTimer": "_creditsSkipShownStarted",
+        "markerSkipBtnTimeout": "skipCreditsButtonTimeout"
+    }),
 ])
 
 
@@ -340,7 +373,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             util.ERROR()
 
     def resetTimeout(self, fast=False):
-        self.timeout = time.time() + (fast and min(0.5, self._hideDelay) or self._hideDelay)
+        if not fast and self._hideDelay <= 0:
+            self.timeout = None
+            return
+        delay = (min(0.5, self._hideDelay) if self._hideDelay > 0 else 0.5) if fast else self._hideDelay
+        self.timeout = time.time() + delay
 
     def resetAutoSeekTimer(self, value="not_set"):
         self.autoSeekTimeout = value if value != "not_set" else time.time() + self._autoSeekDelay
@@ -489,7 +526,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         util.DEBUG_LOG("SeekDialog: onFirstInit")
         self.resetTimeout()
         self.setProperty('skipMarkerName', T(32495, 'Skip intro'))
-        self.bigSeekHideTimer = kodigui.PropertyTimer(self._winID, 0.5, 'hide.bigseek')
+        self.bigSeekHideTimer = kodigui.PropertyTimer(self, 0.5, 'hide.bigseek')
 
         if self.handler.playlist:
             self.handler.playlist.on('change', self.updateProperties)
@@ -915,11 +952,13 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     # Alt-right
                     builtin.PlayerControl('tempoup')
                 elif action == xbmcgui.ACTION_NEXT_ITEM:
-                    self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
-                    self.player.trigger("action", action="next")
+                    if not self.handler.queuingNext and self.handler.hasNext():
+                        self.prepareNewPlayback(queuing_next=True, ignore_tick=True)
+                        self.player.trigger("action", action="next")
                 elif action == xbmcgui.ACTION_PREV_ITEM:
-                    self.prepareNewPlayback(ignore_tick=True)
-                    self.player.trigger("action", action="prev")
+                    if self.handler.hasPrev():
+                        self.prepareNewPlayback(ignore_tick=True)
+                        self.player.trigger("action", action="prev")
 
                 if action in cancelActions + (xbmcgui.ACTION_SELECT_ITEM,):
                     if action in cancelActions:
@@ -970,13 +1009,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                             return
 
                         if action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_STOP):
-                            if action != xbmcgui.ACTION_STOP and self._osdHideAnimationTimeout:
+                            isStop = action.getId() == xbmcgui.ACTION_STOP
+                            if not isStop and self._osdHideAnimationTimeout:
                                 if self._osdHideAnimationTimeout >= time.time():
                                     return
                                 else:
                                     self._osdHideAnimationTimeout = None
 
-                            if action != xbmcgui.ACTION_STOP and self.osdVisible():
+                            if not isStop and self.osdVisible():
                                 if not self.playlistDialogVisible:
                                     self.hideOSD()
                             else:
@@ -1073,11 +1113,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         elif controlID == self.SHUFFLE_BUTTON_ID:
             self.shuffleButtonClicked()
         elif controlID == self.PREV_BUTTON_ID:
-            self.prepareNewPlayback(ignore_tick=True)
-            self.player.trigger("action", action="prev")
+            if self.handler.hasPrev():
+                self.prepareNewPlayback(ignore_tick=True)
+                self.player.trigger("action", action="prev")
         elif controlID == self.NEXT_BUTTON_ID:
-            if not self.handler.queuingNext:
-                self.sendTimeline(state=self.player.STATE_STOPPED, ensureFinalTimelineEvent=True)
+            if not self.handler.queuingNext and self.handler.hasNext():
                 self.prepareNewPlayback(queuing_next=True, ignore_tick=True, ignore_input=True)
                 self.player.trigger("action", action="next")
             return
@@ -1113,6 +1153,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.handler.queuingSpecific = queuing_specific
         self.killTimeKeeper()
 
+    def cancelNewPlayback(self):
+        self._ignoreTick = False
+        self._ignoreInput = False
+        self.handler.queuingNext = False
+        self.handler.queuingSpecific = False
+        self.handler.ignoreTimelines = False
+        self.syncTimeKeeper()
+
     def doClose(self, delete=False, **kw):
         util.DEBUG_LOG("SeekDialog: Closing")
         if delete:
@@ -1123,6 +1171,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 server.off('np:streamTerminated', self.streamTerminatedCallback)
         if not self._closing:
             self._closing = True
+            util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
         if self.handler.playlist:
             self.handler.playlist.off('change', self.updateProperties)
@@ -2398,8 +2447,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
     def killTimeKeeper(self):
         if self.timeKeeper:
             try:
-                self.timeKeeper.cancel()
-                self.timeKeeper.join()
+                self.timeKeeper.stop()
                 self.timeKeeper = None
             except:
                 util.ERROR("Couldn't stop timeKeeper")
@@ -2736,7 +2784,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 t = time.time()
                 # with a customizable OSD hide timeout, OSD hide timeout might happen before autoSeekTimeout;
                 # in case we're still waiting for a seek, postpone OSD hiding
-                if t > self.timeout and (not self.autoSeekTimeout or self.autoSeekTimeout < self.timeout < t):
+                if self.timeout is not None and t > self.timeout and (not self.autoSeekTimeout or self.autoSeekTimeout < self.timeout < t):
                     xbmc.executebuiltin('Dialog.Close(videoosd,true)')
                     xbmc.executebuiltin('Dialog.Close(seekbar,true)')
                     if not xbmc.getCondVisibility('Window.IsActive(videoosd) | Player.Rewinding | Player.Forwarding'):
@@ -2797,7 +2845,9 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # Native label reads may yield while the dialog is being retired.
         if self._closing:
             return
-        active = self.getBoolProperty('show.OSD') or (self._standaloneMarkerVisible() and needsMarker)
+        osd_open = self.getBoolProperty('show.OSD')
+        active = osd_open or (self._standaloneMarkerVisible() and needsMarker)
+        util.setGlobalProperty('show_osd', '1' if osd_open else '')
         util.setGlobalProperty('osd_active', '1' if active else '')
 
     def showOSD(self, focusButton=True):
@@ -2815,6 +2865,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.setProperty('show.OSD', '')
         if closing:
             self._closing = True
+            util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
             return
 
@@ -2926,7 +2977,7 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
         mli.setProperty('track.duration', util.durationToShortText(episode.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('unwatched', not episode.isWatched and '1' or '')
-        mli.setProperty('watched', episode.isFullyWatched and '1' or '')
+        mli.setProperty('watched', episode.isPlayed and '1' or '')
         return mli
 
     def createMovieListItem(self, movie):
@@ -2936,7 +2987,7 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
         mli.setProperty('track.duration', util.durationToShortText(movie.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('unwatched', not movie.isWatched and '1' or '')
-        mli.setProperty('watched', movie.isFullyWatched and '1' or '')
+        mli.setProperty('watched', movie.isPlayed and '1' or '')
         return mli
 
     def playQueueCallback(self, **kwargs):

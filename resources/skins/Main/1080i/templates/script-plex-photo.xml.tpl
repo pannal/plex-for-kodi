@@ -6,7 +6,7 @@
 
 {% block controls %}
 <control type="group">
-    {% include "includes/default_background.xml.tpl" %}
+    {% block background %}{% include "includes/default_background.xml.tpl" %}{% endblock %}
     <control type="image" id="600">
         <!-- Doesn't work for all aspects -->
         <!-- <animation effect="zoom" start="56" end="100" time="200" center="960,540" reversible="false" condition="String.IsEqual(Window.Property(rotate),90) | String.IsEqual(Window.Property(rotate),270)">Conditional</animation>
@@ -348,7 +348,7 @@
                         <posy>0</posy>
                         <width>123</width>
                         <height>{{ vscale(123) }}</height>
-                        <texture>script.plex/thumb_fallbacks/photo.png</texture>
+                        {% block strip_item_fallback %}<texture>script.plex/thumb_fallbacks/photo.png</texture>{% endblock %}
                     </control>
                     <control type="image">
                         <posx>0</posx>
@@ -375,7 +375,7 @@
                         <posy>0</posy>
                         <width>123</width>
                         <height>{{ vscale(123) }}</height>
-                        <texture>script.plex/thumb_fallbacks/photo.png</texture>
+                        {% block strip_focus_fallback %}<texture>script.plex/thumb_fallbacks/photo.png</texture>{% endblock %}
                     </control>
                     <control type="image">
                         <posx>0</posx>
@@ -394,7 +394,7 @@
         <posy>1080</posy>
         <width>135</width>
         <height>{{ vscale(135) }}</height>
-        <texture border="10">script.plex/home/selected.png</texture>
+        {% block strip_selected_frame %}<texture border="10">script.plex/home/selected.png</texture>{% endblock %}
     </control>
 
 </control>

@@ -43,6 +43,10 @@ class PlexSubtitleDownloadMixin(object):
         @param video:
         @return: False if user backed out, None if no subtitles found, or the downloaded subtitle stream
         """
+        if getattr(getattr(video, 'server', None), 'platform', None) == 'jellyfin' \
+                and not video.server.supportsFeature('subtitleSearch'):
+            return None
+
         language, lang_code_parse, lang_code = PlexSubtitleDownloadMixin.get_subtitle_language_tuple()
 
 
