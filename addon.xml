@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
-       name="Plex"
-       version="1.14.1-beta1"
+       name="Pendulum"
+       version="2.1.8"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -19,9 +19,9 @@
     <extension point="xbmc.ui.screensaver" library="screensaver.py"/>
     <extension point="xbmc.service" library="service.py" />
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">PlexMod for Kodi</summary>
-        <summary lang="es_ES">PlexMod para Kodi</summary>
-        <summary lang="de_DE">PlexMod für Kodi</summary>
+        <summary lang="en_GB">Pendulum for Kodi</summary>
+        <summary lang="es_ES">Pendulum para Kodi</summary>
+        <summary lang="de_DE">Pendulum für Kodi</summary>
         <description lang="en_GB">Unofficial Plex for Kodi add-on. Based in part on Plex Uno by FilHarr, but not endorsed by FilHarr.</description>
         <description lang="es_ES">Complemento no oficial de Plex para Kodi. Basado en parte en Plex Uno de FilHarr, pero sin el respaldo de FilHarr.</description>
         <description lang="de_DE">Inoffizielles Plex für Kodi add-on. Teilweise basierend auf Plex Uno von FilHarr, aber nicht von FilHarr unterstützt.</description>
@@ -35,13 +35,25 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
-- Detail screens: show the server's clear logo instead of the written title
-- Local mode: allow insecure connections, and say so
-- Detail screens: size the clear logo properly, and show it on episodes too
-- Theme music: stop superseded fades from fighting over the volume
+- Spoilers (Silo and Jellyfin): Blur unwatched Silo episode thumbnails locally with Pillow (cached to disk, with spoiler-safe show art fallback) across Episodes, Playlists, Search, and OSD Play Queue, verify Jellyfin server-side blur=16 across all screens, and protect Home hero/background art from exposing unwatched episode stills on Silo and Jellyfin.
+- Manage Hubs reordering: Fix hub moves reverting on exit by clearing move-entry select debounce once moved, syncing saved hub order directly from the live Manage Hubs list, initializing custom config when opened for unloaded libraries, and stopping Silo/Jellyfin Home Continue Watching from being replaced by ghost Plex split-hub entries.
+- Modern (2027) Settings alignment: Align the Settings menu top with the sidebar user card and User Menu (y=42) in both Replace and Cascade submenu modes, top-align cascaded child submenus with their parent panel, and bump THEME_VERSION to 198.
+- Install fix: Escape invalid XML token in addon.xml news so zip installation succeeds on LibreELEC and Kodi.
+- Modern (2027) Submenu style: Add configurable Settings / User Interface option (Replace default, or Cascade) across all nested floating menus, keep sidebar library labels visible while Switch server is open, soften OSD header title/clock to 60% white and subtitle/Ends-at to 40% white, and bump THEME_VERSION to 197.
+- Modern (2027) OSD: Move title, clock, corner button clusters, and Skip pill onto 4K OLED-safe margins, expand the seekbar dynamically between visible corner buttons, add matching upward-chevron focus pills under the corner buttons while on the timeline, widen elapsed/remaining time boxes for 3+ hour H:MM:SS durations, and bump THEME_VERSION to 195.
+- Modern (2027) Server menu: Switch Plex from the legacy dropdown to the floating Modern (2027) SelectDialog with status/local icons, anchor Plex, Silo, and Jellyfin server menus beside the bottom sidebar server logo button, and retire Switch server from the user menu.
+- Modern (2027) OSD: Widen the Play queue drawer hint and tab pills (176px, Chapters 148px) with scroll disabled so "Play queue" no longer marquee-scrolls on skins where font8 falls back to 23px font10, wire round-robin Left/Right wrapping across the inline OSD buttons (404 to 403), and bump THEME_VERSION to 194.
+- Home bind: Honor the exact mapped HOME_BUTTON_MAPPED key when delivered via ACTION_BUILT_IN_FUNCTION (fixing RunScript(pm4k_home.py) keymaps on CoreELEC/Ugoos while continuing to skip ShutDown()/RestartApp() and longpress MODIFIER_LONG).
+- Sidebar: Reset the rail cursor to the first item when wrapping down from Search/User, fixing the loop that skipped Home and earlier libraries.
+- Home bind: Dispatch the mapped Home button before window-specific handlers across all screens (including keyboard Home on Home rows and detail screens), route Modern (2027) HomeWindow.goHome() cleanly through go_root, unwind Modern Settings pickers back to Home, and fix mouse-move / Select handling in key capture.
+- Add-on ID restored to script.plexmod in preparation for the PM4K mergeback.
+- Modern (2027): Unified palette-matched floating menus (64px rows, 96% opacity, zero frame-0 flash, no sidebar bleed), right-edge File Info and Summary drawers, readable clock-icon remaining-time pill, and refreshed Now Playing video OSD.
+- Versions: 2-line radio picker with edition drill-in, row-tracking File details card, and Jellyfin MediaStreams hydration.
+- Silo: Skinned Server Connect screen with LAN discovery, Home hero descriptions and ratings, and resolved library titles in More menus.
+- Home: Graceful poster fallback for broken Continue Watching artwork plus optional Continue Watching cover art toggle.
         </news>
         <assets>
-            <icon>icon2.png</icon>
+            <icon>pendulum-soft-tips.png</icon>
             <fanart>fanart.png</fanart>
         </assets>
     </extension>
