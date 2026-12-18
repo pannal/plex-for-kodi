@@ -53,7 +53,7 @@ def collectionType(view):
 
 # ItemFields requested on /Items, /UserItems/Resume, /Shows/NextUp, and /Items/Latest listings
 # (every value verified in Jellyfin 10.11.5 OpenAPI ItemFields enum)
-GRID_FIELDS = 'Overview,Genres,DateCreated,OriginalTitle,SortName,RecursiveItemCount,ChildCount'
+GRID_FIELDS = 'Overview,Genres,DateCreated,OriginalTitle,SortName,RecursiveItemCount,ChildCount,ProviderIds'
 
 # Sorts advertised by /library/sections/<id>/sorts: (Plex key, Jellyfin ItemSortBy, default dir, display title)
 SORTS = (

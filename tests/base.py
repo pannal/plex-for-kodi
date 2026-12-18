@@ -71,6 +71,9 @@ class KodiTestCase(unittest.TestCase):
 
     def setUp(self):
         ENV.reset()
+        state_file = os.path.join(ENV.addon_data_dir, "version_state.json")
+        if os.path.isfile(state_file):
+            os.remove(state_file)
         xbmc.Player.playing = False
         xbmc.Player.playing_video = False
         xbmc.Player.playing_audio = False

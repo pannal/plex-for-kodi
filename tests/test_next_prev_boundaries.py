@@ -91,6 +91,33 @@ class HandlerTest(KodiTestCase):
                                  (False, False, False))
                 self.assertEqual((dialog._ignoreTick, dialog._ignoreInput), (False, False))
 
+    def test_a_cancelled_version_choice_keeps_the_playing_item(self):
+        from plexnet.serverdecision import DecisionFailure
+        from lib import version_tv
+
+        for action, pos in (('next', 0), ('prev', 1), ('playAt', 0)):
+            with self.subTest(action):
+                p = Playback()
+                p.bgmPlaying = False
+                playing = p.playerObject = object()
+                handler = p.handler
+                handler.playlist = playlist(pos, count=3)
+                # a TV queue resolves each episode's file first; Back on its "saved version unavailable" picker
+                handler.playlist.versionQueue = True
+                dialog = handler.dialog = Reporting(handler)
+                dialog.syncTimeKeeper = mock.Mock()  # the item playing on keeps its time keeper
+                if action != 'playAt':
+                    dialog.prepareNewPlayback(queuing_next=action == 'next', ignore_tick=True, ignore_input=True)
+                cancelled = DecisionFailure('cancelled', 'Playback cancelled')
+                with mock.patch.object(version_tv, 'prepare', side_effect=cancelled):
+                    p.playerAction(action, **({'pos': 2} if action == 'playAt' else {}))
+                self.assertEqual(handler.playlist.pos, pos)
+                self.assertIs(p.playerObject, playing)
+                self.assertIs(handler.seeking, handler.NO_SEEK)
+                self.assertEqual((handler.queuingNext, handler.queuingSpecific, handler.ignoreTimelines),
+                                 (False, False, False))
+                self.assertEqual((dialog._ignoreTick, dialog._ignoreInput), (False, False))
+
     def test_a_stop_while_waiting_for_a_next_item_that_never_comes_ends_the_wait(self):
         p = Playback()
         p.video = SimpleNamespace(clearCache=lambda: None, isExtra=False)

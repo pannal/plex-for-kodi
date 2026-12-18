@@ -109,6 +109,64 @@ class SiloPlayTest(KodiTestCase):
         body = starts(session)[0]['json']
         self.assertEqual((body['file_id'], body['allow_alternate_versions']), ('777', False))
 
+    def test_explicit_version_cannot_be_substituted(self):
+        from lib.windows import copies
+
+        session = playback_session(ok(decision(), 201))
+        movie = tile(server(session), MOVIE).reload()
+        copies.chooseVersion(movie, movie.media[0])
+        plexplayer.PlexPlayer(movie, 0).build()
+        body = starts(session)[0]['json']
+        self.assertEqual(body['file_id'], str(movie.media[0].parts[0].id))
+        self.assertIs(body.get('allow_alternate_versions'), False)
+
+    def test_multipart_continuation_and_resume_use_part_local_positions(self):
+        files = [dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d) for i, d in enumerate((1800, 1900))]
+        parts = [{'part_index': i, 'versions': [v]} for i, v in enumerate(files, 1)]
+        film = dict(MOVIE, playback_variants=[{'parts': parts, 'total_duration': 3700}])
+
+        def play(offset):
+            session = FakeSession(ok(film), ok(CAPABILITIES), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+            movie = tile(server(session), film).reload()
+            player = plexplayer.PlexPlayer(movie, offset)
+            player.build()
+            return player, starts(session)[0]['json']
+
+        first, _ = play(0)
+        self.assertTrue(first.hasMoreParts())
+        self.assertEqual(first.getNextPartOffset(), 1800000)
+        second, start = play(first.getNextPartOffset())
+        self.assertEqual((start['file_id'], start['start_position']), ('242', 0))
+        self.assertEqual((second.startOffset, second.metadata.partDuration), (1800, 1900000))
+        self.assertFalse(second.hasMoreParts())
+        resumed, start = play(1860000)
+        self.assertEqual(start['file_id'], '242')
+        self.assertLessEqual(start['start_position'], 60)
+        self.assertGreater(start['start_position'], 50)
+        self.assertTrue(resumed.offsetIsValid(1860))
+
+        # A fractional boundary can round down when converted through seconds.
+        files[0]['duration'] = 1024.003
+        first, _ = play(0)
+        self.assertEqual(first.getNextPartOffset(), 1024003)
+        _, start = play(first.getNextPartOffset())
+        self.assertEqual(start['file_id'], '242')
+
+    def test_multipart_chain_carries_every_later_files_length(self):
+        # the OSD adds up the later files' lengths (seekdialog's time.add): each link needs its own
+        files = [dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d) for i, d in enumerate((1800, 1900, 2000))]
+        parts = [{'part_index': i, 'versions': [v]} for i, v in enumerate(files, 1)]
+        film = dict(MOVIE, playback_variants=[{'parts': parts, 'total_duration': 5700}])
+        session = FakeSession(ok(film), ok(CAPABILITIES), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+        player = plexplayer.PlexPlayer(tile(server(session), film).reload(), 0)
+        player.build()
+        links, link = [], player.metadata.nextPart
+        while link:
+            links.append((link.partIndex, link.startOffset, link.partDuration))
+            link = link.nextPart
+        self.assertEqual(links, [(1, 1800.0, 1900000), (2, 3700.0, 2000000)])
+        self.assertEqual(player.getNextPartOffset(), 1800000)
+
     def test_a_movie_plays_its_original(self):
         player = self.built(ok(decision(), 201))
 
@@ -216,6 +274,28 @@ class SiloPlayTest(KodiTestCase):
 
         self.assertEqual(starts(self.session)[1]['json']['installation_id'], 'inst-2')
         self.assertEqual(player.metadata.streamUrls, ['http://silo.lan:8090/api/v2/stream/S1?st=t'])
+
+    def test_requests_subrip_sidecar_only_when_server_advertises_it(self):
+        caps = dict(CAPABILITIES, features=['playback_plan_v3', 'subrip_sidecar_v1', 'header_authenticated_media_v1'])
+        session = FakeSession(ok(MOVIE), ok(caps), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+        movie = tile(server(session), MOVIE).reload()
+        plexplayer.PlexPlayer(movie, 0).build()
+
+        self.assertEqual(starts(session)[0]['json']['client_features'], ['playback_plan_v3', 'subrip_sidecar_v1'])
+
+    def test_omits_subrip_sidecar_when_server_does_not_advertise_it(self):
+        self.built(ok(decision(), 201))
+
+        self.assertEqual(starts(self.session)[0]['json']['client_features'], ['playback_plan_v3'])
+
+    def test_installation_change_refreshes_negotiated_features(self):
+        upgraded = dict(CAPABILITIES, installation_id='inst-2', features=['playback_plan_v3', 'subrip_sidecar_v1'])
+        self.built(problem(409, 'installation_changed'), ok(upgraded), ok(decision(), 201))
+
+        first, second = starts(self.session)
+        self.assertEqual(first['json']['client_features'], ['playback_plan_v3'])
+        self.assertEqual(second['json']['client_features'], ['playback_plan_v3', 'subrip_sidecar_v1'])
+        self.assertNotEqual(first['json']['playback_attempt_id'], second['json']['playback_attempt_id'])
 
 
 class SiloProgressTest(KodiTestCase):

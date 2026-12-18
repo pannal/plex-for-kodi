@@ -17,6 +17,10 @@ from .client import log
 from .errors import SiloError
 
 PROTOCOL = 3
+# Optional protocol-v3 features UM4K supports when advertised by GET /api/v2/playback/capabilities:
+# subrip_sidecar_v1 asks Silo for external and downloaded .srt tracks as the original SubRip file rather than WebVTT,
+# so Kodi honors Subtitle position = Bottom of video instead of applying WebVTT's forced screen-relative margins.
+OPTIONAL_CLIENT_FEATURES = ('subrip_sidecar_v1',)
 # What Kodi's player (FFmpeg, with the platform's hardware decoders) plays itself, as Silo's codec and container names
 VIDEO_CODECS = [
     'h264',
@@ -116,14 +120,17 @@ def startBody(
     appVersion='',
     bandwidthCap=None,
     hdr=True,
+    serverFeatures=(),
 ):
     """The start request (start-request.schema.json): what Kodi plays and which tracks the user chose. A bitrate cap
     (the Quality setting below Original, decision D12) has Silo transcode only a file above it; HDR off (the Disable
     HDR setting) reports an SDR device, so Silo converts HDR for it."""
+    advertised = set(serverFeatures or ())
+    clientFeatures = ['playback_plan_v3'] + [f for f in OPTIONAL_CLIENT_FEATURES if f in advertised]
     body = {
         'installation_id': installationId,
         'protocol_version': PROTOCOL,
-        'client_features': ['playback_plan_v3'],
+        'client_features': clientFeatures,
         'file_id': str(fileId),
         'profile_id': profileId,
         'playback_attempt_id': 'sm4k-' + uuid.uuid4().hex,
@@ -305,14 +312,31 @@ class Playback:
         self.client = client
         self.appVersion = appVersion
         self._installationId = None
+        self._serverFeatures = frozenset()
+        self._capabilitiesLock = Lock()
         self.attempts = {}
         self._attemptsLock = Lock()
 
-    def installationId(self, fresh=False):
-        if fresh or not self._installationId:
+    def capabilities(self, fresh=False):
+        with self._capabilitiesLock:
+            cached = (self._installationId, self._serverFeatures)
+        if fresh or not cached[0]:
             answer = self.client.request('GET', '/api/v2/playback/capabilities') or {}
-            self._installationId = answer.get('installation_id')
-        return self._installationId
+            installationId = answer.get('installation_id')
+            features = answer.get('features')
+            serverFeatures = (
+                frozenset(f for f in features if isinstance(f, str))
+                if isinstance(features, (list, tuple, set, frozenset))
+                else frozenset()
+            )
+            with self._capabilitiesLock:
+                self._installationId = installationId
+                self._serverFeatures = serverFeatures
+                return self._installationId, self._serverFeatures
+        return cached
+
+    def installationId(self, fresh=False):
+        return self.capabilities(fresh)[0]
 
     def start(
         self,
@@ -333,8 +357,9 @@ class Playback:
         if previous is not None:
             previous.stop()
         for fresh in (False, True):
+            installationId, serverFeatures = self.capabilities(fresh)
             body = startBody(
-                self.installationId(fresh),
+                installationId,
                 self.client.credentials.profileId,
                 fileId,
                 position,
@@ -344,6 +369,7 @@ class Playback:
                 self.appVersion,
                 bandwidthCap,
                 hdr,
+                serverFeatures=serverFeatures,
             )
             if pinned:
                 body['allow_alternate_versions'] = False

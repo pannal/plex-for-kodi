@@ -138,7 +138,7 @@
                 {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="play" &
                     string_id=33020 & label_suffix_info="" &
                     label_width=51 & pill_width=113 & group_width=69 &
-                    onleft=302 & onright=303
+                    onleft=302 & onright_cond="Control.IsVisible(326)" & onright=326 & onright_else=303
                 %}
                 {% include template with name="resume" & id=305 & overlay=True & visible="String.IsEmpty(Window.Property(unavailable)) + String.IsEmpty(Window.Property(disable_playback)) + !String.IsEmpty(Window.Property(in.progress))" %}
                 <!-- Two width variants, not one covering both - straight copy of Episodes' own pair,
@@ -160,7 +160,13 @@
                 {% include ol with id=3070 & visible="Control.HasFocus(307)" & name="restart" &
                     string_id=35061 & label_suffix_info="" &
                     label_width=82 & pill_width=144 & group_width=100 &
-                    onleft=307 & onright=303
+                    onleft=307 & onright_cond="Control.IsVisible(326)" & onright=326 & onright_else=303
+                %}
+                {% include template with name="pqueue" & id=326 & overlay=True & visible="!String.IsEmpty(Window.Property(media.multiple))" %}
+                {% include ol with id=3260 & visible="Control.HasFocus(326)" & name="pqueue" &
+                    string_id=35448 & label_suffix_info="" &
+                    label_width=99 & pill_width=161 & group_width=117 &
+                    onleft=326 & onright=303
                 %}
                 {% include "includes/wl_dynamic_buttons.xml.tpl" %}
                 {% include template with name="trailer" & id=303 & overlay=True & visible="!String.IsEmpty(Window.Property(trailer.button))" %}

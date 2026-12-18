@@ -7,7 +7,7 @@ from kodi_six import xbmc
 from kodi_six import xbmcgui
 
 from lib import backgroundthread
-from lib import util
+from lib import util, version_groups
 from lib.util import T
 from plexnet import util as plexnetUtil
 from . import busy
@@ -348,7 +348,8 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
         backgroundthread.BGThreader.addTask(task)
 
     def extendFilmography(self):
-        start = self.filmographyOffset + len(self.filmographyItems)
+        # the server's rows so far: grouped copies make fewer cards than rows
+        start = self.filmographyOffset + len(self.filmographyAllItems)
         task = ExtendFilmographyTask().setup(
             self.role,
             start=start,
@@ -391,6 +392,10 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
             newListItems.append(end)
 
         endPos = self.filmographyListControl.size() - 1
+        if not newListItems:
+            self.filmographyListControl.removeItem(endPos)
+            self.onFilmographyExtendCanceled()
+            return
         self.filmographyListControl.replaceItem(endPos, newListItems[0])
         if len(newListItems) > 1:
             self.filmographyListControl.addItems(newListItems[1:])
@@ -787,12 +792,31 @@ class PersonWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.
             return None
 
     def getItemGuid(self, item):
+        if getattr(item, 'TYPE', None) in version_groups.KINDS:
+            return getattr(item, '__dict__', {}).get('versionCreditKey')
         if hasattr(item, 'guid') and item.guid:
             return str(item.guid)
         return None
 
     def groupFilmographyByGuid(self, items, existingByGuid=None):
         byGuid = existingByGuid if existingByGuid is not None else {}
+        if items and getattr(items[0], 'TYPE', None) in version_groups.KINDS:
+            if not version_groups.enabled(items, 'person'):
+                return items, {}
+            # each earlier credit compared as all its copies: a hidden one can have the id a new row shares
+            stand_ins = [version_groups.card(credit) if len(credit) > 1 else credit[0] for credit in byGuid.values()]
+            prior = {id(stand_in): key for stand_in, key in zip(stand_ins, byGuid)}
+            cards = []
+            for group in version_groups.split(stand_ins + list(items)):
+                first = group[0]
+                if id(first) in prior:
+                    byGuid[prior[id(first)]].extend(group[1:])
+                else:
+                    best, _ = version_groups.representative(group)
+                    best.versionCreditKey = (best.TYPE, str(best.ratingKey))
+                    byGuid[best.versionCreditKey] = [best] + [i for i in group if i is not best]
+                    cards.append(best)
+            return cards, byGuid
         uniqueItems = []
         seenGuids = set(byGuid.keys()) if existingByGuid else set()
 

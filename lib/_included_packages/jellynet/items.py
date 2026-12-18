@@ -225,6 +225,9 @@ def itemElement(item, section_id=None, member_type=None, section_title=None, sec
     }
 
     setIf(attrs, 'originalTitle', item.get('OriginalTitle'))
+    for provider, identifier in (item.get('ProviderIds') or {}).items():
+        if provider.lower() in ('imdb', 'tmdb', 'tvdb'):
+            setIf(attrs, 'external_' + provider.lower(), identifier)
     sort_name = item.get('SortName') or item.get('ForcedSortName')
     setIf(attrs, 'titleSort', sort_name)
     setIf(attrs, 'sortTitle', sort_name)
@@ -269,6 +272,7 @@ def itemElement(item, section_id=None, member_type=None, section_title=None, sec
         if kind == 'Episode':
             setIf(attrs, 'parentIndex', item.get('ParentIndexNumber'))
             setIf(attrs, 'index', item.get('IndexNumber'))
+            setIf(attrs, 'indexEnd', item.get('IndexNumberEnd'))
             series_id = item.get('SeriesId')
             if series_id:
                 series_id = str(series_id)
@@ -292,6 +296,9 @@ def itemElement(item, section_id=None, member_type=None, section_title=None, sec
                 attrs['parentThumb'] = buildImageUrl('', str(parent_img_id), 'Primary', tag=parent_img_tag)
 
     elif kind in ('Series', 'Season'):
+        if kind == 'Series':
+            setIf(attrs, 'episodeOrdering', item.get('DisplayOrder'))
+            setIf(attrs, 'editionTitle', item.get('EditionTitle'))
         leaf_count, viewed_count = _leafCounts(item, user_data, is_season=(kind == 'Season'))
         setIf(attrs, 'leafCount', leaf_count)
         setIf(attrs, 'viewedLeafCount', viewed_count)

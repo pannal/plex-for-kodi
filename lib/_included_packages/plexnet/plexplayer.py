@@ -244,8 +244,23 @@ class PlexPlayer(BasePlayer):
         from silonet.errors import SiloError
         from silonet.playback import PlaybackRefused
 
-        part = self.media.parts[0]
-        position = self.seekValue
+        # Silo negotiates a single file. Kodi tracks the whole presentation.
+        parts = self.media.parts
+        index = start = 0
+        pinned = server.pinnedFiles.get(str(self.item.ratingKey))
+        if not pinned:
+            for part in parts[:-1]:
+                length = part.duration.asInt()
+                if not length or self.seekValue < start + length:
+                    break
+                index += 1
+                start += length
+        part = parts[index]
+        if self.choice.part is not part:
+            self.choice = mediadecisionengine.MediaDecisionEngine().evaluateMediaVideo(self.item, self.media, index)
+            self.item.mediaChoice = self.choice
+            self.item.resetStreams()
+        position = self.seekValue - start
         if position > 0:
             position = max(0, position + self.item.settings.getPreference("resume_offset", -3500))
         audio = self.choice.audioStream
@@ -274,7 +289,11 @@ class PlexPlayer(BasePlayer):
         finally:
             watch.cancel()
             pool.shutdown(wait=False)
-        if chapters:
+        if start:
+            for entry in list(self.item.markers) + list(chapters):
+                for field in ('startTimeOffset', 'endTimeOffset'):
+                    entry.set(field, start + entry.get(field).asInt())
+        if chapters or len(parts) > 1:
             self.item.chapters = chapters
         if server.hasPreviews(part.id):
             # its seek-bar previews: the preview store asks the server for them (SiloServer.trickplayIndex())
@@ -287,9 +306,20 @@ class PlexPlayer(BasePlayer):
         obj.fullHD = self.media.getVideoResolution() >= 1080
         obj.streamQualities = obj.fullHD and ["HD"] or ["SD"]
         obj.live = False
-        obj.partIndex = 0
-        obj.startOffset = 0
+        obj.partIndex = index
+        obj.startOffset = start / 1000.0
         obj.partDuration = part.duration.asInt() or obj.duration
+        if not pinned and index + 1 < len(parts) and part.duration.asInt():
+            # The end callback builds the next attempt lazily, after this one finishes. The links only place the
+            # later files on the timeline (the OSD adds up their lengths), as far as their lengths are known.
+            link, end = obj, start + obj.partDuration
+            for later in range(index + 1, len(parts)):
+                link.nextPart = util.AttributeDict(partIndex=later, startOffset=end / 1000.0,
+                                                   partDuration=parts[later].duration.asInt() or 0)
+                link = link.nextPart
+                if not link.partDuration:
+                    break
+                end += link.partDuration
         obj.path = ''
         obj.size = part.size and int(part.size) or ''
         obj.isMapped = False
@@ -787,7 +817,7 @@ class PlexPlayer(BasePlayer):
         return (self.metadata is not None and self.metadata.nextPart is not None)
 
     def getNextPartOffset(self):
-        return self.metadata.nextPart.startOffset * 1000
+        return round(self.metadata.nextPart.startOffset * 1000)
 
     def goToNextPart(self):
         oldPart = self.metadata
@@ -808,7 +838,7 @@ class PlexPlayer(BasePlayer):
         server = self.item.getServer()
         if hasattr(server, 'trickplayIndex'):
             # a Silo file's previews are only the preview store's (SiloServer.trickplayIndex()): this says it has some
-            return SILO_PREVIEWS if self.media.parts and self.media.parts[0].isIndexed() else None
+            return SILO_PREVIEWS if self.choice.part and self.choice.part.isIndexed() else None
         startOffset = 0
         for part in self.media.parts:
             duration = part.duration.asInt()

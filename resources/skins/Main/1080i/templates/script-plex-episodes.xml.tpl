@@ -83,7 +83,7 @@
 
             {% with attr = theme.episodes.buttons_1300 & template = "includes/themed_button.xml.tpl" %}
                 {% include template with name="info" & id=1304 %}
-                {% include template with name="play" & id=1301 & onleft=1304 & onright=1305 &
+                {% include template with name="play" & id=1301 & onleft=1304 & onright=1307 &
                     enable="!String.IsEmpty(Window.Property(current_item.loaded))" & visible="!String.IsEmpty(Window.Property(current_item.loaded))" &
                     allowhiddenfocus=True
                 %}

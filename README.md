@@ -35,6 +35,45 @@ Master branch is based off of the official plex-for-kodi master branch.
 ### Installing to a read-only or write-protected location
 Set the environment variable `INSTALLATION_DIR_AVOID_WRITE` to any value before starting Kodi to prevent the addon from trying to write to its installation directory. Useful for package managers.
 
+## Choose a version
+Open **Versions** beside Play or hold Play and select **Choose Version**.
+On a movie or episode, expand file details to compare files. On a show, choose a
+source for one season or the whole series. You can also select an episode file,
+then reopen Versions and choose **Use this preference for the season**.
+When the server identifies different show editions or episode orders, Pendulum
+shows them separately and remembers your preferences for each one.
+Pendulum remembers the file for your profile on that server. If the file disappears,
+choose another version before playing. Watch Together uses the room's file temporarily.
+
+Movie and episode details look for matching copies in your other libraries on this server.
+You can start a movie right away if you haven't picked a file before. For episodes
+and saved choices, press Play again once the search finishes. If the search fails,
+use **Retry version lookup**.
+Silo movies split into parts play in order. Resume uses the time across the whole movie.
+
+In **Settings → Versions**, choose which screens group copies. Change the automatic
+order by dragging rows or using **Move up** and **Move down**. You can tie values
+or turn off any criterion without losing its order. Turn all four off to use
+the server's preferred available file. Select **Automatic** in the
+movie chooser to stop using a saved file. Resetting the ranking keeps manual choices.
+
+Grouping combines matching cards within each enabled row. Continue Watching has its
+own switch. Library grids, collections and playlists keep their original entries.
+When two named cuts are equally likely, Pendulum asks which to open.
+
+Copies of the same cut share the latest progress on this Kodi profile. Each cut has
+its own history. If runtimes differ by a minute or more, check the resume time,
+start over or return to the original file when available. Choosing the original
+at playback keeps your saved file for the next visit. Only the item you play
+sends progress to the server.
+
+For an incomplete season, Pendulum can fill gaps from another library when the
+show edition and episode order match. Specials keep their original listing.
+
+Open **Settings → Video → Playback support** to see what Kodi reports about
+your display and how audio is set up. Select a row to correct it on this device.
+Choose **Use Kodi value** to undo a correction. These notes only affect the panel.
+
 ## Translation
 You can help! Join the translation effort at [POEditor](https://poeditor.com/join/project/ASOl50YAXg) (thanks for the free open source license, guys).
 

@@ -19,7 +19,7 @@ from lib import panel_texture
 from lib import player
 from lib import providers
 from lib import row_style
-from lib import util
+from lib import util, version_groups
 from lib.path_mapping import pmm
 from lib.plex_hosts import pdm
 from lib.util import T
@@ -4609,7 +4609,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
 
         hub = control.dataSource
+        # A later request may resume after the automatic duplicate-page budget ran out.
+        if getattr(hub, '__dict__', {}).get('_emptyPageChain', 0) >= 5:
+            hub._emptyPageChain = 0
         start = self._loadedHubSize(control) if self.hasRail else None
+        if start is not None:
+            start = getattr(hub, '__dict__', {}).get('versionOffset', start)
         mli.setProperty('hub.page.request', str(id(mli)))
         mli.setBoolProperty('is.updating', True)
         self.cleanTasks()
@@ -4633,7 +4638,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 clearCurrentPageRequest()
 
         task = ExtendHubTask().setup(
-            hub, applyCurrentPage if self.hasRail else self.extendHubCallback, canceledCallback=cancelPage
+            hub, applyCurrentPage, canceledCallback=cancelPage
         )
         task.start = start
         self.tasks.append(task)
@@ -5728,6 +5733,27 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
 
         source_items = redraw_items if redraw_items is not None else (hubitems or hub.items)
+        if source_items and redraw_items is None:
+            source_items = version_groups.home(hub, source_items, self.isResumeRow(getattr(hub, 'hubIdentifier', '')),
+                                               extend=bool(hubitems))
+            # a later page's copy can move a card already on screen to that copy's newer progress
+            for changed in vars(hub).pop('versionChanged', ()):
+                mli = next((i for i in control.items if i.dataSource is changed), None)
+                if mli:
+                    self.updateListItem(mli)
+                    if with_progress:
+                        mli.setProperty('progress', util.getProgressImage(changed))
+            if hubitems and not source_items:
+                chain = getattr(hub, '__dict__', {}).get('_emptyPageChain', 0) + 1
+                hub._emptyPageChain = chain
+                if not hub.more.asBool():
+                    end = self._loadedHubSize(control) if self.hasRail else control.size() - 1
+                    for idx in range(control.size() - 1, end - 1, -1):
+                        control.removeItem(idx, reselect=False)
+                elif control.items and chain < 5:
+                    self._loadHubPage(control, control.items[-1])
+                return
+            hub._emptyPageChain = 0
         if not source_items:
             control.reset()
             if self.lastFocusID == index + 400 and not self._anyItemAction:
@@ -5796,6 +5822,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
             mli = self.createListItem(obj, wide=wide)
             if mli:
+                if obj.type == 'movie' and self.isResumeRow(getattr(hub, 'hubIdentifier', '')) and obj.get('editionTitle'):
+                    mli.setLabel2(obj.get('editionTitle'))
                 items.append(mli)
 
         if util.getSetting('cache_requests'):

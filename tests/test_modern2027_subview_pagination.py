@@ -137,7 +137,7 @@ class OpenSeasonTest(KodiTestCase):
         window = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
         window.episodeListControl = kodigui.ManagedControlList(SimpleNamespace(getControl=lambda _: native), 400, 5)
         window.episode = None
-        window.season = SimpleNamespace(isFullyWatched=False)
+        window.season = SimpleNamespace(isFullyWatched=False, index=1)
         window.show_ = SimpleNamespace(ratingKey='show')
         window.cameFrom = None
         window.closing = False

@@ -12,7 +12,7 @@ from . import detail, library, lists
 from .items import container, itemElement
 
 SEASON_FIELDS = 'Overview,PrimaryImageAspectRatio,DateCreated,ChildCount,RecursiveItemCount'
-EPISODE_FIELDS = 'Overview,MediaSources,MediaStreams,Chapters,Trickplay,DateCreated,Path'
+EPISODE_FIELDS = 'Overview,ProviderIds,MediaSources,MediaStreams,Chapters,Trickplay,DateCreated,Path'
 
 
 def seasons(client, series_id, on_item=None):

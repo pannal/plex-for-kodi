@@ -173,7 +173,7 @@ class EpisodesDeleteTest(KodiTestCase):
         win.fillEpisodes = mock.Mock()
         deletedEpisode = win.episodeListControl[0].dataSource
         win.episode = deletedEpisode
-        win.episodesPaginator = mock.Mock(_currentEpisode=deletedEpisode)
+        win.episodesPaginator = mock.Mock(_currentEpisode=deletedEpisode, versionRows=None)  # the server's own season
         win.season.leafCount = '1'
         with mock.patch.object(episodes.dropdown, 'showDropdown', return_value={'key': 'delete'}), \
                 mock.patch.object(episodes.watchtogether, 'offers', return_value=False), \

@@ -13,7 +13,7 @@ import six.moves.urllib.parse
 import six.moves.urllib.request
 from kodi_six import xbmc
 from kodi_six import xbmcgui
-from plexnet import playqueue
+from plexnet import playqueue, plexapp
 from plexnet import playlist
 from plexnet import plexlibrary
 from plexnet import plexobjects
@@ -22,7 +22,7 @@ from six.moves import range
 
 from lib import backgroundthread
 from lib import player
-from lib import util
+from lib import util, version_groups, version_ranking
 from lib import shuffle
 from lib.util import T
 from . import busy
@@ -2021,6 +2021,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         self.setProperty("items.count", str(totalSize))
 
         generation = self._cancelGridTasks()
+        self.versionWatchlist = None
+        if self.section.TYPE == 'movies_shows' and version_ranking.enabled(plexapp.SERVERMANAGER.selectedServer, 'watchlist'):
+            self.versionWatchlist = version_groups.PagedCards(totalSize)
         self.showPanelControl.reset()
         self.keyListControl.reset()
 
@@ -2239,6 +2242,15 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                 return
             pos = start
             self.setBackground(items, pos, randomize=not util.addonSettings.dynamicBackgrounds)
+            watchlist = vars(self).get('versionWatchlist')
+            if watchlist is not None:
+                count = len(watchlist.positions)
+                visible = watchlist.update(start, items)
+                if len(visible) != count or len(visible) != len(watchlist.entries):
+                    items, pos = visible, 0
+                    for idx in range(len(self.showPanelControl) - 1, len(items) - 1, -1):
+                        self.showPanelControl.removeItem(idx, reselect=False)
+                    self.setProperty('items.count', str(len(items)))
 
             thumbDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie'])['thumb_dim']
             artDim = TYPE_KEYS.get(self.section.type, TYPE_KEYS['movie']).get('art_dim', (256, 256))
@@ -2334,6 +2346,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                         continue
 
                     if obj:
+                        if watchlist is not None and mli.dataSource is obj and mli.getProperty('index') == str(pos):
+                            pos += 1
+                            continue
                         mli.setProperty('index', str(pos))
 
                         if obj.TYPE == 'track':
@@ -2409,6 +2424,9 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     def requestChunk(self, start):
         if util.addonSettings.retrieveAllMediaUpFront:
             return
+        watchlist = vars(self).get('versionWatchlist')
+        if watchlist is not None and 0 <= start < len(watchlist.positions):
+            start = watchlist.positions[start]
 
         # Calculate the correct starting chunk position for the item they passed in
         startChunkPosition = (start // self.CHUNK_SIZE) * self.CHUNK_SIZE

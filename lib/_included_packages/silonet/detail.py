@@ -134,11 +134,17 @@ def mediaElement(version):
     video = videoTracks[0] if videoTracks else {}
     mainAudio = next((a for a in audioTracks if a.get('default')), audioTracks[0] if audioTracks else {})
     width, height = video.get('width'), video.get('height')
+    resolution = version.get('resolution')
     duration = ms(version['duration']) if version.get('duration') else None
     media = element(
         'Media',
         {
             'id': fileId,
+            'editionKey': version.get('edition_key'),
+            'editionTitle': version.get('edition_raw'),
+            'libraryID': version.get('library_id'),
+            'libraryTitle': version.get('library_title') or version.get('library_name'),
+            'resolutionClass': resolution,
             'duration': duration,
             'bitrate': version.get('bitrate'),
             'width': width,
@@ -147,7 +153,7 @@ def mediaElement(version):
             'audioChannels': mainAudio.get('channels'),
             'audioCodec': version.get('codec_audio') or mainAudio.get('codec'),
             'videoCodec': version.get('codec_video') or video.get('codec'),
-            'videoResolution': RESOLUTIONS.get(str(version.get('resolution') or '').lower(), 'sd'),
+            'videoResolution': RESOLUTIONS.get(str(resolution).lower(), 'sd') if resolution else None,
             'container': version.get('container'),
         },
     )
@@ -183,6 +189,8 @@ def mediaElement(version):
                 if v.get('dolby_vision')
                 else None,
                 'DOVIRPUPresent': layer(v.get('dv_rpu_present')) if v.get('dolby_vision') else None,
+                'HDR10PlusPresent': flag(v.get('hdr10_plus') or v.get('hdr10plus')),
+                'videoRangeType': v.get('video_range_type') or v.get('hdr_format'),
                 'chromaSubsampling': chroma(v.get('pixel_format')),
                 'bitrate': videoBitrate(version) if n == 0 else None,
                 'colorTrc': v.get('color_transfer'),
@@ -333,6 +341,48 @@ def videoBitrate(version):
     return rest if rest > 0 else None
 
 
+def playableMedia(detail):
+    """Only opening files start a presentation. Keep subsequent parts in server order."""
+    variants = detail.get('playback_variants') or []
+    if not variants:
+        for file in detail.get('versions') or []:
+            if int(file.get('presentation_part_index') or 1) <= 1:
+                yield mediaElement(file)
+        return
+    for variant in variants:
+        parts = sorted(variant.get('parts') or [], key=lambda part: int(part.get('part_index') or 1))
+        if not parts or len(parts) != int(variant.get('part_count') or len(parts)):
+            continue
+        if any(not p.get('versions') or int(p.get('part_index') or 1) != i for i, p in enumerate(parts, 1)):
+            continue
+        first_files = parts[0]['versions']
+        preferred = variant.get('default_file_id') or parts[0].get('default_file_id')
+        if preferred:
+            first_files = sorted(first_files, key=lambda file: file.get('file_id') != preferred)
+        for first in first_files:
+            media = mediaElement(first)
+            for key, field in (('editionKey', 'edition_key'), ('editionTitle', 'edition_raw')):
+                if variant.get(field):
+                    media.set(key, variant[field])
+            for part in parts[1:]:
+                default = next((v for v in part['versions'] if v.get('file_id') == part.get('default_file_id')),
+                               part['versions'][0])
+                media.append(mediaElement(default).find('Part'))
+            durations = [int(p.get('duration') or 0) for p in media.findall('Part')]
+            if len(durations) > 1 and not all(d > 0 for d in durations[:-1]):
+                # We need all preceding boundaries for seeking and continuation.
+                continue
+            if variant.get('total_duration'):
+                media.set('duration', str(ms(variant['total_duration'])))
+            elif all(durations):
+                media.set('duration', str(sum(durations)))
+            elif len(durations) > 1:
+                # The first file's length is not the runtime of the presentation.
+                # Leave the item's own runtime intact when the last part is unknown.
+                media.attrib.pop('duration', None)
+            yield media
+
+
 def detailElement(detail):
     """The item's full element: its tile's attributes and everything above. None for media PM4K has no screens for."""
     root = itemElement(detail)
@@ -340,6 +390,13 @@ def detailElement(detail):
         return None
     studios = detail.get('studios') or []
     versions = detail.get('versions') or []
+    catalogDuration = root.get('duration')
+    progress = detail.get('user_data') or {}
+    if progress.get('last_file_id'):
+        root.set('lastFileID', str(progress['last_file_id']))
+    remembered = detail.get('effective_version_edition_key') or progress.get('last_edition_key')
+    if remembered:
+        root.set('lastEditionKey', str(remembered))
     # a show's studio is its network, as Plex has it
     companies = detail.get('networks') or studios
     for name, value in (
@@ -358,7 +415,22 @@ def detailElement(detail):
     root.extend(element('Studio', {'tag': studio}) for studio in studios)
     root.extend(personElements(detail))
     root.extend(ratingElements(detail))
-    root.extend(mediaElement(version) for version in versions)
+    presentations = list(playableMedia(detail))
+    # Stable order keeps Silo's recommendation for ties in the remembered edition.
+    if root.get('lastFileID') or remembered:
+        presentations.sort(key=lambda media: (
+            bool(remembered) and media.get('editionKey') != str(remembered),
+            bool(root.get('lastFileID')) and all(p.get('id') != root.get('lastFileID') for p in media.findall('Part')),
+        ))
+    root.extend(presentations)
+    if presentations and presentations[0].get('duration'):
+        root.set('duration', presentations[0].get('duration'))
+    elif presentations and len(presentations[0].findall('Part')) > 1:
+        # its first file's length isn't a split presentation's runtime: the catalog's, if it has one
+        if catalogDuration:
+            root.set('duration', catalogDuration)
+        else:
+            root.attrib.pop('duration', None)
     if detail.get('extras'):
         root.append(extrasElement(detail['extras']))
     # the theme song's id, which SiloServer.themeUrl() asks a grant for when theme music plays

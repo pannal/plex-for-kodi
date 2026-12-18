@@ -46,7 +46,9 @@ class PlexPart(plexobjects.PlexObject):
 
     def isAvailable(self):
         # If we haven't fetched availability info, assume it's available
-        return not self.exists or self.exists.asBool()
+        # When PMS omits the attribute, self.exists is PlexObject.exists (a method).
+        exists = self.get('exists')
+        return not exists or exists.asBool()
 
     def getStreamsOfType(self, streamType):
         streams = []

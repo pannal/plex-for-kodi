@@ -770,8 +770,16 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                     self.video = None
                     return
 
+                if getattr(self.playlist, 'versionQueue', False) is True and video.TYPE == 'episode':
+                    from lib import version_tv
+                    from . import version_menu
+                    video = (version_tv.prepare(self.playlist) if self.playlist.current() is video
+                             else version_menu.direct(video))
+                    if video is None:
+                        return
+                    resume = bool(vars(video).pop('versionConfirmed', False))
                 if not prev:
-                    if video.viewOffset.asInt():
+                    if video.viewOffset.asInt() and not resume:
                         choice = dropdown.showDropdown(
                             options=[
                                 {'key': 'resume', 'display': T(32429, 'Resume from {0}').format(
@@ -794,6 +802,8 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                 self.video = video
 
             self.play(handler=self.handler, resume=resume)
+        except DecisionFailure as failure:
+            util.showNotification(failure.reason)
         except:
             util.ERROR()
 

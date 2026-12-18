@@ -3,11 +3,14 @@ from __future__ import absolute_import
 import six
 from plexnet import playqueue, plexapp, plexlibrary
 
-from lib import util
+from lib import util, version_groups
 from . import busy
 
 
 def open(obj, **kwargs):
+    obj = version_groups.open_card(obj)
+    if obj is None:
+        return
     if isinstance(obj, playqueue.PlayQueue):
         if busy.widthDialog(obj.waitForInitialization, None):
             if obj.type == 'audio':

@@ -53,7 +53,7 @@ FILTER_TYPES = {
     'directors': ((), True),
 }
 
-SEARCH_FIELDS = 'Overview,Genres,DateCreated,PrimaryImageAspectRatio'
+SEARCH_FIELDS = 'Overview,Genres,DateCreated,PrimaryImageAspectRatio,ProviderIds'
 DEFAULT_COUNT = 10
 TITLES_ASKED = 100
 

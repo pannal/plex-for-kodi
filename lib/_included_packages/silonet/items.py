@@ -70,7 +70,17 @@ def itemElement(item):
         duration = item.get('duration_seconds') or (item.get('runtime') or 0) * 60
         if duration:
             attrs['duration'] = ms(duration)
-        position = item.get('position_seconds') or progress.get('position_seconds')
+        updated = item.get('progress_updated_at') or progress.get('progress_updated_at') or progress.get('updated_at')
+        if isinstance(updated, str):
+            try:
+                stamp = epoch(updated)
+                if stamp is not None:
+                    attrs['lastViewedAt'] = str(int(stamp))
+            except (ValueError, OverflowError, OSError):
+                pass  # A malformed provider date is not evidence of newer activity.
+        position = item.get('position_seconds')
+        if position is None:
+            position = progress.get('position_seconds')
         if position:
             attrs['viewOffset'] = ms(position)
         setIf(attrs, 'siloItemSource', item.get('item_source'))

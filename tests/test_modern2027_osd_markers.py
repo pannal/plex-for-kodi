@@ -63,6 +63,24 @@ class ButtonTest(MarkerTestCase):
         self.assertEqual((before, self.shown()), ('', ('1', '', 'Skip intro')))
         self.dialog.setFocusId.assert_called_with(self.dialog.SKIP_MARKER_BUTTON_ID)
 
+    def test_part_two_uses_its_own_credits_marker(self):
+        from types import SimpleNamespace
+
+        self.player.video.type = 'movie'
+        self.player.video.title = 'Example'
+        self.dialog.setTitleLines = mock.Mock()
+        self.at(100000)
+        self.dialog.onPlayBackEnded()
+        self.player.video.markers = [marker('credits', 3100000, 3200000, final=True, ident=5)]
+        self.player.playerObject.startOffset = 1600
+        self.dialog.setup(3200000, SimpleNamespace(isTranscoded=False), offset=1600000, keepMarkerDef=True)
+        self.at(1500000)
+        after_transition = self.shown()[0]
+        self.dialog.resetMarkerStates()
+        self.at(1500000)
+        self.assertEqual(self.shown()[0], '1')
+        self.assertEqual(after_transition, '1')
+
     def test_into_the_osd_after_its_timeout(self):
         clock = self.clock()
         self.dialog.skipIntroButtonTimeout = 10
@@ -122,6 +140,46 @@ class ButtonTest(MarkerTestCase):
 
         self.assertFalse(self.at(60_000))
         self.assertEqual(self.dialog.markers, [])
+
+    def test_first_credit_threshold_follows_time_not_button_visibility(self):
+        from lib import player
+
+        self.handler.creditMarkerHit = None
+        self.player.video.has_credit_markers = True
+        self.player.video.server.prefs = {
+            'LibraryVideoPlayedAtBehaviour': 2,
+            'LibraryVideoPlayedThreshold': 90,
+        }
+        h = player.SeekPlayerHandler(self.player)
+        h.duration = 1600000
+        results = []
+        for ms in (1498000, 1500000, 1501000):
+            self.at(ms)
+            h.creditMarkerHit = self.handler.creditMarkerHit
+            results.append(h.getVideoWatched(ref=ms))
+        self.assertEqual(results, [False, True, True])
+
+    def test_credits_tell_the_player_a_credits_marker_was_reached(self):
+        self.handler.creditMarkerHit = None
+
+        self.markers(
+            marker('credits', 1_400_000, 1_450_000, ident=1),
+            marker('credits', *CREDITS, final=True, ident=2),
+        )
+        self.at(1_400_000)
+        first = self.handler.creditMarkerHit
+        self.at(1_500_000)
+
+        self.assertEqual((first, self.handler.creditMarkerHit), ('first', 'final'))
+
+    def test_previewing_a_seek_does_not_count_as_reaching_the_final_marker(self):
+        self.handler.creditMarkerHit = None
+        self.dialog._seeking = True
+        self.at(30_000, offset=CREDITS[0])
+        self.assertIsNone(self.handler.creditMarkerHit)
+        self.dialog._seeking = False
+        self.at(CREDITS[0])
+        self.assertEqual(self.handler.creditMarkerHit, 'final')
 
     def test_the_last_episodes_credits_arent_auto_skipped(self):
         self.dialog.autoSkipCredits = self.dialog.bingeMode = True
@@ -184,6 +242,45 @@ class AutoSkipTest(MarkerTestCase):
         self.assertEqual((intro['markerAutoSkipped'], intro['hidden']), (True, True))
         self.assertEqual(self.shown(), ('', '1', 'Skip intro'))
         self.handler.seek.assert_not_called()
+
+    def test_concurrent_cancel_and_tick_are_serialized(self):
+        import threading
+        self.names(4)  # countdown -> 0
+        entered = threading.Event()
+        release = threading.Event()
+        cancel_done = threading.Event()
+        orig_get = self.dialog.getCurrentMarkerDef
+
+        def slow_get(offset=None):
+            entered.set()
+            release.wait(timeout=2)
+            return orig_get(offset=offset)
+
+        self.dialog.getCurrentMarkerDef = slow_get
+
+        def run_tick():
+            self.at(60_000)
+
+        def run_cancel():
+            self.dialog.displayMarkers(cancelTimer=True)
+            cancel_done.set()
+
+        tick_thread = threading.Thread(target=run_tick)
+        cancel_thread = threading.Thread(target=run_cancel)
+        tick_thread.start()
+        try:
+            self.assertTrue(entered.wait(timeout=2))
+            self.dialog.getCurrentMarkerDef = orig_get
+
+            cancel_thread.start()
+            self.assertFalse(cancel_done.wait(timeout=0.05), 'cancel ran concurrently inside displayMarkers')
+        finally:
+            release.set()
+            tick_thread.join(timeout=2)
+            if cancel_thread.is_alive():
+                cancel_thread.join(timeout=2)
+        self.assertTrue(cancel_done.is_set())
+        self.handler.seek.assert_called_once()
 
     def test_an_intro_at_the_start_is_skipped_on_start(self):
         self.markers(marker('intro', 1_000, 30_000))

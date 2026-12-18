@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from kodi_six import xbmcgui, xbmc
 from plexnet import plexapp, plexobjects
 
-from lib import util
+from lib import util, version_groups
 from lib.util import T
 from lib.kodijsonrpc import rpc
 from . import copies
@@ -258,6 +258,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                             return
                     # the Modern (2027) theme's one grid: one card per title, collections as themselves
                     hubs = dedupeResults(resolveCollections(dropShowNameEpisodes(hubs, query)))
+                else:
+                    hubs = dedupeResults(hubs)
             with self._resultsLock:
                 current = request is self._searchRequest and self.isActive and not self._closing
             # Drawn outside the lock, so typing (updateResults()) never waits for it. One worker draws, in order: a
@@ -773,9 +775,21 @@ def dedupeResults(rows):
     chooses (part-watched first), in the place the first copy had (the best scored), the others kept with it
     (copiesOf()). Plex lists a film in two libraries twice, and a person once per library."""
     for hub in rows:
-        if hub.type in MERGED_TYPES:
+        hub_type = getattr(hub, 'type', None)
+        items = getattr(hub, 'items', None) or ()
+        if not items:
+            continue
+        if hub_type in version_groups.KINDS:
+            if not version_groups.enabled(items, 'search'):
+                continue
+            if all(item.server is items[0].server for item in items):
+                _resized(hub, version_groups.group(items, 'search'))
+                continue
+            if len({getattr(item.server, 'uuid', None) for item in items}) != 1:
+                continue
+        if hub_type in MERGED_TYPES:
             keyOf = copies.sameTitleKey
-        elif hub.type in PEOPLE_TYPES:
+        elif hub_type in PEOPLE_TYPES:
             keyOf = _personKey
         else:
             continue

@@ -197,6 +197,70 @@ class SiloSubtitleFilesTest(KodiTestCase):
         self.assertEqual(session.calls[-1]['headers']['Authorization'], 'Bearer A1')
         srv.playback.attemptFor('241').stop()
 
+    def test_subrip_sidecar_delivers_original_srt_for_external_and_downloaded_tracks(self):
+        caps = dict(CAPABILITIES, features=['playback_plan_v3', 'subrip_sidecar_v1'])
+        ext_srt = dict(
+            EXTERNAL,
+            url='/api/v2/stream/S1/subtitles/0.srt?file_id=241&external_subtitle_key=k1&original=1',
+        )
+        dl_srt = dict(
+            DOWNLOADED,
+            url='/api/v2/stream/S1/subtitles/2.srt?file_id=241&downloaded_subtitle_id=st1&original=1',
+        )
+        srt_bytes = b'1\n00:00:01,000 --> 00:00:02,000\nExample\n'
+        ext_resp = FakeResponse()
+        ext_resp.content = srt_bytes
+        dl_resp = FakeResponse()
+        dl_resp.content = srt_bytes
+        stored = {
+            'subtitle': {
+                'id': 'st1',
+                'media_file_id': '241',
+                'provider': 'opensubtitles',
+                'language': 'en',
+                'format': 'srt',
+                'release_name': 'Twisters.2024.1080p',
+                'score': 92.5,
+                'hearing_impaired': False,
+                'created_at': '2026-11-24T00:00:00.000Z',
+                'timing': {},
+            }
+        }
+        session = FakeSession(
+            ok(withExternal()),
+            ok({'results': [RESULT], 'warnings': []}),
+            ok(caps),
+            ok(planWith(ext_srt), 201),
+            ext_resp,
+            ok(stored),
+            ok(planWith(ext_srt, dl_srt)),
+            dl_resp,
+            FakeResponse(204),
+            routes={WATCH_ROUTE: NO_WATCH},
+        )
+        srv = server(session)
+        movie = tile(srv, withExternal()).reload()
+        found = movie.findSubtitles(language='en')
+        plexplayer.PlexPlayer(movie, 0).build()
+
+        start_call = next(c for c in session.calls if c['url'] == BASE + '/playback/start')
+        self.assertEqual(start_call['json']['client_features'], ['playback_plan_v3', 'subrip_sidecar_v1'])
+
+        ext_path = Path(srv.subtitlePlaybackPath(movie.subtitleStreams[1].getSubtitlePath()))
+        self.assertEqual(ext_path.suffix, '.srt')
+        self.assertEqual(ext_path.read_bytes(), srt_bytes)
+        self.assertEqual(session.calls[-1]['url'], HOST + ext_srt['url'])
+
+        stream = movie.downloadSubtitles(found[0].key)
+        replan_call = next(c for c in session.calls if c['url'] == BASE + '/playback/S1/replan')
+        self.assertEqual(replan_call['json']['client_features'], ['playback_plan_v3', 'subrip_sidecar_v1'])
+
+        dl_path = Path(srv.subtitlePlaybackPath(stream.getSubtitlePath()))
+        self.assertEqual(dl_path.suffix, '.srt')
+        self.assertEqual(dl_path.read_bytes(), srt_bytes)
+        self.assertEqual(session.calls[-1]['url'], HOST + dl_srt['url'])
+        srv.playback.attemptFor('241').stop()
+
 
 class SiloSubtitleSearchTest(KodiTestCase):
     def setUp(self):

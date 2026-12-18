@@ -14,7 +14,7 @@ import threading
 from kodi_six import xbmcgui
 from plexnet import plexobjects
 
-from lib import util
+from lib import util, version_groups
 from lib.util import T
 from . import collection
 from . import credits
@@ -127,6 +127,9 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
         # no group buttons under the title (the credits grid's Cast / Crew)
         self.setBoolProperty('grid.groups', False)
         self.total = self.count()
+        area = version_groups.area_for(self.hub, self.isResumeRow(getattr(self.hub, 'hubIdentifier', '')))
+        self.versionPages = (version_groups.PagedCards(self.total)
+                             if area and version_groups.enabled(self.hub.items, area) else None)
         self._fallback = self._fallbackImage()
         placeholders = [self._placeholder(pos) for pos in range(self.total)]
         self.gridControl.reset()
@@ -158,6 +161,12 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
     def _requestAround(self, pos):
         if not self.total:
             return
+        pages = getattr(self, 'versionPages', None)
+        if pages:
+            # a chunk being written (_fetchChunk()) can shorten positions
+            with self._fillLock:
+                if 0 <= pos < len(pages.positions):
+                    pos = pages.positions[pos]
         for start in set(((pos // self.CHUNK_SIZE) * self.CHUNK_SIZE,
                           (min(pos + self.CHUNK_AHEAD, self.total - 1) // self.CHUNK_SIZE) * self.CHUNK_SIZE)):
             if start in self._requested or start >= self.total:
@@ -183,18 +192,38 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
         selected = None
         with self._fillLock:
             if container_total > self.total:
-                extra = [self._placeholder(pos) for pos in range(self.total, container_total)]
+                pages = getattr(self, 'versionPages', None)
+                first = len(pages.positions) if pages else self.total
+                extra = [self._placeholder(pos) for pos in range(first, first + container_total - self.total)]
+                if pages:
+                    pages.entries.extend([None] * len(extra))
                 self.gridControl.addItems(extra, preserve_selection=True)
                 self.total = container_total
                 grew = True
+            pages = getattr(self, 'versionPages', None)
+            if pages:
+                visible = pages.update(start, items)
+                if len(visible) != len(pages.entries) or len(visible) != len(self.gridControl):
+                    items, start = visible, 0
+                    # an earlier page can split a group again: the grid grows back as well as shrinks
+                    size = len(self.gridControl)
+                    if len(items) > size:
+                        self.gridControl.addItems([self._placeholder(pos) for pos in range(size, len(items))],
+                                                  preserve_selection=True)
+                    for index in range(len(self.gridControl) - 1, len(items) - 1, -1):
+                        self.gridControl.removeItem(index, reselect=False)
             for offset, obj in enumerate(items):
                 pos = start + offset
                 if pos >= self.total:
                     break
-                self.fillItem(self.gridControl[pos], obj)
+                if obj is not False:
+                    if not pages or self.gridControl[pos].dataSource is not obj:
+                        self.fillItem(self.gridControl[pos], obj)
+                elif pages and self.gridControl[pos].dataSource is not None:
+                    self.gridControl.replaceItem(pos, self._placeholder(pos))
             # the panel's first colours: the tile focus starts on, once its chunk is in
             selected = self.gridControl.getSelectedPos()
-            if selected is not None and start <= selected < start + len(items):
+            if selected is not None and start <= selected < start + len(items) and items[selected - start] is not False:
                 self.updatePanelFrom(items[selected - start])
         if grew and selected is not None:
             self._requestAround(selected)
@@ -206,9 +235,10 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
         mli.setLabel(lines.line1)
         mli.setLabel2(lines.line2)
         mli.setProperty('line3', lines.line3)
-        if lines.rating is not None:
-            mli.setProperty('rating.image', lines.rating[0])
-            mli.setProperty('rating', lines.rating[1])
+        # a tile is refilled with another card when a group changes: no rating left from that one
+        rating = lines.rating if lines.rating is not None else ('', '')
+        mli.setProperty('rating.image', rating[0])
+        mli.setProperty('rating', rating[1])
         mli.setThumbnailImage(self.thumbFor(obj))
         if obj.TYPE == 'photo':
             mli.setProperty('is.photo', '1')

@@ -36,7 +36,7 @@ from . import previews
 from . import seek_scan
 from .mixins.spoilers import SpoilersMixin
 from .mixins.subtitledl import PlexSubtitleDownloadMixin
-from .seekdialog import (SeekDialog, KEY_MOVE_SET, MARKER_CHAPTER_OVERLAP_THRES, MARKER_END_JUMP_OFF)
+from .seekdialog import (SeekDialog, KEY_MOVE_SET, MARKER_CHAPTER_OVERLAP_THRES)
 
 
 class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
@@ -95,6 +95,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         xbmcgui.ACTION_PLAYER_FORWARD: seek_scan.FORWARD,
         xbmcgui.ACTION_PLAYER_REWIND: seek_scan.BACK,
     }
+    _resetMarkersOnExit = True
+    _restartMarkerTimerOnOSD = True
 
     def __init__(self, *args, **kwargs):
         super(SeekDialog, self).__init__(*args, **kwargs)
@@ -336,6 +338,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         """
         this is called by our handler and occurs earlier than onFirstInit.
         """
+        keepMarkerDef = self.sameMarkerPart(meta) and keepMarkerDef
         util.DEBUG_LOG("SeekDialog: setup, keepMarkerDef={}, offset={}", keepMarkerDef, offset)
         self._duration = duration
         self.title = title
@@ -494,32 +497,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 passThroughMain = False
                 if controlID == self.SKIP_MARKER_BUTTON_ID:
                     if action == xbmcgui.ACTION_SELECT_ITEM:
-                        if self._applyingSeek:
-                            return
-
-                        markerDef = self._currentMarker
-                        if markerDef["marker"]:
-                            marker = markerDef["marker"]
-                            final = getattr(marker, "final", False)
-
-                            if final:
-                                return self.handleFinalMarker(markerDef, immediate=False, context="MarkerSkip")
-
-                            util.DEBUG_LOG('MarkerSkip: Skipping marker'
-                                           ' {} (final: {}, to: {}, offset: {})'.format(markerDef["marker"],
-                                                                            final, marker.endTimeOffset, MARKER_END_JUMP_OFF))
-                            self.setProperty('show.markerSkip', '')
-                            self.setProperty('show.markerSkip_OSDOnly', '')
-                            markerDef["skipped"] = True
-                            self.doSeek(marker.endTimeOffset + MARKER_END_JUMP_OFF)
-                            self.hideOSD(skipMarkerFocus=True)
-
-                            if marker.type == "credits":
-                                # non-final marker
-                                setattr(self, markerDef["markerAutoSkipShownTimer"], None)
-                                self.resetAutoSeekTimer(None)
-
-                        return
+                        return self._selectCurrentMarker()
                     elif action == xbmcgui.ACTION_MOVE_DOWN:
                         # Only reached with the OSD hidden: with it shown, the template's ondown has already moved
                         # focus to the buttons. Opens the OSD and leaves the button as it was - it comes back on
@@ -530,13 +508,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         # allow no-OSD-seeking with intro skip button shown
                         passThroughMain = True
                     elif action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
-                        if self.getProperty('show.markerSkip') and not self.getProperty('show.markerSkip_OSDOnly'):
-                            self.setProperty('show.markerSkip', '')
-                            self.setProperty('show.markerSkip_OSDOnly', '1')
-                            markerDef = self._currentMarker
-                            if markerDef:
-                                markerDef["hidden"] = True
-                            self._updateOSDSignal()
+                        if self._handleSkipMarkerBack():
                             return
 
                 if controlID == self.MAIN_BUTTON_ID:
@@ -658,25 +630,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                             self._playerNativePPIActive = False
 
                     # immediate marker timer actions
-                    if self.countingDownMarker:
-                        if controlID != self.BIG_SEEK_LIST_ID and \
-                                (util.addonSettings.skipMarkerTimerCancel
-                                 or util.addonSettings.skipMarkerTimerImmediate):
-                            if util.addonSettings.skipMarkerTimerCancel and \
-                                    action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
-                                self.displayMarkers(cancelTimer=True)
-                                return
-
-                            # skip the first second of a marker shown with countdown to avoid unexpected OK/SELECT
-                            # behaviour
-                            elif util.addonSettings.skipMarkerTimerImmediate \
-                                    and action == xbmcgui.ACTION_SELECT_ITEM and \
-                                    self._currentMarker["countdown"] is not None:
-                                    #self._currentMarker["countdown_initial"] is not None and \
-                                    #self._currentMarker["countdown"] < self._currentMarker["countdown_initial"]:
-                                self.displayMarkers(immediate=True)
-                                self.hideOSD(skipMarkerFocus=True)
-                                return
+                    if self._handleCountdownAction(action, controlID):
+                        return
 
                     if action in cancelActions:
                         if self.waitingForBuffer:
@@ -2307,179 +2262,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.updateCurrent(
             update_position_control=not self._seeking and not self._applyingSeek, atOffset=self.timeKeeperTime)
 
-    def displayMarkers(self, cancelTimer=False, immediate=False, onlyReturnIntroMD=False, setSkipped=False,
-                       offset=None, setMarkersSkipped=False):
-
-        if setMarkersSkipped:
-            cnt = 0
-            for markerDef in self.markers:
-                if markerDef["marker"].startTimeOffset < offset:
-                    markerDef["markerAutoSkipped"] = True
-                    cnt += 1
-            util.DEBUG_LOG("Markers: Skipping {}/{} markers that are before offset {}", cnt,
-                           len(self.markers), offset)
-            return
-
-        # intro/credits marker display logic
-        markerDef = self.getCurrentMarkerDef(offset=offset)
-
-        if not markerDef:
-            # no marker to display, hide it
-            self.setProperty('show.markerSkip', '')
-            self.setProperty('show.markerSkip_OSDOnly', '')
-            if not onlyReturnIntroMD:
-                self._updateOSDSignal()
-
-            # this might be counter intuitive, but self._currentMarker is a reference to a dict
-            if self._currentMarker:
-                self._currentMarker["countdown"] = None
-                setattr(self, self._currentMarker["markerAutoSkipShownTimer"], None)
-            self._currentMarker = None
-
-            # Out of every marker's window: each starts afresh next time, shown on its own again, whether its
-            # button timed out, was dismissed (Back) or was used. Not markerAutoSkipped: seeking back into a marker
-            # that's been auto-skipped (or was before a resume point) mustn't auto-skip it again.
-            for md in self.markers or ():
-                md["hidden"] = False
-                md["skipped"] = False
-            return False
-
-        # getCurrentMarkerDef might have overridden the startTimeOffset, use that
-        startTimeOff = markerDef["overrideStartOff"] if markerDef["overrideStartOff"] is not None else \
-            markerDef["marker"].startTimeOffset
-
-        markerAutoSkip = getattr(self, markerDef["markerAutoSkip"])
-
-        # don't skip the credits marker on the last available episode
-        if markerDef["marker_type"] == "credits" and self.bingeMode and self.handler.playlist and \
-                not self.handler.playlist.hasNext():
-            markerAutoSkip = False
-
-        markerAutoSkipped = markerDef["markerAutoSkipped"]
-
-        sTOffWThres = startTimeOff + util.addonSettings.autoSkipOffset * 1000
-
-        # we just want to return an early marker if we want to autoSkip it, so we can tell the handler to seekOnStart
-        if onlyReturnIntroMD and markerDef["marker_type"] == "intro" and markerAutoSkip:
-            if startTimeOff <= 2000 and not markerDef["markerAutoSkipped"]:
-                if setSkipped:
-                    markerDef["markerAutoSkipped"] = True
-                return markerDef["marker"].endTimeOffset + MARKER_END_JUMP_OFF
-            return False
-
-        if cancelTimer and self.countingDownMarker:
-            self.countingDownMarker = False
-            markerDef["markerAutoSkipped"] = True
-            markerDef["hidden"] = True
-            setattr(self, markerDef["markerAutoSkipShownTimer"], None)
-            self.setProperty('show.markerSkip', '')
-            if not onlyReturnIntroMD:
-                self._updateOSDSignal()
-            return False
-
-        # never on its own while paused or choosing a seek (displayMarkers() runs then too)
-        autoSkippingNow = markerDef \
-            and markerAutoSkip \
-            and not markerAutoSkipped \
-            and not self._navigatedViaMarkerOrChapter \
-            and (immediate or (not self._seeking and self.player.playState == self.player.STATE_PLAYING)) \
-            and (markerDef["countdown"] == 0 or startTimeOff == 0 or immediate)
-        # and (startTimeOff == 0 or sTOffWThres <= self.offset) \
-
-        # auto skip marker
-        # delay marker autoskip by autoSkipOffset to avoid cutting off content at the expense of being
-        # slightly too late
-        if autoSkippingNow:
-            markerDef["markerAutoSkipped"] = True
-            setattr(self, markerDef["markerAutoSkipShownTimer"], None)
-            self.setProperty('show.markerSkip', '')
-            self.setProperty('show.markerSkip_OSDOnly', '')
-            if not onlyReturnIntroMD:
-                self._updateOSDSignal()
-            self.resetAutoSeekTimer(None)
-            self.countingDownMarker = False
-
-            if getattr(markerDef["marker"], "final", False):
-                return self.handleFinalMarker(markerDef, immediate=immediate)
-
-            util.DEBUG_LOG('MarkerAutoSkip: Skipping marker {}', markerDef["marker"])
-            self.doSeek(markerDef["marker"].endTimeOffset + MARKER_END_JUMP_OFF)
-            return True
-
-        # got a marker, display logic
-        # hide marker into OSD after a timeout
-        # fixme: "markerAutoSkipShownTimer" should be "markerSkipShownTimer"
-        timer = getattr(self, markerDef["markerAutoSkipShownTimer"])
-
-        # restarted while paused or with the OSD open, so the button gets its full time on screen after either
-        if timer is None or self.player.playState == self.player.STATE_PAUSED or self.osdVisible():
-            setattr(self, markerDef["markerAutoSkipShownTimer"], time.time())
-
-        else:
-            # if we've not already OSD-hidden the marker manually, check its timeout
-            if not self.getProperty('show.markerSkip_OSDOnly'):
-                if timer + getattr(self, markerDef["markerSkipBtnTimeout"]) <= time.time():
-                    self.setProperty('show.markerSkip_OSDOnly', '1')
-                    markerDef["hidden"] = True
-                else:
-                    self.setProperty('show.markerSkip_OSDOnly', '')
-
-        # no marker auto skip and not yet skipped or not yet auto skipped, normal display
-        if (markerAutoSkip and not markerAutoSkipped) or (not markerAutoSkip and not markerDef["skipped"]):
-            self.setProperty('show.markerSkip', '1')
-            if not markerDef["hidden"]:
-                self.setProperty('show.markerSkip_OSDOnly', '')
-        # marker auto skip and already skipped, or no autoskip and manually skipped - hide in OSD
-        else:
-            self.setProperty('show.markerSkip_OSDOnly', '1')
-
-        # set marker name, count down
-        if markerAutoSkip and not markerAutoSkipped:
-            isNew = False
-            if markerDef["countdown"] is None:
-                # reset countdown on new marker
-                if not self._currentMarker or self._currentMarker != markerDef or markerDef["countdown"] is None:
-                    # fixme: round might not be right here, but who cares
-                    to = self.trueOffset()
-                    # set the countdown to either the auto skip offset, or, if we're already "inside" the marker time
-                    # area through seeking, at max the difference between the current offset and the end of the
-                    # video
-                    markerDef["countdown"] = int(
-                        max(
-                            round((sTOffWThres - to) / 1000.0) + 1,
-                            min(util.addonSettings.autoSkipOffset, int((self.duration - to) / 1000.0))
-                        )
-                    )
-                    isNew = True
-
-            # a second of playback per tick - not while seeking, which calls this per step too (seekByOffset())
-            if self.player.playState == self.player.STATE_PLAYING and not self.osdVisible() and not self._seeking:
-                markerDef["countdown"] -= 1
-            if isNew:
-                markerDef["countdown_initial"] = markerDef["countdown"]
-
-            self.setProperty('marker.countdown', '1')
-
-            if markerDef["countdown"] > 0:
-                markerName = "{} ({})".format(markerDef["autoSkipName"], markerDef["countdown"])
-            else:
-                markerName = "  {}   ".format(markerDef["autoSkipName"])
-        else:
-            markerName = markerDef["name"]
-        self.setProperty('skipMarkerName', markerName)
-
-        # store current marker
-        self._currentMarker = markerDef
-
-        # focus marker if OSD is hidden, last focus wasn't the marker button and we're not auto skipping this marker -
-        # nor seeking: OK applies the seek then, and would skip instead (it takes focus once the seek's landed)
-        if not self.osdVisible() and not self._seeking and self.lastFocusID != self.SKIP_MARKER_BUTTON_ID and \
-                not self.getProperty('show.markerSkip_OSDOnly') and self.getProperty('show.markerSkip') \
-                and not markerAutoSkip:
-            self.setFocusId(self.SKIP_MARKER_BUTTON_ID)
-        if not onlyReturnIntroMD:
-            self._updateOSDSignal()
-
     def tick(self, offset=None, waitForBuffer=False):
         """
         Called ~1/s; can be wildly inaccurate.
@@ -2606,7 +2388,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
         self.setFocusId(self.NO_OSD_BUTTON_ID)
         if not skipMarkerFocus and not self.getProperty('show.markerSkip_OSDOnly') \
-                and self.getProperty('show.markerSkip'):
+                and self.getProperty('show.markerSkip') and not self.countingDownMarker:
             self.setFocusId(self.SKIP_MARKER_BUTTON_ID)
 
         self.resetSeeking()

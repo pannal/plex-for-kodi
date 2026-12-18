@@ -6,14 +6,14 @@ from kodi_six import xbmc
 from kodi_six import xbmcgui
 from plexnet import playlist, util as pnUtil, plexapp, plexlibrary
 
-from lib import metadata
+from lib import metadata, version_tv
 from lib import player
 from lib import util
 from lib.util import T
 from lib.language_util import getNativeLanguages
 from . import busy
 from . import dropdown
-from . import episodes
+from . import episodes, version_menu, version_show
 from . import info
 from . import kodigui
 from . import musicplayer
@@ -170,6 +170,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         # a Discover show with the Watchlist off: no button in the row - the summary, else the seasons
         self.focusWithoutWatchlist(fallback=self.SUB_ITEM_LIST_ID)
         self.setBoolProperty("initialized", True)
+        version_show.load(self)
         self.batch_simple([(self.fill, None, None),
                            (self.fillExtras, None, None),
                            (self.fillRelated, None, None),
@@ -273,8 +274,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         if self.backFromSidebar(action):
             return
         try:
-            if action == xbmcgui.ACTION_CONTEXT_MENU and self.sidebarList is not None and self.getFocusId() == self.PLAY_BUTTON_ID:
-                self.showPlayChoices(shuffle=True)
+            if (action == xbmcgui.ACTION_CONTEXT_MENU and self.getFocusId() == self.PLAY_BUTTON_ID
+                    and (self.sidebarList is not None or self.getProperty('show.versions'))):
+                self.showPlayChoices(shuffle=True, multiple=bool(self.getProperty('show.versions')))
                 return
             controlID = self.getFocusId()
 
@@ -357,6 +359,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                 self.seasonClicked(mli)
         elif controlID == self.SEASON_TABS_LIST_ID:
             self.seasonTabClicked()
+        elif controlID == version_menu.BUTTON:
+            self.mediaButtonClicked()
         elif controlID == self.PLAYER_STATUS_BUTTON_ID:
             self.showAudioPlayer()
         elif controlID == self.EXTRA_LIST_ID:
@@ -541,6 +545,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
                 self.seasonClicked(mli)
                 return
 
+    def mediaButtonClicked(self):
+        version_show.choose(self)
+
     def seasonClicked(self, mli):
         if not self.fromWatchlist:
             self.subItemListClicked(mli)
@@ -612,11 +619,14 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             return
 
         items = self.mediaItem.all(unwatched=True)
+        if self.mediaItem.type == 'show':
+            items = version_tv.queue(self.mediaItem, items, unwatched=True)
         if not shuffle and self.mediaItem.type == 'show':
             items = playlist.reorder_with_specials(
                 items, mode=util.getSetting('tv_specials_order', 'default')
             )
         pl = playlist.LocalPlaylist(items, self.mediaItem.getServer())
+        pl.versionQueue = self.mediaItem.type == 'show'
         resume = False
         if not shuffle and self.mediaItem.type == 'show':
             resume = self.getNextShowEp(pl, items, self.mediaItem.title)

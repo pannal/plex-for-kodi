@@ -14,6 +14,7 @@ from . import compat
 from . import plexlibrary
 from . import util
 from . import mediachoice
+from . import versions
 from .mixins import AudioCodecMixin
 
 from lib.data_cache import dcm
@@ -60,12 +61,9 @@ def forceMediaChoice(method):
         if not self.mediaChoice or not self.mediaChoice.media or not self.mediaChoice.media.hasStreams():
             if not media:
                 # if we don't have a chosen media yet, check whether the user has previously chosen one
-                pbs = util.INTERFACE.playbackManager(self)
-                if pbs.media_version:
-                    for m in self.media():
-                        if m.id == pbs.media_version:
-                            media = m
-                            break
+                requested = versions.requested(self)
+                if requested:
+                    media = versions.resolve(self, requested)
                 if not media:
                     try:
                         media = self.media()[0]
@@ -687,11 +685,12 @@ class PlayableVideo(CachableItemsMixin, Video, media.RelatedMixin):
         partID = None
         streamIDs = None
         reSelect = False
-        if fromMediaChoice and self.mediaChoice:
+        requested = versions.requested(self)
+        if (fromMediaChoice or requested) and self.mediaChoice and self.mediaChoice.part:
             reSelect = True
             mediaID = self.mediaChoice.media.id
             partID = self.mediaChoice.part.id
-            streamIDs = []
+            streamIDs = {}
             if self.mediaChoice.media.hasStreams():
                 if forceSubtitlesFromPlex:
                     subtitleStream = self.selectedSubtitleStream(ref=None, force_from_plex=forceSubtitlesFromPlex)
@@ -701,31 +700,48 @@ class PlayableVideo(CachableItemsMixin, Video, media.RelatedMixin):
                                                                  deselect_subtitles=getNativeLanguages(self.settings.getPreference("disable_subtitle_languages", [])))
                 videoStream = self.selectedVideoStream(fallback=True)
                 audioStream = self.selectedAudioStream(fallback=True)
-                streamIDs = []
-                if videoStream:
-                    streamIDs.append(videoStream.id)
-                if audioStream:
-                    streamIDs.append(audioStream.id)
-                if subtitleStream:
-                    streamIDs.append(subtitleStream.id)
+                for stream in (videoStream, audioStream, subtitleStream):
+                    if stream and stream.id:
+                        streamIDs[stream.streamType] = stream.id
+                if not subtitleStream:
+                    # subtitles off here: None keeps them off over a server default
+                    for stream in self.mediaChoice.part.streams:
+                        if stream.streamType.asInt() == stream.TYPE_SUBTITLE:
+                            streamIDs[stream.streamType] = None
+                            break
 
         Video.reload(self, *args, **kwargs)
+
+        if requested:
+            selected = versions.resolve(self, requested)
+            if not selected:
+                self.mediaChoice = None
+                return self
+            if selected.id != mediaID:
+                versions.select(self, selected)
+                return self
 
         # re-select selected IDs
         if reSelect:
             selMedia = None
             selPartIndex = 0
-            for media in self.media:
-                if media.id == mediaID:
-                    selMedia = media
-                    media.set('selected', '1')
-                    for index, part in enumerate(media.parts):
+            for candidate in self.media:
+                if candidate.id == mediaID:
+                    selMedia = candidate
+                    for index, part in enumerate(candidate.parts):
                         if part.id == partID:
                             selPartIndex = index
+                            # Only clear a new server default if the old track still exists, or subtitles were off.
+                            retained = {s.streamType for s in part.streams
+                                        if s.id and streamIDs.get(s.streamType) == s.id}
+                            retained.update(kind for kind, chosen in streamIDs.items() if chosen is None)
                             for stream in part.streams:
-                                if stream.id in streamIDs:
-                                    stream.setSelected(True)
-            self.mediaChoice = mediachoice.MediaChoice(selMedia, partIndex=selPartIndex)
+                                if stream.streamType in retained:
+                                    stream.setSelected(stream.id == streamIDs[stream.streamType])
+            if selMedia and selMedia.parts:
+                versions.select(self, selMedia, selPartIndex)
+            else:
+                self.mediaChoice = None
 
         return self
 

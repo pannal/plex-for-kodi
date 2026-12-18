@@ -170,6 +170,47 @@ def _resumeHub(client, limit):
     )
 
 
+def _nextUpElements(client, items):
+    """Verify only parents of potential duplicates, in bounded metadata-only requests."""
+    from .discovery_index import ids, series_keys
+    from lib.version_sources import compatible
+
+    elements = itemElements(items)
+    parents: dict = {}
+    for row in items:
+        if row.get('SeriesId'):
+            for key in ids(row).items():
+                parents.setdefault(key, set()).add(row['SeriesId'])
+    wanted = sorted({sid for group in parents.values() if len(group) > 1 for sid in group})
+    shows = {}
+    for start in range(0, len(wanted), 32):
+        batch = wanted[start : start + 32]
+        params = {
+            'ids': ','.join(batch),
+            'includeItemTypes': 'Series',
+            'fields': 'ProviderIds',
+            'enableImages': 'false',
+            'enableUserData': 'false',
+        }
+        result = library.fetchRow(client, '/Items', params, 'nextup series') or {}
+        for row in result.get('Items') or []:
+            # an empty display order is Jellyfin's default order, which matches() binds as well
+            if row.get('Type') == 'Series' and row.get('Id') in batch:
+                layout = row.get('EditionTitle') or '', row.get('DisplayOrder') or ''
+                shows[row['Id']] = ids(row), None, layout
+    for element in elements:
+        sid = element.get('grandparentRatingKey')
+        keys = series_keys(shows, sid, compatible)
+        if len(keys) > 1:
+            edition, order = shows[sid][2]
+            element.set('versionSeries', keys[0])
+            # earlier lookups keyed choices by a library's own series (version_state.legacy_keys())
+            element.set('versionSeriesAliases', ','.join(keys[1:]))
+            element.set('versionShowEdition', edition)
+            element.set('versionShowOrder', order)
+    return elements
+
+
 def _nextUpHub(client, limit):
     params = {
         'fields': HOME_FIELDS,
@@ -180,7 +221,7 @@ def _nextUpHub(client, limit):
         params['limit'] = int(limit)
     answer = library.fetchRow(client, '/Shows/NextUp', params, 'nextup')
     items, total = library.itemsAndTotal(answer)
-    elements = itemElements(items)
+    elements = _nextUpElements(client, items)
     if not elements:
         return None
     has_more = total > len(items)
@@ -267,7 +308,8 @@ def rowItems(client, row_spec, args=None, offset=None, limit=None):
             params['limit'] = size
         answer = client.get(endpoint, params=params) or {}
         items, total = library.itemsAndTotal(answer)
-        return container(itemElements(items), totalSize=total, offset=start)
+        elements = _nextUpElements(client, items) if row_kind == 'nextup' else itemElements(items)
+        return container(elements, totalSize=total, offset=start)
 
     if row_kind == 'latest' and raw_target and '/' not in raw_target:
         return library.latestPage(client, unquote(raw_target), HOME_FIELDS, start, size)

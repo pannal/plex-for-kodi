@@ -3,8 +3,8 @@ import json
 import os
 from collections import namedtuple, OrderedDict
 
-from kodi_six import xbmc, xbmcaddon, xbmcvfs
-from plexnet import plexapp
+from kodi_six import xbmcvfs
+from plexnet import plexapp, versions
 
 from lib import util
 
@@ -13,15 +13,12 @@ from lib import util
 ADDON = util.ADDON
 
 
-ATTR_MAP = {
-    "b": "binge_mode",
-    "i": "auto_skip_intro",
-    "c": "auto_skip_credits",
-    "e": "show_intro_skip_early",
-    "p": "skip_post_play_tv",
-    "v": "media_version",
-    "s": "auto_sync",
-}
+PlaybackSettings = namedtuple("PlaybackSettings", (
+    "binge_mode", "auto_skip_intro", "auto_skip_credits", "show_intro_skip_early",
+    "skip_post_play_tv", "media_version", "auto_sync",
+))
+# Preserve the on-disk keys in the same order as the settings above.
+ATTR_MAP = dict(zip(("b", "i", "c", "e", "p", "v", "s"), PlaybackSettings._fields))
 
 VIRTUAL_ATTRS = ("media_version",)
 
@@ -36,9 +33,6 @@ TRANS_MAP = OrderedDict((
 ))
 
 ATTR_MAP_REV = dict((v, k) for k, v in ATTR_MAP.items())
-
-
-PlaybackSettings = namedtuple("PlaybackSettings", list(v for v in ATTR_MAP.values()))
 
 
 class PlaybackManager(object):
@@ -93,6 +87,12 @@ class PlaybackManager(object):
 
         csid = self._currentServerUUID
         cuid = self._currentUserID
+        if key == 'media_version' and value:
+            if not cuid or obj.server.uuid != csid:
+                return self.glob
+            choice = obj.mediaChoice
+            if choice and choice.media and choice.media.id == value:
+                value = dict(versions.identity(choice.media), provider=versions.provider(obj.server))
 
         # set
         if (key is not None and value is not None) or kv_dict is not None:

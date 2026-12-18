@@ -86,14 +86,17 @@ class CommonMixin(object):
         if before:
             before(item, state)
         is_video = item.TYPE in ('movie', 'episode', 'season', 'show')
+        source = None
         if is_video:
-            from lib import playback_sync
+            from lib import playback_sync, version_progress
             context = playback_sync.supersedeWrites(item)
+            # the reload below can drop a chosen file that went offline: its cut keeps this history
+            source = version_progress.chosen(item) if item.TYPE in ('movie', 'episode') else None
 
         if state:
             item.markWatched(**kw)
         else:
             item.markUnwatched(**kw)
         if is_video:
-            playback_sync.finishWatchChange(item, state, context)
+            playback_sync.finishWatchChange(item, state, context, source)
         return state

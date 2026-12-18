@@ -50,10 +50,10 @@
             {% with attr = theme.pre_play.buttons & template = "includes/themed_button.xml.tpl" %}
                 {% include template with name="info" & id=304 %}
                 {% include template with name="play" & id=302 & visible="String.IsEmpty(Window.Property(unavailable)) + String.IsEmpty(Window.Property(disable_playback))" %}
+                {% include template with name="media" & id=307 & visible="!String.IsEmpty(Window.Property(media.multiple))" %}
                 {% include "includes/wl_dynamic_buttons.xml.tpl" %}
                 {% include template with name="trailer" & id=303 & visible="!String.IsEmpty(Window.Property(trailer.button))" %}
                 {% include "includes/wl_add_remove_buttons.xml.tpl" %}
-                {% include template with name="media" & id=307 & visible="!String.IsEmpty(Window.Property(media.multiple))" %}
                 {% include template with name="settings" & id=305 & visible="String.IsEmpty(Window.Property(disable_playback))" %}
                 {% include template with name="more" & id=306 & visible="String.IsEmpty(Window.Property(disable_playback))" %}
             {% endwith %}

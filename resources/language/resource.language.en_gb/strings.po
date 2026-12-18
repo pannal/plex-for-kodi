@@ -4882,8 +4882,292 @@ msgctxt "#35445"
 msgid "How rows from a Jellyfin or Silo server look. Server's own: the shapes the server's own app uses, such as wide tiles for Continue Watching and Next Up. Plex: posters, as Plex's rows are. Rows from a Plex server don't change."
 msgstr ""
 
+msgctxt "#35500"
+msgid "Ranking priority"
+msgstr ""
+
+msgctxt "#35501"
+msgid "Resolution"
+msgstr ""
+
+msgctxt "#35502"
+msgid "Audio format"
+msgstr ""
+
+msgctxt "#35503"
+msgid "HDR format"
+msgstr ""
+
+msgctxt "#35504"
+msgid "Preferred library"
+msgstr ""
+
+msgctxt "#35505"
+msgid "Group versions across libraries"
+msgstr ""
+
+msgctxt "#35506"
+msgid "Home"
+msgstr ""
+
+msgctxt "#35507"
+msgid "Continue Watching"
+msgstr ""
+
+msgctxt "#35508"
+msgid "Search"
+msgstr ""
+
+msgctxt "#35509"
+msgid "Movie details"
+msgstr ""
+
+msgctxt "#35510"
+msgid "Shows and seasons"
+msgstr ""
+
+msgctxt "#35511"
+msgid "Episode details"
+msgstr ""
+
+msgctxt "#35512"
+msgid "Filmography"
+msgstr ""
+
+msgctxt "#35513"
+msgid "Watchlist"
+msgstr ""
+
+msgctxt "#35514"
+msgid "No playable file"
+msgstr ""
+
+msgctxt "#35515"
+msgid "Only file"
+msgstr ""
+
+msgctxt "#35516"
+msgid "Server order"
+msgstr ""
+
+msgctxt "#35517"
+msgid "Server default"
+msgstr ""
+
+msgctxt "#35518"
+msgid "Video bitrate"
+msgstr ""
+
+msgctxt "#35519"
+msgid "Select a row to move it with the remote, or drag it into position."
+msgstr ""
+
+msgctxt "#35520"
+msgid "Library I opened"
+msgstr ""
+
+msgctxt "#35521"
+msgid "Could not load libraries. Please retry."
+msgstr ""
+
+msgctxt "#35522"
+msgid "Rank {}"
+msgstr ""
+
+msgctxt "#35523"
+msgid "Use inferred audio formats"
+msgstr ""
+
+msgctxt "#35524"
+msgid "Preview selection"
+msgstr ""
+
+msgctxt "#35525"
+msgid "Reset ranking"
+msgstr ""
+
+msgctxt "#35526"
+msgid "Move up"
+msgstr ""
+
+msgctxt "#35527"
+msgid "Move down"
+msgstr ""
+
+msgctxt "#35528"
+msgid "Tie with previous rank"
+msgstr ""
+
+msgctxt "#35529"
+msgid "Tie with next rank"
+msgstr ""
+
+msgctxt "#35530"
+msgid "Open a movie to preview version ranking."
+msgstr ""
+
+msgctxt "#35531"
+msgid "Automatic"
+msgstr ""
+
+msgctxt "#35532"
+msgid "File {}"
+msgstr ""
+
+msgctxt "#35533"
+msgid "Unlabelled"
+msgstr ""
+
+msgctxt "#35534"
+msgid "Resume at {}"
+msgstr ""
+
+msgctxt "#35535"
+msgid "Watched"
+msgstr ""
+
+msgctxt "#35536"
+msgid "Hide file details"
+msgstr ""
+
+msgctxt "#35537"
+msgid "Show file details"
+msgstr ""
+
+msgctxt "#35538"
+msgid "Retry version lookup"
+msgstr ""
+
+msgctxt "#35539"
+msgid "Use this preference for the season"
+msgstr ""
+
+msgctxt "#35540"
+msgid "Edit edition name for current file"
+msgstr ""
+
+msgctxt "#35541"
+msgid "Saved version unavailable. Choose another version"
+msgstr ""
+
+msgctxt "#35542"
+msgid "Edition name"
+msgstr ""
+
+msgctxt "#35543"
+msgid "Clear edition name for current file"
+msgstr ""
+
+msgctxt "#35544"
+msgid "Whole series"
+msgstr ""
+
+msgctxt "#35545"
+msgid "{} episodes"
+msgstr ""
+
+msgctxt "#35546"
+msgid "{} available for {} of {} episodes"
+msgstr ""
+
+msgctxt "#35547"
+msgid "Source {}"
+msgstr ""
+
+msgctxt "#35548"
+msgid "Choose edition"
+msgstr ""
+
+msgctxt "#35549"
+msgid "Use the original file"
+msgstr ""
+
+msgctxt "#35550"
+msgid "Start from the beginning"
+msgstr ""
+
+msgctxt "#35551"
+msgid "Runtime differs. Choose where to start"
+msgstr ""
+
+msgctxt "#35552"
+msgid "Playback cancelled"
+msgstr ""
+
+msgctxt "#35553"
+msgid "Display HDR"
+msgstr ""
+
+msgctxt "#35554"
+msgid "Audio channels"
+msgstr ""
+
+msgctxt "#35555"
+msgid "Allow passthrough"
+msgstr ""
+
+msgctxt "#35556"
+msgid "Unknown"
+msgstr ""
+
+msgctxt "#35557"
+msgid "Reported - {}"
+msgstr ""
+
+msgctxt "#35558"
+msgid "Configured - {}"
+msgstr ""
+
+msgctxt "#35559"
+msgid "Corrected - {}"
+msgstr ""
+
+msgctxt "#35560"
+msgid "On"
+msgstr ""
+
+msgctxt "#35561"
+msgid "Off"
+msgstr ""
+
+msgctxt "#35562"
+msgid "Playback support"
+msgstr ""
+
+msgctxt "#35563"
+msgid "Select a report to correct it on this device. Corrections only change this panel."
+msgstr ""
+
+msgctxt "#35564"
+msgid "How playback works"
+msgstr ""
+
+msgctxt "#35565"
+msgid "Use Kodi value"
+msgstr ""
+
+msgctxt "#35566"
+msgid "Correct on this device"
+msgstr ""
+
+msgctxt "#35567"
+msgid "Original delivery sends the file unchanged. A remux changes the container. Server transcoding converts video or audio. Kodi can decode audio locally or pass it through to a receiver. The display may still convert video. Kodi reports cannot confirm Dolby Vision profiles, lossless audio output or the absence of conversion. Format switches require passthrough to be on."
+msgstr ""
+
+msgctxt "#35568"
+msgid "Preferred library unavailable. Playing {}"
+msgstr ""
+
+msgctxt "#35569"
+msgid "another copy"
+msgstr ""
+
 msgctxt "#35446"
 msgid "Other hubs round-robin"
+msgstr ""
+
+msgctxt "#35448"
+msgid "Versions"
 msgstr ""
 
 msgctxt "#35447"
@@ -4904,4 +5188,20 @@ msgstr ""
 
 msgctxt "#35452"
 msgid "Stream Info"
+msgstr ""
+
+msgctxt "#35570"
+msgid "Saved version unavailable. Please choose another version."
+msgstr ""
+
+msgctxt "#35571"
+msgid "Please reopen this title for the current profile."
+msgstr ""
+
+msgctxt "#35572"
+msgid "Selected version unavailable. Please choose another version."
+msgstr ""
+
+msgctxt "#35573"
+msgid "Selected track unavailable. Please choose another track."
 msgstr ""

@@ -114,6 +114,12 @@ class Grid(list):
     def getSelectedItem(self):
         return self[self.selected] if self.selected is not None and self else None
 
+    def removeItem(self, index, reselect=True):
+        del self[index]
+
+    def replaceItem(self, pos, item):
+        self[pos] = item
+
 
 def gridWindow(row, cls=see_more.PosterGridWindow):
     win = cls.__new__(cls)
@@ -171,6 +177,32 @@ class HubGridTest(Modern2027TestCase, KodiTestCase):
         self.assertEqual([mli.getLabel() for mli in win.gridControl], ['Heat', 'Alien'])
         self.assertIs(win.gridControl[1].dataSource, films[1])
         win.updatePanelFrom.assert_called_once_with(films[0])
+
+    def test_a_refilled_tile_drops_the_rating_it_showed(self):
+        win = gridWindow(hub(1))
+        win.thumbFor = lambda obj: '/t'
+        win.setWatchedInfo = mock.Mock()
+        mli = see_more.kodigui.ManagedListItem('')
+        mli.setProperty('rating.image', 'script.plex/ratings/imdb.png')
+        mli.setProperty('rating', '8.1')
+        win.fillItem(mli, Item('movie', title='Heat', year='1995'))
+        self.assertEqual((mli.getProperty('rating.image'), mli.getProperty('rating')), ('', ''))
+
+    def test_finding_a_tiles_page_waits_for_a_chunk_being_written(self):
+        from lib import version_groups
+
+        win = gridWindow(hub(130))
+        win.total = 130
+        win.versionPages = version_groups.PagedCards(130)
+        asked = threading.Thread(target=win._requestAround, args=(5,))
+        with win._fillLock:
+            asked.start()
+            asked.join(0.2)
+            # a chunk's write (_fetchChunk()) can shorten positions: not read meanwhile
+            self.assertTrue(asked.is_alive())
+            win.postpone_simple.assert_not_called()
+        asked.join(2)
+        win.postpone_simple.assert_called_once_with(win._fetchChunk, 0)
 
     def test_a_failed_chunk_is_asked_again_later(self):
         win = gridWindow(hub(2))

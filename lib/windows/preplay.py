@@ -8,11 +8,13 @@ from kodi_six import xbmcgui
 from plexnet import plexplayer, media, plexobjects, util as pnUtil, plexapp, plexlibrary, playlist, playqueue
 
 from lib import metadata
+from lib import version_ranking, version_sources
 from lib import player
 from lib import util
 from lib.util import T
 from lib.language_util import getNativeLanguages
 from . import busy
+from . import copies
 from . import dropdown
 from . import grid_labels
 from . import info
@@ -23,6 +25,7 @@ from . import pagination
 from . import playersettings
 from . import search
 from . import videoplayer
+from . import version_menu
 from . import watchtogether
 from . import windowutils
 from .mixins.ratings import RatingsMixin
@@ -217,6 +220,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def doAutoPlay(self, blind=False):
         # First reload the video to get all the other info
         self.video.reload(checkFiles=1, **VIDEO_RELOAD_KW)
+        selected = version_menu.direct(self.video)
+        if selected is None:
+            return False
+        self.video = selected
         self.openedWithAutoPlay = True
         return self.playVideo(from_auto_play=True)
 
@@ -331,6 +338,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                                          multiple=bool(self.getProperty('media.multiple')))
                     return
                 if controlID == self.PLAY_BUTTON_ID:
+                    if version_menu.valid(self) and self.getProperty('media.multiple'):
+                        self.showPlayChoices(streams=True, multiple=True)
+                        return
                     self.playVideo(force_resume_menu=True)
                     return
 
@@ -424,7 +434,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.showFullSummary(self.video.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
-        elif controlID == self.MEDIA_BUTTON_ID:
+        elif controlID in (self.MEDIA_BUTTON_ID, version_menu.BUTTON):
             self.mediaButtonClicked()
         elif controlID == self.SEARCH_BUTTON_ID:
             self.searchButtonClicked()
@@ -575,12 +585,14 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 util.DEBUG_LOG("Couldn't clear cache: {}", e)
 
     def mediaButtonClicked(self):
+        if version_menu.choose(self):
+            return
         options = []
-        for media in self.video.media:
+        for version in self.video.media:
             ind = ''
-            if self.video.mediaChoice and media.id == self.video.mediaChoice.media.id:
+            if self.video.mediaChoice and version.id == self.video.mediaChoice.media.id:
                 ind = 'script.plex/home/device/check.png'
-            options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
+            options.append({'key': version, 'display': version.versionString(), 'indicator': ind})
         heading = T(32450, 'Choose Version')
         if self.hasResumeButtons:
             choice = dropdown.showDetailMenu(options, heading=heading, anchor=(315, util.vscalei(660), 'top-left'))
@@ -589,12 +601,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if not choice:
             return False
 
-        for media in self.video.media:
-            media.set('selected', '')
-
-        self.video.setMediaChoice(choice['key'])
-        choice['key'].set('selected', 1)
-        pnUtil.INTERFACE.playbackManager(self.video, key="media_version", value=choice['key'].id)
+        copies.chooseVersion(self.video, choice['key'])
         self.setInfo()
 
     def delete(self):
@@ -640,7 +647,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     @busy.dialog()
     def _next(self):
         if self.parentList:
-            mli = self.parentList.getListItemByDataSource(self.video)
+            origin = getattr(self, 'versionOrigin', None) or self.video
+            mli = self.parentList.getListItemByDataSource(origin)
             if not mli:
                 return False
 
@@ -674,7 +682,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     @busy.dialog()
     def _prev(self):
         if self.parentList:
-            mli = self.parentList.getListItemByDataSource(self.video)
+            origin = getattr(self, 'versionOrigin', None) or self.video
+            mli = self.parentList.getListItemByDataSource(origin)
             if not mli:
                 return False
 
@@ -725,10 +734,15 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if self.playBtnClicked:
             return
 
+        if not version_menu.ready(self, restart=resume is False or self.startOver):
+            return
         if not self.video.available():
             util.messageDialog(T(32312, 'Unavailable'), T(32313, 'This item is currently unavailable.'))
             return
 
+        confirmed = vars(self.video).pop('versionConfirmed', None)
+        if resume is None and not self.startOver:
+            resume = confirmed
         resume = self.resumeChoice(from_auto_play, force_resume_menu, resume)
         if resume is None:
             return
@@ -845,7 +859,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if not self.directlyFromWatchlist:
             self.checkIsWatchlisted(self.video)
 
+        if not self.fromWatchlist and self.video.TYPE == 'movie' and len(self.video.media) > 1:
+            version_ranking.apply_automatic(version_sources.sources(self.video))
         self.setInfo()
+        if not self.fromWatchlist:
+            version_menu.load(self)
         self.setBoolProperty("initialized", True)
         if not self.hasResumeButtons:
             self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
@@ -934,7 +952,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.setProperty('video.codec', self.video.videoCodecString())
             self.setProperty('video.rendering', self.video.videoCodecRendering)
             self.setProperty('audio.channels', self.video.audioChannelsString(metadata.apiTranslate))
-            self.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), self.video.media()))) > 1)
+            available = sum(1 for version in self.video.media() if version.isAccessible())
+            choices = getattr(self, 'versionChoices', ())
+            more = len(choices) > 1 and any(source.item is self.video for source in choices)
+            self.setBoolProperty('media.multiple', available > 1 or more)
 
         self.populateRatings(self.video, self)
         # a film's edition ("Director's Cut"), the Modern (2027) meta row's pill; written empty too, as next and previous reuse

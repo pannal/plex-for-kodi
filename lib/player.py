@@ -584,6 +584,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         if self.terminated:
             return False
 
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         hasNext = False
         if self.playlist:
             hasNext = bool(next(self.playlist))
@@ -611,29 +612,41 @@ class SeekPlayerHandler(BasePlayerHandler):
         if hasNext:
             self.seeking = self.SEEK_PLAYLIST
 
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
-
-        return True
+        return self.playQueued(restore, seeking)
 
     def prev(self):
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         if not self.playlist or not self.playlist.prev():
             return False
 
         self.triggerProgressEvent()
         self.seeking = self.SEEK_PLAYLIST
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
-
-        return True
+        return self.playQueued(restore, seeking)
 
     def playAt(self, pos):
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         if not self.playlist or not self.playlist.setCurrent(pos):
             return False
 
         self.triggerProgressEvent()
         self.seeking = self.SEEK_PLAYLIST
         self.dialog.prepareNewPlayback(queuing_specific=True, ignore_tick=True, ignore_input=True)
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
+        if not self.playQueued(restore, seeking):
+            self.dialog.cancelNewPlayback()
+            return False
+        return True
 
+    def playQueued(self, restore, seeking):
+        """Play the playlist's new current item. Back on a TV queue's version picker (version_tv.prepare() raises
+        DecisionFailure) keeps the playing item: the playlist returns to it (restore) and the advance is declined."""
+        try:
+            self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
+        except plexplayer.DecisionFailure:
+            util.DEBUG_LOG('SeekHandler: version choice cancelled, staying on the playing item')
+            if restore is not None:
+                self.playlist.setCurrent(restore)
+            self.seeking = seeking
+            return False
         return True
 
     def onSeekAborted(self):
@@ -674,7 +687,8 @@ class SeekPlayerHandler(BasePlayerHandler):
             util.DEBUG_LOG('New absolute player offset: {0}', self.offset)
 
             if self.player.playerObject.offsetIsValid(offset / 1000) and not self.player.isExternal:
-                if self.seekAbsolute(offset, skip_alt_seek_fix=skip_alt_seek_fix):
+                local_offset = offset - getattr(self.player.playerObject, 'startOffset', 0) * 1000
+                if self.seekAbsolute(local_offset, skip_alt_seek_fix=skip_alt_seek_fix):
                     return
 
         self.seeking = self.SEEK_IN_PROGRESS
@@ -1071,6 +1085,8 @@ class SeekPlayerHandler(BasePlayerHandler):
         # self.hideOSD()
 
     def getVideoPlayedFac(self, ref=None):
+        if not self.duration or self.duration <= 0:
+            return 0.0
         return (ref if ref is not None else self.trueTime * 1000) / float(self.duration)
 
     @property
@@ -1109,7 +1125,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         elif playedAtBH == 1 and self.creditMarkerHit == "final":
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to final credits marker")
             return True
-        elif playedAtBH == 2 and self.creditMarkerHit == "first":
+        elif playedAtBH == 2 and self.creditMarkerHit in ("first", "final"):
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to first credits marker")
             return True
         elif playedAtBH == 3 and (watchedByPerc or self.creditMarkerHit):
@@ -1129,6 +1145,9 @@ class SeekPlayerHandler(BasePlayerHandler):
         if rk not in self._progressHld:
             # progress already consumed
             return
+        if not self._progressHld[rk] and not self.trueTime:
+            # A duration from metadata alone does not prove that playback began.
+            return
 
         gprk = None
         prk = None
@@ -1140,6 +1159,8 @@ class SeekPlayerHandler(BasePlayerHandler):
             ref=self._progressHld[rk] if self._progressHld[rk] > self.trueTime * 1000 else None)
         if vw:
             self._progressHld[rk] = True
+        from lib import version_progress
+        version_progress.record(self.player.video, vw or self._progressHld[rk])
         self.player.trigger('video.progress', data=(gprk, prk, rk, vw or self._progressHld[rk]))
 
     def getProgressForItem(self, rk, default=0):
@@ -3242,6 +3263,12 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         if self.bgmPlaying:
             self.stopAndWait()
 
+        versioned = getattr(playlist, 'versionQueue', False) is True
+        if versioned:
+            from lib import version_progress, version_tv
+            # before the handler moves on: cancelling the choice (DecisionFailure) leaves the playing item as it was
+            video = version_tv.prepare(playlist)
+
         if handler and isinstance(handler, SeekPlayerHandler):
             util.DEBUG_LOG("PlayVideoPlaylist: Reusing old handler: {}", handler)
             self.handler = handler
@@ -3260,8 +3287,20 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler.playlist = playlist
         if playlist.isRemote:
             self.handler.playQueue = playlist
-        self.video = playlist.current()
+        kept = {}
+        if versioned:
+            self.video = video
+            # a reload brings the provider's cursor for this file; the version step may have chosen another one
+            kept = version_progress.moved(self.video)
+        else:
+            self.video = playlist.current()
         self.video.softReload(includeChapters=1)
+        if versioned:
+            if kept:
+                version_progress.move(self.video, **kept)
+            confirmed = vars(self.video).pop('versionConfirmed', None)
+            if confirmed is not None:
+                resume = confirmed
         self.resume = resume
         self.open()
         self._playVideo(resume and self.video.viewOffset.asInt() or 0, seeking=handler and handler.SEEK_PLAYLIST or 0,

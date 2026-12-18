@@ -254,6 +254,15 @@ class MediaVersionTest(DetailTestCase):
                 root, _, _ = self.detail(full_movie(MediaSources=[media_source(SOURCE_ID, [video])]))
                 self.assertEqual(streams_of(root, 1)[0].get('colorTrc'), expected)
 
+    def test_hdr10_plus_layers_flag_hdr10_plus(self):
+        # Jellyfin's VideoRangeType values carrying HDR10+ (10.11's enum)
+        for range_type, expected in (('HDR10Plus', '1'), ('DOVIWithHDR10Plus', '1'), ('DOVIWithELHDR10Plus', '1'),
+                                     ('DOVIWithHDR10', None)):
+            with self.subTest(range_type=range_type):
+                video = video_stream(0, VideoRangeType=range_type)
+                root, _, _ = self.detail(full_movie(MediaSources=[media_source(SOURCE_ID, [video])]))
+                self.assertEqual(streams_of(root, 1)[0].get('HDR10PlusPresent'), expected)
+
     def test_a_stream_without_dolby_vision_has_no_dovi_attributes(self):
         streams = [video_stream(0, VideoRangeType='SDR', PixelFormat='yuv422p'), audio_stream(1)]
         root, _, _ = self.detail(full_movie(MediaSources=[media_source(SOURCE_ID, streams)]))

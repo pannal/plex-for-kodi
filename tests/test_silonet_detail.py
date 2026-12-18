@@ -187,6 +187,17 @@ class SiloMovieDetailTest(KodiTestCase):
         self.assertEqual(movie.viewOffset.asInt(), 600000)
         self.assertEqual([g.tag for g in movie.genres()], ['Action', 'Adventure'])
 
+    def test_a_split_film_with_an_unknown_last_length_keeps_its_runtime(self):
+        from silonet.detail import detailElement
+
+        first = dict(MOVIE['versions'][0], file_id='241', duration=1800)
+        last = {k: v for k, v in MOVIE['versions'][0].items() if k != 'duration'}
+        last['file_id'] = '242'
+        parts = [{'part_index': 1, 'versions': [first]}, {'part_index': 2, 'versions': [last]}]
+        film = dict(MOVIE, versions=[first, last], playback_variants=[{'parts': parts}])
+        # the first file's 30 minutes aren't the film's: the catalog's 123 stay
+        self.assertEqual(detailElement(film).get('duration'), str(123 * 60 * 1000))
+
     def test_cast_and_crew(self):
         movie = self.reloaded()
 

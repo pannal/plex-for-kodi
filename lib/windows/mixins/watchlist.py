@@ -54,7 +54,8 @@ class AvailabilityCheckTask(WatchlistCheckBaseTask):
                         if rk:
                             metadata = {"rating_key": rk, "resolution": None, "bitrate": None, "season_count": None,
                                         "available": None, "server_uuid": str(self.server_uuid), "type": self.media_type,
-                                        "library_title": child.get("librarySectionTitle")}
+                                        "library_title": child.get("librarySectionTitle"),
+                                        "edition": child.get("editionTitle")}
 
                             # find resolution for movies
                             if self.media_type == "movie":
@@ -346,6 +347,8 @@ class WatchlistUtilsMixin(object):
             for idx, tup in enumerate(self.wl_availability):
                 server, meta = tup
                 verbose = self.wl_item_verbose(meta)
+                if meta.get('edition'):
+                    verbose = ' - '.join(filter(None, [meta['edition'], verbose]))
                 place = '{0}/{1}'.format(server, meta["library_title"])
                 options.append({'key': idx,
                                 'display': '{0}, {1} '.format(place, verbose) if verbose else place

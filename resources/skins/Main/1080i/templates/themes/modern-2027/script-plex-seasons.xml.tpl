@@ -214,7 +214,13 @@
                         string_id=33020 & label_suffix_info="" &
                         label_width=51 & pill_width=113 & group_width=69 &
                         pill_id=3021 & label_id=3022 &
-                        onleft=302 & onright=308
+                        onleft=302 & onright_cond="Control.IsVisible(326)" & onright=326 & onright_else=308
+                    %}
+                    {% include template with name="pqueue" & id=326 & overlay=True & visible="!String.IsEmpty(Window.Property(show.versions))" %}
+                    {% include ol with id=3260 & visible="Control.HasFocus(326)" & name="pqueue" &
+                        string_id=35448 & label_suffix_info="" &
+                        label_width=99 & pill_width=161 & group_width=117 &
+                        onleft=326 & onright=308
                     %}
                     {% include "includes/wl_dynamic_buttons.xml.tpl" %}
                     {% include "includes/wl_add_remove_buttons.xml.tpl" %}

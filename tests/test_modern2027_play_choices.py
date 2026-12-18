@@ -74,7 +74,8 @@ class PlayChoicesTest(KodiTestCase):
             with self.subTest(cls=cls):
                 win = self.prepare(cls, cls.RESUME_BUTTON_ID)
                 del win.mediaButtonClicked
-                media = [mock.Mock(id='hd'), mock.Mock(id='uhd')]
+                # files with a part each: a remembered choice is recorded per file (copies.chooseVersion())
+                media = [mock.Mock(id='hd', parts=[mock.Mock()]), mock.Mock(id='uhd', parts=[mock.Mock()])]
                 video = mock.Mock(media=media)
                 video.mediaChoice.media = media[0]
                 win.video = video
@@ -89,8 +90,12 @@ class PlayChoicesTest(KodiTestCase):
                     return next(row for row in rows if row['display'] == 'Choose Version')
 
                 with mock.patch.object(dropdown, 'showDetailMenu', side_effect=choose), \
+                        mock.patch('lib.version_state.remember') as recorded, \
                         mock.patch.object(preplay.pnUtil.INTERFACE, 'playbackManager') as remember:
+                    # the manager keeps choices for its own server's items only (versions.manager_for())
+                    remember._currentServerUUID = video.server.uuid
                     win.onAction(Act(xbmcgui.ACTION_CONTEXT_MENU))
                 video.setMediaChoice.assert_called_once_with(media[1])
                 remember.assert_called_once_with(video, key='media_version', value='uhd')
+                self.assertIs(recorded.call_args.args[0].media, media[1])
                 win.onClick.assert_not_called()

@@ -350,6 +350,51 @@ class CountdownTest(KeyTestCase):
         self.assertTrue(self.dialog.markers[0]['markerAutoSkipped'])
         self.assertEqual((self.seeks(), self.stopped()), ([], False))
 
+    def test_back_on_focused_skip_button_cancels_and_prevents_later_skip(self):
+        self.patch(util.addonSettings, 'skipMarkerTimerCancel', True)
+        self.dialog.displayMarkers()  # countdown -> 2
+        self.focus = self.dialog.SKIP_MARKER_BUTTON_ID
+
+        self.press(BACK)
+        for ms in (61_000, 62_000, 63_000, 64_000):
+            self.dialog.offset = ms
+            self.dialog.displayMarkers()
+
+        self.assertTrue(self.dialog.markers[0]['markerAutoSkipped'])
+        self.assertEqual((self.seeks(), self.stopped()), ([], False))
+        self.dialog.setFocusId.assert_called_with(self.dialog.NO_OSD_BUTTON_ID)
+
+    def test_back_on_focused_skip_button_with_cancel_disabled_does_not_hide_countdown(self):
+        self.patch(util.addonSettings, 'skipMarkerTimerCancel', False)
+        self.focus = self.dialog.SKIP_MARKER_BUTTON_ID
+
+        self.press(BACK)
+
+        self.assertTrue(self.stopped())
+        self.assertFalse(self.dialog.markers[0]['hidden'])
+
+    def test_back_cancels_during_final_zero_second(self):
+        self.patch(util.addonSettings, 'skipMarkerTimerCancel', True)
+        # Advance from 3 -> 2 -> 1 -> 0 ("  Skipping intro   ").
+        self.dialog.displayMarkers()
+        self.dialog.displayMarkers()
+        self.dialog.displayMarkers()
+        self.assertEqual(self.dialog._currentMarker['countdown'], 0)
+
+        self.press(BACK)
+        self.dialog.offset = 64_000
+        self.dialog.displayMarkers()
+
+        self.assertTrue(self.dialog.markers[0]['markerAutoSkipped'])
+        self.assertEqual((self.seeks(), self.stopped()), ([], False))
+
+    def test_hide_osd_does_not_focus_skip_button_during_countdown(self):
+        self.dialog.setFocusId.reset_mock()
+
+        self.dialog.hideOSD()
+
+        self.dialog.setFocusId.assert_called_once_with(self.dialog.NO_OSD_BUTTON_ID)
+
     def test_ok_skips_at_once(self):
         self.patch(util.addonSettings, 'skipMarkerTimerCancel', False)
         self.patch(util.addonSettings, 'skipMarkerTimerImmediate', True)

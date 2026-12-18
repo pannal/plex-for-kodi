@@ -268,6 +268,62 @@ class JellyfinPlaybackTest(KodiTestCase):
         self.assertEqual(session.calls[0]['json']['StartTimeTicks'], 5_965_000_000)
         self.assertEqual(player.metadata.playStart, 596)
 
+    def test_missing_manual_source_refuses_substitution(self):
+        from lib.windows import copies
+
+        session = FakeSession(playback_info_response(sources=[{'Id': 'other', 'SupportsDirectPlay': True}]))
+        movie = make_movie(make_server(session))
+        copies.chooseVersion(movie, movie.media[0])
+        with self.assertRaises(serverdecision.DecisionFailure) as failure:
+            plexplayer.PlexPlayer(movie).build()
+        self.assertIn('version', failure.exception.reason.lower())
+
+    def test_missing_manual_audio_track_refuses_substitution(self):
+        from lib.windows import copies
+
+        source = {'Id': 'src-1', 'SupportsDirectPlay': True, 'MediaStreams': [{'Type': 'Audio', 'Index': 9}]}
+        movie = make_movie(make_server(FakeSession(playback_info_response(sources=[source]))))
+        copies.chooseVersion(movie, movie.media[0])
+        with self.assertRaises(serverdecision.DecisionFailure) as failure:
+            plexplayer.PlexPlayer(movie).build()
+        self.assertIn('track', failure.exception.reason.lower())
+
+    def test_refusals_use_the_translated_messages(self):
+        from lib.windows import copies
+
+        translated = {35572: 'version translated', 35573: 'track translated'}
+        track = {'Id': 'src-1', 'SupportsDirectPlay': True, 'MediaStreams': [{'Type': 'Audio', 'Index': 9}]}
+        for source, expected in (({'Id': 'other', 'SupportsDirectPlay': True}, 'version translated'),
+                                 (track, 'track translated')):
+            with self.subTest(expected=expected), mock.patch.object(ENV, 'strings', return_value=translated):
+                movie = make_movie(make_server(FakeSession(playback_info_response(sources=[source]))))
+                copies.chooseVersion(movie, movie.media[0])
+                with self.assertRaises(serverdecision.DecisionFailure) as failure:
+                    plexplayer.PlexPlayer(movie).build()
+                self.assertEqual(failure.exception.reason, expected)
+
+    def test_no_sources_for_a_chosen_version_is_the_version_refusal(self):
+        from lib.windows import copies
+
+        with mock.patch.object(ENV, 'strings', return_value={35572: 'version translated'}):
+            movie = make_movie(make_server(FakeSession(playback_info_response(sources=[]))))
+            copies.chooseVersion(movie, movie.media[0])
+            with self.assertRaises(serverdecision.DecisionFailure) as failure:
+                plexplayer.PlexPlayer(movie).build()
+        self.assertEqual(failure.exception.reason, 'version translated')
+
+    def test_explicit_track_requires_verifiable_streams(self):
+        from lib.windows import copies
+
+        for fields in ({}, {'MediaStreams': []}):
+            with self.subTest(fields=fields):
+                source = dict(fields, Id='src-1', SupportsDirectPlay=True)
+                session = FakeSession(playback_info_response(sources=[source]))
+                movie = make_movie(make_server(session))
+                copies.chooseVersion(movie, movie.media[0])
+                with self.assertRaises(serverdecision.DecisionFailure):
+                    plexplayer.PlexPlayer(movie).build()
+
     def test_chosen_version_and_tracks_sent(self):
         versions = [
             {

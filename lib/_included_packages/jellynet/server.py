@@ -5,11 +5,13 @@ keep working. Paths not mapped yet return an empty <MediaContainer size="0"/> an
 """
 
 import functools
+from threading import Lock
 import re
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from xml.etree import ElementTree
 
 from lib.provider_server import ProviderServer, videoPart
+from plexnet import versions
 
 from . import (
     detail,
@@ -94,6 +96,8 @@ class JellyfinServer(ProviderServer):
         self._collectionTypes = {}
         self._itemSections = {}
         self._jumpBarCache = {}
+        self._versionIndex = {}
+        self._versionIndexLock = Lock()
         self._itemTypes = {}
         self._seasonSeries = {}
         self._itemMeta = {}
@@ -716,6 +720,7 @@ class JellyfinServer(ProviderServer):
             audio_stream_id=audio_stream_id,
             subtitle_stream_id=subtitle_stream_id,
             fallback_tracks=fallback_tracks,
+            exact_source=bool(versions.requested(item)),
         )
 
     def fileId(self, video):

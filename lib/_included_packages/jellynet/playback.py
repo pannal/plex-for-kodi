@@ -8,6 +8,8 @@ url|Authorization=... pipe header syntax using Jellyfin's MediaBrowser Authoriza
 from threading import Lock
 from urllib.parse import quote, urlencode
 
+from lib.i18n import T
+
 from . import detail, trackprefs
 from .client import log
 from .errors import JellyfinError
@@ -341,6 +343,7 @@ class Playback:
         audio_stream_id=None,
         subtitle_stream_id=None,
         fallback_tracks=None,
+        exact_source=False,
     ):
         """Negotiate playback via POST /Items/{itemId}/PlaybackInfo and return a PlaybackSession."""
         key = str(item_id)
@@ -366,9 +369,21 @@ class Playback:
 
         sources = [s for s in (response.get('MediaSources') or []) if isinstance(s, dict)]
         if not sources:
+            if exact_source:
+                raise JellyfinError(0, T(35572, 'Selected version unavailable. Please choose another version.'))
             raise JellyfinError(0, 'Server returned no playable media sources.')
 
         source = _select_media_source(sources, media_source_id)
+        if exact_source and (not media_source_id or str(source.get('Id') or '') != str(media_source_id)):
+            raise JellyfinError(0, T(35572, 'Selected version unavailable. Please choose another version.'))
+        if exact_source:
+            streams = source.get('MediaStreams') or ()
+            for kind, index in (('Audio', audio_index), ('Subtitle', subtitle_index)):
+                if index is not None and index >= 0 and not any(
+                    stream.get('Type') == kind and stream.get('Index') == index
+                    for stream in streams if isinstance(stream, dict)
+                ):
+                    raise JellyfinError(0, T(35573, 'Selected track unavailable. Please choose another track.'))
         source_id = str(source.get('Id') or media_source_id or key)
         play_session_id = str(response.get('PlaySessionId') or '')
 
