@@ -17,7 +17,7 @@ from urllib.parse import quote, unquote
 from . import library
 from .client import log
 from .errors import JellyfinAuthError, JellyfinError
-from .items import container, hubElement, itemElements
+from .items import POSTER, WIDE, container, hubElement, itemElements, withCardShape
 
 # section_ids.CONTINUE_WATCHING_ID: Home merges the row with this identifier across servers
 CONTINUE_WATCHING_ID = 'continueWatching'
@@ -43,8 +43,11 @@ HOME_SECTION_SLOTS = 10
 # boxsets, livetv, and playlists have no home Latest video row).
 LATEST_COLLECTION_TYPES = frozenset(('movies', 'tvshows', library.MIXED))
 
+# The shape jellyfin-web gives a library's Latest section (homesections/sections/recentlyAdded.ts): portrait for film
+# and show libraries, backdrop for the rest; resume.ts and nextUp.ts draw backdrops (lib/row_style.py)
+LATEST_SHAPES = {'movies': POSTER, 'tvshows': POSTER}
+
 HOME_FIELDS = library.GRID_FIELDS
-LATEST_SEE_MORE_MIN = library.LATEST_SEE_MORE_MIN
 
 
 def latestHubId(library_id):
@@ -87,7 +90,7 @@ def sectionOrder(client):
 
 
 def latestLibraries(client):
-    """Return eligible (library_id, name) pairs for Home Latest rows in the user's OrderedViews order,
+    """Return eligible (library_id, name, collection_type) for Home Latest rows in the user's OrderedViews order,
     skipping music/boxsets/livetv/playlists and any ID in LatestItemsExcludes or MyMediaExcludes."""
     try:
         me = client.get('/Users/Me') or {}
@@ -134,10 +137,12 @@ def latestLibraries(client):
         norm_id = lib_id.strip().lower()
         if norm_id in excluded:
             continue
-        eligible.append((ordered_index.get(norm_id, len(ordered_index)), idx, lib_id, str(entry.get('Name') or '')))
+        eligible.append(
+            (ordered_index.get(norm_id, len(ordered_index)), idx, lib_id, str(entry.get('Name') or ''), collection_type)
+        )
 
     eligible.sort(key=lambda item: (item[0], item[1]))
-    return [(lib_id, name) for _, _, lib_id, name in eligible]
+    return [(lib_id, name, collection_type) for _, _, lib_id, name, collection_type in eligible]
 
 
 def _resumeHub(client, limit):
@@ -190,26 +195,27 @@ def _nextUpHub(client, limit):
 
 
 def _latestHub(client, limit, library_id, library_name):
-    params = {
-        'parentId': library_id,
-        'groupItems': 'true',
-        'fields': HOME_FIELDS,
-        'enableUserData': 'true',
-    }
-    if limit:
-        params['limit'] = int(limit)
+    # the window its See more pages through (library.latestParams()): Home reads more from totalSize > size
+    # (BaseHub.reset())
+    params = library.latestParams(library_id, HOME_FIELDS, size=int(limit) if limit else None)
     answer = library.fetchRow(client, '/Items/Latest', params, f'latest:{library_id}')
     items, _ = library.itemsAndTotal(answer)
     elements = itemElements(items, section_id=library_id, section_title=library_name or None)
-    if elements:
+    shown = elements[: int(limit)] if limit else elements
+    if shown:
         return hubElement(
             latestHubId(library_id),
             f'Latest {library_name}' if library_name else 'Recently Added',
-            elements,
+            shown,
             f'{ROW_PATH}latest/{quote(library_id, safe="")}',
             total=len(elements),
-            more=bool(limit) and len(items) >= int(limit),
+            more=len(elements) > len(shown),
         )
+
+
+def _shaped(shape, build, *args):
+    """The row build(*args) answers, with its own tile shape."""
+    return withCardShape(build(*args), shape)
 
 
 def homeRows(client, count=None, continue_watching_count=None):
@@ -219,12 +225,14 @@ def homeRows(client, count=None, continue_watching_count=None):
     with ThreadPoolExecutor(max_workers=4, thread_name_prefix='jellyfin-home') as pool:
         futures = {}
         if 'resume' in order:
-            futures['resume'] = [pool.submit(_resumeHub, client, resume_limit)]
+            futures['resume'] = [pool.submit(_shaped, WIDE, _resumeHub, client, resume_limit)]
         if 'nextup' in order:
-            futures['nextup'] = [pool.submit(_nextUpHub, client, count)]
+            futures['nextup'] = [pool.submit(_shaped, WIDE, _nextUpHub, client, count)]
         if 'latestmedia' in order:
-            futures['latestmedia'] = [pool.submit(_latestHub, client, count, library_id, name)
-                                      for library_id, name in latestLibraries(client)]
+            futures['latestmedia'] = [
+                pool.submit(_shaped, LATEST_SHAPES.get(kind, WIDE), _latestHub, client, count, library_id, name)
+                for library_id, name, kind in latestLibraries(client)
+            ]
         rows = []
         for kind in order:
             for future in futures.get(kind, ()):
@@ -262,21 +270,6 @@ def rowItems(client, row_spec, args=None, offset=None, limit=None):
         return container(itemElements(items), totalSize=total, offset=start)
 
     if row_kind == 'latest' and raw_target and '/' not in raw_target:
-        library_id = unquote(raw_target)
-        want = LATEST_SEE_MORE_MIN if size is None else max(LATEST_SEE_MORE_MIN, start + size)
-        answer = client.get(
-            '/Items/Latest',
-            params={
-                'parentId': library_id,
-                'groupItems': 'true',
-                'fields': HOME_FIELDS,
-                'enableUserData': 'true',
-                'limit': want,
-            },
-        )
-        items, _ = library.itemsAndTotal(answer)
-        elements = itemElements(items, section_id=library_id)
-        page = [] if size == 0 else elements[start : None if size is None else start + size]
-        return container(page, totalSize=len(elements), offset=start)
+        return library.latestPage(client, unquote(raw_target), HOME_FIELDS, start, size)
 
     return container()

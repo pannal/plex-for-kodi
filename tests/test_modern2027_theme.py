@@ -107,7 +107,8 @@ class Modern2027ThemeTest(unittest.TestCase):
         def compiled(theme, dirs):
             data = prepare_template_data(theme, copy.deepcopy(TEMPLATE_CONTEXTS))
             cls.engine.prepare_loader([cls.engine.custom_template_dir] + dirs + [cls.engine.template_dir])
-            names = cls.engine.templates_in(theme_dir) if dirs else cls.engine.TEMPLATES
+            # every window the theme writes (its own and the base ones it doesn't replace), as apply() does
+            names = cls.engine.templates_for(theme) if dirs else cls.engine.TEMPLATES
             return {n: cls.engine.compile(f"script-plex-{n}.xml.tpl", data) for n in names}
 
         cls.modern2027 = compiled("modern-2027", [theme_dir])

@@ -9,7 +9,18 @@ from kodienv import ENV
 
 from .base import KodiTestCase, ensure_plex_interface
 from .jellynet_fakes import problem
-from .jellynet_items import boxset, episode, jid, make_server, movie, page, series, view
+from .jellynet_items import (
+    boxset,
+    episode,
+    grouped_latest,
+    jid,
+    make_server,
+    mixed_library_latest,
+    movie,
+    page,
+    series,
+    view,
+)
 
 FILMS, TV, BOXSETS, MIXED, MUSIC = jid(90), jid(91), jid(92), jid(93), jid(94)
 VIEWS = page(
@@ -308,7 +319,8 @@ class RecommendedRowsTest(KodiTestCase):
         )
 
     def test_a_film_library_has_continue_watching_and_recently_added(self):
-        server, session = self.rows_server()
+        latest = [movie(jid(5), 'New'), movie(jid(6), 'Newer')]
+        server, session = self.rows_server(latest=lambda params: latest[: params['limit']])
 
         root = server.query(f'/hubs/sections/{FILMS}?count=1')
 
@@ -325,7 +337,25 @@ class RecommendedRowsTest(KodiTestCase):
             ],
         )
         self.assertEqual(session.asked('GET /Shows/NextUp'), [])
-        self.assertEqual(session.asked('GET /Items/Latest')[0]['limit'], 1)
+        # the window the row's See more pages through, one past it: is there more?
+        self.assertEqual(session.asked('GET /Items/Latest')[0]['limit'], 101)
+
+    def test_a_recently_added_row_longer_than_its_page_keeps_paging(self):
+        latest = [movie(jid(100 + n), f'New {n}') for n in range(15)]
+        server, _ = self.rows_server(latest=lambda params: latest[: params['limit']])
+
+        hub = next(h for h in server.hubs(section=FILMS, count=10) if h.title == 'Recently Added')
+        hub.reset()  # Home reads more again from the row's size and totalSize when it shows the row
+
+        self.assertEqual((len(hub.items), hub.more.asBool()), (10, True))
+
+    def test_a_mixed_librarys_recently_added_keeps_paging_when_jellyfin_groups_it_short(self):
+        server, _ = self.rows_server(latest=grouped_latest(mixed_library_latest()))
+
+        hub = next(h for h in server.hubs(section=FILMS, count=10) if h.title == 'Recently Added')
+        hub.reset()
+
+        self.assertEqual((len(hub.items), hub.more.asBool()), (10, True))
 
     def test_a_show_library_adds_next_up(self):
         server, _ = self.rows_server()
@@ -333,6 +363,33 @@ class RecommendedRowsTest(KodiTestCase):
         root = server.query(f'/hubs/sections/{TV}')
 
         self.assertEqual([h.get('title') for h in root], ['Continue Watching', 'Next Up', 'Recently Added'])
+
+    def test_rows_name_the_shape_jellyfins_own_app_gives_them(self):
+        # jellyfin-web's Suggestions tabs: resume and next up backdrop, latest films portrait, a show library's latest
+        # episodes backdrop (Home's "Server's own" row style, lib/row_style.py)
+        server, _ = self.rows_server()
+
+        shapes = {
+            library: [(h.get('title'), h.get('cardShape')) for h in server.query(f'/hubs/sections/{library}')]
+            for library in (FILMS, TV)
+        }
+
+        self.assertEqual(
+            shapes,
+            {
+                FILMS: [('Continue Watching', 'ar16x9'), ('Recently Added', 'poster')],
+                TV: [('Continue Watching', 'ar16x9'), ('Next Up', 'ar16x9'), ('Recently Added', 'ar16x9')],
+            },
+        )
+
+    def test_music_library_recently_added_is_square(self):
+        from jellynet import library as jf_library
+
+        server, _ = self.rows_server(resume=page([]))
+
+        rows = jf_library.libraryRows(server.client, MUSIC, collection_type='music')
+
+        self.assertEqual([(h.get('title'), h.get('cardShape')) for h in rows], [('Recently Added', 'square')])
 
     def test_more_marks_a_row_with_more_than_it_shows(self):
         server, _ = self.rows_server(resume=page([movie(jid(1))], total=9))
@@ -410,7 +467,48 @@ class SeeMoreTest(KodiTestCase):
 
         self.assertEqual([e.get('title') for e in root][:2], ['New 100', 'New 101'])
         self.assertEqual((len(root), root.get('totalSize')), (20, '120'))
-        self.assertEqual(session.asked('GET /Items/Latest')[0]['limit'], 130)
+        self.assertEqual(session.asked('GET /Items/Latest')[0]['limit'], 131)  # the page's end and one more
+
+    def test_recently_added_pages_past_a_hundred_titles(self):
+        latest = [movie(jid(100 + n), f'New {n}') for n in range(125)]
+        server, _ = make_server({'GET /Items/Latest': lambda params: latest[: params['limit']]})
+        path = f'/hubs/jellyfin/library/{FILMS}/latest?X-Plex-Container-Start={{}}&X-Plex-Container-Size=10'
+
+        pages = [server.query(path.format(start)) for start in (90, 100, 120)]
+
+        # Home asks for the next page while offset + size < totalSize (BaseHub.reset())
+        self.assertEqual(
+            [
+                (len(p), p[0].get('title'), int(p.get('totalSize')) > start + 10)
+                for p, start in zip(pages, (90, 100, 120))
+            ],
+            [(10, 'New 90', True), (10, 'New 100', True), (5, 'New 120', False)],
+        )
+
+    def test_recently_added_counts_only_without_extra_fields(self):
+        mixed = [
+            movie(jid(101), 'Film'),
+            episode(jid(102), jid(103), jid(104), 1),
+            {'Type': 'MusicVideo', 'Id': jid(105), 'Name': 'Clip'},
+            {'Type': 'Series', 'Id': None, 'Name': 'Missing id'},
+        ]
+        server, session = make_server({'GET /Items/Latest': mixed})
+
+        count_root = server.query(f'/hubs/jellyfin/library/{FILMS}/latest?X-Plex-Container-Size=0')
+        page_root = server.query(
+            f'/hubs/jellyfin/library/{FILMS}/latest?X-Plex-Container-Start=0&X-Plex-Container-Size=1'
+        )
+
+        self.assertEqual((len(count_root), count_root.get('totalSize')), (0, '2'))
+        self.assertEqual(count_root.get('totalSize'), page_root.get('totalSize'))
+        asked_count, asked_page = session.asked('GET /Items/Latest')
+        self.assertEqual(
+            (asked_count['parentId'], asked_count['groupItems'], asked_count['limit']), (FILMS, 'true', 101)
+        )
+        self.assertNotIn('fields', asked_count)
+        self.assertEqual(asked_count['enableUserData'], 'false')
+        self.assertIn('fields', asked_page)
+        self.assertEqual(asked_page['enableUserData'], 'true')
 
     def test_an_unknown_row_is_empty(self):
         server, session = make_server()

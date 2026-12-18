@@ -3,8 +3,8 @@
 The Modern (2027) theme's video player OSD (Plex Uno's), on PM4K's seek dialog: the music player's seek bar under a two-line
 title, Settings, Subtitles and VS10 on pills, and below the timeline the chapters and the play queue as card rows,
 shown while focused. Repeat and Shuffle are rows in Settings. Holding left/right (or FF/RW) scans the timeline, and the
-preview thumbnails come from the whole index file (previews.py). Seeking pauses playback and resumes once the seek
-lands.
+preview thumbnails come from the whole index file (previews.py). Seeking is PM4K's own: playback carries on while the
+seek point moves, and only a scan pauses it.
 
 Modern2027SeekDialog is PM4K's SeekDialog with Plex Uno's versions of the methods its OSD changed; the player opens it under
 the Modern (2027) theme only (player.SeekPlayerHandler), so PM4K's own themes keep PM4K's OSD.
@@ -74,9 +74,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     BAR_RIGHT = 1728
     BAR_BOTTOM = 1024
 
-    FIRST_SEEK_STEP_DELAY = 1.0  # the least a seek's first step waits to be applied, auto-seek on (delayedSeek())
-    # The least auto-seek delay, as the setting's slider has it. 0 made a seek on every press, a jerky mess; it and
-    # anything else under this saved before count as this.
+    # With hold to scan on (holdSafeSeekAt()): the least a seek's first step waits to be applied, auto-seek on, and the
+    # least auto-seek delay - 0 would apply every press at once, a held key's press and first repeat among them.
+    FIRST_SEEK_STEP_DELAY = 1.0
     MIN_AUTO_SEEK_DELAY = 0.5
     # Hold left/right to scan (startScan()): how often a scan moves the seek point; and, while its thumbnails come
     # from the server (previewImage()), one per SCAN_BIF_STEP of video, changed at most every SCAN_BIF_INTERVAL - each
@@ -124,7 +124,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._playPauseInputAt = None  # when play/pause was last pressed (onPlayBackResumed() closes the OSD on it)
         self._focusArrived = None  # the control onFocus() last moved to, until the next action (onAction())
         self._clickAppliedSeekAt = None  # when an OK's onClick() last applied a seek: onAction() drops that OK
-        # Playback paused for seeking (seekByOffset()): None, or 'seeking' (in seek mode), 'trickplay' (as 'seeking',
+        # Playback paused for a scan (startScan()): None, or 'seeking' (scanning), 'trickplay' (as 'seeking',
         # but Kodi's FF/RW speed being undone first - its resume to 1x isn't one, endTrickPlay()), 'applying' (the
         # seek's been made; the handler resumes once it lands) or 'resuming' (abandoned, play sent) - with when it got
         # there
@@ -161,7 +161,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._delayedSeekTimeout = 0
         self._osdHideAnimationTimeout = 0
         self._hideDelay = util.addonSettings.osdHideDelay if util.SKIN_PLEXTUARY else 4
-        self._autoSeekDelay = util.addonSettings.autoSeek and             max(util.addonSettings.autoSeekDelay, self.MIN_AUTO_SEEK_DELAY) or 0
+        self._autoSeekDelay = util.addonSettings.autoSeek and util.addonSettings.autoSeekDelay or 0
         self._atSkipStep = -1
         self._lastSkipDirection = None
         self._forcedLastSkipAmount = None
@@ -205,6 +205,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._currentMarker = None
         self.skipSteps = self.SKIP_STEPS
         self.useAutoSeek = util.addonSettings.autoSeek
+        self.useDynamicStepsForTimeline = util.addonSettings.dynamicTimelineSeek
 
         # this is duplicated in onFirstInit; we need to do this to get the early player skip right, as we might be
         # an initialized instance already, but not yet a window, but the player needs to access these values
@@ -554,11 +555,13 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         # seek mode starts here, from where playback is now - focusing the timeline doesn't start it
                         if not self._seeking:
                             self.selectedOffset = self.trueOffset()
-                        # The OSD-hidden seek's steps (skipSteps: +30/-10, or Kodi's own with kodi_skip_stepping),
-                        # through skipByOffset() - auto-seek on, the seek's made the delay after the last press
-                        if action in (xbmcgui.ACTION_MOVE_RIGHT, xbmcgui.ACTION_STEP_FORWARD):
-                            return self.skipForward()
-                        return self.skipBack()
+                        forward = action in (xbmcgui.ACTION_MOVE_RIGHT, xbmcgui.ACTION_STEP_FORWARD)
+                        # PM4K's timeline steps: the OSD-hidden seek's (skipSteps: +30/-10, or Kodi's own with
+                        # kodi_skip_stepping) with dynamic_timeline_seek on, else 10 seconds, which the tick applies
+                        # once the auto-seek delay is up
+                        if self.useDynamicStepsForTimeline:
+                            return self.skipForward() if forward else self.skipBack()
+                        return self.seekByOffset(10000 if forward else -10000, auto_seek=self.useAutoSeek)
 
                     # Up/down are plain template navigation: up to the buttons (and on to the skip button), down
                     # to the chapter row.
@@ -972,28 +975,34 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.skipByOffset(chapter.startTime() - lastSelectedOffset, without_osd=without_osd)
         return True
 
+    def holdSafeSeekAt(self, pending):
+        """
+        With hold to scan on, when a step's auto-seek is due, given the one pending (a time, or None/0). A seek's
+        first step waits at least FIRST_SEEK_STEP_DELAY: a held key only starts repeating some time after it goes
+        down (half a second on a default Windows keyboard, about the same on most remotes), and a shorter auto-seek
+        delay applied the step first - on a transcode, restarting the stream and losing the rest of the hold. Never
+        brought forward by a later press: a quick tap and then a hold keeps the first step's wait.
+        """
+        delay = max(self._autoSeekDelay, self.MIN_AUTO_SEEK_DELAY)
+        if not pending:
+            delay = max(delay, self.FIRST_SEEK_STEP_DELAY)
+        return max(time.time() + delay, pending or 0)
+
     def delayedSeek(self):
+        if not self.holdToScan:
+            return super(Modern2027SeekDialog, self).delayedSeek()
+
         self.setProperty('button.seek', '1')
-        delay = self._autoSeekDelay
+        self._delayedSeekTimeout = self.holdSafeSeekAt(self._delayedSeekTimeout)
+        if not self._delayedSeekThread or not self._delayedSeekThread.is_alive():
+            self._delayedSeekThread = threading.Thread(target=self._delayedSeek)
+            self._delayedSeekThread.start()
 
-        if delay > 0:
-            timeout = time.time() + delay
-            if not self._delayedSeekTimeout:
-                # A seek's first step waits at least FIRST_SEEK_STEP_DELAY: a held key only starts repeating some time
-                # after it goes down (half a second on a default Windows keyboard, about the same on most remotes),
-                # and a shorter auto-seek delay applied the step first - on a transcode, restarting the stream and
-                # losing the rest of the hold.
-                timeout = time.time() + max(delay, self.FIRST_SEEK_STEP_DELAY)
-            # never brought forward by a later press: a quick tap and then a hold keeps the first step's wait
-            self._delayedSeekTimeout = max(timeout, self._delayedSeekTimeout or 0)
-
-            if not self._delayedSeekThread or not self._delayedSeekThread.is_alive():
-                self._delayedSeekThread = threading.Thread(target=self._delayedSeek)
-                self._delayedSeekThread.start()
-        else:
-            # Do seek now
-            self._performSeek()
-            self.resetSeeking()
+    def resetAutoSeekTimer(self, value="not_set"):
+        # a timeline step's auto-seek (the tick applies it) waits for a hold as delayedSeek()'s does
+        if value == "not_set" and self.holdToScan:
+            value = self.holdSafeSeekAt(self.autoSeekTimeout)
+        super(Modern2027SeekDialog, self).resetAutoSeekTimer(value)
 
     def scanAction(self, action, controlID):
         """
@@ -1088,10 +1097,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
     def startScan(self, direction, trick_play=False):
         """
-        Pauses the video (as a seek does, seekByOffset() - usually the hold's first press already has) and moves the
-        seek point on its own from where the marker is - after the hold's press and first repeat, or earlier taps -
-        with the OSD up on the timeline, until applyScan() or cancelScan(). trick_play: started by FF/RW, which Kodi
-        has already acted on, speeding up a playing video.
+        Pauses the video and moves the seek point on its own from where the marker is - after the hold's press and
+        first repeat, or earlier taps - with the OSD up on the timeline, until applyScan() or cancelScan().
+        trick_play: started by FF/RW, which Kodi has already acted on, speeding up a playing video.
         """
         # the hold's press and repeats were skips: dropped, and neither auto-seek may apply anything during the scan
         self._delayedSeekTimeout = None
@@ -1891,12 +1899,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         if lastSelectedOffset > self.duration - 5000 and offset > 0:
             return False
 
-        # Seeking pauses playback, resumed when the seek lands (doSeek()) or is abandoned (resetSeeking()); already
-        # paused, it stays paused.
-        if not self._seekPaused and self.player.playState == self.player.STATE_PLAYING:
-            self.setSeekPaused('seeking')
-            self.player.control('pause')
-
         self._seeking = True
         self._seekingWithoutOSD = without_osd
         sign = offset > 0 and 1 or -1
@@ -2273,7 +2275,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                     self.handler.player.stopAndWait()
                     return
 
-                # not paused for a seek or a scan: a scan can run a while with no key pressed
+                # not paused for a scan: one can run a while with no key pressed
                 if not self.idleTime and not (self._seekPaused or self._scan) \
                         and xbmc.getCondVisibility('Player.Paused'):
                     self.idleTime = time.time()
@@ -2528,8 +2530,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
             cancelTick = False
             # don't auto skip while we're initializing and waiting for the handler to seek on start. Paused too -
-            # which seeking is, choosing where to - and while seeking, the seek point's marker: the skip button
-            # follows where you're going.
+            # which a scan is - and while seeking, the seek point's marker: the skip button follows where you're
+            # going.
             if (offset is None and not self.handler.seekOnStart and not self.handler.waitingForSOS
                     and not self.handler.seekBackTo
                     and self.player.playState in (self.player.STATE_PLAYING, self.player.STATE_PAUSED)):

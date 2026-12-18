@@ -22,6 +22,19 @@ class FakeResponse:
             raise ValueError('no body')
         return self._body
 
+    def iter_content(self, size):
+        for offset in range(0, len(self.content), size):
+            yield self.content[offset : offset + size]
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+
 
 def problem(status, name, detail='', headers=None):
     """A Problem Details response the way Silo sends one: the type's last path segment names the problem."""
@@ -51,7 +64,7 @@ class FakeSession:
     def put(self, url, **kwargs):  # plexnet passes requests' session methods along (method=server.session.put)
         return self.request('PUT', url, **kwargs)
 
-    def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+    def request(self, method, url, params=None, json=None, headers=None, timeout=None, **options):
         self.calls.append(
             {
                 'method': method,
@@ -60,6 +73,7 @@ class FakeSession:
                 'json': json,
                 'headers': dict(headers or {}),
                 'timeout': timeout,
+                **options,
             }
         )
         if url in self.routes:

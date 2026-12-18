@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 
 from .client import log
 from .errors import SiloError
-from .items import container, epoch, itemElement, ms
+from .items import container, epoch, itemElement, ms, withClearLogo
 
 # Silo's resolution to Plex's videoResolution, what PM4K's resolution badges read
 RESOLUTIONS = {'2160p': '4k', '4k': '4k', '1440p': '1080', '1080p': '1080', '1080i': '1080', '720p': '720'}
@@ -377,10 +377,11 @@ def itemDetail(client, contentIds, params=None):
     ids = contentIds.split(',')
     seasons = {}  # (series id, season number) -> the season, asked for once for the episodes of one season
     prefs = {}  # series id -> its remembered audio and subtitle choice (silonet.trackprefs), asked for once
+    logos = {}  # series id -> its clear logo, asked for once for seasons without one
     elements = []
     for contentId in ids:
         try:
-            root = oneDetail(client, contentId, params, seasons, prefs)
+            root = oneDetail(client, contentId, params, seasons, prefs, logos)
         except SiloError as e:
             if len(ids) == 1:
                 raise
@@ -391,11 +392,26 @@ def itemDetail(client, contentIds, params=None):
     return container(elements)
 
 
-def oneDetail(client, contentId, params, seasons, prefs):
+def seriesLogo(client, seriesId):
+    """Best-effort lookup for a child whose own detail has no logo."""
+    if seriesId:
+        try:
+            return (client.request('GET', f'/api/v2/catalog/items/{seriesId}') or {}).get('logo_url')
+        except SiloError:
+            pass
+    return None
+
+
+def oneDetail(client, contentId, params, seasons, prefs, logos):
     answer = client.request('GET', f'/api/v2/catalog/items/{contentId}') or {}
     root = detailElement(answer)
     if root is None:
         return None
+    seriesId = answer.get('series_id')
+    if answer.get('type') == 'season' and seriesId and not answer.get('logo_url'):
+        if seriesId not in logos:
+            logos[seriesId] = seriesLogo(client, seriesId)
+        withClearLogo(root, {'logo_url': logos[seriesId]})
     if answer.get('type') == 'episode' and answer.get('series_id') and answer.get('season_number') is not None:
         place = (answer['series_id'], answer['season_number'])
         try:

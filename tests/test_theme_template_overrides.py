@@ -7,7 +7,9 @@ templates/themes/<theme>/ is searched first, base templates fill in the rest, an
 templates that exist only in the theme are compiled too.
 """
 
+import copy
 import os
+import re
 import shutil
 import tempfile
 
@@ -66,6 +68,18 @@ class ThemeTemplateOverridesTest(KodiTestCase):
         self.assertEqual(out['script-plex-b.xml'], 'modern-2027-b compact-part')
         self.assertEqual(out['script-plex-c.xml'], 'modern-2027-only-c')
 
+    def test_a_theme_window_can_extend_the_base_window_of_its_name(self):
+        write(
+            os.path.join(self.tpl, "script-plex-d.xml.tpl"),
+            '{% block top %}base-top{% endblock %} {% include "includes/part.xml.tpl" %}',
+        )
+        write(
+            os.path.join(self.tpl, "themes", "modern-2027", "script-plex-d.xml.tpl"),
+            '{% extends "base:script-plex-d.xml.tpl" %}{% block top %}modern-2027-top{% endblock %}',
+        )
+        self.assertEqual(self.rendered("modern-2027")["script-plex-d.xml"], "modern-2027-top modern-2027-part")
+        self.assertEqual(self.rendered("modern-colored")["script-plex-d.xml"], "base-top base-part")
+
     def test_templates_only_in_the_theme_are_compiled(self):
         self.assertEqual(self.rendered("modern-2027")["script-plex-c.xml"], "modern-2027-only-c")
 
@@ -81,3 +95,32 @@ class ThemeTemplateOverridesTest(KodiTestCase):
         self.assertEqual(out["script-plex-a.xml"], "base-a base-part")
         self.assertEqual(out["script-plex-b.xml"], "base-b")
         self.assertNotIn("script-plex-c.xml", out)
+
+
+class ShippedThemeWindowsTest(KodiTestCase):
+    """
+    Every window a theme ships changes what the theme renders. A copy of a base window only hides it: later fixes to
+    the base window would never reach the theme. A theme that changes a few spots extends the base window instead
+    ({% extends "base:<name>" %}) and overrides only those blocks.
+    """
+
+    def test_every_theme_window_renders_differently_from_the_base_window_it_hides(self):
+        from lib.templating.context import TEMPLATE_CONTEXTS
+        from lib.templating.core import prepare_template_data
+
+        def normalized(xml):
+            return re.sub(r"\s+", " ", xml).strip()
+
+        engine = make_engine(self.mktemp())
+        themed = [theme for theme in sorted(TEMPLATE_CONTEXTS["themes"]) if engine.theme_dir(theme)]
+        self.assertIn("modern-2027", themed)
+        for theme in themed:
+            engine.prepare_loader([engine.custom_template_dir] + engine.theme_dirs(theme) + [engine.template_dir])
+            data = prepare_template_data(theme, copy.deepcopy(TEMPLATE_CONTEXTS))
+            for name in engine.templates_in(engine.theme_dir(theme)):
+                if name not in engine.TEMPLATES:
+                    continue
+                fn = "script-plex-{0}.xml.tpl".format(name)
+                with self.subTest(theme=theme, window=name):
+                    same = normalized(engine.compile(fn, data)) == normalized(engine.compile("base:" + fn, data))
+                    self.assertFalse(same, "{0} renders the same as the base window it hides".format(fn))

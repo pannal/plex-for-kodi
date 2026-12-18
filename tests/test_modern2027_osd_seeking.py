@@ -1,9 +1,10 @@
 """
-Choosing where to seek in the Modern (2027) theme's OSD (lib/windows/seekdialog_modern2027.py): each step pauses playback and moves
-the seek point (never closer than 5 seconds to the end, nor before the start), with the times either side of the bar
-showing the seek point's and the skip button following it; applying the seek has the handler resume once it lands,
-abandoning it plays on. Chapter skips, the auto-seek delay, the seekbar's fills, the "Ends at" time, and repeat and
-shuffle for the play queue or Kodi's own playlist.
+Choosing where to seek in the Modern (2027) theme's OSD (lib/windows/seekdialog_modern2027.py): as in PM4K's own OSD,
+playback carries on while each step moves the seek point (never closer than 5 seconds to the end, nor before the
+start), with the times either side of the bar showing the seek point's and the skip button following it; applying the
+seek seeks there, abandoning it leaves playback alone. Chapter skips, the auto-seek delay (with "hold to scan" on, a
+seek's first step waits for a hold), the seekbar's fills, the "Ends at" time, and repeat and shuffle for the play queue
+or Kodi's own playlist.
 """
 
 import time
@@ -38,11 +39,11 @@ class SeekTestCase(OsdTestMixin, KodiTestCase):
 
 
 class StepTest(SeekTestCase):
-    def test_a_step_pauses_and_moves_the_seek_point(self):
+    def test_a_step_moves_the_seek_point_and_playback_carries_on(self):
         self.assertTrue(self.dialog.seekByOffset(30_000))
 
         get = self.dialog.getProperty
-        self.assertEqual((self.player.told, self.dialog._seekPaused), (['pause'], 'seeking'))
+        self.assertEqual((self.player.told, self.dialog._seekPaused), ([], None))
         self.assertEqual((self.dialog.selectedOffset, self.dialog._seeking, get('button.seek')), (130_000, True, '1'))
         self.assertEqual((get('time.seek.current'), get('time.seek.left')), ('2:10', '24:30'))
         self.assertEqual(self.dialog.selectionIndicator.position, (232 + int(130_000 / 1_600_000 * BAR), 990))
@@ -101,18 +102,18 @@ class ApplyTest(SeekTestCase):
         self.dialog.doSeek()
 
         self.assertEqual(self.seeks(), [130_000])
-        self.assertEqual((self.dialog._seekPaused, self.handler.unPauseAfterSeek), ('applying', True))
+        self.assertEqual((self.player.told, self.dialog._seekPaused, self.handler.unPauseAfterSeek), ([], None, False))
         self.assertEqual(
             (self.dialog._seeking, self.dialog.selectedOffset, self.dialog.getProperty('button.seek')),
             (False, None, ''),
         )
 
-    def test_abandoning_it_plays_on(self):
+    def test_abandoning_it_leaves_playback_alone(self):
         self.dialog.seekByOffset(30_000)
 
         self.dialog.resetSeeking()
 
-        self.assertEqual((self.player.told, self.dialog._seekPaused), (['pause', 'play'], 'resuming'))
+        self.assertEqual((self.player.told, self.dialog._seekPaused), ([], None))
         self.assertEqual(self.seeks(), [])
 
     def test_seeking_cancels_a_marker_countdown(self):
@@ -162,9 +163,45 @@ class ChapterTest(SeekTestCase):
 
 
 class AutoSeekDelayTest(SeekTestCase):
-    def test_the_first_step_waits_at_least_a_second(self):
+    def test_each_step_waits_the_delay_as_set(self):
         clock = self.clock()
         self.dialog._autoSeekDelay = 0.5
+        self.dialog._delayedSeek = mock.Mock()  # the thread that applies it once due
+
+        self.dialog.delayedSeek()
+        first = self.dialog._delayedSeekTimeout - clock.now
+        clock.now += 0.1
+        self.dialog.delayedSeek()
+        later = self.dialog._delayedSeekTimeout - clock.now
+
+        self.assertEqual([round(t, 3) for t in (first, later)], [0.5, 0.5])
+        self.dialog._delayedSeekThread.join(5)
+
+    def test_with_no_delay_each_step_seeks_at_once(self):
+        self.patch(util.addonSettings, 'autoSeek', True)
+        self.patch(util.addonSettings, 'autoSeekDelay', 0.0)
+        dialog = self.ready(self.osd(duration=1_600_000))
+        dialog.offset, dialog.selectedOffset, dialog.holdToScan = 100_000, None, False
+
+        dialog.skipForward(without_osd=True)
+
+        self.assertEqual(self.seeks(), [130_000])
+
+    def test_with_hold_to_scan_no_delay_counts_as_half_a_second(self):
+        clock = self.clock()
+        self.dialog.holdToScan, self.dialog._autoSeekDelay = True, 0
+        self.dialog._delayedSeek = mock.Mock()
+
+        self.dialog.delayedSeek()
+        clock.now += 0.9
+        self.dialog.delayedSeek()
+
+        self.assertEqual((self.seeks(), round(self.dialog._delayedSeekTimeout - clock.now, 3)), ([], 0.5))
+        self.dialog._delayedSeekThread.join(5)
+
+    def test_with_hold_to_scan_the_first_step_waits_at_least_a_second(self):
+        clock = self.clock()
+        self.dialog.holdToScan, self.dialog._autoSeekDelay = True, 0.5
         self.dialog._delayedSeek = mock.Mock()  # the thread that applies it once due
 
         self.dialog.delayedSeek()

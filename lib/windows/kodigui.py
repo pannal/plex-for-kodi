@@ -2,6 +2,7 @@
 from __future__ import absolute_import
 
 import collections
+import copy
 import functools
 import threading
 import time
@@ -102,7 +103,8 @@ class BaseFunctions(object):
     # The panel's own crossfade, its <fadetime> (includes/background_panel.xml.tpl), in seconds
     PANEL_FADE = 0.2
 
-    PANEL_TEXTURE_CONTROL = 2109
+    PANEL_TEXTURE_CONTROLS = (2109,)
+    _panelControlID = PANEL_TEXTURE_CONTROLS[0]
     PANEL_CORNERS = ('topLeft', 'topRight', 'bottomLeft', 'bottomRight')
     # The Modern (2027) theme's colour panel for a screen with no item colours of its own: mostly black, top left and bottom
     # right lifted a touch with a faint cool cast (setNeutralPanel())
@@ -117,11 +119,14 @@ class BaseFunctions(object):
                 return False
             self._hasPanel = False
             if themeShipsTemplates():
-                try:
-                    self.getControl(self.PANEL_TEXTURE_CONTROL)
+                for control_id in self.PANEL_TEXTURE_CONTROLS:
+                    try:
+                        self.getControl(control_id)
+                    except RuntimeError:
+                        continue
+                    self._panelControlID = control_id
                     self._hasPanel = True
-                except RuntimeError:
-                    pass
+                    break
         return self._hasPanel
 
     def updatePanelFrom(self, ds):
@@ -214,7 +219,7 @@ class BaseFunctions(object):
         if not self.hasPanel():
             return  # not loaded yet (repaintPanel() at first init), or PM4K's template
         try:
-            self.getControl(self.PANEL_TEXTURE_CONTROL).setImage(self._panelTexture, False)
+            self.getControl(self._panelControlID).setImage(self._panelTexture, False)
         except (RuntimeError, TypeError):
             pass  # The window may have closed since hasPanel() checked its control.
 
@@ -230,6 +235,9 @@ class BaseFunctions(object):
         pass
 
     def onClosed(self):
+        pass
+
+    def _releaseLastWinID(self):
         pass
 
     @classmethod
@@ -266,6 +274,7 @@ class BaseFunctions(object):
         except SystemExit:
             pass
         self.onClosed()
+        self._releaseLastWinID()
         self.isOpen = False
 
     def activate(self):
@@ -499,12 +508,16 @@ class XMLBase(object, metaclass=_WindowType):
 
 
 class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
-    __slots__ = ("_closing", "_winID", "started", "finishedInit", "dialogProps", "isOpen", "_errored",
+    __slots__ = ("_closing", "_winID", "_parentWinID", "started", "finishedInit", "dialogProps", "isOpen", "_errored",
                  "_closeSignalled")
     supportsAutoPlay = False
+    # Home and the background window are the stack's roots: they record no parent to restore
+    isRootWindow = False
 
     # the Modern (2027) theme's hero art as last written (windowSetBackground())
     _bgURL = None
+    _headerArt = None
+    _headerAppearance = (None, None, None)
 
     def __init__(self, *args, **kwargs):
         BaseFunctions.__init__(self)
@@ -512,6 +525,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         self._errored = False
         self._closeSignalled = False
         self._winID = None
+        self._parentWinID = None
         self.started = False
         self.finishedInit = False
         self.dialogProps = kwargs.get("dialog_props", None)
@@ -527,7 +541,12 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
     def _onInit(self):
         global LAST_BG_URL
+        prevWinID = BaseFunctions.lastWinID
         self._winID = xbmcgui.getCurrentWindowId()
+        if (not self.started and getattr(self, '_parentWinID', None) is None
+                and prevWinID and prevWinID > 13000 and prevWinID != self._winID
+                and not self.isRootWindow):
+            self._parentWinID = prevWinID
         BaseFunctions.lastWinID = self._winID
         self.setProperty('use_solid_background', util.useSolidBackground and '1' or '')
         if util.useSolidBackground:
@@ -572,7 +591,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                 if LAST_BG_URL and not self.hasPanel():
                     self.windowSetBackground(LAST_BG_URL)
 
-                if self.__class__.__name__ not in ("HomeWindow", "BackgroundWindow"):
+                if not self.isRootWindow:
                     plexapp.util.APP.on('close.windows', self.onCloseSignal)
 
                 # a menu's action opened this: see holdDialogDim()
@@ -689,14 +708,39 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                 return str(art).startswith('/library/metadata/{0}/'.format(ds.get(key_key)))
         return False
 
+    def setupArtworkHeader(self, cache_dir=None):
+        from . import header_art
+        if util.useSolidBackground:
+            solid = self.getProperty('background_colour').lower()
+            rgb = solid[4:] if solid.startswith('0xff') else ''
+            self.setProperty('clock.solid_ink', header_art.solidInk(rgb))
+        else:
+            self._headerArt = header_art.HeaderArtSampler(self._showHeaderArt, util.vscale(1, 5), cache_dir)
+
+    def _setHeaderInk(self, appearance):
+        for key, old, new in zip(('clock.ink', 'wordmark.ink', 'header.tint'), self._headerAppearance, appearance):
+            if old != new:
+                if key == 'header.tint' and new:
+                    self.setProperty('header.tint.texture', new)
+                self.setProperty(key, new)
+        self._headerAppearance = appearance
+
+    def _showHeaderArt(self, art, appearance):
+        self._setHeaderInk(appearance)
+        self._setHeroBackground(art)
+
+    def _setHeroBackground(self, value):
+        if self._bgURL != value:
+            self.setProperty('background', value)
+            self._bgURL = value
+
     def windowSetBackground(self, value):
         if self.hasPanel():
-            # the Modern (2027) theme's hero art: one layer that fades by itself, cleared for an item with no art (the panel
-            # shows), not rewritten with the URL it shows already
             value = value or ''
-            if self._bgURL != value:
-                self.setProperty('background', value)
-                self._bgURL = value
+            if self._headerArt is None:
+                self._setHeroBackground(value)
+            else:
+                self._headerArt.select(value)
             return value
 
         if not util.addonSettings.dbgCrossfade:
@@ -726,15 +770,73 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         LAST_BG_URL = value
         return value
 
+    def _parentRestoreTarget(self):
+        if self.isRootWindow:
+            return None
+        from . import windowutils
+        home = windowutils.HOME
+        win_id = getattr(self, '_winID', None)
+        home_id = (
+            home._winID
+            if (home and not getattr(home, '_closing', False)
+                and getattr(home, '_winID', None) and home._winID > 13000 and home._winID != win_id)
+            else None
+        )
+        parent_id = getattr(self, '_parentWinID', None)
+        if parent_id and parent_id > 13000 and parent_id != win_id:
+            if home and getattr(home, '_winID', None) == parent_id and getattr(home, '_closing', False):
+                return None
+            parent_xml = xbmc.getInfoLabel('Window({}).Property(xmlfile)'.format(parent_id))
+            if parent_xml.endswith('script-plex-background.xml'):
+                parent_id = None
+            elif not parent_xml and home_id and parent_id != home_id:
+                home_xml = xbmc.getInfoLabel('Window({}).Property(xmlfile)'.format(home_id))
+                if home_xml:
+                    parent_id = None
+            if parent_id:
+                return parent_id
+        return home_id
+
+    def _releaseLastWinID(self):
+        win_id = getattr(self, '_winID', None)
+        if win_id and BaseFunctions.lastWinID == win_id:
+            target = self._parentRestoreTarget()
+            if target:
+                BaseFunctions.lastWinID = target
+
+    def _restoreParentIfLost(self, was_active):
+        if not was_active or getattr(self, '_closeSignalled', False):
+            return
+        if (getattr(self, 'exitCommand', None) or '').startswith('HOME'):
+            return
+        if xbmcgui.getCurrentWindowId() != 10000:
+            return
+        target = self._parentRestoreTarget()
+        if not target:
+            return
+        from . import windowutils
+        home = windowutils.HOME
+        if home and not getattr(home, '_closing', False) and getattr(home, '_winID', None) == target:
+            home.show()
+        else:
+            xbmc.executebuiltin('ReplaceWindow({0})'.format(target))
+
     def doClose(self, **kw):
         force = kw.get('force', True)
         plexapp.util.APP.off('close.windows', self.onCloseSignal)
         util.DEBUG_LOG("{}: doClose called, force: {}", self.__class__.__name__, force)
         if not self.isOpen and not force:
             return
+        win_id = getattr(self, '_winID', None)
+        was_active = bool(win_id and xbmcgui.getCurrentWindowId() == win_id)
         self._closing = True
+        if self._headerArt is not None:
+            self._headerArt.close()
         self.isOpen = False
+        self._releaseLastWinID()
         self.close()
+        if not isinstance(self, ControlledBase):
+            self._restoreParentIfLost(was_active)
 
     def show(self, aggressive=False):
         self._closing = False
@@ -745,6 +847,10 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
             ct += 1
 
         lastWinID = BaseFunctions.lastWinID
+        if (getattr(self, '_parentWinID', None) is None and lastWinID and lastWinID > 13000
+                and lastWinID != getattr(self, '_winID', None)
+                and not self.isRootWindow):
+            self._parentWinID = lastWinID
 
         #self.isOpen = True
         xbmcgui.WindowXML.show(self)
@@ -890,6 +996,8 @@ class ControlledWindow(ControlledBase, BaseWindow):
     dismissOnClose = False
 
     def dismiss(self, force=False):
+        win_id = getattr(self, '_winID', None)
+        was_active = bool(win_id and xbmcgui.getCurrentWindowId() == win_id)
         self.doClose()
         if self.dismissOnClose or force:
             # genuine close on an opted-in window: the wait()-loop close only sets a
@@ -899,6 +1007,7 @@ class ControlledWindow(ControlledBase, BaseWindow):
                 xbmcgui.WindowXML.close(self)
             except Exception:
                 pass
+            self._restoreParentIfLost(was_active)
 
     def onAction(self, action):
         try:
@@ -1294,9 +1403,53 @@ class ManagedControlList(object):
         self.items.append(managed_item)
         self.control.addItem(managed_item._takeListItem(self, self._nextID()))
 
-    def addItems(self, managed_items):
+    def addItems(self, managed_items, preserve_selection=False):
+        native = [i._takeListItem(self, self._nextID()) for i in managed_items]
+        selected = self.getSelectedPos() if preserve_selection else None
         self.items += managed_items
-        self.control.addItems([i._takeListItem(self, self._nextID()) for i in managed_items])
+        self.control.addItems(native)
+        if selected is not None:
+            self.control.selectItem(selected)
+
+    def extendWindow(self, new_items, left, right, prepend):
+        """Prepare the destination cards before moving focus across a bounded row's native slots."""
+        # Keep the fields of the overlapping cards. replaceItem invalidates the displaced manager
+        # object; its copy shares episode metadata but keeps its own properties and native slot.
+        kept = []
+        for original in self.items[left:right]:
+            card = copy.copy(original)
+            card.properties = original.properties.copy()
+            card._ID = None
+            kept.append(card)
+        target = new_items + kept if prepend else kept + new_items
+        distance = len(new_items) if prepend else -left
+        selected = self.getSelectedPos()
+        if selected is None or not left <= selected < right:
+            return False
+        extra = len(target) - self.size()
+        if extra > 0:
+            self.addItems([ManagedListItem('') for _ in range(extra)], preserve_selection=True)
+
+        # A reselect is asynchronous. Bind the destination viewport first so both cursor
+        # positions show the same episode while Kodi handles it. Re-read focus after preparing
+        # the cards; input may have advanced during that work.
+        prepared = set()
+        while True:
+            destination = selected + distance
+            for index in range(max(0, destination - 3), min(len(target), destination + 8)):
+                if index not in prepared:
+                    self.replaceItem(index, target[index])
+                    prepared.add(index)
+            live = self.getSelectedPos()
+            live = selected if live is None else max(left, min(right - 1, live))
+            selected = live
+            if selected + distance in prepared:
+                break
+        self.selectItem(selected + distance)
+        for index, card in enumerate(target):
+            if index not in prepared:
+                self.replaceItem(index, card)
+        return True
 
     def replaceItem(self, pos, mli):
         old = self[pos]

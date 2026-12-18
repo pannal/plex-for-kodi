@@ -8,7 +8,7 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib.windows import preplay, subitems  # noqa: E402
+from lib.windows import episodes, preplay, subitems, windowutils  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 
@@ -36,3 +36,17 @@ class RowDimTest(KodiTestCase):
     def test_the_artist_screen(self):
         win = self.window(subitems.ArtistWindow)
         self.assertEqual(self.dims(win, 301, 400, 401, 302), ['1', ''])
+
+    def test_sidebar_preserves_related_row_on_show_and_episode_details(self):
+        for cls in (subitems.ShowWindow, episodes.EpisodesWindow):
+            with self.subTest(screen=cls.__name__):
+                win = self.window(cls)
+                win.sidebarList = mock.Mock()
+                win.lastFocusID = win.RELATED_LIST_ID
+                win._rowFocused = True
+                for cid in (windowutils.SIDEBAR_LIST_ID, windowutils.SIDEBAR_SERVER_BUTTON_ID,
+                            windowutils.SIDEBAR_USER_BUTTON_ID):
+                    win.onFocus(cid)
+                self.assertEqual(win.lastFocusID, win.RELATED_LIST_ID)
+                self.assertTrue(win._rowFocused)
+                self.assertEqual(win.writes, [])

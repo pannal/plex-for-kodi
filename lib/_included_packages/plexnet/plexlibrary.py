@@ -676,15 +676,20 @@ class Collection(media.MediaItem):
 
     @property
     def defaultThumb(self):
+        """The thumb without the width and height Plex sizes a composite with (artCompositeURL() sets its own). The
+        rest of its query stays: a Silo poster's is its signature (exp, sig), without which Silo answers 404."""
         if not self.thumb:
-            return ""
-        return plexobjects.PlexValue(self.thumb.split("?")[0], parent=self)
+            return plexobjects.PlexValue("", parent=self)
+        path, _, query = self.thumb.partition("?")
+        kept = [param for param in query.split("&") if param and param.split("=")[0] not in ("width", "height")]
+        return plexobjects.PlexValue("?".join([path, "&".join(kept)]) if kept else path, parent=self)
 
     def artCompositeURL(self, w, h, **kw):
         if not self.thumb:
             return ""
 
-        path = "{0}?width={1}&height={2}".format(self.defaultThumb, w, h)
+        thumb = self.defaultThumb
+        path = "{0}{1}width={2}&height={3}".format(thumb, "&" if "?" in thumb else "?", w, h)
         return self.server.buildUrl(path, includeToken=True)
 
     def isMusicOrDirectoryItem(self):

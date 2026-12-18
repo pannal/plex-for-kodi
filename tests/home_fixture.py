@@ -135,11 +135,13 @@ class RowsTestCase(KodiTestCase):
             (backgroundthread.BGThreader, 'moveToFront', mock.Mock()),
             (plexapp, 'ACCOUNT', SimpleNamespace(ID='1')),
             (util, 'HUB_ITEM_STATES', {}),
+            (kodigui.BaseFunctions, 'lastWinID', 13001),
         ):
             patcher = mock.patch.object(target, name, value, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
         win = self.win = home.HomeWindow.__new__(home.HomeWindow)
+        win._winID = 13001
         win.props = {}
         win.setProperty = lambda key, value: win.props.__setitem__(key, value)
         win.getProperty = lambda key: win.props.get(key, '')

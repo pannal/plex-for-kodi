@@ -31,6 +31,10 @@ SIDEBAR_LIST_ID = 9001
 SIDEBAR_USER_BUTTON_ID = 9002
 SIDEBAR_SERVER_BUTTON_ID = 9003
 SEARCH_ENTRY = 'search'  # sidebarSectionKey() of a screen that is Search
+# The user menu's options a screen other than Home runs where it is (SidebarMixin.showSidebarUserMenu()): each opens a
+# dialog over it, or nothing. The rest close the screens back to Home, which runs them (home.py doUserOption()): they
+# sign out, switch user or server, restart, leave, or play (Watch together's player opens over Home).
+USER_OPTIONS_IN_PLACE = ('settings', 'refresh_users', 'local_users')
 SIDEBAR_ICONS = ('movie', 'show', 'artist', 'photo', 'playlists', 'watchlist')
 SIDEBAR_USER_PROPERTIES = ('user.name', 'user.avatar', 'user.avatar.letter', 'server.name', 'server.icon',
                            'server.iconmod')
@@ -48,8 +52,14 @@ class GoHomeMixin():
 
         HOME.show()
 
-    def goRecommended(self, section_key):
-        HOME.selectRecommended(section_key)
+    def goRecommended(self, section_key, focus_sidebar=False):
+        if focus_sidebar:
+            # Kodi restores Home's old native sidebar cursor as it reactivates.
+            HOME.go_root = False
+            HOME._goRootHoldUntil = 0
+            HOME._sidebarReturnSection = section_key
+        else:
+            HOME.selectRecommended(section_key)
         self.closeWithCommand('HOME')
         HOME.show()
 
@@ -121,8 +131,9 @@ def librarySectionKey(item):
 class SidebarMixin(object):
     """The Modern (2027) theme's sidebar on a screen other than Home: Search, Home and the sections Home's section list shows,
     in its order, the screen's own one marked active. A click goes back to Home on that section, which swaps its rows
-    in place: no screen is stacked for it. The user and server buttons open Home's user menu and server list. A screen
-    whose template has no sidebar (PM4K's own) does none of this."""
+    in place: no screen is stacked for it. The user button opens Home's user menu over this screen
+    (showSidebarUserMenu()), the server button goes back to Home's server list. A screen whose template has no sidebar
+    (PM4K's own) does none of this."""
     sidebarList = None
     _previousSidebarFocus = None
 
@@ -185,15 +196,37 @@ class SidebarMixin(object):
                 elif mli.getProperty('is.home'):
                     self.goHomeRoot()
                 else:
-                    self.goHome(mli.dataSource.key)
+                    self.goRecommended(mli.dataSource.key, focus_sidebar=True)
             return True
         if controlID == SIDEBAR_USER_BUTTON_ID:
-            self.goHome('@user')
+            self.showSidebarUserMenu()
             return True
         if controlID == SIDEBAR_SERVER_BUTTON_ID:
             self.goHome('@server')
             return True
         return False
+
+    def showSidebarUserMenu(self):
+        """The user button: Home's user menu, the options of the server type on, over this screen. Back from it leaves
+        the screen as it was; an option of USER_OPTIONS_IN_PLACE runs here, the rest on Home ('HOME:@user:<option>')."""
+        choice = HOME.pickUserOption()
+        if not choice:
+            return
+        if choice not in USER_OPTIONS_IN_PLACE:
+            self.goHome('@user:{0}'.format(choice))
+            return
+        if choice == 'settings':
+            from . import settings
+            settings.openWindow()
+            if HOME._applyTheme:
+                # a new theme: Home draws the screens again in it (HomeWindow.onReInit())
+                self.goHomeRoot()
+        elif choice == 'refresh_users':
+            from plexnet import plexapp
+            plexapp.ACCOUNT.updateHomeUsers(refreshSubscription=True)
+        else:
+            from lib import localmode
+            localmode.seedUsersFromServer(reselect=True)
 
     def showPlayChoices(self, *, in_progress=False, shuffle=False, streams=False, multiple=False):
         if in_progress:
@@ -219,6 +252,10 @@ class SidebarMixin(object):
             return False
         self.goHomeRoot()
         return True
+
+    def sidebarHasFocus(self, controlID):
+        return self.sidebarList is not None and controlID in (
+            SIDEBAR_GROUP_ID, SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID)
 
     def trackSidebarFocus(self, controlID):
         """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""

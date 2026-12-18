@@ -1,8 +1,9 @@
 """
 The Modern (2027) theme's sidebar on a screen other than Home (windowutils.SidebarMixin): Search, Home and Home's own sections
 (what Home's section list shows, in its order), the screen's own section marked active; a click goes back to Home on
-that section (Home swaps its rows in place), Search opens Search, the user and server buttons open Home's user menu and
-server list. A screen whose template has no sidebar (PM4K's own) does none of it.
+that section (Home swaps its rows in place), Search opens Search, the user button opens Home's user menu over the screen
+(test_modern2027_user_menu_in_place.py) and the server button Home's server list. A screen whose template has no sidebar
+(PM4K's own) does none of it.
 """
 
 import os
@@ -28,6 +29,7 @@ class Screen(windowutils.SidebarMixin):
         self.controls = {windowutils.SIDEBAR_LIST_ID: mock.Mock()} if sidebar else {}
         self._section_key = section_key
         self._props = {}
+        self.goRecommended = mock.Mock()
         self.goHome = mock.Mock()
         self.goHomeRoot = mock.Mock()
         self.searchButtonClicked = mock.Mock()
@@ -117,10 +119,12 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
             elif expected[1] is None:
                 screen.goHomeRoot.assert_called_once_with()  # Home's root, its own section
             else:
-                screen.goHome.assert_called_once_with(expected[1])
+                screen.goRecommended.assert_called_once_with(expected[1], focus_sidebar=True)
         screen.goHome.reset_mock()
-        self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_USER_BUTTON_ID))
-        screen.goHome.assert_called_once_with('@user')
+        # Home's user menu over the screen: an option Home runs goes back to it
+        with mock.patch.object(windowutils.HOME, 'pickUserOption', create=True, return_value='switch'):
+            self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_USER_BUTTON_ID))
+        screen.goHome.assert_called_once_with('@user:switch')
         screen.goHome.reset_mock()
         self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_SERVER_BUTTON_ID))
         screen.goHome.assert_called_once_with('@server')
@@ -175,21 +179,27 @@ class HomeSidebarTest(KodiTestCase):
         self.assertEqual(win.sectionList[1].getProperty('is.mapped.broken'), '')
         self.assertEqual(win.sidebarRevision, revision + 2)
 
-    def test_last_sidebar_cursor_position_is_a_visible_row(self):
+    def test_every_screens_rail_starts_at_the_top(self):
+        # A fixedlist with a focus position keeps its first rows off the top when it has few: Kodi's
+        # GUIFixedListContainer::GetCursorRange() raises the lowest cursor slot until the cursor's range fits the item
+        # count, so on a server with four libraries or fewer a blank row opened between the avatar and Search. A list
+        # starts at the top whatever the count, on every screen (the one rail template) and with every server type.
         target = self.mktemp()
         engine = make_engine(target)
-        engine.apply('modern-2027', lambda *args: None, templates=['home', 'pre_play'])
-        for window, list_id in [('home', '101'), ('pre_play', '9001')]:
-            with self.subTest(window=window):
-                root = ET.parse(os.path.join(target, 'script-plex-{}.xml'.format(window)))
-                rail = root.find(".//control[@id='{}']".format(list_id))
-                if window == 'home':
-                    self.assertEqual(rail.get('type'), 'list')
-                    self.assertEqual(rail.findtext('posy'), '206')
-                    continue
-                self.assertEqual(rail.get('type'), 'fixedlist')
-                rows = int(rail.findtext('height')) // int(rail.find('itemlayout').get('height'))
-                self.assertEqual(int(rail.findtext('focusposition')) + int(rail.findtext('movement')), rows - 1)
+        engine.apply('modern-2027', lambda *args: None)
+        rails = {}
+        for name in sorted(os.listdir(target)):
+            if name.endswith('.xml'):
+                group = ET.parse(os.path.join(target, name)).find(".//control[@id='9000']")
+                if group is not None:
+                    rails[name] = [c for c in group.iter('control') if c.get('type') in ('list', 'fixedlist')]
+        self.assertIn('script-plex-pre_play.xml', rails)
+        self.assertGreater(len(rails), 10)
+        for name, lists in rails.items():
+            with self.subTest(window=name):
+                self.assertEqual([(c.get('type'), c.findtext('focusposition')) for c in lists], [('list', None)])
+                # Search's row at the same height everywhere: Home's Search is a button above its list
+                self.assertEqual(lists[0].findtext('posy'), '206' if name == 'script-plex-home.xml' else '118')
 
     def test_short_home_sidebar_has_only_selectable_sections(self):
         win = home.HomeWindow.__new__(home.HomeWindow)
@@ -261,12 +271,12 @@ class HomeSidebarTest(KodiTestCase):
 
 
 class HomeCommandsTest(KodiTestCase):
-    def test_home_opens_its_user_menu_and_server_list(self):
+    def test_home_runs_a_user_option_and_opens_its_server_list(self):
         win = home.HomeWindow.__new__(home.HomeWindow)
         win.setFocusId = mock.Mock()
-        win.showUserMenu = mock.Mock()
+        win.doUserOption = mock.Mock()
         win.showServers = mock.Mock()
-        win.processCommand('HOME:@user')
-        win.showUserMenu.assert_called_once_with()
+        win.processCommand('HOME:@user:switch')
+        win.doUserOption.assert_called_once_with(force_option='switch')
         win.processCommand('HOME:@server')
         win.showServers.assert_called_once_with()

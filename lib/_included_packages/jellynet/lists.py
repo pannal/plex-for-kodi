@@ -5,7 +5,7 @@ Collections (Jellyfin BoxSets) and personal list listings (Favorites) backed by 
 from . import library
 from .client import log
 from .errors import JellyfinAuthError, JellyfinError
-from .items import hubElement, itemElements
+from .items import POSTER, hubElement, itemElements, withCardShape
 
 FAVORITES_HUB_ID = 'jellyfin.home.favorites'
 FAVORITES_PATH = '/jellyfin/favorites'
@@ -96,7 +96,7 @@ def favoritesRow(client, count=None, title='Favorites', on_item=None):
     raw_total = answer.get('TotalRecordCount')
     total = int(raw_total) if raw_total is not None else len(elements)
     has_more = total > len(items)
-    return hubElement(
+    row = hubElement(
         FAVORITES_HUB_ID,
         title or 'Favorites',
         elements,
@@ -104,3 +104,4 @@ def favoritesRow(client, count=None, title='Favorites', on_item=None):
         total=max(total, len(elements)) if has_more else len(elements),
         more=has_more,
     )
+    return withCardShape(row, POSTER)  # films, shows and episodes together, as posters (lib/row_style.py)

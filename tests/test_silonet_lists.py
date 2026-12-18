@@ -108,8 +108,24 @@ class WatchlistGridTest(KodiTestCase):
         chunk = server.query('/library/sections/watchlist/all', offset=1, limit=2)
         count = server.query('/library/sections/watchlist/all', offset=0, limit=0)
 
-        self.assertEqual(([e.get('ratingKey') for e in chunk], chunk.get('totalSize')), (['series-1', 'movie-2'], '4'))
-        self.assertEqual((len(count), count.get('totalSize')), (0, '4'))
+        self.assertEqual(
+            ([e.get('ratingKey') for e in chunk], chunk.get('totalSize'), chunk.get('offset')),
+            (['series-1', 'movie-2'], '4', '1'),
+        )
+        self.assertEqual((len(count), count.get('totalSize'), count.get('offset')), (0, '4', '0'))
+
+    def test_the_watchlist_grid_pages_from_container_query_params(self):
+        # LibrarySection.items() sends paging as X-Plex-Container-Start/Size in the path query string
+        server, _ = make_server({WATCHLIST: page(NEWEST_FIRST)})
+
+        chunk = server.query('/library/sections/watchlist/all?X-Plex-Container-Start=2&X-Plex-Container-Size=2')
+        count = server.query('/library/sections/watchlist/all?X-Plex-Container-Start=0&X-Plex-Container-Size=0')
+
+        self.assertEqual(
+            ([e.get('ratingKey') for e in chunk], chunk.get('totalSize'), chunk.get('offset')),
+            (['movie-2', 'movie-3'], '4', '2'),
+        )
+        self.assertEqual((len(count), count.get('totalSize'), count.get('offset')), (0, '4', '0'))
 
 
 class WatchlistStateTest(KodiTestCase):

@@ -139,7 +139,7 @@ class OpenTest(KodiTestCase):
                 menus = pickers({'ui': ('UI', [theme])})
                 win = home.HomeWindow.__new__(home.HomeWindow)
                 win.hasRail = True
-                win._applyTheme = win._closing = False
+                win._applyTheme = win._closing = win._reloadOnReinit = False
                 win.closeOption = None
                 win.setFocusId = mock.Mock()
                 win.doClose = mock.Mock()

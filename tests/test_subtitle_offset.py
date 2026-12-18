@@ -1,11 +1,9 @@
 """
 Where Plex's embedded subtitle sits in Kodi's subtitle list (lib/player.py, SeekPlayerHandler.subtitleStreamOffset).
-With a mapped path on direct play, Kodi finds the external subtitles next to the file itself and lists them before
-the embedded ones, so Plex's subtitle index needs an offset to name the same stream to Kodi. The first embedded
-subtitle with a language is looked up in Kodi's list after the external ones Plex also knows about (downloaded ones
-Kodi can't see aside), matched on language (Kodi's bibliographic codes against Plex's terminological ones, a broken
-two-letter code fixed up), default and forced flags and title; the offset is kept once found. Without a mapped path,
-on a transcode, with no embedded subtitle or no match, the offset is 0.
+Kodi discovers subtitle files next to a mapped video and can append more during playback. The offset calculation
+excludes labeled external tracks and infers the remaining external prefix. The expected embedded position wins when
+language and forced flag agree. Other matches use title and default flag to distinguish tracks. The offset is kept
+once found. Without a mapped path, on a transcode, or with no embedded subtitle, the offset is 0.
 """
 
 from types import SimpleNamespace
@@ -111,13 +109,149 @@ class OffsetTest(OffsetTestCase):
 
         self.assertEqual(found, 2)
 
-    def test_no_match_no_offset(self):
+    def test_no_match_falls_back_to_external_count_difference(self):
         found = self.offset(
             [plex_sub('eng', embedded=False), plex_sub('ita', type_index=0)],
             [kodi_sub(0, 'eng'), kodi_sub(1, 'ger')],
         )
 
+        self.assertEqual((found, self.handler._subtitleStreamOffset), (1, 1))
+
+    def test_preceding_external_with_type_index_falls_back_without_overshooting(self):
+        # plexnet._findStreams numbers typeIndex across external + embedded combined.
+        for plex, expected in (
+            ([plex_sub('eng', embedded=False, type_index=0), plex_sub('ita', type_index=1)], 0),
+            (
+                [
+                    plex_sub('eng', embedded=False, score='90', type_index=0),
+                    plex_sub('eng', embedded=False, type_index=1),
+                    plex_sub('ita', type_index=2),
+                ],
+                -1,
+            ),
+        ):
+            with self.subTest(expected=expected):
+                self.setUp()
+                found = self.offset(plex, [kodi_sub(0, 'eng'), kodi_sub(1, 'ger')])
+                self.assertEqual((found, self.handler._subtitleStreamOffset), (expected, expected))
+
+    def test_relaxed_match_allows_negative_offset_when_externals_precede_embedded(self):
+        found = self.offset(
+            [
+                plex_sub('eng', embedded=False, score='90', type_index=0),
+                plex_sub('hun', embedded=False, type_index=1),
+                plex_sub('eng', type_index=2, title='English'),
+            ],
+            [kodi_sub(0, 'hu', '(External)'), kodi_sub(1, 'en', '')],
+        )
+
+        self.assertEqual(found, -1)
+
+    def test_untagged_embedded_with_preceding_externals_accounts_for_type_index(self):
+        found = self.offset(
+            [
+                plex_sub('eng', embedded=False, score='90', type_index=0),
+                plex_sub('hun', embedded=False, type_index=1),
+                plex_sub('', type_index=2),
+            ],
+            [kodi_sub(0, 'hu', '(External)'), kodi_sub(1, '')],
+        )
+
+        self.assertEqual((found, self.handler._subtitleStreamOffset), (-1, -1))
+
+    def test_no_match_without_extra_external_subtitles_returns_zero(self):
+        found = self.offset(
+            [plex_sub('ita', type_index=0)],
+            [kodi_sub(0, 'ger')],
+        )
+
         self.assertEqual((found, self.handler._subtitleStreamOffset), (0, 0))
+
+    def test_title_or_default_mismatch_still_skips_prepended_external(self):
+        # Silo/Kodi repro: 0 is Hungarian (External), 1..3 are embedded English; title/default differ between server and Kodi.
+        found = self.offset(
+            [
+                plex_sub('eng', type_index=0, title='English', default=False),
+                plex_sub('eng', type_index=1, title='English SDH'),
+                plex_sub('eng', type_index=2, title='English SDH'),
+                plex_sub('hun', embedded=False, title='Hungarian'),
+            ],
+            [
+                kodi_sub(0, 'hu', '(External)'),
+                kodi_sub(1, 'en', '', default=True),
+                kodi_sub(2, 'en', 'SDH'),
+                kodi_sub(3, 'en', 'SDH'),
+            ],
+        )
+
+        self.assertEqual(found, 1)
+
+    def test_unreported_same_language_external_is_skipped_on_relaxed_match(self):
+        found = self.offset(
+            [
+                plex_sub('eng', type_index=0, title='English'),
+                plex_sub('eng', type_index=1, title='English SDH'),
+            ],
+            [
+                kodi_sub(0, 'en', '(External)'),
+                kodi_sub(1, 'en', ''),
+                kodi_sub(2, 'en', 'SDH'),
+            ],
+        )
+
+        self.assertEqual(found, 1)
+
+    def test_unreported_external_with_identical_metadata_cannot_win_exact_match(self):
+        found = self.offset(
+            [plex_sub('eng', title='English')],
+            [kodi_sub(0, 'eng', 'English'), kodi_sub(1, 'eng', 'English')],
+        )
+
+        self.assertEqual(found, 1)
+
+    def test_later_exact_duplicate_does_not_displace_the_first_embedded_track(self):
+        found = self.offset(
+            [plex_sub('eng', title='English'), plex_sub('eng', type_index=1, title='English')],
+            [kodi_sub(0, 'en', 'English', default=True), kodi_sub(1, 'en', 'English')],
+        )
+
+        self.assertEqual(found, 0)
+
+    def test_appended_external_does_not_increase_the_prefix_on_fallback(self):
+        with mock.patch.object(player.xbmc, 'getLocalizedString', return_value='(External)'):
+            found = self.offset(
+                [plex_sub('ita')],
+                [kodi_sub(0, 'hu', '(External)'), kodi_sub(1, 'ger'), kodi_sub(2, 'eng', '(External)')],
+            )
+
+        self.assertEqual(found, 1)
+
+    def test_bibliographic_server_language_code_matches_kodi(self):
+        # Silo emits ISO 639-2/B codes such as 'fre' and 'ger'.
+        found = self.offset(
+            [plex_sub('fre', type_index=0), plex_sub('hun', embedded=False)],
+            [kodi_sub(0, 'hu', '(External)'), kodi_sub(1, 'fre')],
+        )
+
+        self.assertEqual(found, 1)
+
+    def test_extra_server_external_without_score_does_not_skip_embedded_track(self):
+        # Server lists 2 externals (e.g. one downloaded in DB without a score), but Kodi only sees 1 on disk.
+        found = self.offset(
+            [
+                plex_sub('eng', type_index=0, title='English'),
+                plex_sub('eng', type_index=1, title='English SDH'),
+                plex_sub('hun', embedded=False),
+                plex_sub('fra', embedded=False),
+            ],
+            [
+                kodi_sub(0, 'hu', '(External)'),
+                kodi_sub(1, 'en', 'English'),
+                kodi_sub(2, 'en', 'English SDH'),
+            ],
+        )
+
+        self.assertEqual(found, 1)
 
     def test_no_embedded_subtitle_or_no_language(self):
         found = self.offset([plex_sub('eng', embedded=False), plex_sub('', type_index=0)], [kodi_sub(0, 'eng')])

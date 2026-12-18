@@ -1,13 +1,11 @@
 from __future__ import absolute_import
 
+import threading
+
 from kodi_six import xbmcgui
 
 from lib import util
-from lib.util import T
 from . import kodigui
-
-# A poster row's items before its "See more" tile under the Modern (2027) theme (RowMaxMixin): the Home rows' own number
-ROW_MAX = 20
 
 
 class MCLPaginator(object):
@@ -285,57 +283,115 @@ class BaseRelatedPaginator(MCLPaginator):
             mli.setProperty('progress', util.getProgressImage(mli.dataSource))
 
 
-def isMoreSelected(control):
-    """Whether a row's selected item is its "See more" tile (RowMaxMixin)."""
-    mli = control.getSelectedItem()
-    return bool(mli and mli.getProperty('is.more'))
-
-
-def rowMax(from_watchlist):
-    """Whether a screen's Related and collection rows are RowMaxMixin rows: under the Modern (2027) theme, whose tiles draw the
-    See more pill, and not for a Watchlist item, whose rows are Discover's and keep paging."""
+def continuousRows(from_watchlist):
     return kodigui.themeShipsTemplates() and not from_watchlist
 
 
-class RowMaxMixin(object):
-    """A BaseRelatedPaginator row as the Home rows are: its first ROW_MAX items in one request, then a "See more" tile
-    (is.more) when its list holds more - no paging. Goes first in the bases, ahead of the paginator whose getData()
-    and createListItem() it uses. total: how many the list holds - the caller's count, or what getData() set it to
-    (a listing's totalSize), at least what came back."""
-    ROW_MAX = ROW_MAX
-    total = 0
+class ContinuousRowMixin(object):
+    """Fetch neighbouring pages before focus reaches the edge. Keep at most four pages of real cards."""
+    initialPageSize = 20
+    pageSize = 20
+    PREFETCH_DISTANCE = 10
 
-    @property
-    def initialPage(self):
-        data = self.getData(0, self.ROW_MAX) or []
-        self.total = max(int(self.leafCount or 0), len(data))
-        self._lastAmount = self._currentAmount
-        self._currentAmount = len(data)
-        return data
+    def reset(self):
+        super(ContinuousRowMixin, self).reset()
+        self._pageLock = threading.RLock()
+        self._pendingPage = None
+
+    def _cards(self, data, start):
+        cards = []
+        for index, item in enumerate(data, start):
+            card = self.createListItem(item)
+            if card is None:
+                continue
+            card.setProperty('index', str(index))
+            self.prepareListItem(item, card)
+            fallback = self.thumbFallback
+            if fallback:
+                card.setProperty('thumb.fallback', fallback(item) if callable(fallback) else fallback)
+            cards.append(card)
+        return cards
 
     def populate(self, items):
-        finalItems = []
-        thumbFallback = self.thumbFallback
-        for item in (items or [])[:self.ROW_MAX]:
-            mli = self.createListItem(item)
-            if not mli:
-                continue
-            mli.setProperty('index', str(len(finalItems)))
-            self.prepareListItem(item, mli)
-            if thumbFallback:
-                mli.setProperty('thumb.fallback', thumbFallback(item) if callable(thumbFallback) else thumbFallback)
-            finalItems.append(mli)
+        cards = self._cards(items or [], self.offset)
+        with self._pageLock:
+            self._pendingPage = None
+            self._currentAmount = len(cards)
+            if cards and self.offset + len(cards) >= self.leafCount:
+                cards[-1].setBoolProperty('last.item', True)
+            self.control.replaceItems(cards)
+            self.selectItem(len(cards), items=items)
+        return cards
 
-        if not finalItems:
-            self.control.reset()
-            return finalItems
+    @property
+    def boundaryHit(self):
+        self.prefetch()
+        return False
 
-        rowItems = list(finalItems)
-        if self.total > len(finalItems):
-            more = kodigui.ManagedListItem(T(35093, 'See more'))
-            more.setBoolProperty('is.more', True)
-            rowItems.append(more)
+    def prefetch(self):
+        if self._pendingPage is not None:
+            return  # Keep the input handler running while the worker fills offscreen slots.
+        with self._pageLock:
+            if self._pendingPage or not self.control.items or self._currentAmount == self.leafCount:
+                return
+            pos = self.control.getSelectedPos()
+            if pos is None:
+                return
+            end = self.offset + self._currentAmount
+            if self.offset and pos < self.PREFETCH_DISTANCE:
+                start = max(0, self.offset - self.pageSize)
+                count = self.offset - start
+            elif end < self.leafCount and self._currentAmount - pos <= self.PREFETCH_DISTANCE:
+                start = end
+                count = min(self.pageSize, self.leafCount - end)
+            else:
+                return
+            token = self._pendingPage = object()
+            first = self.control.items[0]
+        self.parentWindow.postpone_simple(self._loadPage, start, count, token, first)
+
+    def _loadPage(self, start, count, token, first):
+        try:
+            data = self.getData(start, count)
+            if data is None:
+                return
+            cards = self._cards(data, start)
+            with self._pageLock:
+                if self._pendingPage is not token or not self.control.items or self.control.items[0] is not first:
+                    return
+                before = start < self.offset
+                if before and len(cards) != count:
+                    return  # The listing changed. Never splice a discontinuous prefix.
+                if not before and len(cards) < count:
+                    self.leafCount = start + len(cards)
+                if cards:
+                    if not self._extend(start, cards, before):
+                        return
+                elif not before:
+                    self.control.items[-1].setBoolProperty('last.item', True)
+            self.pageLoaded(cards)
+        finally:
+            with self._pageLock:
+                if self._pendingPage is token:
+                    self._pendingPage = None
+
+    def pageLoaded(self, cards):
+        pass
+
+    def _extend(self, start, cards, before):
+        # Kodi posts a full rebind even for an append. Queue selection after it, as Home does.
+        current = self.control.items
+        limit = self.pageSize * 4
+        trim = max(0, len(current) + len(cards) - limit)
+        if not before and start + len(cards) >= self.leafCount:
+            cards[-1].setBoolProperty('last.item', True)
+        if not before and not trim:
+            self.control.addItems(cards, preserve_selection=True)
         else:
-            finalItems[-1].setBoolProperty('last.item', True)
-        self.control.replaceItems(rowItems)
-        return finalItems
+            left = 0 if before else trim
+            right = len(current) - trim if before else len(current)
+            if not self.control.extendWindow(cards, left, right, before):
+                return False  # Focus reversed while fetching. Keep the newly focused end.
+            self.offset = start if before else self.offset + trim
+        self._currentAmount = len(self.control.items)
+        return True

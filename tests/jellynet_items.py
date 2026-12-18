@@ -258,3 +258,22 @@ def view(item_id, name, collection_type=None, **extra):
         dto['CollectionType'] = collection_type
     dto.update(extra)
     return dto
+
+
+def mixed_library_latest():
+    """A mixed library's newest items in date order: 60 episodes of 10 shows (6 each), then 15 films."""
+    shows = [('show', n // 6, series(jid(200 + n // 6), f'Show {n // 6}')) for n in range(60)]
+    return shows + [('film', n, movie(jid(300 + n), f'Film {n}')) for n in range(15)]
+
+
+def grouped_latest(raw):
+    """/Items/Latest as Jellyfin answers it for a film or mixed library: it cuts the newest limit * 5 items, then groups
+    episodes into their show (UserViewManager.GetItemsForLatestItems), so the answer can be shorter than limit."""
+
+    def answer(params):
+        cards = {}
+        for kind, key, item in raw[: params['limit'] * 5]:
+            cards.setdefault((kind, key), item)
+        return list(cards.values())[: params['limit']]
+
+    return answer

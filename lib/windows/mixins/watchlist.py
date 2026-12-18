@@ -71,7 +71,8 @@ class AvailabilityCheckTask(WatchlistCheckBaseTask):
                 if found:
                     # sort by quality
                     if self.media_type == "movie" and len(found) > 1:
-                        found.sort(key=lambda item: int(item[1]["bitrate"]), reverse=True)
+                        # a copy without a bitrate counts as the lowest, rather than failing the server's whole answer
+                        found.sort(key=lambda item: int(item[1]["bitrate"] or 0), reverse=True)
         except:
             util.ERROR()
             found = None
@@ -320,13 +321,22 @@ class WatchlistUtilsMixin(object):
 
     @wl_wrap
     def wl_item_verbose(self, meta):
+        """A server's copy as the AVAILABILITY row tells it: a film's resolution and bitrate, a show's seasons. Only what
+        the server gave: a server can list the item without them (AvailabilityCheckTask leaves them None), then ''."""
         if meta["type"] == "movie":
-            res = "{}p".format(meta['resolution']) if not "k" in meta['resolution'] else meta['resolution'].upper()
-            sub = '{} ({})'.format(res, pnUtil.bitrateToString(int(meta['bitrate']) * 1024))
-        else:
-            season_str = T(34006, '{} season') if int(meta["season_count"]) == 1 else T(34003, '{} seasons')
-            sub = season_str.format(meta['season_count'])
-        return sub
+            resolution, bitrate = meta.get("resolution"), meta.get("bitrate")
+            res = resolution and (resolution.upper() if "k" in resolution else "{}p".format(resolution))
+            rate = bitrate and pnUtil.bitrateToString(int(bitrate) * 1024)
+            return '{} ({})'.format(res, rate) if res and rate else res or rate or ''
+        seasons = meta.get("season_count")
+        if not seasons:
+            return ''
+        return (T(34006, '{} season') if int(seasons) == 1 else T(34003, '{} seasons')).format(seasons)
+
+    def wl_server_verbose(self, server_name, meta):
+        """One server in the AVAILABILITY row: its name, and what it has when it said."""
+        verbose = self.wl_item_verbose(meta)
+        return "{}: {}".format(server_name, verbose) if verbose else server_name
 
     @wl_wrap
     def wl_item_opener(self, ref, item_open_callback, selected_item=None):
@@ -336,8 +346,9 @@ class WatchlistUtilsMixin(object):
             for idx, tup in enumerate(self.wl_availability):
                 server, meta = tup
                 verbose = self.wl_item_verbose(meta)
+                place = '{0}/{1}'.format(server, meta["library_title"])
                 options.append({'key': idx,
-                                'display': '{0}/{2}, {1} '.format(server, verbose, meta["library_title"])
+                                'display': '{0}, {1} '.format(place, verbose) if verbose else place
                               })
 
             choice = dropdown.showDropdown(
@@ -444,11 +455,14 @@ class WatchlistUtilsMixin(object):
             self.wl_checking_servers -= 1
             if self.wl_checking_servers == 0:
                 self.setBoolProperty("wl_availability_checking", False)
-            if self.wl_availability:
-                compute = ", ".join("{}: {}".format(sn, self.wl_item_verbose(meta)) for sn, meta in self.wl_availability)
-                self.setProperty("wl_server_availability_verbose", compute)
-
-            wl_set_btn()
+            try:
+                if self.wl_availability:
+                    compute = ", ".join(self.wl_server_verbose(sn, meta) for sn, meta in self.wl_availability)
+                    self.setProperty("wl_server_availability_verbose", compute)
+            finally:
+                # the button row's focus, whatever the row's text came to: this check is what focuses it on a
+                # watchlist screen, which had nothing focused and dead arrow keys when the text failed
+                wl_set_btn()
 
         for cserver in pnUtil.SERVERMANAGER.connectedServers:
             task = AvailabilityCheckTask().setup(cserver.uuid, item.guid, wl_av_callback, media_type=item.type)

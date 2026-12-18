@@ -829,6 +829,19 @@ class Settings(object):
                 ).description(
                     T(34088, 'Number of hub rows displayed on the home screen. More rows require more memory.')
                 ),
+                OptionsSetting(
+                    'row_style',
+                    T(35442, 'Jellyfin and Silo row style'),
+                    'server',
+                    (('server', T(35444, "Server's own")), ('plex', T(35443, 'Plex'))),
+                ).description(
+                    T(
+                        35445,
+                        "How rows from a Jellyfin or Silo server look. Server's own: the shapes the server's own app "
+                        "uses, such as wide tiles for Continue Watching and Next Up. Plex: posters, as Plex's rows "
+                        "are. Rows from a Plex server don't change.",
+                    )
+                ),
                 BoolSetting(
                     'clear_logos', T(35046, 'Show title logos on detail screens'), True
                 ).description(
@@ -926,6 +939,14 @@ class Settings(object):
                     T(33044, "").format(util.addonSettings.hubsRrMax) + (
                         " " + T(35439, "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar.")
                         if util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES else "")
+                ),
+                BoolSetting(
+                    'hubs_round_robin_other', T(35446, 'Other hubs round-robin'), False
+                ).description(
+                    T(35447, "On Modern (2027), Left on the first item of a row on a movie's, show's, season's or "
+                             "person's screen wraps to the end of the row, and Right on the last item to its start. Off, "
+                             "Left opens the sidebar. Related and collection rows don't wrap; other themes always wrap "
+                             "the rest.")
                 ),
                 BoolSetting(
                     'hubs_linear', T(34091, 'Linear Hubs'), False

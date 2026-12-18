@@ -1,6 +1,6 @@
 """
 Plex's sign-in: picking Plex shows its link code at once (no Sign In button first), with a QR code a phone opens
-plex.tv/link with, the code filled in. Use a local server is on the same screen.
+www.plex.tv's link page with (in Kodi's language), the code filled in. Use a local server is on the same screen.
 """
 
 import os
@@ -30,9 +30,34 @@ class PinScreenTest(KodiTestCase):
         window.setProperty = props.__setitem__
         with mock.patch.object(signin, 'qrImage', return_value='/profile/qr/qr_1.png') as qr:
             window.setPin('abcd')
-        qr.assert_called_once_with('https://plex.tv/link/?token=ABCD')
+        qr.assert_called_once_with('https://www.plex.tv/en-gb/link/?token=ABCD')
         self.assertEqual(props['qr'], '/profile/qr/qr_1.png')
         self.assertEqual(props['pin.image.0'], 'script.plex/sign_in/digits/A.png')
+
+    def qr_link(self):
+        window = self.window()
+        window.setProperty = lambda *args: None
+        with mock.patch.object(signin, 'qrImage', return_value='') as qr:
+            window.setPin('abcd')
+        return qr.call_args[0][0]
+
+    def test_the_qr_code_opens_the_link_page_in_kodis_language(self):
+        # plex.tv/link itself now goes on to watch.plex.tv, which Plex's Android app takes over and leaves blank
+        for language, page in (('de_de', 'de'), ('fr_fr', 'fr'), ('pt_br', 'pt-br'), ('pt_pt', 'pt'),
+                               ('en_au', 'en-au'), ('zh_tw', 'zh'), ('ja_jp', 'ja')):
+            with self.subTest(language=language):
+                ENV.kodi_settings['locale.language'] = 'resource.language.' + language
+                self.assertEqual(self.qr_link(), 'https://www.plex.tv/{0}/link/?token=ABCD'.format(page))
+
+    def test_english_for_a_language_plex_has_no_link_page_in(self):
+        for language in ('en_us', 'it_it', 'sr_rs@latin'):
+            with self.subTest(language=language):
+                ENV.kodi_settings['locale.language'] = 'resource.language.' + language
+                self.assertEqual(self.qr_link(), 'https://www.plex.tv/en-gb/link/?token=ABCD')
+
+    def test_english_when_kodis_language_cannot_be_read(self):
+        del ENV.kodi_settings['locale.language']
+        self.assertEqual(self.qr_link(), 'https://www.plex.tv/en-gb/link/?token=ABCD')
 
     def test_linking_hides_the_qr_code(self):
         window = self.window()

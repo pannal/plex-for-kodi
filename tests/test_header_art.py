@@ -125,14 +125,37 @@ class HeaderContrastTest(unittest.TestCase):
             first.close()
             with open(first.cache_path) as f:
                 self.assertNotIn('secret', f.read())
-            restarted = header_art.HeaderArtSampler(lambda art, ink: writes.append(ink), 1, tmp)
-            restarted.select(url.replace('secret', 'new'))
+            with mock.patch.object(header_art.HeaderArtSampler, '_session', header_art.OrderedDict()):
+                restarted = header_art.HeaderArtSampler(lambda art, ink: writes.append(ink), 1, tmp)
+                restarted.select(url.replace('secret', 'new'))
             self.assertEqual(writes, [measured, measured])
             self.assertFalse(restarted.pending)
             restarted.select(url.replace('art/19', 'art/20'))
             self.assertEqual(len(restarted.pending), 1)
             restarted.close()
             measure.assert_called_once()
+
+    def test_detail_reuses_homes_versioned_measurement_with_matching_geometry(self):
+        url = 'http://server/photo/:/transcode?url=/library/metadata/345/art/72'
+        ink = ('white', 'white', '47000000')
+        with mock.patch.object(header_art.HeaderArtSampler, '_session', header_art.OrderedDict()), \
+                mock.patch.object(header_art.threading, 'Timer') as timer, \
+                mock.patch.object(header_art.threading.Thread, 'start'), \
+                mock.patch.object(header_art, '_measure', return_value=ink) as measure:
+            home = header_art.HeaderArtSampler(mock.Mock(), 1)
+            home.select(url)
+            home._run()
+            write = mock.Mock()
+            detail = header_art.HeaderArtSampler(write, 1)
+            detail.select(url)
+            write.assert_called_once_with(url, ink)
+            timer.assert_called_once()
+            self.assertFalse(detail.pending)
+            for art, scale in ((url + '1', 1), (url, 1.2)):
+                other = header_art.HeaderArtSampler(mock.Mock(), scale)
+                other.select(art)
+                self.assertEqual(other.pending, [art])
+            measure.assert_called_once_with(url, 1)
 
     def test_prepared_neighbours_are_measured_once_and_only_publish_on_selection(self):
         writes = []

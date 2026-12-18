@@ -17,6 +17,7 @@ from .errors import JellyfinAuthError, JellyfinError
 from .items import (
     AUDIENCE_RATING_IMAGE,
     buildImageUrl,
+    clearLogoUrl,
     container,
     criticRatingImage,
     itemArt,
@@ -531,18 +532,6 @@ def _studioPairs(item):
     return pairs
 
 
-def _clearLogoUrl(item):
-    item_id = item.get('Id')
-    image_tags = item.get('ImageTags')
-    if item_id and isinstance(image_tags, dict) and image_tags.get('Logo'):
-        return buildImageUrl('', item_id, 'Logo', tag=image_tags['Logo'])
-    parent_logo_id = item.get('ParentLogoItemId')
-    parent_logo_tag = item.get('ParentLogoImageTag')
-    if parent_logo_id and parent_logo_tag:
-        return buildImageUrl('', parent_logo_id, 'Logo', tag=parent_logo_tag)
-    return ''
-
-
 def _mediaSourcesFor(item):
     sources = [s for s in (item.get('MediaSources') or ()) if isinstance(s, dict)]
     if sources:
@@ -568,7 +557,7 @@ def _clipBaseElement(item):
         return None
     item_id = str(item['Id'])
     duration_ms = ticks_to_ms(item.get('RunTimeTicks'))
-    return element(
+    clip = element(
         'Video',
         {
             'type': 'clip',
@@ -582,6 +571,10 @@ def _clipBaseElement(item):
             'subtype': item.get('ExtraType'),
         },
     )
+    logo_url = clearLogoUrl(item)
+    if logo_url:
+        clip.append(element('Image', {'type': 'clearLogo', 'url': logo_url}))
+    return clip
 
 
 def detailElement(item, on_item=None, track_prefs=None, section_id=None, section_title=None, section_type=None):
@@ -623,10 +616,6 @@ def detailElement(item, on_item=None, track_prefs=None, section_id=None, section
         for provider, ext_id in provider_ids.items():
             if provider and ext_id:
                 root.append(element('Guid', {'id': f'{str(provider).lower()}://{ext_id}'}))
-
-    logo_url = _clearLogoUrl(item)
-    if logo_url:
-        root.append(element('Image', {'type': 'clearLogo', 'url': logo_url}))
 
     root.extend(ratingElements(item))
     root.extend(personElements(item))

@@ -2,7 +2,7 @@
 {% block headers %}<defaultcontrol>100</defaultcontrol>{% endblock %}
 {% block backgroundcolor %}<backgroundcolor>$INFO[Window.Property(background_colour_opaque)]</backgroundcolor>{% endblock %}
 {% block controls %}
-<control type="group">
+{% block background %}<control type="group">
     <visible>String.IsEmpty(Window.Property(use_solid_background))</visible>
     <control type="image">
         <visible>String.IsEmpty(Window.Property(use_solid_background)) + String.IsEmpty(Window.Property(use_bg_fallback)) + String.IsEmpty(Window.Property(background_static))</visible>
@@ -20,7 +20,7 @@
         <height>1080</height>
         <texture>script.plex/home/background-fallback.png</texture>
     </control>
-</control>
+</control>{% endblock %}
 
 <control type="group">
     <animation effect="fade" time="100" start="100" end="20" condition="ControlGroup(400).HasFocus(0)">Conditional</animation>
@@ -790,7 +790,7 @@
     <posx>0</posx>
     <posy>0</posy>
     <width>1920</width>
-    <height>{{ vscale(135) }}</height>
+    {% block header_bar %}<height>{{ vscale(135) }}</height>
     <control type="image">
         <posx>0</posx>
         <posy>0</posy>
@@ -798,7 +798,7 @@
         <height>{{ vscale(135) }}</height>
         <texture>script.plex/white-square.png</texture>
         <colordiffuse>19000000</colordiffuse>
-    </control>
+    </control>{% endblock %}
 
     <control type="grouplist">
         <posx>60</posx>
@@ -892,7 +892,7 @@
         </control>
     </control>
 
-    <control type="label">
+    {% block header_clock %}<control type="label">
         <right>213</right>
         <posy>{{ vscale(35) }}</posy>
         <width>200</width>
@@ -911,7 +911,7 @@
         <!-- the server type's wordmark (lib/providers.py SKIN_PROPERTY); Silo's and Jellyfin's are not Plex's shape -->
         <aspectratio>keep</aspectratio>
         <texture>script.plex/home/$INFO[Window(10000).Property(script.plex.server_type)].png</texture>
-    </control>
+    </control>{% endblock %}
 </control>
 
 <control type="group">

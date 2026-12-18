@@ -46,7 +46,7 @@ def items(client, name, offset=None, limit=None):
     elements = allItems(client, name)
     start = offset or 0
     shown = [] if limit == 0 else elements[start : None if limit is None else start + limit]
-    return container(shown, totalSize=len(elements))
+    return container(shown, totalSize=len(elements), offset=start)
 
 
 def watchlistRows(client, count, titles):

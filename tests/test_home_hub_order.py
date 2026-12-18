@@ -23,12 +23,14 @@ SETTING = 'hub.settings.0123abcd.1'
 
 
 class Hub:
-    def __init__(self, identifier, title='', items=(), kind=None):
+    def __init__(self, identifier, title='', items=(), kind=None, shape=None):
         self.hubIdentifier = identifier
         self.title = title
         self.items = [SimpleNamespace(type=item) for item in items]
         if kind:
             self.type = kind
+        if shape:
+            self.cardShape = shape  # a Jellyfin or Silo row's own shape (lib/row_style.py)
 
     def getCleanHubIdentifier(self, is_home=False):
         return self.hubIdentifier
@@ -324,3 +326,49 @@ class TileShapeTest(OrderTestCase):
             [home.HomeWindow.inferDisplayType(Hub('x', items=kinds)) for kinds in ((), ('track',), ('season',))],
             ['poster', 'square', 'poster'],
         )
+
+
+class RowStyleTest(OrderTestCase):
+    """Jellyfin's and Silo's rows by the Row style setting: the server's own look by default, Plex's when chosen."""
+
+    # (identifier, row) as jellynet and silonet send them: each names the shape the server's own app gives it
+    CONTINUE = ('continueWatching', Hub('continueWatching', items=('episode',), kind='episode', shape='ar16x9'))
+    NEXT_UP = ('jellyfin.home.nextup', Hub('jellyfin.home.nextup', items=('episode',), kind='episode', shape='ar16x9'))
+    LATEST = (
+        'silo.2.recently_added',
+        Hub('silo.2.recently_added', items=('episode', 'show'), kind='mixed', shape='poster'),
+    )
+    MIXED = ('jellyfin.home.9.latest', Hub('jellyfin.home.9.latest', items=('movie',), kind='movie', shape='ar16x9'))
+    ALBUMS = ('jellyfin.5.latest', Hub('jellyfin.5.latest', items=('album',), kind='album', shape='square'))
+
+    def shapes(self, *rows):
+        return [self.win.getHubDisplayType(hub, identifier) for identifier, hub in rows]
+
+    def wide(self, *rows):
+        return [
+            (flags['ar16x9'], flags['with_art'])
+            for flags in (self.win.getHubRenderFlags(hub, identifier) for identifier, hub in rows)
+        ]
+
+    def test_the_servers_own_look_by_default(self):
+        rows = (self.CONTINUE, self.NEXT_UP, self.LATEST, self.MIXED, self.ALBUMS)
+
+        self.assertEqual(self.shapes(*rows), ['ar16x9', 'ar16x9', 'poster', 'ar16x9', 'square'])
+        self.assertEqual(self.wide(*rows), [(True, True), (True, True), (False, False), (True, True), (False, False)])
+
+    def test_plexs_look_when_chosen(self):
+        ENV.settings['row_style'] = 'plex'
+        rows = (self.CONTINUE, self.NEXT_UP, self.LATEST, self.MIXED, self.ALBUMS)
+
+        self.assertEqual(self.shapes(*rows), ['poster', 'poster', 'poster', 'poster', 'square'])
+        self.assertEqual(self.wide(*rows), [(False, False)] * 5)
+
+    def test_plex_rows_keep_their_shapes(self):
+        rows = (
+            ('continueWatching', Hub('continueWatching', items=('episode',))),
+            ('home.continue', Hub('home.continue')),
+        )
+        for style in ('plex', 'server'):
+            with self.subTest(style=style):
+                ENV.settings['row_style'] = style
+                self.assertEqual(self.shapes(*rows), ['poster', 'ar16x9'])

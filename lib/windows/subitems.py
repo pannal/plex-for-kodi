@@ -41,8 +41,7 @@ class RelatedPaginator(pagination.BaseRelatedPaginator):
         return self.parentWindow.mediaItem.getRelated(offset=offset, limit=amount)
 
 
-# The Modern (2027) theme's Related row of a server show: the first 20 and "See more", as the Home rows (pagination.rowMax())
-class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+class RelatedRowPaginator(pagination.ContinuousRowMixin, RelatedPaginator):
     pass
 
 
@@ -124,7 +123,9 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         TasksMixin.doClose(self)
 
     def onFirstInit(self):
-        self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
+        if windowutils.hasControl(self, 9221):
+            self.setupArtworkHeader()
+        self.dismissOnClose = self.setupSidebar()
         self.setupSummary()
         self.focusPlayButton()
         self.subItemListControl = kodigui.ManagedControlList(self, self.SUB_ITEM_LIST_ID, 5)
@@ -153,7 +154,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             # fixme, multiple? choice?
             self.mediaItem.related_source = "more-from-credits"
         self.mediaItem.reload(includeExtras=1, includeExtrasCount=10, includeOnDeck=1)
-        cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+        cls = RelatedRowPaginator if pagination.continuousRows(self.fromWatchlist) else RelatedPaginator
         self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.mediaItem.relatedCount),
                                     parent_window=self)
 
@@ -361,13 +362,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            if pagination.isMoreSelected(self.relatedListControl):
-                # its whole list in the poster grid (RelatedRowPaginator)
-                from . import see_more
-                see_more.openRowGrid(self, self.mediaItem.server, self.mediaItem.relatedKey(),
-                                     self.getProperty('related.header'), self.relatedListControl)
-            else:
-                self.openItem(self.relatedListControl)
+            self.openItem(self.relatedListControl)
         elif controlID == self.ROLES_LIST_ID:
             if not self.roleClicked():
                 return
@@ -392,6 +387,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
     def onFocus(self, controlID):
         windowutils.restoreActiveTabOnLeave(self.seasonTabsControl, self.SEASON_TABS_LIST_ID, self._previousSidebarFocus, controlID)
         self.trackSidebarFocus(controlID)
+        if self.sidebarHasFocus(controlID):
+            return
         self.lastFocusID = controlID
         self.setRowFocused(399 < controlID < 500)
 

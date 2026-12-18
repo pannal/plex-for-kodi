@@ -79,7 +79,10 @@ _mode = None
 # bake(): its state, shared by every window's rest timer
 _bakeLock = threading.Lock()
 _baked = collections.OrderedDict()  # colours: image path, oldest first
-_inUse = weakref.WeakKeyDictionary()  # window: the image it shows (showing())
+# Keep texture bookkeeping and the small fade frames available while a full-size bake runs.
+_textureLock = threading.Lock()
+# Window to displayed image path (showing()).
+_inUse = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[object, str]
 _ditherImages = None  # the dither as Pillow's 'L' image, and black the same size
 _bakeCount = 0
 _bakeFolderReady = False
@@ -220,6 +223,70 @@ def prune():
         util.LOG('Colour panel: pruning failed: {0}', e)
 
 
+FADE_STEPS = 5
+
+
+def _panelPixels(path):
+    # png() writes an IHDR followed by one IDAT with unfiltered 32 x 18 RGB rows.
+    with open(path, 'rb') as image:
+        image.seek(33)
+        length, kind = struct.unpack('>I4s', image.read(8))
+        if kind != b'IDAT' or length > 4096:
+            raise ValueError('Unexpected panel PNG')
+        raw = zlib.decompress(image.read(length))
+    stride = GRID_WIDTH * 3 + 1
+    if len(raw) != GRID_HEIGHT * stride or any(raw[::stride]):
+        raise ValueError('Unexpected panel pixels')
+    return b''.join(raw[i + 1:i + stride] for i in range(0, len(raw), stride))
+
+
+def _stepFolder():
+    if os.path.isdir(_RAM_DIR) and os.access(_RAM_DIR, os.W_OK):
+        directory = os.path.join(_RAM_DIR, 'pm4k-panel-steps')
+    else:
+        directory = os.path.join(folder(), 'steps')
+    os.makedirs(directory, exist_ok=True)
+    # Also bounds leftovers after an interrupted Kodi session. Keep recently submitted
+    # filenames alive while Kodi consumes its GUI queue, plus any window's last frame.
+    with _textureLock:
+        cutoff = time.time() - 60
+        paths = [entry for entry in os.scandir(directory) if entry.name.endswith('.png') or
+                 (entry.name.endswith('.tmp') and entry.stat().st_mtime < cutoff)]
+        if len(paths) > 16:
+            shown = set(_inUse.values())
+            for entry in sorted(paths, key=lambda e: e.stat().st_mtime)[:-8]:
+                if entry.path not in shown:
+                    os.remove(entry.path)
+    return directory
+
+
+def fadeFrames(source, target):
+    """Four opaque intermediate grids, then the original destination texture."""
+    try:
+        first, last = _panelPixels(source), _panelPixels(target)
+        directory = _stepFolder()
+        for step in range(1, FADE_STEPS):
+            data = bytes(((FADE_STEPS - step) * a + step * b + FADE_STEPS // 2) // FADE_STEPS
+                         for a, b in zip(first, last))
+            path = os.path.join(directory, hashlib.sha1(data).hexdigest() + '.png')
+            with _textureLock:
+                if not os.path.isfile(path):
+                    stride = GRID_WIDTH * 3
+                    rows = [data[i:i + stride] for i in range(0, len(data), stride)]
+                    tmp = tempfile.NamedTemporaryFile(dir=directory, suffix='.tmp', delete=False)
+                    try:
+                        with tmp:
+                            tmp.write(png(rows))
+                        os.replace(tmp.name, path)
+                    finally:
+                        if os.path.exists(tmp.name):
+                            os.unlink(tmp.name)
+            yield path
+    except (OSError, ValueError, zlib.error, struct.error) as error:
+        util.DEBUG_LOG('Colour panel: stepping failed: {}', error)
+    yield target
+
+
 def bakeFolder():
     ram = os.path.isdir(_RAM_DIR) and os.access(_RAM_DIR, os.W_OK)
     return os.path.join(_RAM_DIR if ram else tempfile.gettempdir(), 'um4k-panel')
@@ -262,7 +329,7 @@ def bake(values):
 
 def showing(window, path):
     """Which image a window shows now, so bake() never removes it."""
-    with _bakeLock:
+    with _textureLock:
         try:
             _inUse[window] = path
         except TypeError:  # not weakly referable: its image may go while it shows it
@@ -300,10 +367,11 @@ def _readyBakeFolder():
 def _forgetOldBakes():
     """All but the newest BAKE_KEEP go, among those no window shows. One a window shows stays listed, so it goes on a
     later bake, once no window shows it any more."""
-    shown = set(_inUse.values())
-    spare = [values for values, path in _baked.items() if path not in shown]  # oldest first
-    for values in spare[:max(0, len(spare) - BAKE_KEEP)]:
-        try:
-            os.remove(_baked.pop(values))
-        except OSError:
-            pass
+    with _textureLock:
+        shown = set(_inUse.values())
+        spare = [values for values, path in _baked.items() if path not in shown]  # oldest first
+        for values in spare[: max(0, len(spare) - BAKE_KEEP)]:
+            try:
+                os.remove(_baked.pop(values))
+            except OSError:
+                pass

@@ -15,6 +15,7 @@ from kodi_six import xbmcgui
 from iso639 import languages
 from . import backgroundthread
 from . import kodijsonrpc
+from .external_subtitle import ExternalSubtitleSelection
 from . import p3i_detector
 from . import colors
 from .windows import seekdialog, windowutils, blackoutdialog
@@ -409,6 +410,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.blackoutDialog = None
         self.blackoutShown = False
         self._blackoutLock = threading.Lock()
+        self._subtitleLock = threading.RLock()
         self.skipFixForNextSeek = False
         self.reportedSeekPlayerTime = None
         self.pausedForSeek = False
@@ -419,6 +421,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         self.reset()
 
     def reset(self):
+        self._pendingExternalSubtitle = None
         finishVideoStartup(self._videoStartup)
         with self._blackoutLock:
             if self.blackoutDialog:
@@ -461,6 +464,7 @@ class SeekPlayerHandler(BasePlayerHandler):
 
     def setup(self, duration, meta, offset, bif_url, title='', title2='', seeking=NO_SEEK, chapters=None,
               is_mapped=False):
+        self._pendingExternalSubtitle = None
         # Reset only cancels under the startup lock; native dismissal belongs
         # here, before capturing the next playback's volume and dialog.
         self._dismiss_blackout()
@@ -1146,6 +1150,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         if (self.seeking not in (self.SEEK_IN_PROGRESS, self.SEEK_REWIND, self.SEEK_PLAYLIST)
                 or self.stoppedManually or self.endedManually):
             self._dismiss_blackout(startup=startup)
@@ -1199,6 +1204,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         self._dismiss_blackout(startup=startup)
         if self.player.handler is not self or not startupCurrent(self, startup):
             return
@@ -1725,80 +1731,50 @@ class SeekPlayerHandler(BasePlayerHandler):
                 util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning zero as player not available or no "
                                "subtitles found")
                 return 0
-            if kodisubs:
-                # find embedded subtitle stream in Plex
-                ess = None
-                ext_subs_amount = 0
-                for ss in self.player.video.subtitleStreams:
-                    if not ss.languageCode:
-                        util.DEBUG_LOG("Skipping subtitle: {}, no language code found".format(ss))
-                        continue
-                    if not ess and ss.embedded:
-                        ess = ss
-                    # ss.score: only downloaded external subtitles have a score; skip them, as they're not visible to
-                    # Kodi
-                    elif not ss.embedded and not ss.score:
-                        ext_subs_amount += 1
+            embedded = [stream for stream in self.player.video.subtitleStreams if stream.embedded]
+            if not embedded:
+                return 0
 
-                if not ess:
-                    self._subtitleStreamOffset = 0
-                    util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning zero as we didn't find an embedded subtitle")
-                    return 0
+            # A file attached later can be at the end of Kodi's list. Remove labeled external tracks before inferring
+            # how many unlabeled external tracks Kodi prepended, and retain Kodi's actual indices.
+            external_label = xbmc.getLocalizedString(21602)
+            if external_label:
+                kodisubs = [sub for sub in kodisubs if not sub['name'].endswith(external_label)]
+            if not kodisubs:
+                return 0
+            candidates = kodisubs[max(0, len(kodisubs) - len(embedded)) :]
+            self._subtitleStreamOffset = candidates[0]['index'] - embedded[0].typeIndex
 
-                util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Found embedded subtitle at: {}; Kodi subtitles: {}", ext_subs_amount, kodisubs)
+            for position, stream in enumerate(embedded):
+                language = resolveLanguage(stream.languageCode) or resolveLanguage(stream.languageCode, part="part2b")
+                if language is not None:
+                    break
+            else:
+                return self._subtitleStreamOffset
 
-                # find embedded subtitle stream in Kodi stream list
-                # we know Kodi puts external subtitles first, start there (Kodi might see more external subs or the PMS
-                # hasn't detected them, so we still need to find the embedded sub we're searching for)
-
-                # use iso639 to determine the streams' languages (Kodi uses the bibliographic language code, Plex uses
-                # the terminological one (e.g: ger vs. deu, fre vs. fra)
-                # resolveLanguage rather than languages.get: Plex also emits codes that
-                # aren't ISO-639 (e.g. "pob"), and a KeyError here would abort the seek
-                ess_lang = resolveLanguage(ess.languageCode)
-                for sub in kodisubs[ext_subs_amount:]:
-                    sub_language = sub['language'].strip(",.()- \x00")
-                    # we're expecting Kodi to return a 3-char part2b, if it doesn't, try to fix
-                    if len(sub_language) < 3:
-                        # kodi somehow mismatched the language and/or the subtitle was mis-tagged (e.g. pt (BR))
-                        util.DEBUG_LOG(
-                            "SeekHandler: subtitleStreamOffset: Found broken language definition in Kodi subtitle {}; trying to fix",
-                            sub)
-                        try:
-                            sub_language = languages.get(part1=sub_language).part2b
-                            util.LOG(
-                                "SeekHandler: subtitleStreamOffset: Fixed broken Kodi subtitle language for {} to: {}",
-                                sub, sub_language)
-                        except:
-                            util.LOG("SeekHandler: subtitleStreamOffset: Couldn't find language for Kodi subtitle {}; ignoring", sub)
-                            continue
-
-                    if (ess_lang is not None and
-                            sub['isdefault'] == ess.default.asBool() and sub['isforced'] == ess.forced.asBool() and
-                            sub['name'] == six.ensure_str(ess.title) and
-                            resolveLanguage(sub_language, part="part2b") == ess_lang):
-                        self._subtitleStreamOffset = sub['index'] - ess.typeIndex
-                        util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning offset: {} ({})",
-                                       self._subtitleStreamOffset, sub)
-                        return self._subtitleStreamOffset
-
-                util.LOG("SeekHandler: Couldn't find embedded subtitle in Kodi subtitle list: {}, assuming no difference", ess)
-                self._subtitleStreamOffset = 0
-
-                # old implementation
-                # embeddedStreams = list(filter(lambda x: x.embedded, self.player.video.subtitleStreams))
-                # difflen = len(kodisubs) - len(embeddedStreams)
-                ## does our sub-count differ from the one Kodi sees? if so, adjust the offset
-                # if difflen > 0:
-                #    self._subtitleStreamOffset = difflen
-                #    return self._subtitleStreamOffset
-                ## if not, do we have external subtitles? if so, we need to adjust the offset
-                # self._subtitleStreamOffset = len(list(filter(lambda x: not x.embedded, self.player.video.subtitleStreams)))
-                # return self._subtitleStreamOffset
+            matches = []
+            for index, sub in enumerate(candidates):
+                code = sub['language'].strip(",.()- \x00")
+                kodi_language = resolveLanguage(code, part="part2b") or resolveLanguage(code)
+                if kodi_language != language or sub['isforced'] != stream.forced.asBool():
+                    continue
+                # The expected position wins when language and forced agree. Title or default metadata can differ,
+                # and a later same-language track can coincidentally have the exact metadata.
+                exact = sub['isdefault'] == stream.default.asBool() and sub['name'] == six.ensure_str(stream.title)
+                matches.append((index != position, not exact, sub['index']))
+            if matches:
+                self._subtitleStreamOffset = min(matches)[-1] - stream.typeIndex
+            util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning offset {}", self._subtitleStreamOffset)
+            return self._subtitleStreamOffset
         return 0
 
     def setSubtitles(self, do_sleep=True, honor_forced_subtitles_override=True, honor_deselect_subtitles=True,
                      ref="_current_subtitle_idx"):
+        with self._subtitleLock:
+            self._pendingExternalSubtitle = None
+            self._setSubtitles(do_sleep, honor_forced_subtitles_override, honor_deselect_subtitles, ref)
+
+    def _setSubtitles(self, do_sleep, honor_forced_subtitles_override, honor_deselect_subtitles, ref):
         util.DEBUG_LOG("SeekHandler: setSubtitles")
         if not self.player.video:
             util.LOG("Warning: SetSubtitles: no player.video object available")
@@ -1823,6 +1799,13 @@ class SeekPlayerHandler(BasePlayerHandler):
             # reinit the auto sync state with our current video
             subs.init_auto_sync(video=self.player.video)
             path = subs.getSubtitleServerPath(auto_sync=subs.should_auto_sync)
+            if path and self.isDirectPlay:
+                server = getattr(self.player.video, 'server', None)
+                if getattr(server, 'platform', None) == 'silo':
+                    playback_id = self.playbackID
+                    path = server.subtitlePlaybackPath(subs.getSubtitlePath(auto_sync=subs.should_auto_sync))
+                    if not path or playback_id != self.playbackID:
+                        return
             if not path and getattr(getattr(self.player.playerObject, 'metadata', None), 'isTranscoded', False):
                 # a Jellyfin transcode carries the chosen subtitle as its own file (PlaybackInfo's DeliveryUrl)
                 server = getattr(self.player.video, 'server', None)
@@ -1832,10 +1815,13 @@ class SeekPlayerHandler(BasePlayerHandler):
                         path = session.external_subtitle_url(subs.index.asInt())
             if self.isDirectPlay:
                 if path:
-                    self.player.showSubtitles(False)
                     util.DEBUG_LOG('Setting subtitle path: {0} ({1})', plexnetUtil.cleanToken(path), subs)
+                    request = ExternalSubtitleSelection(path, self.playbackID)
+                    if request.playbackID != self.playbackID:
+                        return
+                    self.player.showSubtitles(False)
                     self.player.setSubtitles(path)
-                    self.player.showSubtitles(True)
+                    self._pendingExternalSubtitle = request
                     self._lastSetEmbeddedSubIdx = None
 
                 else:
@@ -1862,6 +1848,31 @@ class SeekPlayerHandler(BasePlayerHandler):
         else:
             self.player.showSubtitles(False)
             self._lastSetEmbeddedSubIdx = None
+
+    def confirmExternalSubtitle(self, request):
+        state = request.read()
+        with self._subtitleLock:
+            if request is not self._pendingExternalSubtitle:
+                return
+            if (self.player.handler is not self or request.playbackID != self.playbackID
+                    or self.ended or not self.player.isPlayingVideo()):
+                self._pendingExternalSubtitle = None
+                return
+            action, index = request.observe(state)
+            if action == 'select':
+                # The Python setSubtitleStream binding also enables visibility.
+                # JSON-RPC can select the file while the visibility check is pending.
+                try:
+                    kodijsonrpc.rpc.Player.SetSubtitle(playerid=request.playerId, subtitle=index, enable=False)
+                except (kodijsonrpc.JSONRPCMethod.Exception, RuntimeError, ValueError):
+                    util.DEBUG_LOG('Kodi could not reselect external subtitle {}'.format(index))
+            elif action:
+                self._pendingExternalSubtitle = None
+                if action == 'show':
+                    self.player.showSubtitles(True)
+                elif action == 'timeout':
+                    current = (state or {}).get('currentsubtitle') or {}
+                    util.DEBUG_LOG('External subtitle confirmation timed out (Kodi index: {})'.format(current.get('index')))
 
     def _audioSwitchStallCheck(self):
         """Detect AMLogic codec stall after an audio track switch.
@@ -2029,6 +2040,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         finishVideoStartup(startup)
         if not startupCurrent(self, startup):
             return
+        self._pendingExternalSubtitle = None
         # we might've crashed, make sure we set a correct volume again
         self._dismiss_blackout(startup=startup)
         if self.player.handler is not self or not startupCurrent(self, startup):
@@ -3781,6 +3793,11 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
             util.MONITOR.waitForAbort(0.1)
             if util.MONITOR.abortRequested() or self._closed:
                 break
+
+            handler = self.handler
+            request = getattr(handler, '_pendingExternalSubtitle', None)
+            if request is not None:
+                handler.confirmExternalSubtitle(request)
 
             if xbmc.getCondVisibility('Window.IsActive(videoosd)'):
                 if not self.hasOSD:

@@ -6,8 +6,24 @@ from lib import util
 from . import kodigui
 from .signin_qr import qrImage
 
-# plex.tv/link fills its code box in from token: a phone's camera opens it ready to submit
-LINK_URL = 'https://plex.tv/link/?token={0}'
+# www.plex.tv's link page fills its code box in from token: a phone's camera opens it ready to submit. Since
+# December 2026 plex.tv/link itself goes on to watch.plex.tv, which Plex's Android app takes over and leaves blank,
+# so the QR code opens the page's language copies www.plex.tv still serves, in Kodi's language (English otherwise)
+LINK_URL = 'https://www.plex.tv/{0}/link/?token={1}'
+LINK_LANGUAGES = ('de', 'en-au', 'en-ca', 'en-gb', 'es', 'fr', 'hi', 'ja', 'ko', 'nl', 'pt', 'pt-br', 'ru', 'sv', 'zh')
+LINK_DEFAULT_LANGUAGE = 'en-gb'
+
+
+def linkLanguage():
+    """The link page's language: Kodi's with its region (pt-br), then without (de), else English."""
+    try:
+        accept, base = util.getLanguageCode()
+    except Exception:
+        return LINK_DEFAULT_LANGUAGE
+    for code in (accept.split(',')[0].lower(), base.lower()):
+        if code in LINK_LANGUAGES:
+            return code
+    return LINK_DEFAULT_LANGUAGE
 
 
 class SignInBackground(kodigui.BaseWindow):
@@ -89,7 +105,7 @@ class PinLoginWindow(kodigui.BaseWindow):
         self.setProperty('pin.image.1', 'script.plex/sign_in/digits/{0}.png'.format(pin[1].upper()))
         self.setProperty('pin.image.2', 'script.plex/sign_in/digits/{0}.png'.format(pin[2].upper()))
         self.setProperty('pin.image.3', 'script.plex/sign_in/digits/{0}.png'.format(pin[3].upper()))
-        self.setProperty('qr', qrImage(LINK_URL.format(pin.upper())))
+        self.setProperty('qr', qrImage(LINK_URL.format(linkLanguage(), pin.upper())))
 
     def setLinking(self):
         self.setProperty('linking', '1')

@@ -5,8 +5,10 @@ empty container (logged once): each port phase maps the paths its screens need.
 """
 
 import functools
+import os
 import re
-from urllib.parse import parse_qsl
+import time
+from urllib.parse import parse_qsl, urlsplit
 from xml.etree import ElementTree
 
 from lib.provider_server import ProviderServer, videoPart
@@ -64,6 +66,10 @@ class SiloServer(ProviderServer):
     THEME_FORMATS = ('mp3', 'mp4', 'm4a', 'flac', 'ogg', 'opus', 'wav', 'aac')
     rawVersion = ''
     sourceType = 'silo'  # not a stored or plex.tv server: Home's plex.direct host check skips it
+    # getImageTranscodeURL() hands artwork back as Silo serves it, full size: there's no small copy to measure a clear
+    # logo's shape with (util.clearLogoFrom())
+    resizesImages = False
+    blursImages = False
 
     def __init__(self, stored, client):
         ProviderServer.__init__(self, stored, client, client.baseUrl)
@@ -103,15 +109,16 @@ class SiloServer(ProviderServer):
             handler = functools.partial(
                 lists.change, self.client, lists.WATCHLIST, kwargs['ratingKey'], lists.ACTIONS[route]
             )
-        if handler is None and route == '/library/sections/watchlist/all':
-            handler = functools.partial(
-                lists.items, self.client, lists.WATCHLIST, kwargs.get('offset'), kwargs.get('limit')
-            )
+        if handler is None and route == lists.WATCHLIST_SECTION + '/all':
+            start, size = library.window(dict(parse_qsl(queryString)), kwargs.get('offset'), kwargs.get('limit'))
+            handler = functools.partial(lists.items, self.client, lists.WATCHLIST, start, size)
         userState = USERSTATE_PATH.match(route) if handler is None else None
         if userState:
             handler = functools.partial(lists.userState, self.client, userState.group(1))
         if handler is None and route.startswith(home.ROW_PATH):
-            handler = functools.partial(self._row, route, kwargs.get('offset'), kwargs.get('limit'))
+            # Home's infinite scroll (Hub.extend) asks for a page in the path: X-Plex-Container-Start/Size
+            start, size = library.window(dict(parse_qsl(queryString)), kwargs.get('offset'), kwargs.get('limit'))
+            handler = functools.partial(self._row, route, start, size)
         libraryPath = LIBRARY_PATH.match(route) if handler is None else None
         if libraryPath and libraryPath.group(2) == 'sorts':
             handler = library.sortsContainer
@@ -198,10 +205,10 @@ class SiloServer(ProviderServer):
             rowId = route[len(home.ROW_PATH) :]
             items = lists.rowItems(self.client, rowId)
             if items is None:
-                items = home.rowItems(self.client, rowId, self.homeCapabilities())
+                items = home.rowItems(self.client, rowId)
         start = offset or 0
         page = [] if limit == 0 else items[start : None if limit is None else start + limit]
-        root = container(page)
+        root = container(page, offset=start)
         root.set('totalSize', str(len(items)))
         return root
 
@@ -241,19 +248,65 @@ class SiloServer(ProviderServer):
             self._libraryPaths = {str(entry.get('id')): entry.get('paths') or [] for entry in data.get('items') or []}
         return list(self._libraryPaths.get(str(libraryId), []))
 
+    @staticmethod
+    def _origin(parsed):
+        port = parsed.port
+        if port is None:
+            port = {'https': 443, 'http': 80}.get(parsed.scheme)
+        return parsed.scheme, parsed.hostname, port
+
+    def _subtitleArtifact(self, path):
+        fileId, source, ref = (path[len(SUBTITLE_KEY) :].split('?')[0].split('/') + ['', '', ''])[:3]
+        attempt = self.playback.attemptFor(fileId)
+        return attempt, attempt.sidecarUrl(source, ref) if attempt is not None else None
+
+    def subtitlePlaybackPath(self, path):
+        """Resolve a selected subtitle to a local file, or to an unauthenticated URL on another origin."""
+        if not path.startswith(SUBTITLE_KEY):
+            return None
+        attempt, url = self._subtitleArtifact(path)
+        if not url:
+            return None
+        try:
+            parsed = urlsplit(url.partition('|')[0])
+            if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username is not None:
+                return None
+            if self._origin(parsed) != self._origin(urlsplit(self.client.baseUrl)):
+                return parsed.geturl()
+        except ValueError:
+            return None
+        if not self.client.credentials.accessToken:
+            return None
+        suffix = os.path.splitext(parsed.path)[1].lower()
+        if not re.fullmatch(r'\.[a-z0-9]{1,8}', suffix):
+            return None
+        try:
+            return attempt.subtitleFile(parsed.geturl(), suffix)
+        except (OSError, SiloError) as error:
+            log(f'subtitle download failed: {type(error).__name__}')
+            return None
+
     def buildUrl(self, path, includeToken=False):
         """An absolute URL for a path. A subtitle file's key (silonet.detail: /silo/subtitles/<file>/<source>/<ref>)
         is the URL the playing attempt's plan lists for it."""
         if path.startswith(SUBTITLE_KEY):
-            fileId, source, ref = (path[len(SUBTITLE_KEY) :].split('?')[0].split('/') + ['', '', ''])[:3]
-            attempt = self.playback.attemptFor(fileId)
-            url = attempt.sidecarUrl(source, ref) if attempt is not None else None
+            _, url = self._subtitleArtifact(path)
             if url:
                 return url
         return path if '://' in path else self.client.baseUrl + path
 
     def getImageTranscodeURL(self, path, width, height, **extraOpts):
         return self.buildUrl(path)
+
+    def imageExpired(self, path):
+        """Whether a signed artwork link has run out, or will within a minute (its exp, seconds since the epoch): Silo
+        answers 404 then. Its links last about a day, so only an item kept that long meets one; an unsigned path never
+        expires."""
+        exp = dict(parse_qsl(urlsplit(str(path)).query)).get('exp')
+        try:
+            return int(exp) <= time.time() + 60
+        except (TypeError, ValueError):
+            return False
 
     def isLocalConnection(self):
         return True  # Silo applies its own local and remote stream limits to each attempt

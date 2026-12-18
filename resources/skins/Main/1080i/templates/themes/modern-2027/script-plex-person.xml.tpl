@@ -365,8 +365,10 @@
             <ondown>noop</ondown>
             <!-- The whole filmography is loaded at once (person.PersonFilmographyTask), with no
                  boundary markers to page in, so Left at the first item goes straight to the sidebar. -->
-            <onleft>9000</onleft>
-            <onright>noop</onright>
+            <!-- Other hubs round-robin (hubs_round_robin_other, published by Home as script.plex.wrap.rows): on, none of
+                 these moves holds, so Kodi wraps the row both ways (CGUIBaseContainer::OnLeft()/OnRight()). -->
+            <onleft condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">9000</onleft>
+            <onright condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onright>
             <scrolltime>200</scrolltime>
             <orientation>horizontal</orientation>
             <focusposition>0</focusposition>

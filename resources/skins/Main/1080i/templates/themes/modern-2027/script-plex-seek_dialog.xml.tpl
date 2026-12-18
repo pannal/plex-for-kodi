@@ -10,6 +10,7 @@
     <visible>!String.IsEmpty(Window.Property(show.blackout))</visible>
     <animation effect="fade" time="200" delay="200" end="0">Hidden</animation>
     <control type="image">
+        <visible>!Window.IsVisible(selectdialog)</visible>
         <posx>0</posx>
         <posy>0</posy>
         <width>1920</width>
@@ -647,8 +648,9 @@
          focused-button pill of Pre-play/Seasons/Episodes (episode_button_label.xml.tpl), brighter - 4DFFFFFF,
          white-square-rounded, 51 high from 10 down (7.5 above the 35 glyph, 8.5 below), 8 in from the box's
          left (9.5 from the glyph) and so 54 wide, 9.5 the glyph's right too. Pills 10 apart: itemgap -6 on the
-         70 boxes (a 64 pitch, SeekDialog.BUTTON_PITCH). Right-aligned, the last pill ending 80 from the
-         screen's right edge (1840): the boxes end 8 past it, at 1848 (SeekDialog.BUTTONS_RIGHT).
+         70 boxes (a 64 pitch). Right-aligned, the last pill ending 80 from the screen's right edge (1840):
+         the boxes end 8 past it, at 1848 (the grouplist's 648 + 1200). The boxes, pills and spacing are the
+         theme's: theme.action_row and theme.osd_row (context.py), drawn by includes/osd_button.xml.tpl.
          Navigation is each button's own: in their groups they aren't the grouplist's children, so its own
          left/right/up don't reach them. Up to the skip button, down to the timeline, left/right to the neighbour
          with dead stops at the ends; Subtitles and VS10 carry their visibility themselves as well as on their
@@ -665,156 +667,32 @@
         <height>{{ vscale(124) }}</height>
         <align>right</align>
         <onup>791</onup>
-        <!-- 0, not the old -40: matches Episodes'/Seasons'/Pre-play's own button rows' itemgap
-             exactly (theme.episodes/seasons/pre_play.buttongroup.itemgap, context.py), now that this
-             row's own boxes match theirs too (see id 421's own comment below) - the old -40 overlap
-             existed to compensate for how much dead transparent padding the OLD 125x101 boxes/icon
-             set carried around a much smaller glyph; that reasoning no longer applies now these are
-             the same 70x70/5-5-60-60 boxes those other rows already use unpadded. Left at -40 this
-             would badly overlap (70-40=30 effective pitch) rather than just look distorted. -->
-        <itemgap>-6</itemgap>
+        <!-- theme.osd_row.itemgap (context.py): -6 on the 70 boxes, the pills 10 apart. Not the old -40: that
+             overlap made up for the transparent padding the OLD 125x101 boxes/icon set carried around a much
+             smaller glyph; on these 70 boxes it would overlap them (70-40=30 effective pitch). -->
+        <itemgap>{{ theme.osd_row.itemgap }}</itemgap>
         <orientation>horizontal</orientation>
         <scrolltime tween="quadratic" easing="out">200</scrolltime>
         <usecontrolcoords>true</usecontrolcoords>
-        <!-- Every button/icon-group box below is 70x70 (was 125x101, then a 2026-09-04 101x101
-             interim square-only fix, now this) - matches Episodes'/Seasons'/Pre-play's own button
-             box size exactly (theme.*.buttons, context.py), on request, since this row's icons are
-             the same modern-folder set those rows already use at that size. Matching hitrects
-             (x/y=5, w/h=60 - or x=35 for the posx=30 twin-icon slots below, same 30 offset added to
-             the new 5 margin the old 58 added to the old 28 margin) mirror theme.*.buttons_hitrect
-             exactly too. The original 125x101 box's own ~1.238 aspect ratio had almost exactly
-             matched the OLD (pre-2026-09-04) icon set's 180x145 canvas (~1.241) - not a coincidence,
-             it was sized to it - which is why a plain resize (not just a square fix) is what actually
-             matches these icons' real, already-correct convention elsewhere, rather than an arbitrary
-             new number. -->
-        {% for cid, icon, prop, left, right in ((404, "previous", "nav.previous", "noop", 409), (409, "next", "nav.next", 404, 403)) %}
-        <control type="group">
-            <visible>!String.IsEmpty(Window.Property({{ prop }}))</visible>
-            <width>70</width>
-            <height>{{ vscale(70) }}</height>
-            <!-- the background: Pre-play's/Seasons'/Episodes' focused-button pill (episode_button_label.xml.tpl),
-                 brighter (30%, not 20%) -->
-            <control type="image">
-                <posx>8</posx>
-                <posy>{{ vscale(10) }}</posy>
-                <width>54</width>
-                <height>{{ vscale(51) }}</height>
-                <texture colordiffuse="4DFFFFFF" border="10">script.plex/white-square-rounded.png</texture>
-            </control>
-            <control type="button" id="{{ cid }}">
-                <visible>!String.IsEmpty(Window.Property({{ prop }}))</visible>
-                <hitrect x="5" y="5" w="60" h="60" />
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>70</width>
-                <height>{{ vscale(70) }}</height>
-                <font>font12</font>
-                <onup>791</onup>
-                <ondown>100</ondown>
-                <onleft>{{ left }}</onleft>
-                <onright>{{ right }}</onright>
-                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ theme.assets.buttons.base }}{{ icon }}{{ theme.assets.buttons.focusSuffix }}.png</texturefocus>
-                <texturenofocus colordiffuse="CCE9E6E7">{{ theme.assets.buttons.base }}{{ icon }}.png</texturenofocus>
-                <label> </label>
-            </control>
-        </control>
-        {% endfor %}
-        <control type="group">
-            <width>70</width>
-            <height>{{ vscale(70) }}</height>
-            <!-- the background: Pre-play's/Seasons'/Episodes' focused-button pill (episode_button_label.xml.tpl),
-                 brighter (30%, not 20%) -->
-            <control type="image">
-                <posx>8</posx>
-                <posy>{{ vscale(10) }}</posy>
-                <width>54</width>
-                <height>{{ vscale(51) }}</height>
-                <texture colordiffuse="4DFFFFFF" border="10">script.plex/white-square-rounded.png</texture>
-            </control>
-            <control type="button" id="403">
-                <hitrect x="5" y="5" w="60" h="60" />
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>70</width>
-                <height>{{ vscale(70) }}</height>
-                <font>font12</font>
-                <onup>791</onup>
-                <ondown>100</ondown>
-                <onleft>409</onleft>
-                <onright>412</onright>
-                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ theme.assets.buttons.base }}settings{{ theme.assets.buttons.focusSuffix }}.png</texturefocus>
-                <texturenofocus colordiffuse="CCE9E6E7">{{ theme.assets.buttons.base }}settings.png</texturenofocus>
-                <label> </label>
-            </control>
-        </control>
-
-
-
+        <!-- Every button/icon-group box below is theme.action_row's 70x70, with its 5,5,60,60 hitrect (was 125x101,
+             then a 2026-09-04 101x101 interim square-only fix, now this) - Pre-play's/Seasons'/Episodes' own button
+             box exactly, on request, since this row's icons are cut from the same set those rows already use at that
+             size. The original 125x101 box's own ~1.238 aspect ratio had almost exactly matched the OLD
+             (pre-2026-09-04) icon set's 180x145 canvas (~1.241) - not a coincidence, it was sized to it - which is
+             why a plain resize (not just a square fix) is what actually matches these icons' real, already-correct
+             convention elsewhere, rather than an arbitrary new number. The icons are theme.osd_row.icon_path,
+             script.plex/modern-2027/buttons/player/osd/: PM4K's own 180x145 player icons (buttons/player/modern/)
+             cut square, 72x72. A button has no aspectratio of its own, so the 180x145 ones were squeezed to 81% of
+             their width in these square boxes, their glyphs about 17 high; cut square, a 36 glyph shows at 35 as the
+             pills above are laid out around, and VS10's badge at 36 across. -->
         <!-- There's no Play/Pause button: OK on the timeline plays/pauses. Repeat and Shuffle are in the
              Settings dialog (playersettings.py), under Quality. -->
-        <control type="group">
-            <visible>!String.IsEmpty(Window.Property(nav.quick_subtitles))</visible>
-            <width>70</width>
-            <height>{{ vscale(70) }}</height>
-            <!-- the background: Pre-play's/Seasons'/Episodes' focused-button pill (episode_button_label.xml.tpl),
-                 brighter (30%, not 20%) -->
-            <control type="image">
-                <posx>8</posx>
-                <posy>{{ vscale(10) }}</posy>
-                <width>54</width>
-                <height>{{ vscale(51) }}</height>
-                <texture colordiffuse="4DFFFFFF" border="10">script.plex/white-square-rounded.png</texture>
-            </control>
-            <control type="button" id="412">
-                <visible>!String.IsEmpty(Window.Property(nav.quick_subtitles))</visible>
-                <hitrect x="5" y="5" w="60" h="60" />
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>70</width>
-                <height>{{ vscale(70) }}</height>
-                <font>font12</font>
-                <onup>791</onup>
-                <ondown>100</ondown>
-                <onleft>403</onleft>
-                <onright>413</onright>
-                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ theme.assets.buttons.base }}subtitle{{ theme.assets.buttons.focusSuffix }}.png</texturefocus>
-                <texturenofocus colordiffuse="CCE9E6E7">{{ theme.assets.buttons.base }}subtitle.png</texturenofocus>
-                <label> </label>
-            </control>
-        </control>
-
         <!-- VS10 mode switcher: nav.vs10 (seekdialog.py) - CoreELEC's VS10 builds (util.CE_VS10), unless
              "Show buttons" leaves it out. Opens the Settings dialog's VS10 Mode picker. -->
-        <control type="group">
-            <visible>!String.IsEmpty(Window.Property(nav.vs10))</visible>
-            <width>70</width>
-            <height>{{ vscale(70) }}</height>
-            <!-- the background: Pre-play's/Seasons'/Episodes' focused-button pill (episode_button_label.xml.tpl),
-                 brighter (30%, not 20%) -->
-            <control type="image">
-                <posx>8</posx>
-                <posy>{{ vscale(10) }}</posy>
-                <width>54</width>
-                <height>{{ vscale(51) }}</height>
-                <texture colordiffuse="4DFFFFFF" border="10">script.plex/white-square-rounded.png</texture>
-            </control>
-            <control type="button" id="413">
-                <visible>!String.IsEmpty(Window.Property(nav.vs10))</visible>
-                <hitrect x="5" y="5" w="60" h="60" />
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>70</width>
-                <height>{{ vscale(70) }}</height>
-                <font>font12</font>
-                <onup>791</onup>
-                <ondown>100</ondown>
-                <onleft>412</onleft>
-                <onright>noop</onright>
-                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>script.plex/buttons/player/modern/vs10.png</texturefocus>
-                <texturenofocus colordiffuse="CCE9E6E7">script.plex/buttons/player/modern/vs10.png</texturenofocus>
-                <label> </label>
-            </control>
-        </control>
+        {# Previous, Next, Settings, Subtitles, VS10: (id, icon, the window property it shows with, left, right) #}
+        {% for cid, icon, prop, left, right in ((404, "previous", "nav.previous", "noop", 409), (409, "next", "nav.next", 404, 403), (403, "settings", "", 409, 412), (412, "subtitle", "nav.quick_subtitles", 403, 413), (413, "vs10", "nav.vs10", 412, "noop")) %}
+        {% include "includes/osd_button.xml.tpl" with id=cid & icon=icon & prop=prop & onleft=left & onright=right & onup=791 & ondown=100 %}
+        {% endfor %}
     </control>
 
     <!-- The timeline's focus target, over the SEEKBAR's 232/1496 bar: up to the buttons, down to the card rows.

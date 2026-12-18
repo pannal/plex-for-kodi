@@ -99,13 +99,11 @@ class CollectionPaginator(pagination.BaseRelatedPaginator):
         mli.setProperty('progress', util.getProgressImage(item))
 
 
-# The Modern (2027) theme's rows of a server item: the first 20 and "See more", as the Home rows (pagination.rowMax()), each
-# tile's edition before its year ("The Final Cut • 1982")
-class RelatedRowPaginator(pagination.RowMaxMixin, RelatedPaginator):
+class RelatedRowPaginator(pagination.ContinuousRowMixin, RelatedPaginator):
     yearLine = staticmethod(grid_labels.editionLine)
 
 
-class CollectionRowPaginator(pagination.RowMaxMixin, CollectionPaginator):
+class CollectionRowPaginator(pagination.ContinuousRowMixin, CollectionPaginator):
     yearLine = staticmethod(grid_labels.editionLine)
 
 
@@ -195,6 +193,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         kodigui.ControlledWindow.doClose(self)
 
     def onFirstInit(self):
+        if windowutils.hasControl(self, 9221):
+            self.setupArtworkHeader()
         self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         self.setupSummary()
         self._setupProgressHook()
@@ -317,6 +317,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         try:
             controlID = self.getFocusId()
 
+            if (not controlID and self.hasResumeButtons and self.initialized and not self.fromWatchlist
+                    and action in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT,
+                                   xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN)):
+                self.focusPlayButton()
+                return
             if not controlID and self.lastFocusID and not action == xbmcgui.ACTION_MOUSE_MOVE:
                 self.setFocusId(self.lastFocusID)
 
@@ -389,23 +394,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         elif controlID == self.EXTRA_LIST_ID:
             self.openItem(self.extraListControl)
         elif controlID == self.RELATED_LIST_ID:
-            if pagination.isMoreSelected(self.relatedListControl):
-                # its whole list in the poster grid (RelatedRowPaginator)
-                from . import see_more
-                see_more.openRowGrid(self, self.video.server, self.video.relatedKey(),
-                                     self.getProperty('related.header'), self.relatedListControl)
-            else:
-                self.openItem(self.relatedListControl)
+            self.openItem(self.relatedListControl)
         elif controlID in self.COLLECTION_LIST_IDS:
-            idx = self.COLLECTION_LIST_IDS.index(controlID)
-            control = self.collectionListControls[idx]
-            paginator = self.collectionPaginators[idx]
-            if paginator and pagination.isMoreSelected(control):
-                from . import see_more
-                see_more.openRowGrid(self, self.video.server, paginator._path,
-                                     self.getProperty('collection.header.{0}'.format(idx)), control)
-            else:
-                self.openItem(control)
+            self.openItem(self.collectionListControls[self.COLLECTION_LIST_IDS.index(controlID)])
         elif controlID == self.ROLES_LIST_ID:
             if not self.roleClicked():
                 return
@@ -440,8 +431,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
     def onFocus(self, controlID):
         self.trackSidebarFocus(controlID)
-        if self.sidebarList and controlID in (windowutils.SIDEBAR_LIST_ID, windowutils.SIDEBAR_USER_BUTTON_ID,
-                                              windowutils.SIDEBAR_SERVER_BUTTON_ID, windowutils.SIDEBAR_GROUP_ID):
+        if self.sidebarHasFocus(controlID):
             return  # Keep the detail row and scroll position while the rail has focus.
         self.lastFocusID = controlID
         self.setRowFocused(399 < controlID < 500)
@@ -718,17 +708,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         resume = False
         if self.video.viewOffset.asInt() and not self.startOver:
             if not util.getSetting('assume_resume') or force_resume_menu:
-                choice = dropdown.showDropdown(
-                    options=[
-                        {'key': 'resume', 'display': T(32429, 'Resume from {0}').format(util.timeDisplay(self.video.viewOffset.asInt()).lstrip('0').lstrip(':'))},
-                        {'key': 'play', 'display': T(32317, 'Play from beginning')}
-                    ],
-                    pos=(660, 441),
-                    close_direction='none',
-                    set_dropdown_prop=False,
-                    header=T(32314, 'In Progress'),
-                    dialog_props=from_auto_play and self.dialogProps or None
-                )
+                choice = dropdown.showResumeMenu(
+                    self.video.viewOffset.asInt(), self.hasResumeButtons or (from_auto_play and kodigui.themeShipsTemplates()),
+                    (660, 441), dialog_props=self.dialogProps if from_auto_play else None)
 
                 if not choice:
                     return None
@@ -820,15 +802,25 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             if not self.getFocusId() == button_id:
                 if button_id != self.PLAY_BUTTON_ID:
                     # its <visible> follows a property just set: Kodi may not have shown it yet
-                    self.waitForVisibility(button_id)
+                    kodigui.waitForVisibility(button_id, amount=0.25)
                 self.setFocusId(button_id)
         except (SystemError, RuntimeError):
             util.ERROR()
             self.setFocusId(button_id)
 
-    @busy.dialog()
     def setup(self):
-        self.focusPlayButton()
+        self.loadVideoDetails()
+        if self.hasResumeButtons:
+            # The row is visible now and the loading dialog has released remote focus.
+            if not self.fromWatchlist:
+                self.focusPlayButton()
+            else:
+                self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
+
+    @busy.dialog()
+    def loadVideoDetails(self):
+        if not self.hasResumeButtons:
+            self.focusPlayButton()
         self.watchlist_setup(self.video)
 
         util.DEBUG_LOG('PrePlay: Showing video info: {0}', self.video)
@@ -842,7 +834,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.video.related_source = "more-from-credits"
         self.video.reload(checkFiles=1, **VIDEO_RELOAD_KW)
         try:
-            cls = RelatedRowPaginator if pagination.rowMax(self.fromWatchlist) else RelatedPaginator
+            cls = RelatedRowPaginator if pagination.continuousRows(self.fromWatchlist) else RelatedPaginator
             self.relatedPaginator = cls(self.relatedListControl, leaf_count=int(self.video.relatedCount),
                                         parent_window=self)
         except ValueError:
@@ -854,11 +846,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.checkIsWatchlisted(self.video)
 
         self.setInfo()
-        if self.hasResumeButtons and self.getProperty('in.progress'):
-            self.focusPlayButton()  # Play has made way for Resume now that setInfo() knows the video's progress
-        # a Discover film with the Watchlist off: no button in the row - the summary, else the first row
-        self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
         self.setBoolProperty("initialized", True)
+        if not self.hasResumeButtons:
+            self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
         self.batch_simple([(self.fillRoles, None, None),
                            (self.fillReviews, None, None),
                            (self.fillExtras, None, None),
@@ -1080,7 +1070,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         except Exception:
             util.ERROR()
 
-        rowCls = CollectionRowPaginator if pagination.rowMax(self.fromWatchlist) else CollectionPaginator
+        rowCls = CollectionRowPaginator if pagination.continuousRows(self.fromWatchlist) else CollectionPaginator
         for i, list_control in enumerate(self.collectionListControls):
             if i >= len(collections):
                 list_control.reset()

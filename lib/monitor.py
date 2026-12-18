@@ -81,15 +81,23 @@ class UtilityMonitor(xbmc.Monitor, signalsmixin.SignalsMixin):
             if modern2027 and not target:
                 return  # The first window is still opening.
             if target and target > 13000:
-                if modern2027:
-                    xml = xbmc.getInfoLabel('Window({}).Property(xmlfile)'.format(target))
-                    if xml.endswith('script-plex-background.xml'):
-                        home = windowutils.HOME
-                        if not home or not home.finishedInit or home._closing or not home._winID or home._winID == target:
-                            return
-                        target = home._winID
-                    if target == kodigui.xbmcgui.getCurrentWindowId():
+                xml = xbmc.getInfoLabel('Window({}).Property(xmlfile)'.format(target))
+                if modern2027 and xml.endswith('script-plex-background.xml'):
+                    home = windowutils.HOME
+                    if not home or not home.finishedInit or home._closing or not home._winID or home._winID == target:
                         return
+                    target = home._winID
+                if not xml:
+                    home = windowutils.HOME
+                    if (home and not getattr(home, '_closing', False)
+                            and getattr(home, '_winID', None) and home._winID > 13000
+                            and home._winID != target
+                            and (not modern2027 or getattr(home, 'finishedInit', False))):
+                        LOG("Last window ID {} is gone, falling back to Home ({})".format(target, home._winID))
+                        target = home._winID
+                        kodigui.BaseFunctions.lastWinID = target
+                if modern2027 and target == kodigui.xbmcgui.getCurrentWindowId():
+                    return
                 from lib.util import reInitAddon
                 LOG("Re-activating addon via window ID: {}".format(target))
                 reInitAddon()

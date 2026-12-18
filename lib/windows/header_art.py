@@ -80,13 +80,14 @@ def _quality(patches, channels):
     for patch in patches:
         values = [.05 + .2126 * channels[r] + .7152 * channels[g] + .0722 * channels[b] for r, g, b in patch]
         # All patches are four samples wide. Only compare horizontal/vertical neighbours.
-        for i in range(len(values)):
+        for i, current in enumerate(values):
             if i % 4:
-                edges += max(values[i], values[i - 1]) > 2 * min(values[i], values[i - 1])
-                pairs += 1
+                previous = values[i - 1]
+                edges += current > 2 * previous or previous > 2 * current
             if i >= 4:
-                edges += max(values[i], values[i - 4]) > 2 * min(values[i], values[i - 4])
-                pairs += 1
+                previous = values[i - 4]
+                edges += current > 2 * previous or previous > 2 * current
+        pairs += 24  # 12 horizontal and 12 vertical neighbours per 4x4 patch
         values.sort()
         tail = len(values) // 5
         light.append(1.05 / values[-1 - tail])
@@ -230,6 +231,11 @@ class HeaderArtSampler:
     # Failed requests publish the fallback immediately. A hung request cannot hold the view.
     HANDOFF_SECONDS = 2.5
 
+    # Home and each detail window own separate samplers. A versioned artwork result
+    # can be reused across them without retaining any window or server credentials.
+    _session = OrderedDict()
+    _session_lock = threading.Lock()
+
     def __init__(self, write, y_scale, cache_dir=None):
         self.write = write
         self.y_scale = y_scale
@@ -255,9 +261,7 @@ class HeaderArtSampler:
             except (OSError, ValueError, TypeError, KeyError):
                 pass
 
-    def _diskKey(self, art):
-        if not self.cache_path:
-            return None
+    def _versionedKey(self, art):
         url = urlsplit(art)
         if not url.path.endswith('/photo/:/transcode'):
             return None
@@ -269,12 +273,20 @@ class HeaderArtSampler:
         key = (url.hostname, url.port, url.path, params, self.y_scale)
         return hashlib.sha256(repr(key).encode()).hexdigest()
 
-    def _remember(self, url, ink):
+    def _share(self, key, ink):
+        with self._session_lock:
+            self._session[key] = ink
+            self._session.move_to_end(key)
+            if len(self._session) > 128:
+                self._session.popitem(last=False)
+
+    def _remember(self, url, ink, key):
         self.cache[url] = ink
         if len(self.cache) > 128:
             self.cache.popitem(last=False)
-        key = self._diskKey(url)
         if key:
+            self._share(key, ink)
+        if key and self.cache_path:
             self.saved[key] = ink
             self.saved.move_to_end(key)
             if len(self.saved) > 128:
@@ -297,6 +309,7 @@ class HeaderArtSampler:
             if self.closed:
                 return
             self.closed = True
+            self.write = None
             self.current = None
             self.pending.clear()
             if self.timer:
@@ -326,15 +339,22 @@ class HeaderArtSampler:
             if not art or not art.startswith(('http://', 'https://')):
                 self._commit(_FALLBACK)
                 return
-            key = self._diskKey(art)
+            key = self._versionedKey(art)
             if key in self.saved:
                 self.saved.move_to_end(key)
+                self._share(key, self.saved[key])
                 self._commit(self.saved[key])
                 return
             if art in self.cache:
                 self.cache.move_to_end(art)
                 self._commit(self.cache[art])
                 return
+            if key:
+                with self._session_lock:
+                    ink = self._session.get(key)
+                if ink is not None:
+                    self._commit(ink)
+                    return
             # Keep the currently displayed artwork and header together until the next pair is ready.
             if self.timer:
                 self.timer.cancel()
@@ -352,9 +372,14 @@ class HeaderArtSampler:
                 return
             self.pending = [url for url in self.pending if url == self.current]
             for url in urls:
-                if (url not in (self.current, self.inflight) and url not in self.cache
-                        and url not in self.pending and self._diskKey(url) not in self.saved):
-                    self.pending.append(url)
+                if url in (self.current, self.inflight) or url in self.cache or url in self.pending:
+                    continue
+                key = self._versionedKey(url)
+                if key:
+                    with self._session_lock:
+                        if key in self._session or key in self.saved:
+                            continue
+                self.pending.append(url)
             self._start()
 
     def _start(self):
@@ -370,7 +395,11 @@ class HeaderArtSampler:
                     return
                 self.inflight = url = self.pending.pop(0)
             try:
-                ink = _measure(url, self.y_scale)
+                key = self._versionedKey(url)
+                with self._session_lock:
+                    ink = self._session.get(key)
+                if ink is None:
+                    ink = _measure(url, self.y_scale)
             except Exception:
                 # A corrupt cached texture or a provider error must not strand the worker.
                 ink = None
@@ -380,7 +409,7 @@ class HeaderArtSampler:
                     self.running = False
                     return
                 if ink is not None:
-                    self._remember(url, ink)
+                    self._remember(url, ink, key)
                 if url == self.current and (self.timer is not None or ink is not None):
                     self._commit(ink or _FALLBACK)
 

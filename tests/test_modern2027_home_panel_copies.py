@@ -15,7 +15,7 @@ from lib.windows import home, kodigui  # noqa: E402
 
 from .base import KodiTestCase, make_engine  # noqa: E402
 
-PANEL_IDS = ('2109', '2119')
+PANEL_IDS = ('2109', '2110', '2119')
 
 
 def render(theme, name):
@@ -36,7 +36,7 @@ def panel_textures(root):
 class PanelTemplateTest(KodiTestCase):
     def test_home_uses_one_panel_texture(self):
         for theme in ('modern-2027', 'modern-2027-compact'):
-            self.assertEqual(panel_textures(render(theme, 'home')), {'2109': ''})
+            self.assertEqual(panel_textures(render(theme, 'home')), {'2110': ''})
 
     def test_other_screens_keep_the_texture_python_sets_on_the_control(self):
         self.assertEqual(panel_textures(render('modern-2027', 'pre_play')), {'2109': ''})

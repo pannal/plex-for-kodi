@@ -14,6 +14,7 @@ from .errors import SiloAuthError, SiloError, SiloRateLimited, SiloUnavailable
 
 REFRESH_PATH = '/api/v2/auth/refresh'
 CLIENT_NAME = 'SiloMod'
+MAX_SUBTITLE_BYTES = 16 * 1024 * 1024
 
 
 def log(message):
@@ -88,10 +89,18 @@ class SiloClient:
     def request(self, method, path, params=None, json=None, profile=True, headers=None):
         """The decoded JSON answer, or None for an empty one. Raises a silonet.errors type for every failure. headers:
         more request headers (a watch-together room's X-Room-Token)."""
+        response = self._request(method, path, params, json, profile, headers)
+        return self._result(response, method, path)
+
+    def _request(self, method, path, params, json, profile, headers, **options):
         access_token = self.credentials.accessToken
-        response = self._send(method, path, params, json, profile, extra=headers)
+        response = self._send(method, path, params, json, profile, extra=headers, **options)
         if response.status_code == 401:
-            name, detail = problemOf(response)
+            try:
+                name, detail = problemOf(response)
+            finally:
+                if options.get('stream'):
+                    response.close()
             if not self.credentials.refreshToken:
                 raise SiloAuthError(401, name, detail)
             try:
@@ -104,10 +113,34 @@ class SiloClient:
                 if self.onSessionEnded:
                     self.onSessionEnded()
                 raise
-            response = self._send(method, path, params, json, profile, extra=headers)
+            response = self._send(method, path, params, json, profile, extra=headers, **options)
             if response.status_code == 401:
-                raise SiloAuthError(401, *problemOf(response))
-        return self._result(response, method, path)
+                try:
+                    raise SiloAuthError(401, *problemOf(response))
+                finally:
+                    if options.get('stream'):
+                        response.close()
+        return response
+
+    def subtitleData(self, url):
+        """Read a same-origin subtitle artifact without forwarding profile headers through a redirect."""
+        path = 'subtitle artifact'
+        try:
+            with self._request(
+                'GET', path, None, None, True, {'Accept': '*/*'}, url=url, allow_redirects=False, stream=True
+            ) as response:
+                if response.status_code != 200:
+                    if response.status_code >= 400:
+                        self._result(response, 'GET', path)
+                    raise SiloError(response.status_code, 'invalid_subtitle_response')
+                data = bytearray()
+                for chunk in response.iter_content(64 * 1024):
+                    if len(data) + len(chunk) > MAX_SUBTITLE_BYTES:
+                        raise SiloError(200, 'subtitle_too_large')
+                    data.extend(chunk)
+                return data
+        except requests.RequestException as e:
+            raise SiloUnavailable(0, 'unreachable', type(e).__name__)
 
     def _refresh(self):
         response = self._send(
@@ -129,7 +162,7 @@ class SiloClient:
                 headers['X-Profile-Token'] = self.credentials.profileToken
         return headers
 
-    def _send(self, method, path, params, json, profile, authorize=True, extra=None):
+    def _send(self, method, path, params, json, profile, authorize=True, extra=None, url=None, **options):
         remaining = self._coolUntil.get((method, path), 0) - time.monotonic()
         if remaining > 0:
             raise SiloRateLimited(429, 'rate_limit_exceeded', 'cooling down', int(remaining + 0.999))
@@ -138,11 +171,12 @@ class SiloClient:
         try:
             return self.session.request(
                 method,
-                self.baseUrl + path,
+                url or self.baseUrl + path,
                 params=params,
                 json=json,
                 headers=dict(self._headers(profile, authorize), **(extra or {})),
                 timeout=self.timeout,
+                **options,
             )
         except requests.RequestException as e:
             log(f'{method} {path} failed: {type(e).__name__}')

@@ -112,6 +112,12 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
     def searchButtonClicked(self):
         pass  # the sidebar's Search entry, on Search already
 
+    def closeWithCommand(self, command):
+        """The sidebar's way back to Home (windowutils.GoHomeMixin): dialog() stops waiting, and hands the command to the
+        screen beneath, which passes it on to Home as any screen's sidebar does (an option from the user menu, say)."""
+        self.isActive = False
+        windowutils.UtilMixin.closeWithCommand(self, command)
+
     def onFirstInit(self):
         self.setupSidebar()  # the Modern (2027) theme's sidebar, if this template has one
         # no item to take colours from: the Modern (2027) theme's neutral colour panel

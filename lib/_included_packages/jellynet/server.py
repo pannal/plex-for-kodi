@@ -649,6 +649,8 @@ class JellyfinServer(ProviderServer):
         tag = extraOpts.get('tag')
         if tag:
             params.setdefault('tag', str(tag))
+        if extraOpts.get('blur'):
+            params['blur'] = str(extraOpts['blur'])
         query = urlencode(params)
         return f'{base}{route}?{query}' if query else f'{base}{route}'
 

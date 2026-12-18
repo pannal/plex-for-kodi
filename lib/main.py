@@ -217,7 +217,7 @@ def _main():
                 background.setSplash(False)
                 fromSwitch = False
                 while not util.MONITOR.abortRequested():
-                    if (
+                    if fromSwitch or (
                         (not plexapp.ACCOUNT.isOffline or plexapp.util.LOCAL_MODE) and not
                         plexapp.ACCOUNT.isAuthenticated and
                         (len(plexapp.ACCOUNT.homeUsers) > 1 or plexapp.ACCOUNT.isProtected)
@@ -254,8 +254,7 @@ def _main():
                             plexapp.ACCOUNT.isAuthenticated = True
                         elif result == 'cancel':
                             return
-                        if not fromSwitch:
-                            util.DEBUG_LOG('Main: User selected')
+                        fromSwitch = False
                         background.setBusy()
                         util.MONITOR.trigger("background.activate")
 
@@ -362,10 +361,15 @@ def _main():
                             if closeOption.get('fast_switch'):
                                 uid = closeOption['fast_switch']
                                 util.DEBUG_LOG('Main: Fast-Switching users...: {}', uid)
-                                util.setSetting('previous_user', plexapp.ACCOUNT.ID)
-                                with busy.BusySignalContext(plexapp.util.APP, "account:response", wait_max=10):
-                                    if plexapp.ACCOUNT.switchHomeUser(uid, silent=True) and plexapp.ACCOUNT.switchUser:
-                                        util.DEBUG_LOG('Waiting for user change...')
+                                old_id = plexapp.ACCOUNT.ID
+                                with busy.BusyContext(delay=True):
+                                    switched = plexapp.ACCOUNT.switchHomeUser(uid, silent=True)
+                                if switched and plexapp.ACCOUNT.ID == uid:
+                                    util.setSetting('previous_user', old_id)
+                                else:
+                                    util.LOG("Fast user switch did not complete, opening the user picker")
+                                    plexapp.ACCOUNT.isAuthenticated = False
+                                    fromSwitch = True
 
                         elif closeOption == 'recompile':
                             render_templates(force=True)

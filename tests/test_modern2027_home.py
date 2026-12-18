@@ -127,9 +127,26 @@ class SidebarHomePreviewTest(KodiTestCase):
         self.assertPreview(lambda: self.win.onClick(self.win.SECTION_LIST_ID))
         self.win.setFocusId.assert_called_once_with(401)
 
-    def test_highlighting_the_active_home_entry_updates_the_preview(self):
-        self.assertPreview(self.win.checkSectionItem)
-        self.win.setFocusId.assert_not_called()
+    @mock.patch('lib.windows.windowutils._SIDEBAR_FOCUS', [''])
+    def test_left_from_a_scrolled_home_row_keeps_the_rows_in_place(self):
+        # Left from the third row: Kodi moves focus to the rail (onFocus), then hands the key to Home (onAction).
+        # Home's rows stay where they were, as a library's rows do.
+        win = self.win
+        win._ignoreInput = win._shuttingDown = win._skipNextAction = False
+        win.changingServer = win._checkingForExit = False
+        win._goRootHoldUntil = 0
+        win.movingSection = win.tabList = None
+        win._previousSidebarFocus = win.lastFocusID = 402
+        win.getFocusId = lambda: win.SECTION_LIST_ID
+        with mock.patch.object(kodigui.BaseWindow, 'onAction'), \
+                mock.patch.object(kodigui.BaseWindow, 'updateBackgroundFrom') as background:
+            win.onFocus(win.SECTION_LIST_ID)
+            win.onAction(Act(xbmcgui.ACTION_MOVE_LEFT))
+        self.assertEqual((win.props['hub.focus'], win.props['title'], win.props['background']),
+                         ('2', 'Old movie', 'Old art'))
+        self.row.selectItem.assert_not_called()
+        background.assert_not_called()
+        win.setFocusId.assert_not_called()
 
     def test_selecting_home_before_its_debounce_finishes_loads_home_rows_first(self):
         self.win.lastSection = mock.Mock()
@@ -219,7 +236,23 @@ class HeroTest(KodiTestCase):
         self.assertIn('summary', writes)
         del writes[:]
         win.setHeroInfo(movie(title='Ronin', year=V('1998')))
-        self.assertEqual(writes, ['title', 'date', 'no_hero_art'])
+        self.assertEqual(writes, ['title', 'date'])
+
+    def test_hero_visibility_follows_sidebar_and_window_reinitialization(self):
+        win = window()
+        win.hubControls = []
+        win.lock = threading.RLock()
+        with mock.patch.object(win, 'setProperty', wraps=win.setProperty) as write:
+            win.previewHomeFromSidebar(False)
+            win.previewHomeFromSidebar(False)
+            win.setHeroInfo(movie())
+            win.setHeroInfo(movie())
+            with mock.patch.object(kodigui.BaseWindow, '_onInit'):
+                win._onInit()
+            win.setHeroInfo(movie())
+            win.previewHomeFromSidebar(False)
+        values = [value for (key, value), _ in write.call_args_list if key == 'no_hero_art']
+        self.assertEqual(values, ['1', '', '', '1'])
 
     def test_a_long_summary_is_cut_to_the_box(self):
         win = window()
@@ -356,8 +389,10 @@ class HubWrapNavigationTest(KodiTestCase):
         self.win.setFocusId = mock.Mock()
         self.row = mock.MagicMock()
         self.row.__len__.return_value = 4
-        self.row.getSelectedItem.return_value.getProperty.return_value = ''
-        self.row.getManagedItemPosition.return_value = 0
+        self.row.items = [mock.Mock() for _ in range(4)]
+        self.row.items[0].getProperty.return_value = ''
+        self.row.getSelectedPos.return_value = 0
+        self.row.getItemByPos.side_effect = self.row.items.__getitem__
         self.row.dataSource.more.asInt.return_value = 0
         self.win.hubControls = [self.row]
         self.win._lastSelectedItem = (400, 0)

@@ -8,6 +8,8 @@ D11); a transcode is left for what Kodi can't take. The attempt's progress and s
 (progress_persistence "server").
 """
 
+import os
+import tempfile
 import uuid
 from threading import Lock
 
@@ -181,6 +183,9 @@ class Attempt:
         self.timeline = plan.get('timeline') or {}
         self.sequence = 0
         self.ended = False
+        self._subtitleFiles = {}
+        self._subtitleDirectory = None
+        self._subtitleLock = Lock()
 
     @property
     def transcoded(self):
@@ -197,6 +202,29 @@ class Attempt:
             entry = next((e for e in inventory if f'downloaded_subtitle_id={ref}' in (e.get('url') or '')), None)
         url = (entry or {}).get('url') or ''
         return (self.client.baseUrl + url if url.startswith('/') else url) or None
+
+    def subtitleFile(self, url, suffix):
+        """Cache an authenticated subtitle for this attempt and give Kodi only the local path."""
+        profile = self.request.get('profile_id')
+        with self._subtitleLock:
+            if self.ended or profile != self.client.credentials.profileId:
+                return None
+            if url in self._subtitleFiles:
+                return self._subtitleFiles[url]
+        data = self.client.subtitleData(url)
+        if not data:
+            return None
+        with self._subtitleLock:
+            if self.ended or profile != self.client.credentials.profileId:
+                return None
+            if url not in self._subtitleFiles:
+                if self._subtitleDirectory is None:
+                    self._subtitleDirectory = tempfile.TemporaryDirectory(prefix='um4k-silo-sub-')
+                path = os.path.join(self._subtitleDirectory.name, uuid.uuid4().hex + suffix)
+                with open(path, 'wb') as subtitle:
+                    subtitle.write(data)
+                self._subtitleFiles[url] = path
+            return self._subtitleFiles[url]
 
     def refresh(self):
         """The plan again (a track_change replan keeping the audio track): its inventory then lists what Silo stored
@@ -249,9 +277,17 @@ class Attempt:
 
     def stop(self, seconds=None):
         """Stops the attempt, once, with its final position: Silo writes the resume position and watch history."""
-        if self.ended:
-            return
-        self.ended = True
+        with self._subtitleLock:
+            if self._subtitleDirectory is not None:
+                try:
+                    self._subtitleDirectory.cleanup()
+                except OSError as error:
+                    log(f'subtitle cleanup failed: {type(error).__name__}')
+                self._subtitleDirectory = None
+                self._subtitleFiles.clear()
+            if self.ended:
+                return
+            self.ended = True
         body = {'installation_id': self.installationId, 'stop_id': str(uuid.uuid4())}
         if seconds is not None:
             body.update(self._sample(seconds, False))

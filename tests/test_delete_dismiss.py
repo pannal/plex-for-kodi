@@ -63,6 +63,25 @@ class DismissTest(KodiTestCase):
         win.doClose.assert_called_once_with()
         close.assert_called_once_with(win)
 
+    def test_back_after_opening_a_related_show_releases_its_native_window(self):
+        for sidebar in (True, False):
+            with self.subTest(sidebar=sidebar), \
+                    mock.patch.object(kodigui, 'ManagedControlList'), \
+                    mock.patch.object(xbmcgui.WindowXML, 'close', create=True) as close:
+                win = mock.MagicMock(spec=subitems.ShowWindow)
+                win.getControl = mock.Mock()
+                win.setupSidebar.return_value = sidebar
+                win.mediaItem = mock.Mock()
+                win.backFromSidebar.return_value = False
+                win.handleBack.return_value = False
+                win.getFocusId.return_value = subitems.ShowWindow.PLAY_BUTTON_ID
+                win.isWatchedAction.return_value = False
+                win.dismiss.side_effect = lambda: kodigui.ControlledWindow.dismiss(win)
+                subitems.ShowWindow.onFirstInit(win)
+                subitems.ShowWindow.onAction(win, Back(xbmcgui.ACTION_NAV_BACK))
+                win.doClose.assert_called_once_with()
+                self.assertEqual(close.call_args_list, [mock.call(win)] if sidebar else [])
+
 
 class MediaDeleteTest(KodiTestCase):
     def test_a_deleted_item_loses_its_cached_answers(self):

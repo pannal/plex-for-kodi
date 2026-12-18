@@ -1,4 +1,10 @@
 {% extends "base.xml.tpl" %}{# this extends base and adds background and default header blocks #}
+{# A theme that draws no opaque layer under everything (Modern (2027): includes/default_background.xml.tpl) clears to
+   its literal clear_colour instead. Not the base's $INFO: that is empty on a window's first frames and while a dialog
+   is on top, and stock Kodi 21 doesn't clear at all for an empty or transparent colour, so the swap chain's older
+   frames showed wherever the colour panel wasn't drawn (Windows, x86 LibreELEC). The other themes draw an opaque base
+   image and keep the settings-driven clear. #}
+{% block backgroundcolor %}{% if theme.clear_colour %}<backgroundcolor>{{ theme.clear_colour }}</backgroundcolor>{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block controls %}
     {% block background %}
         {% include "includes/default_background.xml.tpl" %}
@@ -178,7 +184,7 @@
             </control>
         </control>
         {# Clock and server wordmark share the header's background. #}
-        {% include "includes/clock_and_wordmark.xml.tpl" %}
+        {% block header_clock %}{% include "includes/clock_and_wordmark.xml.tpl" %}{% endblock %}
     </control>
 
     <control type="group">

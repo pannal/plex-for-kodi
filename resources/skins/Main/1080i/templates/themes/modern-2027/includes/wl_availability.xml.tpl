@@ -1,12 +1,11 @@
     <control type="grouplist">
         <visible>!String.IsEmpty(Window.Property(wl_server_availability_verbose))</visible>
-        <!-- 433, not 466: shifted left 33px (347-314) to close the gap the two poster shrinks in
-             script-plex-pre_play.xml.tpl opened up between the poster's right edge and this column.
-             posx is overridable (Seasons passes 356, matching its own further poster shrink) rather than
-             hardcoded, since this include is shared with script-plex-pre_play-wl.xml.tpl, whose poster
-             hasn't shrunk to match. -->
-        <posx>{{ posx|default(433) }}</posx>
-        <posy>{{ vscale(130) }}</posy>
+        <!-- A line of its own in the content column. The default is the watchlist film screen's
+             (script-plex-pre_play-wl.xml.tpl): the streams line between the summary and the buttons, which a
+             watchlist film has no stream pills for. Its old 433/130 was the PM4K layout's, beside a poster
+             this theme dropped, and drew the row over the title and the meta row. Seasons passes its own. -->
+        <posx>{{ posx|default(61) }}</posx>
+        <posy>{{ posy|default(355)|vscale }}</posy>
         <width>1360</width>
         <height>{{ vscale(34) }}</height>
         <align>left</align>

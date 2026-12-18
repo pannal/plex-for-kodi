@@ -234,6 +234,16 @@ class HoldTest(ScanTestCase):
         self.assertEqual(self.scanning()[0], '')
         self.assertEqual(self.dialog.selectedOffset, 100_000 - 4 * 10_000)
 
+    def test_a_timeline_steps_auto_seek_waits_for_the_hold(self):
+        # a short auto-seek delay: the press's step isn't applied before its repeats can show it's a hold
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 0.3
+
+        self.at(0, RIGHT)
+        first = self.dialog.autoSeekTimeout - self.now.now
+        self.at(0.9, RIGHT)
+
+        self.assertEqual([round(first, 3), round(self.dialog.autoSeekTimeout - self.now.now, 3)], [1.0, 0.5])
+
     def test_off_the_timeline_no_hold(self):
         self.focus = self.dialog.SETTINGS_BUTTON_ID
 

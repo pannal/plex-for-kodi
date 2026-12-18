@@ -5,7 +5,7 @@ Silo answers a series' seasons from /catalog/series/{id}/seasons and a season's 
 /catalog/items/{season id}/episodes; the item's own detail says which of the two it is and names the show.
 """
 
-from .detail import fileMediaElement, setSeason
+from .detail import fileMediaElement, seriesLogo, setSeason
 from .items import container, itemElement
 
 
@@ -24,17 +24,25 @@ def episodes(client, seasonId):
 def showOf(detail):
     """The show a series' or a season's detail names, as an episode's grandparent."""
     if detail.get('type') == 'series':
-        return {
+        show = {
             'series_id': detail.get('content_id'),
             'series_title': detail.get('title'),
             'series_poster_url': detail.get('poster_url'),
             'backdrop_url': detail.get('backdrop_url'),
         }
-    return {
-        'series_id': detail.get('series_id'),
-        'series_title': detail.get('series_title'),
-        'backdrop_url': detail.get('backdrop_url'),
-    }
+        series_backdrop = detail.get('backdrop_url')
+    else:
+        show = {
+            'series_id': detail.get('series_id'),
+            'series_title': detail.get('series_title'),
+            'backdrop_url': detail.get('backdrop_url'),
+        }
+        series_backdrop = detail.get('series_backdrop_url') or detail.get('backdrop_url')
+    if series_backdrop:
+        show['series_backdrop_url'] = series_backdrop
+    if detail.get('logo_url'):
+        show['logo_url'] = detail['logo_url']
+    return show
 
 
 def seasonElements(series, rows):
@@ -42,7 +50,9 @@ def seasonElements(series, rows):
     show = showOf(series)
     elements = []
     for row in rows:
-        element = itemElement(dict(row, type='season', **show))
+        element = itemElement(
+            {**row, **show, 'type': 'season', 'logo_url': row.get('logo_url') or show.get('logo_url')}
+        )
         if element is not None:
             if row.get('overview'):
                 element.set('summary', row['overview'])
@@ -57,7 +67,15 @@ def episodeElements(show, season, rows):
     still as its thumb and its files as Media."""
     elements = []
     for row in rows:
-        element = itemElement(dict(row, type='episode', poster_url=row.get('still_url'), **show))
+        element = itemElement(
+            {
+                **row,
+                **show,
+                'type': 'episode',
+                'poster_url': row.get('still_url'),
+                'logo_url': row.get('logo_url') or show.get('logo_url'),
+            }
+        )
         if element is None:
             continue
         setSeason(element, season)
@@ -74,7 +92,12 @@ def children(client, contentId):
     if detail.get('type') == 'series':
         return container(seasonElements(detail, seasons(client, contentId)))
     if detail.get('type') == 'season':
-        return container(episodeElements(showOf(detail), detail, episodes(client, contentId)))
+        show = showOf(detail)
+        if not show.get('logo_url'):
+            logo = seriesLogo(client, show.get('series_id'))
+            if logo:
+                show['logo_url'] = logo
+        return container(episodeElements(show, detail, episodes(client, contentId)))
     return container()
 
 
@@ -100,4 +123,9 @@ def seasonByNumber(client, seriesId, number):
     row = client.request('GET', f'/api/v2/catalog/series/{seriesId}/seasons/{number}') or {}
     if not row.get('content_id'):
         return container()
-    return container(seasonElements({'type': 'series', 'content_id': seriesId}, [row]))
+    series = {'type': 'series', 'content_id': seriesId}
+    if not row.get('logo_url'):
+        logo = seriesLogo(client, seriesId)
+        if logo:
+            series['logo_url'] = logo
+    return container(seasonElements(series, [row]))

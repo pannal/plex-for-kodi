@@ -5,6 +5,7 @@ import shutil
 
 from pprint import pformat
 from kodi_six import xbmcvfs, xbmc
+import ibis
 from ibis.context import ContextDict
 from lib.logging import log as LOG, log_error as ERROR
 from .context import theme_lineage
@@ -13,6 +14,27 @@ from lib import skin_fonts
 from ..util import PROFILE
 from ..kodi_util import GLOBAL_PROP_PREFIX, STOCK_PROP_PREFIX
 from .filters import *
+
+# A theme's window names the base window of its own name with this prefix: {% extends "base:script-plex-busy.xml.tpl" %}
+BASE_PREFIX = "base:"
+
+
+class TemplateLoader(ibis.loaders.FileLoader):
+    """
+    The FileLoader for the template search path that also finds "base:<name>": <name> from the base templates only.
+    A theme's window extends the base window of the same name this way and overrides only the blocks it changes, so
+    the rest of the base window, and every later fix to it, reaches the theme too. The base window's own extends and
+    includes still search the theme first.
+    """
+
+    def __init__(self, template_dir, *base_dirs):
+        super(TemplateLoader, self).__init__(*base_dirs)
+        self.template_dir = template_dir
+
+    def __call__(self, filename):
+        if filename.startswith(BASE_PREFIX) and filename not in self.cache:
+            self.cache[filename] = ibis.loaders.FileLoader(self.template_dir)(filename[len(BASE_PREFIX):])
+        return super(TemplateLoader, self).__call__(filename)
 
 
 def build_stack(inheritor, sources):
@@ -125,7 +147,7 @@ class TemplateEngine(object):
         return [path for path in paths if path]
 
     def prepare_loader(self, fns):
-        self.loader = ibis.loaders.FileLoader(*fns)
+        self.loader = TemplateLoader(self.template_dir, *fns)
         ibis.loader = self.loader
 
     def compile(self, fn, data):

@@ -466,6 +466,19 @@ class OtherDetailTest(DetailTestCase):
             ('clip', 'Making of', '300000', 'BehindTheScenes'),
         )
 
+    def test_a_video_extra_keeps_its_films_logo(self):
+        clip = {
+            'Id': jid(51),
+            'Type': 'Video',
+            'Name': 'Making of',
+            'ParentLogoItemId': jid(9),
+            'ParentLogoImageTag': 'plogo',
+        }
+
+        root, _, _ = self.detail(clip)
+
+        self.assertEqual(root[0].find('Image').get('url'), f'/Items/{jid(9)}/Images/Logo?tag=plogo')
+
     def test_a_trailer_extra_is_not_answered(self):
         trailer = {'Id': jid(52), 'Type': 'Video', 'Name': 'Trailer', 'ExtraType': 'Trailer'}
         root, _, _ = self.detail(trailer)

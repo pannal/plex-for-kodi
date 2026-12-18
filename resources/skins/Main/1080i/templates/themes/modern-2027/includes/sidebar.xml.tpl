@@ -160,7 +160,11 @@
         </control>
     </control>
     {% endif %}
-    <control type="{% if sidebar_search_id %}list{% else %}fixedlist{% endif %}" id="{{ sidebar_list_id|default(9001) }}">
+    <!-- A list on every screen, not a fixedlist with a focus position: Kodi keeps a fixedlist's first rows off the top
+         when it has few (GUIFixedListContainer::GetCursorRange() raises the lowest cursor slot to fit the item count),
+         a blank row between the avatar and Search on a server with four libraries or fewer. A list's cursor reaches
+         every visible row, as focusposition 3 + movement 6 gave on these 10 rows. -->
+    <control type="list" id="{{ sidebar_list_id|default(9001) }}">
         <posx>0</posx>
         <!-- posy=118, barely changed from 120: with the 88-tall rows below (was 72), row 1's center
              lands at 118+44=162, matching official Plex's own measured first-icon (search) position.
@@ -177,10 +181,6 @@
         <ondown>{{ sidebar_server_id|default(9003) }}</ondown>
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
-        {% if not sidebar_search_id %}
-        <focusposition>3</focusposition>
-        <movement>6</movement>
-        {% endif %}
         <pagecontrol>0</pagecontrol>
         <!-- SIDEBAR ITEM LAYOUT (unfocused list) -->
         <!-- height=88, not 72: measured against official Plex, icon-to-icon pitch is a very consistent

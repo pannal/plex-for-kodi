@@ -6,12 +6,14 @@ CatalogItemDetail (Silo build-2987); nothing is copied from Silo's sources.
 """
 
 import copy
+from unittest import mock
 
 from plexnet import plexobjects, video  # noqa: F401 (video registers the item types, as the add-on's imports do)
 from silonet.client import Credentials, DeviceIdentity, SiloClient
 from silonet.items import itemElement
 from silonet.server import SiloServer
 
+from lib import util
 from lib.silo import StoredServer
 
 from .base import KodiTestCase, ensure_plex_interface
@@ -137,6 +139,32 @@ class SiloMovieDetailTest(KodiTestCase):
         movie = tile(server(session), detail).reload(includeExtras=1, includeExtrasCount=10)
         self.session = session
         return movie
+
+    def test_the_movies_clear_logo(self):
+        logo = '/api/v2/artwork/tmdb/movies/718821/logo/original.x.webp?exp=2000000000&sig=bWFkZS11cC1zaWc'
+
+        movie = self.reloaded(dict(MOVIE, logo_url=logo))
+
+        self.assertEqual(movie.clearLogo, logo)
+
+    def test_the_logo_is_shown_without_a_shape_check(self):
+        # Silo hands its artwork back as it is (getImageTranscodeURL()), a full-size WebP: no small PNG to measure, so
+        # the check (util.clearLogoAspect()) would download the whole logo each time a detail screen opens, and fail
+        logo = '/api/v2/artwork/tmdb/movies/718821/logo/original.x.webp?exp=4000000000&sig=bWFkZS11cC1zaWc'
+        movie = self.reloaded(dict(MOVIE, logo_url=logo))
+
+        with mock.patch.object(util.requests, 'get') as download:
+            shown = util.clearLogoFrom(movie, 380, 68)
+
+        self.assertEqual((shown, download.called), ('http://silo.lan:8090' + logo, False))
+
+    def test_an_expired_logo_gives_way_to_the_title(self):
+        # a signed link past its exp loads nothing (Silo answers 404), and the skin hides the title while it has a logo
+        logo = '/api/v2/artwork/tmdb/movies/718821/logo/original.x.webp?exp=1000000000&sig=bWFkZS11cC1zaWc'
+        movie = self.reloaded(dict(MOVIE, logo_url=logo))
+
+        with mock.patch.object(util.requests, 'get'):
+            self.assertEqual([util.clearLogoFrom(movie, 380, 68, allow_tall=tall) for tall in (False, True)], ['', ''])
 
     def test_reload_asks_silo_for_the_item(self):
         self.reloaded()

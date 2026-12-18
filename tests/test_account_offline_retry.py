@@ -271,3 +271,38 @@ class WatchlistReinitTest(KodiTestCase):
         screen = Screen()
         self.assertFalse(screen.watchlist_reinit(self.item))
         self.assertNotIn("watchlist_enabled", screen.props)
+
+class SwitchConfirmationTest(AccountTestCase):
+    def attempt(self, result):
+        switch = mock.Mock()
+        switch.postToStringWithTimeout.return_value = b'<user authenticationToken="candidate"/>'
+        verify = mock.Mock(path='/users/account')
+        verify.getPostWithTimeout.return_value = result
+        with mock.patch.object(myplexaccount.myplexrequest, 'MyPlexRequest', side_effect=[switch, verify]), \
+                mock.patch.object(self.account, 'cacheLocalUser') as cache, \
+                mock.patch.object(self.account, 'fetchServerTokens', return_value={}), \
+                mock.patch.object(self.account, 'refreshSubscription'), \
+                mock.patch.object(plexapp, 'SERVERMANAGER', mock.Mock()):
+            ok = self.account.switchHomeUser('2', silent=True)
+        verify.addHeader.assert_called_with('X-Plex-Token', 'candidate')
+        verify.server.buildUrl.assert_called_once_with('/users/account', includeToken=False)
+        self.assertEqual(cache.called, ok)
+        return ok
+
+    def test_timeout_keeps_the_current_profile_and_token(self):
+        self.assertFalse(self.attempt(None))
+        self.assertEqual((self.account.ID, self.account.authToken), ('1', 'not-a-real-token'))
+        self.assertFalse(self.account.isOffline)
+        self.assertNotIn('change:user', self.triggered)
+
+    def test_only_the_requested_verified_identity_is_committed(self):
+        res = requests.Response()
+        res.status_code = 200
+        res.encoding = 'utf-8'
+        res._content_consumed = True
+        res._content = ACCOUNT_XML.encode()
+        self.assertFalse(self.attempt(res))
+        res._content = ACCOUNT_XML.replace('id="1"', 'id="2"').replace('not-a-real-token', 'candidate').encode()
+        self.assertTrue(self.attempt(res))
+        self.assertEqual((self.account.ID, self.account.authToken), ('2', 'candidate'))
+        self.assertIn('change:user', self.triggered)

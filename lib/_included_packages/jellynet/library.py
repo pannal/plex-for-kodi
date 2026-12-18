@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 
 from .client import log
 from .errors import JellyfinAuthError, JellyfinError
-from .items import container, hubElement, itemElements
+from .items import POSTER, SQUARE, WIDE, container, hubElement, isSupportedItem, itemElements, withCardShape
 
 # Plex SEARCHTYPES values relevant to library listings
 MOVIE_TYPE = '1'
@@ -37,6 +37,10 @@ SECTION_TYPE_TO_JELLYFIN = {
 # tiles open as their own type (SiloMod's D24), listing both kinds
 MIXED = 'mixed'
 MIXED_ITEM_TYPES = 'Movie,Series'
+
+# A library page's Recently Added shape when not a poster (libraryRows()): a show library's latest episodes wide, as on
+# jellyfin-web's TV Suggestions tab; a mixed library's wide, as on its Home row; music square
+LIBRARY_LATEST_SHAPES = {'tvshows': WIDE, MIXED: WIDE, 'music': SQUARE}
 
 
 def collectionType(view):
@@ -101,7 +105,11 @@ JUMP_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 # Prefix for a library Recommended row's "See more" path (<Hub key="...">)
 LIBRARY_ROW_PATH = '/hubs/jellyfin/library/'
-LATEST_SEE_MORE_MIN = 100
+# /Items/Latest has no startIndex and no total, and in film and mixed libraries Jellyfin groups episodes into their show
+# only after cutting the newest limit * 5 items (UserViewManager.GetItemsForLatestItems), so an answer shorter than
+# asked can be grouping, not the end. A Latest row and its See more ask the same window (latestParams()): at least this
+# many, and always one past the page, so a full answer says there's more.
+LATEST_WINDOW_MIN = 100
 
 
 def isTruthy(value):
@@ -395,6 +403,58 @@ def itemsAndTotal(answer):
     return [], 0
 
 
+def latestParams(library_id, fields, start=0, size=None):
+    """/Items/Latest's query for the page (start, size) of a library's Latest row: the window its row and See more share,
+    at least LATEST_WINDOW_MIN items and one past the page's end. A count-only probe (size == 0) omits extra fields and
+    user data."""
+    params = {
+        'parentId': library_id,
+        'groupItems': 'true',
+        'limit': max(LATEST_WINDOW_MIN, start + (size or 0)) + 1,
+        'enableUserData': 'false' if size == 0 else 'true',
+    }
+    if size != 0:
+        params['fields'] = fields
+    return params
+
+
+def _latestWindowMayGrow(client, params, items):
+    limit = params['limit']
+    if len(items) >= limit:
+        return True
+    # On mixed libraries Jellyfin can cap the raw list at five times the requested limit, then
+    # group it by show. A short grouped reply is final only when the raw window was not full.
+    raw_limit = 5 * limit
+    raw, _ = itemsAndTotal(
+        client.get(
+            '/Items/Latest',
+            params={
+                'parentId': params['parentId'],
+                'groupItems': 'false',
+                'limit': raw_limit,
+                'enableImages': 'false',
+                'enableUserData': 'false',
+            },
+        )
+    )
+    return len(raw) >= raw_limit
+
+
+def latestPage(client, library_id, fields, start, size):
+    """Answer one page (or count-only probe when size == 0) of a library's /Items/Latest row."""
+    params = latestParams(library_id, fields, start, size)
+    items, _ = itemsAndTotal(client.get('/Items/Latest', params=params))
+    supported = [item for item in items if isSupportedItem(item)]
+    if size == 0:
+        return container(totalSize=len(supported), offset=start)
+    end = None if size is None else start + size
+    while end is not None and len(supported) <= end and _latestWindowMayGrow(client, params, items):
+        params['limit'] *= 2
+        items, _ = itemsAndTotal(client.get('/Items/Latest', params=params))
+        supported = [item for item in items if isSupportedItem(item)]
+    return container(itemElements(supported[start:end], section_id=library_id), totalSize=len(supported), offset=start)
+
+
 def libraryRows(client, library_id, count=None, section_type='', collection_type=''):
     """Recommended rows for one Jellyfin library as Plex <Hub> elements (empty rows omitted):
     - Continue Watching (/UserItems/Resume?parentId=...&mediaTypes=Video)
@@ -451,35 +511,38 @@ def libraryRows(client, library_id, count=None, section_type='', collection_type
                     )
                 )
 
-    latest_params = {
-        'parentId': library_id,
-        'groupItems': 'true',
-        'fields': GRID_FIELDS,
-        'enableUserData': 'true',
-        **limit_param,
-    }
+    # the window its See more pages through (latestParams()): Home reads more from totalSize > size (BaseHub.reset())
+    latest_params = latestParams(library_id, GRID_FIELDS, size=int(count) if count else None)
     latest_ans = fetchRow(client, '/Items/Latest', latest_params, 'latest')
     latest_items, _ = itemsAndTotal(latest_ans)
     latest_els = itemElements(latest_items, section_id=library_id)
-    if latest_els:
-        full = bool(count) and len(latest_els) >= int(count)
+    latest_shown = latest_els[: int(count)] if count else latest_els
+    if latest_shown:
         rows.append(
             hubElement(
                 f'jellyfin.{library_id}.latest',
                 'Recently Added',
-                latest_els,
+                latest_shown,
                 f'{LIBRARY_ROW_PATH}{library_id}/latest',
                 total=len(latest_els),
-                more=full,
+                more=len(latest_els) > len(latest_shown),
             )
         )
 
+    # their own tile shapes, as jellyfin-web's Suggestions tabs draw them (moviesrecommended.js, tvrecommended.js):
+    # resume and next up backdrop, latest films portrait, a show library's latest episodes backdrop (lib/row_style.py)
+    shapes = {'continue_watching': WIDE, 'next_up': WIDE, 'latest': LIBRARY_LATEST_SHAPES.get(collection_type, POSTER)}
+    for row in rows:
+        withCardShape(row, shapes[row.get('hubIdentifier').rsplit('.', 1)[-1]])
     return rows
 
 
 def libraryRowItems(client, library_id, row_kind, args=None, offset=None, limit=None):
     """Answer See more for one library Recommended row (/hubs/jellyfin/library/<id>/<kind>)."""
     start, size = window(args or {}, offset, limit)
+    start = max(0, start)
+    if size is not None:
+        size = max(0, size)
     if row_kind in ('continue_watching', 'next_up'):
         endpoint = '/UserItems/Resume' if row_kind == 'continue_watching' else '/Shows/NextUp'
         params = {
@@ -503,20 +566,6 @@ def libraryRowItems(client, library_id, row_kind, args=None, offset=None, limit=
         return container(itemElements(items, section_id=library_id), totalSize=total, offset=start)
 
     if row_kind == 'latest':
-        want = LATEST_SEE_MORE_MIN if size is None else max(LATEST_SEE_MORE_MIN, start + size)
-        answer = client.get(
-            '/Items/Latest',
-            params={
-                'parentId': library_id,
-                'groupItems': 'true',
-                'fields': GRID_FIELDS,
-                'enableUserData': 'true',
-                'limit': want,
-            },
-        )
-        items, _ = itemsAndTotal(answer)
-        elements = itemElements(items, section_id=library_id)
-        page = [] if size == 0 else elements[start : None if size is None else start + size]
-        return container(page, totalSize=len(elements), offset=start)
+        return latestPage(client, library_id, GRID_FIELDS, start, size)
 
     return container()

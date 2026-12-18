@@ -54,7 +54,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 DEF_THEME = "modern-2027"
 MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
-THEME_VERSION = 154
+THEME_VERSION = 184
 
 # The Modern (2027) themes' IDs before the rename, and the IDs they became
 LEGACY_THEME_IDS = {"uno": DEF_THEME, "uno-compact": "modern-2027-compact"}
@@ -1069,9 +1069,16 @@ def clearLogoFrom(item, width, height, cache_only=False, *, allow_tall=False):
     if not logo:
         return ''
 
+    # a signed link that has run out (Silo's: SiloServer.imageExpired()) loads nothing, and the skins hide the
+    # title while there's a logo: the title instead
+    server = getattr(item, 'server', None)
+    if getattr(server, 'imageExpired', None) and server.imageExpired(logo):
+        return ''
+
     # too square to read as a wordmark: fall back to the written title. Unmeasurable logos are shown, so a
-    # server that won't answer the probe costs nothing more than the odd squarish logo slipping through.
-    if not allow_tall:
+    # server that won't answer the probe costs nothing more than the odd squarish logo slipping through. A server
+    # that hands its images back full size (Silo: resizesImages) has no small copy to probe: shown unmeasured.
+    if not allow_tall and getattr(server, 'resizesImages', True):
         ratio = clearLogoAspect(item, logo, cache_only=cache_only)
         if cache_only and ratio is None:
             return None

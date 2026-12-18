@@ -389,6 +389,38 @@ class RecommendedTest(KodiTestCase):
         self.assertEqual(server.hubs(section='lib-films', count=2), [])
         self.assertTrue(any('library rows failed: 500' in message for message, _ in ENV.log_lines))
 
+    def test_library_row_without_total_count_keeps_paging_after_reset(self):
+        # HomeWindow._showHub() calls hub.reset(), which recalculates more from offset + size < totalSize
+        films = [movie(n) for n in range(1, 6)]
+        sections = {
+            'sections': [
+                {
+                    'id': '7',
+                    'section_type': 'recently_added',
+                    'title': 'Recently Added',
+                    'items': films[:2],
+                    'has_more': None,
+                },
+                {'id': '8', 'section_type': 'genre', 'title': 'Drama', 'items': [movie(9)], 'has_more': None},
+            ]
+        }
+        server, _ = make_server(
+            {self.ROWS: sections, 'GET /api/v2/library/lib-films/sections/7/items': {'items': films}}
+        )
+        full_row, short_row = server.hubs(section='lib-films', count=2)
+
+        full_row.reset()
+        short_row.reset()
+
+        self.assertTrue(full_row.more.asBool())
+        self.assertFalse(short_row.more.asBool())
+        page2 = full_row.extend(start=2, size=2)
+        self.assertEqual([item.ratingKey for item in page2], ['movie-3', 'movie-4'])
+        self.assertTrue(full_row.more.asBool())
+        page3 = full_row.extend(start=4, size=2)
+        self.assertEqual([item.ratingKey for item in page3], ['movie-5'])
+        self.assertFalse(full_row.more.asBool())
+
 
 class AdminActionsTest(KodiTestCase):
     def test_scan_library_files(self):

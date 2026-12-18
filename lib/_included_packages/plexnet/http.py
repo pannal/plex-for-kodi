@@ -196,7 +196,7 @@ class HttpRequest(object):
         self.method = 'POST'
         res = self.getPostWithTimeout(timeout, body)
         if not res:
-            if return_on_status_code:
+            if return_on_status_code and res is not None:
                 return res.status_code
             return ''
         return res.text.encode('utf8')

@@ -14,7 +14,9 @@ ENV.abort_requested = True
 from lib.util import T  # noqa: E402
 from lib.windows import grid_labels, home, see_more  # noqa: E402
 
-from .base import KodiTestCase, Modern2027TestCase  # noqa: E402
+from .base import KodiTestCase, Modern2027TestCase, ensure_plex_interface  # noqa: E402
+from .jellynet_items import grouped_latest, jid, make_server, movie, page, series, view  # noqa: E402
+from .test_jellynet_home import FILMS, home_server  # noqa: E402
 
 
 class Value(str):
@@ -27,7 +29,7 @@ class Value(str):
 
 class Item(object):
     def __init__(self, TYPE, **data):
-        self.TYPE = TYPE
+        self.TYPE = self.type = TYPE
         self.data = data
         for key, value in data.items():
             setattr(self, key, value)
@@ -100,7 +102,7 @@ class Grid(list):
     def reset(self):
         del self[:]
 
-    def addItems(self, items):
+    def addItems(self, items, preserve_selection=False):
         self.extend(items)
 
     def selectItem(self, pos):
@@ -113,8 +115,8 @@ class Grid(list):
         return self[self.selected] if self.selected is not None and self else None
 
 
-def gridWindow(row):
-    win = see_more.PosterGridWindow.__new__(see_more.PosterGridWindow)
+def gridWindow(row, cls=see_more.PosterGridWindow):
+    win = cls.__new__(cls)
     win.hub = row
     win.rowTitle = row.title
     win.base = grid_labels.baseIdentifier(row)
@@ -165,7 +167,7 @@ class HubGridTest(Modern2027TestCase, KodiTestCase):
         win.setWatchedInfo = mock.Mock()
         with mock.patch.object(see_more.plexobjects, 'listItems', return_value=films) as listed:
             win._fetchChunk(0)
-        listed.assert_called_once_with(row.server, row.key, offset=0, limit=2)
+        listed.assert_called_once_with(row.server, row.key, offset=0, limit=win.CHUNK_SIZE)
         self.assertEqual([mli.getLabel() for mli in win.gridControl], ['Heat', 'Alien'])
         self.assertIs(win.gridControl[1].dataSource, films[1])
         win.updatePanelFrom.assert_called_once_with(films[0])
@@ -202,6 +204,298 @@ class HubGridTest(Modern2027TestCase, KodiTestCase):
         self.assertFalse(win.backToFirst())
 
 
+class JellyfinLatestSeeMoreTest(Modern2027TestCase, KodiTestCase):
+    """Opening See more on a Jellyfin Latest row pages past its initial 101-item window without gaps."""
+
+    FILMS = jid(90)
+
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+
+    def _latestHub(self, count, scope):
+        latest = [movie(jid(100 + n), 'New {0}'.format(n)) for n in range(count)]
+        routes = {
+            'GET /DisplayPreferences/usersettings': {'CustomPrefs': {}},
+            'GET /Users/Me': {'Configuration': {}},
+            'GET /UserViews': page([view(self.FILMS, 'Films', 'movies')]),
+            'GET /UserItems/Resume': page([]),
+            'GET /Shows/NextUp': page([]),
+            'GET /Items': page([]),
+            'GET /Items/Latest': lambda params: latest[: params['limit']],
+        }
+        server, session = make_server(routes)
+        if scope == 'home':
+            row = next(h for h in server.hubs(count=10) if h.title == 'Latest Films')
+        else:
+            row = next(h for h in server.hubs(section=self.FILMS, count=10) if h.title == 'Recently Added')
+        return row, latest, session
+
+    def _window(self, row):
+        from tests.test_managed_list_refresh import NativeList
+
+        class ResettingNativeList(NativeList):
+            """Kodi's ControlList resets selection to 0 when addItems() appends rows."""
+
+            def addItems(self, items):
+                super().addItems(items)
+                self.selected = 0
+
+        class HostWindow(object):
+            def __init__(self):
+                self.native = ResettingNativeList()
+
+            def getControl(self, control_id):
+                return self.native
+
+        win = gridWindow(row)
+        win.gridControl = see_more.kodigui.ManagedControlList(HostWindow(), win.GRID_ID, 5)
+        queued = []
+        win.postpone_simple = lambda fn, *args: queued.append((fn, args))
+        win.setWatchedInfo = mock.Mock()
+        return win, queued
+
+    def test_latest_row_with_125_items_grows_past_101_and_fills_every_tile(self):
+        for scope in ('home', 'library'):
+            with self.subTest(scope=scope):
+                row, _latest, _session = self._latestHub(125, scope)
+                win, queued = self._window(row)
+
+                win.setup()
+                self.assertEqual((win.total, len(win.gridControl)), (101, 101))
+                self.assertEqual([args for _, args in queued], [(0,)])
+
+                fn, args = queued.pop(0)
+                fn(*args)
+                self.assertEqual((win.total, len(win.gridControl)), (101, 101))
+                self.assertEqual(
+                    [win.gridControl[i].getLabel() for i in range(60)], ['New {0}'.format(i) for i in range(60)]
+                )
+                self.assertIsNone(win.gridControl[60].dataSource)
+
+                win.gridControl.selectItem(50)
+                win._requestAround(50)
+                self.assertEqual([args for _, args in queued], [(60,)])
+
+                fn, args = queued.pop(0)
+                fn(*args)
+                self.assertEqual((win.total, len(win.gridControl)), (121, 121))
+                self.assertEqual(win.gridControl.getSelectedPos(), 50)
+                self.assertEqual(
+                    win.gridControl[120].getProperty('thumb.fallback'), 'script.plex/thumb_fallbacks/movie.png'
+                )
+                self.assertEqual(win.gridControl[120].getProperty('index'), '120')
+                self.assertEqual(
+                    [win.gridControl[i].getLabel() for i in range(120)], ['New {0}'.format(i) for i in range(120)]
+                )
+
+                win.gridControl.selectItem(110)
+                win._requestAround(110)
+                self.assertEqual([args for _, args in queued], [(120,)])
+
+                fn, args = queued.pop(0)
+                fn(*args)
+                self.assertEqual((win.total, len(win.gridControl)), (125, 125))
+                self.assertEqual(win.gridControl.getSelectedPos(), 110)
+                self.assertEqual(
+                    [mli.getLabel() for mli in win.gridControl], ['New {0}'.format(i) for i in range(125)]
+                )
+                self.assertTrue(all(mli.dataSource is not None for mli in win.gridControl))
+
+                win.gridControl.selectItem(124)
+                win._requestAround(124)
+                self.assertEqual(queued, [])
+
+    def test_latest_in_a_mixed_library_pages_past_a_short_grouped_response(self):
+        shows = [series(jid(3000 + n), 'Show {0}'.format(n)) for n in range(100)]
+        raw = [('show', n, show) for n, show in enumerate(shows) for _ in range(12)]
+        grouped = grouped_latest(raw)
+
+        def latest(params):
+            if params.get('groupItems') == 'false':
+                return [item for _, _, item in raw[: params['limit']]]
+            return grouped(params)
+
+        server, _ = home_server(
+            **{'GET /Items/Latest': latest, 'GET /UserViews': page([view(FILMS, 'Films', 'mixed')])}
+        )
+        row = next(hub for hub in server.hubs(count=10) if hub.title == 'Latest Films')
+        win, queued = self._window(row)
+        win.setup()
+        while queued:
+            fetch, args = queued.pop(0)
+            fetch(*args)
+
+        win.gridControl.selectItem(min(50, win.total - 1))
+        win._requestAround(win.gridControl.getSelectedPos())
+        while queued:
+            fetch, args = queued.pop(0)
+            fetch(*args)
+
+        self.assertEqual(
+            [mli.getLabel() for mli in win.gridControl],
+            [show['Name'] for show in shows],
+        )
+
+    def test_latest_rows_up_to_100_items_stay_exact_and_never_over_grow(self):
+        for scope in ('home', 'library'):
+            for count in (25, 100):
+                with self.subTest(scope=scope, count=count):
+                    row, _latest, _session = self._latestHub(count, scope)
+                    win, queued = self._window(row)
+
+                    win.setup()
+                    self.assertEqual((win.total, len(win.gridControl)), (count, count))
+
+                    for pos in (0, min(50, count - 1), count - 1):
+                        win.gridControl.selectItem(pos)
+                        win._requestAround(pos)
+                        while queued:
+                            fn, args = queued.pop(0)
+                            fn(*args)
+
+                    self.assertEqual((win.total, len(win.gridControl)), (count, count))
+                    self.assertEqual(
+                        [mli.getLabel() for mli in win.gridControl], ['New {0}'.format(i) for i in range(count)]
+                    )
+                    self.assertTrue(all(mli.dataSource is not None for mli in win.gridControl))
+
+    def test_latest_chunk_boundaries_102_120_and_121_fill_with_zero_gaps(self):
+        for count in (102, 120, 121):
+            with self.subTest(count=count):
+                row, _latest, _session = self._latestHub(count, 'home')
+                win, queued = self._window(row)
+
+                win.setup()
+                self.assertEqual((win.total, len(win.gridControl)), (101, 101))
+
+                for pos in (0, 50, count - 12, count - 1):
+                    target = min(pos, win.total - 1)
+                    win.gridControl.selectItem(target)
+                    win._requestAround(target)
+                    while queued:
+                        fn, args = queued.pop(0)
+                        fn(*args)
+
+                self.assertEqual((win.total, len(win.gridControl)), (count, count))
+                self.assertEqual(
+                    [mli.getLabel() for mli in win.gridControl], ['New {0}'.format(i) for i in range(count)]
+                )
+                self.assertTrue(all(mli.dataSource is not None for mli in win.gridControl))
+
+    def test_growing_total_past_current_focus_requests_next_chunk_immediately(self):
+        row = hub(60, [Item('movie')])
+        win = gridWindow(row)
+        win.total = 60
+        win._requested = {0}
+        win.gridControl.addItems([see_more.kodigui.ManagedListItem('') for _ in range(60)])
+        win.gridControl.selected = 55
+        container = SimpleNamespace(totalSize=Value('100'))
+        films = [Item('movie', title='Film {0}'.format(i), year='2024', container=container) for i in range(60)]
+        win.thumbFor = lambda obj: '/t'
+        win.setWatchedInfo = mock.Mock()
+        with mock.patch.object(see_more.plexobjects, 'listItems', return_value=films):
+            win._fetchChunk(0)
+        self.assertEqual((win.total, len(win.gridControl)), (100, 100))
+        win.postpone_simple.assert_called_once_with(win._fetchChunk, 60)
+
+    def test_shrinking_list_while_browsing_does_not_crash(self):
+        row, latest, _session = self._latestHub(125, 'home')
+        win, queued = self._window(row)
+        win.setup()
+        while queued:
+            fn, args = queued.pop(0)
+            fn(*args)
+
+        # Items deleted on server before the next chunk arrives (fewer than initial 101 placeholders).
+        del latest[80:]
+        win.gridControl.selectItem(50)
+        win._requestAround(50)
+        while queued:
+            fn, args = queued.pop(0)
+            fn(*args)
+
+        self.assertEqual(win.total, 101)
+        self.assertEqual([win.gridControl[i].getLabel() for i in range(80)], ['New {0}'.format(i) for i in range(80)])
+
+
+class Image(str):
+    def asTranscodedImageURL(self, width, height, **kwargs):
+        return '{0}@{1}x{2}{3}'.format(self, width, height, ' blurred' if kwargs.get('blur') else '') if self else ''
+
+
+class WideGridTest(Modern2027TestCase, KodiTestCase):
+    """The 16:9 grid's tiles show what the 16:9 row's tiles show (HomeWindow._showHub(), with_art): an item's art, not
+    its poster cropped to 16:9; a clip its own thumb, 16:9 already."""
+
+    def test_art_not_a_cropped_poster(self):
+        win = gridWindow(hub(6), see_more.Ar16x9GridWindow)
+        items = [
+            Item('episode', defaultArt=Image('/show/art'), defaultThumb=Image('/season/poster')),
+            Item('season', defaultArt=Image('/show/art'), defaultThumb=Image('/season/poster')),
+            Item('show', defaultArt=Image('/show/art'), defaultThumb=Image('/show/poster')),
+            Item('movie', defaultArt=Image('/film/art'), defaultThumb=Image('/film/poster')),
+            Item('clip', defaultArt=Image('/clip/art'), defaultThumb=Image('/clip/thumb')),
+            Item('episode', defaultArt=Image(''), defaultThumb=Image('/season/poster')),
+        ]
+
+        size = '@{0}x{1}'.format(*see_more.Ar16x9GridWindow.THUMB_DIM)
+        paths = ('/show/art', '/show/art', '/show/art', '/film/art', '/clip/thumb', '/season/poster')
+        self.assertEqual([win.thumbFor(item) for item in items], [path + size for path in paths])
+
+    def spoilerWindow(self, identifier='tv.recentlyadded.2', blur_resume=False):
+        win = gridWindow(hub(6, identifier=identifier), see_more.Ar16x9GridWindow)
+        # the default spoiler settings (settings.py): unwatched episodes, their images blurred; no genre exemptions
+        win.spoilerSetting, win.noImages, win.noResumeImages, win.spoilersAllowedFor = (
+            ['unwatched', 'blur_images', 'hide_summary'] + (['blur_resume_images'] if blur_resume else []),
+            True,
+            blur_resume,
+            (),
+        )
+        return win
+
+    def episode(self, watched=False, show_art='/show/art'):
+        return Item(
+            'episode',
+            isWatched=watched,
+            isPlayed=watched,
+            art=Image('/episode/still'),
+            grandparentArt=Image(show_art),
+            thumb=Image('/episode/thumb'),
+            defaultArt=Image('/episode/still'),
+            defaultThumb=Image('/season/poster'),
+        )
+
+    def test_a_hidden_episode_shows_its_shows_art_not_its_own(self):
+        # an episode's own art can be a still from it (Jellyfin's and Silo's backdrops): while its spoilers are hidden
+        # and images are blurred, the tile is its show's art, or the poster it inherits when there's none
+        win = self.spoilerWindow()
+        items = [self.episode(), self.episode(show_art=''), self.episode(watched=True)]
+
+        size = '@{0}x{1}'.format(*see_more.Ar16x9GridWindow.THUMB_DIM)
+        self.assertEqual(
+            [win.thumbFor(item) for item in items],
+            ['/show/art' + size, '/season/poster' + size, '/episode/still' + size],
+        )
+
+    def test_a_continue_watching_grid_uses_the_episodes_own_thumbnail_as_its_row_does(self):
+        size = '@{0}x{1}'.format(*see_more.Ar16x9GridWindow.THUMB_DIM)
+        for blur_resume, shown in ((False, '/episode/thumb' + size), (True, '/episode/thumb' + size + ' blurred')):
+            with self.subTest(blur_resume=blur_resume), mock.patch.object(
+                see_more.util.addonSettings, 'continueUseThumb', True, create=True
+            ):
+                win = self.spoilerWindow(identifier='continueWatching', blur_resume=blur_resume)
+
+                self.assertEqual(win.thumbFor(self.episode()), shown)
+
+    def test_the_stand_in_is_wide(self):
+        win = gridWindow(hub(1, [Item('episode')]), see_more.Ar16x9GridWindow)
+
+        win.setup()
+
+        self.assertEqual(win.gridControl[0].getProperty('thumb.fallback'), 'script.plex/thumb_fallbacks/movie16x9.png')
+
+
 class HomePagingTest(KodiTestCase):
     def window(self, rail):
         win = home.HomeWindow.__new__(home.HomeWindow)
@@ -211,6 +505,8 @@ class HomePagingTest(KodiTestCase):
         pill = win.createHubEndItem()
         control = mock.Mock()
         control.getSelectedItem.return_value = pill
+        control.getSelectedPos.return_value = 0
+        control.getItemByPos.side_effect = lambda pos: control.items[pos]
         control.dataSource = row
         control.items = [pill]
         win.hubControls = [control]
@@ -241,12 +537,11 @@ class HomePagingTest(KodiTestCase):
         control.getSelectedPos.return_value = 3
         control.getViewPosition.return_value = 2
         win.getProperty = mock.Mock(return_value='poster')
-        control.getSelectedItem.return_value = tile
         win.cleanTasks = win.updateBackgroundFrom = mock.Mock()
         win.tasks = []
         with mock.patch.object(home.backgroundthread.BGThreader, 'addTask') as added:
             win.checkHubItem(400, home.xbmcgui.ACTION_MOVE_RIGHT)
-            control.getSelectedItem.return_value = pill
+            control.getSelectedPos.return_value = 10
             win.checkHubItem(400, home.xbmcgui.ACTION_MOVE_RIGHT)
         added.assert_called_once_with(win.tasks[0])
         control.selectItem.assert_not_called()

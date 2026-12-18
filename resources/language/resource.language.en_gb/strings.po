@@ -4865,3 +4865,27 @@ msgstr ""
 msgctxt "#35441"
 msgid "Unavailable in the current theme."
 msgstr ""
+
+msgctxt "#35442"
+msgid "Jellyfin and Silo row style"
+msgstr ""
+
+msgctxt "#35443"
+msgid "Plex"
+msgstr ""
+
+msgctxt "#35444"
+msgid "Server's own"
+msgstr ""
+
+msgctxt "#35445"
+msgid "How rows from a Jellyfin or Silo server look. Server's own: the shapes the server's own app uses, such as wide tiles for Continue Watching and Next Up. Plex: posters, as Plex's rows are. Rows from a Plex server don't change."
+msgstr ""
+
+msgctxt "#35446"
+msgid "Other hubs round-robin"
+msgstr ""
+
+msgctxt "#35447"
+msgid "On Modern (2027), Left on the first item of a row on a movie's, show's, season's or person's screen wraps to the end of the row, and Right on the last item to its start. Off, Left opens the sidebar. Related and collection rows don't wrap; other themes always wrap the rest."
+msgstr ""

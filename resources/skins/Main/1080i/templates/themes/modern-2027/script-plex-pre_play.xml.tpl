@@ -5,6 +5,8 @@
    (header_anim above it), and the rail must stay fixed. Instead header is overridden here to
    render default's header via super() and then append the rail outside/after it, mirroring
    why library.xml.tpl's sidebar include sits outside its own group 200. #}
+{% block backgroundcolor %}<backgroundcolor>0xff111111</backgroundcolor>{% endblock %}
+{% block header_clock %}{% include "includes/adaptive_clock_and_wordmark.xml.tpl" %}{% endblock %}
 {% block header %}
     {% with rail_header = True %}{{ super() }}{% endwith %}
     {% include "includes/sidebar.xml.tpl" %}
@@ -341,10 +343,12 @@
                 <onup condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled)) + String.IsEmpty(Window.Property(trailer.button))">9000</onup>
                 <onup>300</onup>
                 <ondown>401</ondown>
-                <onleft>9000</onleft>
+                <!-- Other hubs round-robin (hubs_round_robin_other, published by Home as script.plex.wrap.rows): on, none of
+                     these moves holds, so Kodi wraps the row both ways (CGUIBaseContainer::OnLeft()/OnRight()). -->
+                <onleft condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">9000</onleft>
                 <!-- Hard stop, not Kodi's native wrap-to-first-item: a list with no onright wraps
                      (the user, 2026-10-08) - as Seasons' and Episodes' own cast rows already stop. -->
-                <onright>noop</onright>
+                <onright condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
                 <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as
@@ -399,7 +403,8 @@
                 <height>{{ vscale(310) }}</height>
                 <onup>400</onup>
                 <ondown>402</ondown>
-                <onleft>9000</onleft>
+                <onleft condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">9000</onleft>
+                <onright condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
                 <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as
@@ -601,7 +606,8 @@
                 <height>{{ vscale(430) }}</height>
                 <onup>401</onup>
                 <ondown>403</ondown>
-                <onleft>9000</onleft>
+                <onleft condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">9000</onleft>
+                <onright condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
                 <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as

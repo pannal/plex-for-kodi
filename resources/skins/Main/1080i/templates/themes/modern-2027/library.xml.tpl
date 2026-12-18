@@ -1,4 +1,5 @@
 {% extends "default.xml.tpl" %}
+{% block backgroundcolor %}<backgroundcolor>0xff111111</backgroundcolor>{% endblock %}
 {% block headers %}<defaultcontrol>100</defaultcontrol>{% endblock %}
 
 {# No top-right hero-art box on anything in this chain - the poster/square grids and both list

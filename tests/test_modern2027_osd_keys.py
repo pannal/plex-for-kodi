@@ -1,9 +1,11 @@
 """
 Keys, focus and clicks in the Modern (2027) theme's OSD (lib/windows/seekdialog_modern2027.py, onAction(), onFocus(), onClick()): with
 the OSD hidden, left/right seek by the skip steps and up/down skip chapters or open it; on the timeline left/right
-seek from where playback is and OK applies the seek or plays/pauses; the skip button's OK skips (or ends the video on
-a final marker), Back tucks it into the OSD; Back abandons a seek, cancels a buffer wait, closes the OSD or stops
-playback; a skip countdown can be cancelled or skipped at once; next/previous item, tempo and play/pause keys.
+seek from where playback is, as in PM4K's own OSD (10 seconds a step, or the skip steps with "Use Plex/Kodi steps for
+timeline", applied by the tick once the auto-seek delay is up), and OK applies the seek or plays/pauses; the skip
+button's OK skips (or ends the video on a final marker), Back tucks it into the OSD; Back abandons a seek, cancels a
+buffer wait, closes the OSD or stops playback; a skip countdown can be cancelled or skipped at once; next/previous
+item, tempo and play/pause keys.
 """
 
 import time
@@ -127,7 +129,7 @@ class HiddenOsdTest(KeyTestCase):
         self.press(BACK)
 
         self.assertFalse(self.stopped())
-        self.assertEqual((self.dialog.selectedOffset, self.seeks(), self.player.told), (None, [], ['pause', 'play']))
+        self.assertEqual((self.dialog.selectedOffset, self.seeks(), self.player.told), (None, [], []))
 
     def test_back_cancels_a_buffer_wait_instead(self):
         self.dialog.waitingForBuffer = True
@@ -168,10 +170,39 @@ class OsdTest(KeyTestCase):
         self.showing(True)
         self.focus = self.dialog.MAIN_BUTTON_ID
 
-    def test_the_timeline_seeks_from_where_playback_is(self):
+    def test_the_timeline_seeks_from_where_playback_is_10_seconds_a_step(self):
+        self.press(RIGHT)
+        forward = self.dialog.selectedOffset
+        self.dialog.resetSeeking()
+        self.press(LEFT)
+
+        self.assertEqual(
+            (forward, self.dialog.selectedOffset, self.dialog._seekingWithoutOSD), (110_000, 90_000, False)
+        )
+        self.assertEqual(self.player.told, [])
+
+    def test_or_by_the_skip_steps_when_set_to(self):
+        self.dialog.useDynamicStepsForTimeline = True
+
         self.press(RIGHT)
 
-        self.assertEqual((self.dialog.selectedOffset, self.dialog._seekingWithoutOSD), (130_000, False))
+        self.assertEqual(self.dialog.selectedOffset, 130_000)
+
+    def test_the_tick_applies_a_timeline_step_once_the_delay_is_up(self):
+        clock = self.clock()
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay, self.dialog.timeout = True, 1.0, None
+        self.dialog.syncRows = mock.Mock()
+        self.player.position = 100.0
+        ENV.infolabels['Player.ProgressCache'] = '0'
+
+        self.press(RIGHT)
+        clock.now += 0.9
+        self.dialog.tick()
+        early = self.seeks()
+        clock.now += 0.2
+        self.dialog.tick()
+
+        self.assertEqual((early, self.seeks()), ([], [110_000]))
 
     def test_back_closes_the_osd(self):
         self.press(BACK)

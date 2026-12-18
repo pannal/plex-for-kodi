@@ -125,17 +125,35 @@ def itemThumb(item):
     return buildImageUrl('', item_id, 'Primary', tag=tag) if tag else ''
 
 
+def clearLogoUrl(item):
+    """Relative Logo image path for a BaseItemDto: its own, else its parent's (an episode's or season's show), or ''."""
+    item_id = item.get('Id')
+    image_tags = item.get('ImageTags')
+    if item_id and isinstance(image_tags, dict) and image_tags.get('Logo'):
+        return buildImageUrl('', item_id, 'Logo', tag=image_tags['Logo'])
+    parent_logo_id = item.get('ParentLogoItemId')
+    parent_logo_tag = item.get('ParentLogoImageTag')
+    if parent_logo_id and parent_logo_tag:
+        return buildImageUrl('', parent_logo_id, 'Logo', tag=parent_logo_tag)
+    return ''
+
+
+def parentArt(item):
+    """Relative parent Backdrop image path for a BaseItemDto, or ''."""
+    parent_id = item.get('ParentBackdropItemId')
+    parent_backdrops = item.get('ParentBackdropImageTags') or []
+    if parent_id and parent_backdrops and parent_backdrops[0]:
+        return buildImageUrl('', str(parent_id), 'Backdrop', tag=parent_backdrops[0])
+    return ''
+
+
 def itemArt(item):
     """Relative Backdrop image path for a BaseItemDto (falling back to parent backdrop), or ''."""
     item_id = item.get('Id')
     backdrops = item.get('BackdropImageTags') or []
-    if item_id and backdrops:
+    if item_id and backdrops and backdrops[0]:
         return buildImageUrl('', item_id, 'Backdrop', tag=backdrops[0])
-    parent_id = item.get('ParentBackdropItemId')
-    parent_backdrops = item.get('ParentBackdropImageTags') or []
-    if parent_id and parent_backdrops:
-        return buildImageUrl('', parent_id, 'Backdrop', tag=parent_backdrops[0])
-    return ''
+    return parentArt(item)
 
 
 def _leafCounts(item, user_data, is_season=False):
@@ -181,18 +199,18 @@ def _genreNames(item):
     return names
 
 
+def isSupportedItem(item):
+    """Whether one Jellyfin BaseItemDto dict maps to a Plex element (same check itemElement() applies)."""
+    return isinstance(item, dict) and item.get('Type') in ITEM_TYPES and bool(item.get('Id'))
+
+
 def itemElement(item, section_id=None, member_type=None, section_title=None, section_type=None):
     """Convert one Jellyfin BaseItemDto dict into its Plex <Video> or <Directory> element, or None if unsupported."""
-    if not isinstance(item, dict):
+    if not isSupportedItem(item):
         return None
-    kind = item.get('Type')
-    item_id = item.get('Id')
-    mapping = ITEM_TYPES.get(kind)
-    if mapping is None or not item_id:
-        return None
-
-    tag, plex_type = mapping
-    item_id = str(item_id)
+    kind = item['Type']
+    item_id = str(item['Id'])
+    tag, plex_type = ITEM_TYPES[kind]
     user_data = item.get('UserData')
     if not isinstance(user_data, dict):
         user_data = {}
@@ -261,6 +279,7 @@ def itemElement(item, section_id=None, member_type=None, section_title=None, sec
                     attrs['grandparentThumb'] = buildImageUrl(
                         '', series_id, 'Primary', tag=item['SeriesPrimaryImageTag']
                     )
+            setIf(attrs, 'grandparentArt', parentArt(item))
             season_id = item.get('SeasonId')
             if season_id:
                 season_id = str(season_id)
@@ -298,6 +317,10 @@ def itemElement(item, section_id=None, member_type=None, section_title=None, sec
     elem = ElementTree.Element(tag, attrs)
     for genre in _genreNames(item):
         ElementTree.SubElement(elem, 'Genre', {'tag': genre})
+    # Video.clearLogo: Home's hero and rows read it from listings, not only from the detail screen
+    logo_url = clearLogoUrl(item)
+    if logo_url:
+        ElementTree.SubElement(elem, 'Image', {'type': 'clearLogo', 'url': logo_url})
     return elem
 
 
@@ -315,6 +338,20 @@ def itemElements(items, section_id=None, member_type=None, section_title=None, s
         if elem is not None:
             elements.append(elem)
     return elements
+
+
+# A row's own tile shape, as Jellyfin's web app draws it: what Home's "Server's own" row style shows (lib/row_style.py)
+CARD_SHAPE = 'cardShape'
+POSTER = 'poster'
+WIDE = 'ar16x9'
+SQUARE = 'square'
+
+
+def withCardShape(hub, shape):
+    """The <Hub> element (None stays None) with its own tile shape set."""
+    if hub is not None:
+        hub.set(CARD_SHAPE, shape)
+    return hub
 
 
 def hubElement(hub_id, title, elements, key, total=None, more=False):
