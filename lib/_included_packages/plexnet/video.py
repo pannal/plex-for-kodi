@@ -336,6 +336,8 @@ class Video(media.MediaItem, AudioCodecMixin):
         return stream
 
     def findSubtitles(self, language="en", hearing_impaired=0, forced=0):
+        if hasattr(self.server, 'searchSubtitles'):
+            return self.server.searchSubtitles(self, language, hearing_impaired, forced)
         data = self.server.query('%s/subtitles' % self.key, language=language, hearingImpaired=hearing_impaired,
                                  forced=forced)
         if data:
@@ -343,6 +345,9 @@ class Video(media.MediaItem, AudioCodecMixin):
         return []
 
     def downloadSubtitles(self, key):
+        if hasattr(self.server, 'downloadSubtitle'):
+            # a Silo server's download comes back as the selected subtitle stream, or None
+            return self.server.downloadSubtitle(self, key)
         self.server.query('%s/subtitles' % self.key, key=key, codec="srt", method=self.server.session.put)
 
     @property
@@ -759,6 +764,7 @@ class Movie(PlayableVideo):
             self.countries = plexobjects.PlexItemList(data, media.Country, media.Country.TYPE, server=self.server)
             self.directors = plexobjects.PlexItemList(data, media.Director, media.Director.TYPE, server=self.server)
             self.genres = plexobjects.PlexItemList(data, media.Genre, media.Genre.TYPE, server=self.server)
+            self.ratings = plexobjects.PlexItemList(data, media.Rating, media.Rating.TYPE, server=self.server)
             self.media = plexobjects.PlexMediaItemList(data, plexmedia.PlexMedia, media.Media.TYPE,
                                                        initpath=self.initpath, server=self.server, media=self)
             self.producers = plexobjects.PlexItemList(data, media.Producer, media.Producer.TYPE, server=self.server)
@@ -998,6 +1004,7 @@ class Show(CachableItemsMixin, Video, media.RelatedMixin, SectionOnDeckMixin):
         Video._setData(self, data)
         if self.isFullObject():
             self._genres = plexobjects.PlexItemList(data, media.Genre, media.Genre.TYPE, server=self.server)
+            self.ratings = plexobjects.PlexItemList(data, media.Rating, media.Rating.TYPE, server=self.server)
             self.directors = plexobjects.PlexItemList(data, media.Director, media.Director.TYPE, server=self.server,
                                                   container=self.container)
             self.roles = plexobjects.PlexItemList(data, media.Role, media.Role.TYPE, server=self.server, container=self.container)
@@ -1154,6 +1161,7 @@ class Episode(PlayableVideo, SectionOnDeckMixin):
         PlayableVideo._setData(self, data)
         if self.isFullObject():
             self.directors = plexobjects.PlexItemList(data, media.Director, media.Director.TYPE, server=self.server)
+            self.ratings = plexobjects.PlexItemList(data, media.Rating, media.Rating.TYPE, server=self.server)
             self._roles = plexobjects.PlexItemList(data, media.Role, media.Role.TYPE, server=self.server)
             self.media = plexobjects.PlexMediaItemList(data, plexmedia.PlexMedia, media.Media.TYPE, initpath=self.initpath, server=self.server, media=self)
             self.writers = plexobjects.PlexItemList(data, media.Writer, media.Writer.TYPE, server=self.server)

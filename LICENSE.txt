@@ -1331,3 +1331,13 @@ hourglass by shariful islam from <a href="https://thenounproject.com/browse/icon
 Wait for Calendar by Smashicons from <a href="https://thenounproject.com/browse/icons/term/wait-for-calendar/" target="_blank" title="Wait for Calendar Icons">Noun Project</a> (CC BY 3.0)
 
 Other unlisted icons under CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+
+-------------------------------------------------------------------------
+
+Jellyfin logo
+
+resources/skins/Main/media/script.plex/jellyfin/logo.png is the Jellyfin icon from
+https://github.com/jellyfin/jellyfin-ux (branding/ios/icon-transparent.png), resized to 160 x 160 pixels.
+Copyright the Jellyfin project, licensed under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+The add-on shows it on its Jellyfin sign-in screens to name the server it signs in to; it is not the add-on's own
+logo or icon.

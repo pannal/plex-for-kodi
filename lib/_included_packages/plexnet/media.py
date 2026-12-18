@@ -197,8 +197,14 @@ class SubtitleStream(MediaPartStream):
     def init_auto_sync(self, part=None, video=None):
         if not (part or video):
             return
-        self._should_auto_sync = self.canAutoSync.asBool() and util.INTERFACE.playbackManager(
-            part.media).auto_sync if part and part.media else video.playbackSettings.auto_sync if video else util.INTERFACE.getPreference('auto_sync', user=True)
+        if part and part.media:
+            self._should_auto_sync = self.canAutoSync.asBool() and util.INTERFACE.playbackManager(part.media).auto_sync
+        elif video:
+            # a video from another server type has no Plex playback settings, and no Plex auto-sync
+            settings = getattr(video, 'playbackSettings', None)
+            self._should_auto_sync = settings.auto_sync if settings is not None else False
+        else:
+            self._should_auto_sync = util.INTERFACE.getPreference('auto_sync', user=True)
 
     @property
     def should_auto_sync(self):
@@ -261,6 +267,12 @@ class Mood(MediaTag):
     TYPE = 'Mood'
     FILTER = 'mood'
 
+
+
+class Rating(MediaTag):
+    """<Rating image="imdb://image.rating" value="5.9" type="audience"/>: one of possibly several per item (each agent's
+    critic or audience score). .image/.value/.type come from PlexObject._setData()'s generic attribute capture."""
+    TYPE = 'Rating'
 
 
 class Role(MediaTag):
