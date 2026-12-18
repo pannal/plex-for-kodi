@@ -1,0 +1,2 @@
+{# VideoSettingsDialog frame: delegates to the unified option_card_frame in inline key/value mode. #}
+{% include "includes/option_card_frame.xml.tpl" with osd_settings=True & inline_values=True & key_width=156 & list_height=list_height & row_height=row_height & card_height=card_height & line1_y=6 & line2_y=28 & frame_x=frame_x & frame_y=frame_y & backdrop_height=backdrop_height & shadow_height=shadow_height & list_width=list_width & text_width=text_width & backdrop_y=backdrop_y & backdrop_width=backdrop_width & shadow_y=shadow_y & shadow_width=shadow_width %}

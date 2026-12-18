@@ -3,11 +3,15 @@
 
 from __future__ import absolute_import
 
+from io import open
+
 import copy
 import os
 import shutil
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import xbmc
 import xbmcplugin
@@ -42,6 +46,41 @@ def ensure_plex_interface():
     return pnUtil.INTERFACE
 
 
+class Key:
+    """A fake Kodi Action: carries an id, compares equal to it and answers getId()."""
+
+    def __init__(self, action_id):
+        self.action_id = action_id
+
+    def __eq__(self, other):
+        return self.action_id == other
+
+    def getId(self):
+        return self.action_id
+
+
+class Server(object):
+    """A Plex server stand-in for items built from XML: an identity and no image transcoding."""
+    uuid = 'server-a'
+    name = 'Animal'
+
+    def getImageTranscodeURL(self, path, width, height, **extras):
+        return ''
+
+
+class Modern2027TestCase(object):
+    """Mixed into a KodiTestCase for the Modern (2027) theme: the screens' template probes (windowutils.hasControl(), the colour
+    panel) ask their window only under a theme with templates of its own."""
+
+    def setUp(self):
+        super(Modern2027TestCase, self).setUp()
+        from lib.windows import kodigui
+
+        patcher = mock.patch.object(kodigui, "themeShipsTemplates", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+
 class KodiTestCase(unittest.TestCase):
     """
     Resets every piece of stub state between tests.
@@ -54,6 +93,9 @@ class KodiTestCase(unittest.TestCase):
 
     def setUp(self):
         ENV.reset()
+        state_file = os.path.join(ENV.addon_data_dir, "version_state.json")
+        if os.path.isfile(state_file):
+            os.remove(state_file)
         xbmc.Player.playing = False
         xbmc.Player.playing_video = False
         xbmc.Player.playing_audio = False
@@ -64,10 +106,23 @@ class KodiTestCase(unittest.TestCase):
         xbmc.PlayList.lists = {}
         del xbmcplugin.DIRECTORY_ITEMS[:]
         self._tempdirs = []
+        # The Modern (2027) colour panel's dither the classic way (lib/panel_texture.py) unless a test picks another: with
+        # Pillow installed it would bake, on timer threads, into the real temp folder
+        panel = sys.modules.get('lib.panel_texture')
+        if panel is not None:
+            patcher = mock.patch.object(panel, '_mode', panel.CLASSIC)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self):
         for path in getattr(self, "_tempdirs", []):
             shutil.rmtree(path, ignore_errors=True)
+
+    def patch(self, obj, name, value):
+        """mock.patch.object(obj, name, value) for the rest of the test."""
+        patcher = mock.patch.object(obj, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def mktemp(self, *parts):
         """A temp directory removed again in tearDown."""

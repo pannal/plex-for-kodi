@@ -5,7 +5,10 @@ TEMPLATE_CONTEXTS = {
         "resolution": (1920, 1080),
         "needs_scaling": False,
         "hub_count": 8,  # Default number of hub rows on home screen
+        "addon_id": "script.plexmod",  # the running add-on's ID, for $ADDON[] string lookups (render_templates sets it)
         "search_hub_count": 12,  # Fixed search result rows; must match SearchDialog.SEARCH_HUB_COUNT
+        "panel_dither": "classic",  # how the Modern (2027) colour panel's dither goes on: panel_texture.mode() (render_templates)
+        "panel_crossfade": True,  # the Modern (2027) colour panel crossfades; off: Increase responsiveness: no crossfade
     },
     "indicators": {
         "base": {
@@ -197,6 +200,33 @@ TEMPLATE_CONTEXTS = {
                 }
             }
         },
+        "modern-2027-compact": {
+            "INHERIT": "modern-2027",
+            "compact_hubs": True,
+        },
+        "modern-2027": {
+            "compact_hubs": False,
+            # The colour every screen on the default background clears to (default.xml.tpl): these themes draw no
+            # opaque base layer, so the clear has to cover what the colour panel doesn't.
+            "clear_colour": "0xff111111",
+            # Seconds without input after which the hero's long titles stop scrolling (script-plex-home.xml.tpl).
+            "hero_scroll_rest": 20,
+            "INHERIT": "modern-colored",
+            # The focus pill redraws the icon one 70px cell to the left.
+            "action_row": {
+                "buttons": {"width": 70, "height": 70, "icon_path": "script.plex/modern-2027/buttons/player/modern/"},
+                "hitrect": {"x": 5, "y": 5, "w": 60, "h": 60},
+            },
+            # The player OSD's icon buttons (script-plex-seek_dialog.xml.tpl, includes/osd_button.xml.tpl): each an
+            # action_row button over a pill 8 in and 10 down in its box (7.5 above the 35 glyph, 8.5 below, 9.5 either
+            # side), the boxes 64 apart (itemgap -6) so the pills are 10 apart. The icons are PM4K's player ones cut
+            # square: a button stretches its texture to its own box.
+            "osd_row": {
+                "icon_path": "script.plex/modern-2027/buttons/player/osd/",
+                "pill": {"x": 8, "y": 10, "w": 54, "h": 51},
+                "itemgap": -6,
+            },
+        },
         "modern-colored": {
             "INHERIT": "modern",
             "buttons": {
@@ -219,3 +249,10 @@ TEMPLATE_CONTEXTS = {
         }
     }
 }
+
+
+def theme_lineage(theme, definitions):
+    """Search a theme first, then its parents, in the same order as context overrides."""
+    while theme:
+        yield theme
+        theme = definitions.get(theme, {}).get("INHERIT")
