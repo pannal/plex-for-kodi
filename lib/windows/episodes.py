@@ -306,6 +306,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         TasksMixin.__init__(self)
         PlaybackReturnMixin.__init__(self)
         self.episode = None
+        # not in reset(): a season redirect resets a window whose hooks are still connected
+        self._hookedPlayer = None
         self.reset(kwargs.get('episode'), kwargs.get('season'), kwargs.get('show'))
         self.parentList = kwargs.get('parentList')
         self.cameFrom = kwargs.get('came_from')
@@ -343,7 +345,6 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, SeasonsMix
         self.lastNonOptionsFocusID = None
         self.openedWithAutoPlay = False
         self._watchlistPlayback = None
-        self._hookedPlayer = None
         self.useBGM = False
         self.debouncing = False
         PlaybackBtnMixin.reset(self)
