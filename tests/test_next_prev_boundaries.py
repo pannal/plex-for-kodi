@@ -139,9 +139,20 @@ class SeekDialogTest(KodiTestCase):
 
     def dialog(self, cls, pos):
         d = cls.__new__(cls)
-        d.__dict__.update(_ignoreInput=False, _ignoreTick=False, _lastAction=None, idleTime=None, _seeking=False,
-                          _applyingSeek=False, _playerNativePPIActive=False, _playerDebugActive=False,
-                          _currentMarker=None, _focusArrived=None, _clickAppliedSeekAt=None, timeKeeper=None)
+        d.__dict__.update(
+            _ignoreInput=False,
+            _ignoreTick=False,
+            _lastAction=None,
+            idleTime=None,
+            _seeking=False,
+            _applyingSeek=False,
+            _playerNativePPIActive=False,
+            _playerDebugActive=False,
+            _currentMarker=None,
+            _focusArrived=None,
+            _handledClickAt=None,
+            timeKeeper=None,
+        )
         d.handler = SimpleNamespace(playlist=playlist(pos), terminated=False, queuingNext=False,
                                     queuingSpecific=False, ignoreTimelines=False)
         d.handler.hasNext = lambda: libplayer.SeekPlayerHandler.hasNext(d.handler)

@@ -87,6 +87,8 @@ def getScreenHeight():
 
 
 class Window(object, metaclass=SwigType):
+    windowId = -1
+
     def __init__(self, existingWindowId=-1):
         self.windowId = existingWindowId
 

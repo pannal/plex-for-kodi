@@ -54,7 +54,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 DEF_THEME = "modern-2027"
 MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
-THEME_VERSION = 188
+THEME_VERSION = 211
 
 # The Modern (2027) themes' IDs before the rename, and the IDs they became
 LEGACY_THEME_IDS = {"uno": DEF_THEME, "uno-compact": "modern-2027-compact"}
@@ -119,10 +119,35 @@ except:
     DISPLAY_RESOLUTION = [1920, 1080]
 
 
-CURRENT_AR = DISPLAY_RESOLUTION[0] / DISPLAY_RESOLUTION[1]
+CURRENT_AR = DISPLAY_RESOLUTION[0] / float(DISPLAY_RESOLUTION[1]) if DISPLAY_RESOLUTION[1] else (1920 / 1080.0)
+NEEDS_V_SCALING = aspectratio.needs_v_scaling(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1])
+NEEDS_H_SCALING = aspectratio.needs_h_scaling(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1])
+NEEDS_SCALING = NEEDS_V_SCALING or NEEDS_H_SCALING
 
-# we currently only support vertical scaling for smaller ARs; change to != once we know how to scale horizontally
-NEEDS_SCALING = round(CURRENT_AR, 2) < round(1920 / 1080, 2)
+
+def refreshDisplayResolution():
+    """Re-read the active display/window resolution and update cached aspect-ratio state. Returns True if changed."""
+    global DISPLAY_RESOLUTION, CURRENT_AR, NEEDS_V_SCALING, NEEDS_H_SCALING, NEEDS_SCALING
+    try:
+        res = [xbmcgui.getScreenWidth(), xbmcgui.getScreenHeight()]
+    except Exception:
+        return False
+    if not res[0] or not res[1]:
+        return False
+    changed = res != DISPLAY_RESOLUTION
+    DISPLAY_RESOLUTION = res
+    CURRENT_AR = res[0] / float(res[1])
+    NEEDS_V_SCALING = aspectratio.needs_v_scaling(res[0], res[1])
+    NEEDS_H_SCALING = aspectratio.needs_h_scaling(res[0], res[1])
+    NEEDS_SCALING = NEEDS_V_SCALING or NEEDS_H_SCALING
+    aspectratio.V_AR_RATIO = None
+    aspectratio.H_AR_RATIO = None
+    try:
+        from lib import skin_fonts
+        skin_fonts.set_skin_resolution(skin_fonts.active_skin_resolution(res))
+    except Exception:
+        pass
+    return changed
 
 HOME_BUTTON_MAPPED = None
 
@@ -406,11 +431,62 @@ def vscale(h, r=2):
     ratio = aspectratio.V_AR_RATIO
     if ratio is None:
         ratio = aspectratio.v_ar_ratio(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1])
+    if ratio == 1.0:
+        return h
     return round(ratio * h, r) if r > 0 else int(round(ratio * h, r))
 
 
 def vscalei(h):
     return vscale(h, r=0)
+
+
+class VScaledInt(object):
+    """Non-data descriptor returning vscalei(base) dynamically so class constants survive resolution changes."""
+
+    def __init__(self, base):
+        self.base = base
+
+    def __get__(self, instance, owner=None):
+        return vscalei(self.base)
+
+
+def vscale_text_h(h):
+    """Un-zoomed height for a vertically scaled textbox, compensating for active skin font zoom."""
+    if not NEEDS_V_SCALING:
+        return vscalei(h)
+    try:
+        from lib import skin_fonts
+        skin_res = skin_fonts.skin_resolution()
+    except Exception:
+        skin_res = None
+    _, zy = aspectratio.font_zoom_factors(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1], skin_res)
+    if zy < 1.0:
+        return int(round(vscale(h) / zy))
+    return vscalei(h)
+
+
+def hscale(w, r=2):
+    if not NEEDS_H_SCALING:
+        return w
+    ratio = aspectratio.H_AR_RATIO
+    if ratio is None:
+        ratio = aspectratio.h_ar_ratio(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1])
+    return round(ratio * w, r) if r > 0 else int(round(ratio * w, r))
+
+
+def hscalei(w):
+    return hscale(w, r=0)
+
+
+def hx(x, r=2):
+    if not NEEDS_H_SCALING:
+        return x
+    val = aspectratio.h_x_offset(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1]) + hscale(x, r=4)
+    return round(val, r) if r > 0 else int(round(val, r))
+
+
+def hxi(x):
+    return hx(x, r=0)
 
 
 def vperc(height, perc=50, ref=1080, rel=50, r=2):
@@ -776,10 +852,12 @@ model = None
 CE_U3K_SB_LAV_MIN = 20251220132748  # B9
 CE_AVD_SB_LAV_MIN = 20251221124544  # R2
 CE_P3I_EMBED_FIXED = 20260204135007 # T2
+CE_SAMURIHL_EMBED_FIXED = 20261214203339  # RC1
+CE_SAMURIHL_VS10_MIN = 20261223223935  # RC5+ (strictly after RC4 20261223223934)
 CE_SB_LAV_SWITCH = False
 CE_NEEDS_EMBEDDED_SEEKBACK = True
 CE_NEEDS_HOME_ON_SCREENSAVER = True
-CE_VS10 = False  # VS10 output mode switching (CoreELEC Amlogic builds: U3k, avdvplus, p3i)
+CE_VS10 = False  # VS10 output mode switching (CoreELEC Amlogic builds: U3k, avdvplus, p3i, CPM, samurihl)
 
 def getCoreELEC():
     global platform, device, platform_version, vendor, model, CE_SB_LAV_SWITCH, CE_NEEDS_EMBEDDED_SEEKBACK, \
@@ -819,6 +897,18 @@ def getCoreELEC():
                 CE_VS10 = True
                 LOG("CoreELEC CPM build found. VS10 mode switching available.")
 
+            elif "samurihl" in stdout:
+                try:
+                    build_ts = int(stdout.split("samurihl_")[-1])
+                    CE_VS10 = build_ts >= CE_SAMURIHL_VS10_MIN
+                    if CE_VS10:
+                        LOG("CoreELEC samurihl build found. VS10 mode switching available.")
+                    CE_NEEDS_EMBEDDED_SEEKBACK = build_ts < CE_SAMURIHL_EMBED_FIXED
+                    if not CE_NEEDS_EMBEDDED_SEEKBACK:
+                        LOG("CoreELEC samurihl build with built-in embedded subtitle fix found. Disabling our fix.")
+                except ValueError:
+                    pass
+
             platform = "Linux"
             try:
                 model = subprocess.check_output(['cat', '/proc/device-tree/model']).decode().strip("\0 \n\r")
@@ -840,6 +930,16 @@ def getCoreELEC():
         pass
     return False
 
+def getLibreELEC():
+    try:
+        with open('/etc/os-release', 'r') as f:
+            if re.search(r'(?im)^(?:ID|NAME)=["\']?LibreELEC["\']?\s*$', f.read()):
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def getWebOS():
     try:
         stdout = subprocess.check_output('uname -a', shell=True).decode()
@@ -855,15 +955,30 @@ def getWebOS():
 def getPlatformFlavor():
     flavor = 'default'
     if platform in ['Linux', 'RaspberryPi']:
-        flavor = "CoreELEC" if getCoreELEC() else "LG WebOS" if getWebOS() else 'default'
+        flavor = (
+            "CoreELEC" if getCoreELEC()
+            else "LibreELEC" if getLibreELEC()
+            else "LG WebOS" if getWebOS()
+            else 'default'
+        )
 
     if flavor != 'default':
         LOG("{} detected".format(flavor))
     return flavor
 
 
+def isAltSeekRecommended(flavor=None):
+    if flavor is None:
+        flavor = platformFlavor
+    return flavor in ('CoreELEC', 'LG WebOS')
+
+
+def isELEC():
+    return platformFlavor in ('CoreELEC', 'LibreELEC')
+
+
 platformFlavor = getPlatformFlavor()
-altSeekRecommended = platformFlavor != 'default'
+altSeekRecommended = isAltSeekRecommended(platformFlavor)
 
 
 def getRunningAddons():

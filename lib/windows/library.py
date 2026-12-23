@@ -716,6 +716,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             player.PLAYER.stopAndWait(fade=util.addonSettings.themeMusicFade, deferred=True)
 
     def onAction(self, action):
+        if self.goHomeAction(action):
+            return
         if self.backFromSidebar(action):
             return
         try:
@@ -725,7 +727,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                     self.setBoolProperty('dragging', self.dragging)
 
             moving = action.getId() in MOVE_SET
-            if moving:
+            if moving and not self.sidebarHasFocus(self.getFocusId()):
                 pos = self.showPanelControl.getSelectedPos()
                 mli = self.showPanelControl.getItemByPos(pos) if pos is not None else None
                 if mli:
@@ -1222,9 +1224,27 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         elif choice['key'] == 'to_section':
             self.goHome(self.section.getLibrarySectionId())
 
-    def _headerDropdownPos(self, legacy_pos, modern_pos):
+    MODERN_HEADER_ROW_IDS = (311, 211, 310, 312, 314, 215, 212, 213, 210, 313)
+    HEADER_FILTER1_BUTTON_ID = 211
+    HEADER_ITEM_TYPE_BUTTON_ID = 312
+    HEADER_SORT_BUTTON_ID = 210
+
+    def _headerDropdownPos(self, legacy_pos, modern_pos, control_id=None):
         if kodigui.themeShipsTemplates():
-            return (modern_pos[0], util.vscalei(modern_pos[1]))
+            if control_id is not None:
+                target_win = self.__dict__.get('_current') or self
+                anchor = kodigui.anchorBelowControl(
+                    target_win,
+                    control_id,
+                    origin=(105, util.vscalei(127.5)),
+                    siblings=self.MODERN_HEADER_ROW_IDS,
+                    default_height=util.vscalei(65),
+                    offset_y=8,
+                    align='top-left',
+                )
+                if anchor is not None:
+                    return (anchor[0] + util.hscalei(12), anchor[1] + util.vscalei(10))
+            return (util.hxi(modern_pos[0]), util.vscalei(modern_pos[1]))
         return legacy_pos
 
     def itemTypeButtonClicked(self):
@@ -1263,7 +1283,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         except:
             pass
 
-        pos = self._headerDropdownPos((1280, 106), (260, 198))
+        pos = self._headerDropdownPos((1280, 106), (260, 198), control_id=self.HEADER_ITEM_TYPE_BUTTON_ID)
         result = dropdown.showDropdown(options, pos, with_indicator=True,
                                        select_item=not self.getBoolProperty('no.content.filtered') and selectItem or None)
         if not result:
@@ -1408,7 +1428,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
         except:
             pass
 
-        pos = self._headerDropdownPos((1280, 106), (410, 198))
+        pos = self._headerDropdownPos((1280, 106), (410, 198), control_id=self.HEADER_SORT_BUTTON_ID)
         result = dropdown.showDropdown(options, pos, with_indicator=True,
                                        select_item=not self.getBoolProperty('no.content.filtered') and selectItem or None)
         if not result:
@@ -1536,7 +1556,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
     def filter1ButtonClicked(self):
         check = 'script.plex/home/device/check.png'
         modern = kodigui.themeShipsTemplates()
-        pos = self._headerDropdownPos((980, 106), (105, 198))
+        pos = self._headerDropdownPos((980, 106), (105, 198), control_id=self.HEADER_FILTER1_BUTTON_ID)
 
         libtype = self.librarySettings.getItemType()
         try:

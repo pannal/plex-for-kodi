@@ -1,8 +1,8 @@
 """
-The Modern (2027) player OSD's buttons (Previous, Next, Settings, Subtitles, VS10) draw their icon over the whole 70x70
-button: Kodi's button control has no aspectratio of its own (GUIControlFactory), so a non-square icon is stretched.
-Each icon is square, so its glyph keeps its shape, and the glyph shows at the size the button's pill is laid out
-around (the 35 of Pre-play's buttons, script-plex-seek_dialog.xml.tpl) and inside that 54x51 pill.
+The Modern (2027) player OSD's six inline buttons (Previous, Pause/Play, Next, VS10, Subtitles, Settings)
+draw their square icon over a uniform 42x42 box at 1080i: Kodi's button control has no aspectratio of its
+own (GUIControlFactory), so each icon is square and its glyph sits comfortably centered inside the 42x42
+focus pill.
 """
 
 import copy
@@ -17,8 +17,15 @@ from tests import REPO_ROOT
 from tests.base import make_engine
 
 MEDIA = os.path.join(REPO_ROOT, 'resources', 'skins', 'Main', 'media')
-BUTTONS = {'404': 'Previous', '409': 'Next', '403': 'Settings', '412': 'Subtitles', '413': 'VS10'}
-PILL = (54, 51)
+BUTTONS = {
+    '404': 'Previous',
+    '406': 'Pause/Play',
+    '409': 'Next',
+    '413': 'VS10',
+    '412': 'Subtitles',
+    '403': 'Settings',
+}
+PILL = (42, 42)
 
 
 class OsdIconsTest(unittest.TestCase):
@@ -38,8 +45,11 @@ class OsdIconsTest(unittest.TestCase):
         """The button's box, and its icons as Kodi draws them into it: (glyph width, glyph height, icon w/h)."""
         button = self.windows[theme].find(".//control[@id='{}']".format(control_id))
         box = (int(button.findtext('width')), int(button.findtext('height')))
+        tags = ('texturefocus', 'texturenofocus')
+        if button.get('type') == 'togglebutton':
+            tags += ('alttexturefocus', 'alttexturenofocus')
         icons = []
-        for tag in ('texturefocus', 'texturenofocus'):
+        for tag in tags:
             image = Image.open(os.path.join(MEDIA, button.findtext(tag))).convert('RGBA')
             left, top, right, bottom = image.getbbox()
             scale_x, scale_y = box[0] / image.width, box[1] / image.height
@@ -51,6 +61,7 @@ class OsdIconsTest(unittest.TestCase):
             for control_id, name in BUTTONS.items():
                 with self.subTest(theme=theme, button=name):
                     box, icons = self.drawn(theme, control_id)
+                    self.assertEqual(box, PILL)
                     for _, _, ratio in icons:
                         self.assertAlmostEqual(ratio, box[0] / box[1], places=2)
 
@@ -59,10 +70,18 @@ class OsdIconsTest(unittest.TestCase):
             for control_id, name in BUTTONS.items():
                 with self.subTest(theme=theme, button=name):
                     _, icons = self.drawn(theme, control_id)
+                    button = self.windows[theme].find(".//control[@id='{}']".format(control_id))
+                    self.assertTrue(
+                        button.findtext('texturenofocus').startswith(
+                            'script.plex/modern-2027/buttons/player/osd/'
+                        ),
+                        name,
+                    )
                     for width, height, _ in icons:
-                        self.assertGreaterEqual(max(width, height), 33)
-                        self.assertLessEqual(width, PILL[0] - 10)
-                        self.assertLessEqual(height, PILL[1] - 8)
+                        self.assertGreaterEqual(max(width, height), 15)
+                        max_w = PILL[0] - 4 if control_id == '413' else PILL[0] - 12
+                        self.assertLessEqual(width, max_w)
+                        self.assertLessEqual(height, PILL[1] - 12)
 
 
 if __name__ == '__main__':

@@ -198,9 +198,10 @@ class FilterInTemplateTest(KodiTestCase):
         out = render("{{ vscale(100) }}", self.data((1280, 1024), needs_scaling=True))
         self.assertLess(float(out), 100.0)
 
-    def test_vscale_grows_on_an_ultrawide_panel(self):
+    def test_vscale_leaves_ultrawide_vertical_dimensions_unscaled(self):
+        # Ultrawide displays scale horizontally via scaling.py while preserving the full 1080 height.
         out = render("{{ vscale(100) }}", self.data((2560, 1080), needs_scaling=True))
-        self.assertGreater(float(out), 100.0)
+        self.assertEqual(float(out), 100.0)
 
     def test_vscale_caches_the_ratio_on_the_context(self):
         """

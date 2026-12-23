@@ -417,6 +417,27 @@ class FirstInitTest(RowTestCase):
         for step in ('updateProperties', 'updateChapters', 'videoSettingsHaveChanged', 'update'):
             getattr(dialog, step).assert_called_once_with()
 
+    def test_older_custom_layout_without_glow_still_opens_and_resizes(self):
+        dialog = self.dialog
+        controls: dict[int, Control] = {}
+
+        def get_control(control_id):
+            if control_id == 214:
+                raise RuntimeError("Non-Existent Control 214")
+            return controls.setdefault(control_id, Control(y=control_id))
+
+        dialog.getControl = get_control
+        dialog.onFirstInit()
+        self.assertEqual(dialog.getProperty('initialized'), '1')
+        self.assertEqual(dialog.queueControl.controlID, dialog.QUEUE_LIST_ID)
+        dialog.setProperty('nav.next', '')
+        dialog.updateInlineLayout()
+        width = controls[dialog.SEEKBAR_TRACK_ID].width
+        dialog.setProperty('nav.next', '1')
+        dialog.updateInlineLayout()
+        self.assertLess(controls[dialog.SEEKBAR_TRACK_ID].width, width)
+        self.assertEqual(controls[dialog.MAIN_BUTTON_ID].width, controls[dialog.SEEKBAR_TRACK_ID].width)
+
     def test_the_play_queues_changes_update_it(self):
         self.dialog._onFirstInit()
         self.dialog.updateProperties.reset_mock()

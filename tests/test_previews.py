@@ -97,6 +97,17 @@ class PreviewStoreTest(unittest.TestCase):
 
     def test_none_before_a_part_is_ready(self):
         self.assertIsNone(self.store.picture(7, 1000))
+        self.assertEqual(self.store.peek(7, 1000), (None, False))
+
+    def test_peek_reports_local_index_without_extracting_and_hits_after_write(self):
+        self.assertEqual(self.store.peek(42, 12000), (None, True))
+        self.assertFalse(os.path.exists(os.path.join(self.store.folder, '42', '2.jpg')))
+
+        written = self.store.picture(42, 12000)
+        self.assertEqual(self.store.peek(42, 12000), (written, True))
+
+        self.store.clear()
+        self.assertEqual(self.store.peek(42, 12000), (None, False))
 
     def test_clear(self):
         self.store.picture(42, 0)

@@ -270,14 +270,14 @@ class Modern2027DropdownTemplateTest(KodiTestCase):
                     'script.plex/menu/radio-ring.png',
                     'script.plex/menu/radio-dot.png',
                     'script.plex/indicators/angle-small-right.png',
-                    '$INFO[Window.Property(menu.surface)]',
-                    '$INFO[Window.Property(menu.border)]',
-                    '$INFO[Window.Property(menu.focus)]',
-                    '$INFO[Window.Property(menu.focus_border)]',
-                    '$INFO[Window.Property(menu.accent)]',
-                    '$INFO[Window.Property(menu.accent_focus)]',
-                    '$INFO[Window.Property(menu.divider)]',
-                    '$INFO[Window.Property(menu.chevron)]',
+                    '$INFO[Window(10000).Property(script.plex.menu.surface)]',
+                    '$INFO[Window(10000).Property(script.plex.menu.border)]',
+                    '$INFO[Window(10000).Property(script.plex.menu.focus)]',
+                    '$INFO[Window(10000).Property(script.plex.menu.focus_border)]',
+                    '$INFO[Window(10000).Property(script.plex.menu.accent)]',
+                    '$INFO[Window(10000).Property(script.plex.menu.accent_focus)]',
+                    '$INFO[Window(10000).Property(script.plex.menu.divider)]',
+                    '$INFO[Window(10000).Property(script.plex.menu.chevron)]',
                 ):
                     self.assertIn(expected, xml, name)
 

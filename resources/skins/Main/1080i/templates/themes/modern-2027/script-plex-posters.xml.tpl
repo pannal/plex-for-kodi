@@ -244,9 +244,9 @@
      (panel clipping, inheriting group 50's animations) for no benefit, so it's reverted here. -->
 <control type="scrollbar" id="152">
     <visible>Integer.IsGreater(Container(101).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-    <left>1870</left>
+    <left>1882</left>
     <top>{{ vscale(150) }}</top>
-    <width>75</width>
+    <width>38</width>
     <height>910</height>
     <!-- Slide, not the old zoom-to-fill-the-screen: matches the scrubber's own move (group 150,
          same -69) instead of growing this control's own height to fill the vacated header space.
@@ -254,7 +254,7 @@
          height (which would want -85, (1080-910)/2) so the two stay level with each other, since
          they sit side by side and started level (both resting at posy/top=150). -->
     <animation effect="slide" end="0,{{ vscale(-69, negpos=True) }}" time="200" tween="quadratic" easing="out" condition="[Integer.IsGreater(Container(101).CurrentItem,{% block first_row_last_item %}6{% endblock %}) + String.IsEmpty(Window.Property(content.filling))] | Integer.IsGreater(Window.Property(restore.item),{% block first_row_last_item %}6{% endblock %})">Conditional</animation>
-    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=15 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
+    {% include "includes/scrollbar_style.xml.tpl" with bar=8 & cap=4 & inset=4 & track="30000000" & color="66FFFFFF" & focus="DDFFFFFF" %}
     <!-- Back to the scrubber when it's also showing (alpha orderings); straight to the grid/
          filter-row otherwise, mirroring the scrubber's own two-tier index routing (100 once the
          header's scrolled out of view past index 5, 300 while it's still up) since the scrubber

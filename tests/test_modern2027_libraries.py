@@ -449,9 +449,9 @@ class CardListModernChromeTest(KodiTestCase):
         self.assertIsNotNone(backdrop)
         self.assertIsNotNone(border)
         self.assertEqual(backdrop.findtext('texture'), 'script.plex/menu/panel-fill-15.png')
-        self.assertEqual(backdrop.findtext('colordiffuse'), '$INFO[Window.Property(menu.surface)]')
+        self.assertEqual(backdrop.findtext('colordiffuse'), '$INFO[Window(10000).Property(script.plex.menu.surface)]')
         self.assertEqual(border.findtext('texture'), 'script.plex/menu/panel-border-15.png')
-        self.assertEqual(border.findtext('colordiffuse'), '$INFO[Window.Property(menu.border)]')
+        self.assertEqual(border.findtext('colordiffuse'), '$INFO[Window(10000).Property(script.plex.menu.border)]')
 
         # Toggle slider, pin icon fallback, focused row pill, move arrows, and column focus preserved
         for expected in (
@@ -460,10 +460,10 @@ class CardListModernChromeTest(KodiTestCase):
             'script.plex/menu/toggle-track.png',
             'script.plex/menu/toggle-track-border.png',
             'script.plex/menu/toggle-knob.png',
-            '$INFO[Window.Property(menu.focus)]',
-            '$INFO[Window.Property(menu.focus_border)]',
-            '$INFO[Window.Property(menu.accent)]',
-            '$INFO[Window.Property(menu.accent_focus)]',
+            '$INFO[Window(10000).Property(script.plex.menu.focus)]',
+            '$INFO[Window(10000).Property(script.plex.menu.focus_border)]',
+            '$INFO[Window(10000).Property(script.plex.menu.accent)]',
+            '$INFO[Window(10000).Property(script.plex.menu.accent_focus)]',
             '!String.IsEmpty(ListItem.Property(toggle))',
             'String.IsEmpty(ListItem.Property(toggle))',
             '$INFO[ListItem.Thumb]',

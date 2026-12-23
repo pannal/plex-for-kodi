@@ -13,7 +13,7 @@
     <onup>noop</onup>
     <ondown>{{ tab_ondown }}</ondown>
     <orientation>horizontal</orientation>
-    <itemlayout width="100" height="48"/>
-    <focusedlayout width="100" height="48"/>
+    <itemlayout width="100" height="{{ vscale(48) }}"/>
+    <focusedlayout width="100" height="{{ vscale(48) }}"/>
 </control>
 {% include "includes/tab_layout.xml.tpl" with tab_id=320 & slots=4 %}

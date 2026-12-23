@@ -344,7 +344,7 @@
                             <align>left</align>
                             <aligny>top</aligny>
                             <scroll>true</scroll>
-                            <scrollspeed>25</scrollspeed>
+                            <scrollspeed>35</scrollspeed>
                             <textcolor>FFFFFFFF</textcolor>
                             <label>$INFO[Window.Property(audio)]</label>
                         </control>

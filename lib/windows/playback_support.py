@@ -101,6 +101,15 @@ class PlaybackSupport:
         return ''
 
     def edit(self):
+        from . import info, kodigui, settings
+
+        modern = kodigui.themeShipsTemplates()
+        picker_kwargs = (
+            {'beside_sidebar': True, 'cls': settings.SettingsPickerDialog}
+            if modern
+            else {}
+        )
+
         def rows():
             reports = facts()
             return [('help', T(35564, 'How playback works'))] + [
@@ -109,10 +118,15 @@ class PlaybackSupport:
 
         def choose(key):
             if key == 'help':
-                xbmcgui.Dialog().textviewer(self.label, EXPLANATION)
+                if modern:
+                    info.showSummary(self.label, EXPLANATION)
+                else:
+                    xbmcgui.Dialog().textviewer(self.label, EXPLANATION)
                 return rows(), 0
             options = [('reset', T(35565, 'Use Kodi value')), ('edit', T(35566, 'Correct on this device'))]
-            action = dialog.showOptionsDialog(LABELS[key], options, non_playback=True, nested=True)
+            action = dialog.showOptionsDialog(
+                LABELS[key], options, non_playback=True, nested=True, **picker_kwargs
+            )
             if action == 'reset':
                 correct(key, '')
             elif action == 'edit':
@@ -121,4 +135,6 @@ class PlaybackSupport:
                     correct(key, text.replace('[', '(').replace(']', ')')[:80])
             return rows(), list(LABELS).index(key) + 1
 
-        dialog.showOptionsDialog(self.label, rows(), non_playback=True, trim=False, on_choice=choose)
+        dialog.showOptionsDialog(
+            self.label, rows(), non_playback=True, trim=False, on_choice=choose, **picker_kwargs
+        )

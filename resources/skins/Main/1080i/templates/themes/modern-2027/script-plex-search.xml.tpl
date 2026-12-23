@@ -1448,7 +1448,7 @@
     <itemlayout width="412" height="{{ vscale(240) }}">
         <control type="group">
             <posx>3</posx>
-            <posy>3</posy>
+            <posy>{{ vscale(3) }}</posy>
             <control type="group">
                 <control type="image">
                     <posx>0</posx>
@@ -1699,7 +1699,7 @@
     <focusedlayout width="412" height="{{ vscale(240) }}">
         <control type="group">
             <posx>3</posx>
-            <posy>3</posy>
+            <posy>{{ vscale(3) }}</posy>
             <control type="group">
                 <control type="image">
                     <posx>0</posx>

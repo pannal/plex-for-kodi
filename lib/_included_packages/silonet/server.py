@@ -38,6 +38,8 @@ from .items import container
 # Silo library types to the Plex section types plexlibrary knows. A mixed library (movies and series together) is one
 # grid (D24): a film library's, whose tiles open as their own type
 SECTION_TYPES = {'movies': 'movie', 'series': 'show', 'mixed': 'movie'}
+# Single library section metadata (/library/sections/<id>, read by getLibrarySectionTitle/Type)
+SECTION_INFO_PATH = re.compile(r'^/library/sections/([^/]+)$')
 # a library's grid (plexlibrary.LibrarySection.all()) and its sort menu: /library/sections/<library id>/all|sorts
 LIBRARY_PATH = re.compile(r'^/library/sections/([^/]+)/(all|sorts|firstCharacter|filters|genre|contentRating)$')
 # an item's detail (PlexObject.reload())
@@ -79,6 +81,7 @@ class SiloServer(ProviderServer):
         self._routes = {'/library/sections': self._sections}
         self._homeCapabilities = None
         self._libraryTypes = {}  # library id -> Plex section type, from the library list (a collection's subtype)
+        self._libraryTitles = {}  # library id -> library display title, for /library/sections/<id> lookups
         self._libraryPaths = None  # library id -> its folders on the server (libraryLocations())
         self.playback = playback.Playback(client, getattr(client.device, 'clientVersion', ''))
         self._subtitleResults = {}  # a subtitle search result's key -> the result, for its download
@@ -124,6 +127,9 @@ class SiloServer(ProviderServer):
             # Home's infinite scroll (Hub.extend) asks for a page in the path: X-Plex-Container-Start/Size
             start, size = library.window(dict(parse_qsl(queryString)), kwargs.get('offset'), kwargs.get('limit'))
             handler = functools.partial(self._row, route, start, size)
+        sectionInfo = SECTION_INFO_PATH.match(route) if handler is None else None
+        if sectionInfo:
+            handler = functools.partial(self._sectionInfo, sectionInfo.group(1))
         libraryPath = LIBRARY_PATH.match(route) if handler is None else None
         if libraryPath and libraryPath.group(2) == 'sorts':
             handler = library.sortsContainer
@@ -231,6 +237,7 @@ class SiloServer(ProviderServer):
             if kind is None:
                 continue
             self._libraryTypes[entry['id']] = kind
+            self._libraryTitles[entry['id']] = entry.get('name') or ''
             sections.append(
                 ElementTree.Element(
                     'Directory',
@@ -246,6 +253,20 @@ class SiloServer(ProviderServer):
                 )
             )
         return container(sections)
+
+    def _sectionInfo(self, sectionId):
+        """Answer /library/sections/<id> with title1 and type for getLibrarySectionTitle/Type."""
+        key = str(sectionId)
+        if key not in self._libraryTitles and key not in self._libraryTypes:
+            self._sections()
+        attrs = {}
+        title = self._libraryTitles.get(key)
+        kind = self._libraryTypes.get(key)
+        if title:
+            attrs['title1'] = title
+        if kind:
+            attrs['type'] = kind
+        return container(**attrs)
 
     def libraryLocations(self, libraryId):
         """A library's folders on the server, for path mapping (plexlibrary.LibrarySection.locations): GET

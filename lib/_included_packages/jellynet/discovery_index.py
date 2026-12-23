@@ -1,9 +1,12 @@
 """Index allowed Jellyfin identities without loading artwork, streams or watch state."""
 
 from time import monotonic
+from urllib.parse import quote
 
 from plexnet import plexobjects, versions
+
 from . import detail, library
+from .errors import JellyfinAuthError, JellyfinError
 
 KINDS = {'movie': 'Movie', 'show': 'Series', 'episode': 'Episode'}
 
@@ -162,6 +165,38 @@ def bind_cached(items, compatible):
             bind_episode(item, keys, shows[sid][2])
 
 
+def _needs_stream_hydration(dto):
+    """True when a matched playable DTO arrived without MediaStreams on its MediaSources."""
+    if dto.get('Type') not in ('Movie', 'Episode'):
+        return False
+    sources = [s for s in (dto.get('MediaSources') or ()) if isinstance(s, dict)]
+    top_streams = dto.get('MediaStreams')
+    if not sources:
+        return not top_streams
+    if len(sources) == 1:
+        return not sources[0].get('MediaStreams') and not top_streams
+    return any(not s.get('MediaStreams') for s in sources)
+
+
+def _hydrate_item(server, item_id, fallback):
+    """Fetch the full single-item DTO for a matched copy missing MediaStreams."""
+    try:
+        full = (
+            server.client.get(
+                f'/Items/{quote(item_id, safe="")}',
+                params={'fields': detail.DETAIL_FIELDS, 'enableUserData': 'true'},
+            )
+            or {}
+        )
+    except JellyfinAuthError:
+        raise
+    except JellyfinError:
+        return fallback
+    if isinstance(full, dict) and str(full.get('Id') or '') == item_id:
+        return full
+    return fallback
+
+
 def matches(item, wanted, cancelled, compatible):
     kind = KINDS[item.TYPE]
     server = item.server
@@ -222,6 +257,14 @@ def matches(item, wanted, cancelled, compatible):
             key = str(dto.get('Id') or '')
             if key not in batch or dto.get('Type') != kind or not compatible(wanted, ids(dto)):
                 continue
+            if kind == 'Episode' and dto.get('SeriesId') != rows[key][2]:
+                continue
+            if _needs_stream_hydration(dto):
+                if cancelled():
+                    return []
+                dto = _hydrate_item(server, key, dto)
+                if cancelled():
+                    return []
             section = candidates[key]
             root = detail.detailElement(
                 dto,
@@ -233,8 +276,6 @@ def matches(item, wanted, cancelled, compatible):
             if root is not None:
                 candidate = plexobjects.buildItem(server, root, None)
                 if kind == 'Episode':
-                    if dto.get('SeriesId') != rows[key][2]:
-                        continue
                     bind_episode(candidate, series, original[2])
                 result.append((candidate, ids(dto)))
     # Copies that disagree with each other are ambiguous even when each agrees with the opened title (it may have

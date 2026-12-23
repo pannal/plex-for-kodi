@@ -269,6 +269,79 @@ class MoveModeTest(OrderTestCase):
         self.assertEqual(self.order('3'), ['3:a', '3:b', '3:c'])
         self.assertEqual(self.options[0].getLabel(), '1. A [Films]')
 
+    def test_moving_then_confirm_clears_just_entered_flag_and_persists_with_stale_or_unloaded_section(self):
+        # 1. DropdownDialog: pressing Down clears _justEnteredMoveMode so the very next SELECT confirms
+        from lib.windows import dropdown
+        from kodi_six import xbmcgui
+
+        dlg = dropdown.DropdownDialog.__new__(dropdown.DropdownDialog)
+        dlg.options = [{'catalog_id': '3:a'}, {'catalog_id': '3:b'}, {'catalog_id': '3:c'}]
+        dlg.optionsList = mock.Mock()
+        items = [kodigui.ManagedListItem(c, data_source={'catalog_id': c}) for c in ('3:a', '3:b', '3:c')]
+        dlg.optionsList.items = items
+        dlg.optionsList.size.return_value = 3
+        dlg.optionsList.getManagedItemPosition.side_effect = lambda m: items.index(m)
+        dlg.optionsList.moveItem.side_effect = lambda m, dst: items.insert(dst, items.pop(items.index(m)))
+        dlg.optionsList.selectItem = mock.Mock()
+        dlg.getFocusId = lambda: dlg.OPTIONS_LIST_ID
+        dlg.setProperty = mock.Mock()
+        dlg.moveUpperBound = 3
+        dlg.movingItem = None
+        dlg.initialMovingPos = None
+        dlg._justEnteredMoveMode = False
+        events = []
+        dlg.moveModeCallback = lambda *a: events.append(a)
+
+        dlg.enterMoveMode(items[0], skip_first_select=True)
+        # User moves down without a duplicate ACTION_SELECT_ITEM having fired after onClick
+        dlg.onAction(xbmcgui.ACTION_MOVE_DOWN)
+        # First SELECT after moving MUST confirm (not be swallowed by _justEnteredMoveMode!)
+        dlg.onAction(xbmcgui.ACTION_SELECT_ITEM)
+        self.assertIsNone(dlg.movingItem)
+        self.assertEqual([e[0] for e in events], ['move', 'confirm'])
+
+        # 2. _ensureCustomConfigExists on an unloaded library section must not create an empty hubs list
+        self.win.hubSettings = {}
+        self.win.sectionHubs = {}
+        created = self.win._ensureCustomConfigExists('3', optionsList=self.options[:3])
+        self.assertTrue(created)
+        self.assertEqual([h['catalog_id'] for h in self.win.hubSettings['3']['hubs']], ['3:a', '3:b', '3:c'])
+
+        # 3. _moveHubToPosition with a stale non-displayed hub in config still reorders visible hubs accurately
+        self.win.hubSettings['3'] = custom('3:stale', '3:a', '3:b', '3:c')
+        reordered_list = [self.options[1], self.options[0], self.options[2], self.options[3]]
+        for idx, mli in enumerate(reordered_list):
+            mli.dataSource['enabled'] = idx < 3
+        self.win._moveHubToPosition('3:a', '3', 0, 1, reordered_list)
+        self.assertEqual([h['catalog_id'] for h in self.win.hubSettings['3']['hubs'][:3]], ['3:b', '3:a', '3:c'])
+
+    def test_silo_and_jellyfin_home_continue_watching_not_replaced_with_plex_split_hubs(self):
+        # When continueWatching is in availableHubs (Silo / Jellyfin), opening Manage Hubs with
+        # hubs_use_new_continue_watching=False must NOT replace it with ghost home.continue / home.ondeck entries.
+        self.win.hubSettings = {None: custom('continueWatching', 'silo.4.next_up', 'silo.7.recent')}
+        self.win.availableHubs = {
+            'continueWatching': {'title': 'Continue Watching', 'identifier': 'continueWatching',
+                                 'source_section_key': None, 'source_section_title': 'Home'},
+            'silo.4.next_up': {'title': 'Next Up', 'identifier': 'silo.4.next_up',
+                               'source_section_key': None, 'source_section_title': 'Home'},
+            'silo.7.recent': {'title': 'Recently Added', 'identifier': 'silo.7.recent',
+                              'source_section_key': None, 'source_section_title': 'Home'},
+        }
+        self.win.sectionHubs = {}
+        self.win.hasRail = True
+        self.win.lastSection = None
+        section = SimpleNamespace(key=None, title='Home')
+        with (
+            mock.patch.object(home.HomeWindow, 'carriedProps', new_callable=mock.PropertyMock, return_value={}),
+            mock.patch.object(home.util, 'getSetting', return_value=False),
+            mock.patch.object(home.dropdown, 'showDropdown', return_value=None),
+        ):
+            self.win.showHubSettingsDialog(section)
+        self.assertEqual(
+            [h['catalog_id'] for h in self.win.hubSettings[None]['hubs']],
+            ['continueWatching', 'silo.4.next_up', 'silo.7.recent'],
+        )
+
 
 class DefaultShownTest(OrderTestCase):
     def test_without_a_custom_setup_a_sections_own_rows_are_on(self):

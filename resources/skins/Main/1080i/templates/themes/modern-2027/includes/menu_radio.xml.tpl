@@ -7,7 +7,7 @@
     <width>18</width>
     <height>{{ vscale(18) }}</height>
     <texture>script.plex/menu/radio-ring.png</texture>
-    <colordiffuse>{% if focused %}BBFFFFFF{% else %}$INFO[Window.Property(menu.chevron)]{% endif %}</colordiffuse>
+    <colordiffuse>{% if focused %}BBFFFFFF{% else %}$INFO[Window(10000).Property(script.plex.menu.chevron)]{% endif %}</colordiffuse>
     <aspectratio>keep</aspectratio>
 </control>
 <control type="image">
@@ -17,7 +17,7 @@
     <width>18</width>
     <height>{{ vscale(18) }}</height>
     <texture>script.plex/menu/radio-ring.png</texture>
-    <colordiffuse>$INFO[Window.Property({% if focused %}menu.accent_focus{% else %}menu.accent{% endif %})]</colordiffuse>
+    <colordiffuse>$INFO[Window(10000).Property(script.plex.{% if focused %}menu.accent_focus{% else %}menu.accent{% endif %})]</colordiffuse>
     <aspectratio>keep</aspectratio>
 </control>
 <control type="image">
@@ -27,6 +27,6 @@
     <width>18</width>
     <height>{{ vscale(18) }}</height>
     <texture>script.plex/menu/radio-dot.png</texture>
-    <colordiffuse>$INFO[Window.Property({% if focused %}menu.accent_focus{% else %}menu.accent{% endif %})]</colordiffuse>
+    <colordiffuse>$INFO[Window(10000).Property(script.plex.{% if focused %}menu.accent_focus{% else %}menu.accent{% endif %})]</colordiffuse>
     <aspectratio>keep</aspectratio>
 </control>

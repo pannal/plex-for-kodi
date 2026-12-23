@@ -84,7 +84,7 @@
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>15</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="label">
@@ -97,7 +97,7 @@
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>15</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label2]</label>
             </control>
         </itemlayout>
@@ -119,7 +119,7 @@
                 <aligny>center</aligny>
                 <textcolor>FF000000</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>15</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="label">
@@ -132,7 +132,7 @@
                 <aligny>center</aligny>
                 <textcolor>FF000000</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>15</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label2]</label>
             </control>
         </focusedlayout>

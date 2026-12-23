@@ -148,7 +148,7 @@ class SubtitleButtonTest(SettingsTestCase):
             session_id='session-1',
             download=self.dialog.downloadSubtitles,
             player=self.dialog,
-            anchor=(1880, 910, 'bottom-right'),
+            anchor=(1904, 976, 'bottom-right'),
         )
 
     def test_subtitle_delay_opens_kodis_slider(self):
@@ -298,7 +298,7 @@ class ButtonsTest(SettingsTestCase):
 
                 self.dialog.vs10ButtonClicked()
 
-                picker.assert_called_once_with(anchor=(1880, 910, 'bottom-right'))
+                picker.assert_called_once_with(anchor=(1904, 976, 'bottom-right'))
                 self.assertEqual(ENV.builtin_called('ActivateWindow(playerprocessinfo)'), opened)
 
     def test_settings_open_over_the_osd_and_apply_what_changed(self):
@@ -311,7 +311,7 @@ class ButtonsTest(SettingsTestCase):
         with mock.patch.object(playersettings, 'showDialog', show):
             self.assertTrue(self.dialog.showSettings())
 
-        self.assertEqual(seen, [(self.video, True, self.dialog, (1880, 910, 'bottom-right'), '1')])
+        self.assertEqual(seen, [(self.video, True, self.dialog, (1904, 976, 'bottom-right'), '1')])
         self.assertEqual(self.dialog.getProperty('settings.visible'), '')
         self.handler.setAudioTrack.assert_called_once_with()
 

@@ -159,6 +159,208 @@ class RememberedTracksTest(KodiTestCase):
 
                 self.assertEqual(selected(root, '3'), expected)
 
+    def _multi_english_detail(self, tracks, subtitle_pref):
+        ep = episode_detail(3)
+        ep['versions'][0]['subtitle_tracks'] = tracks
+        server, _ = make_server(
+            routes(
+                subtitle=subtitle_pref,
+                **{'GET /api/v2/catalog/items/episode-1-2-3': ep},
+            )
+        )
+        return server.query('/library/metadata/episode-1-2-3')[0]
+
+    def test_subtitles_do_not_revert_to_forced_when_forced_is_first_in_language(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+            {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': 'English'},
+            {'index': 4, 'language': 'en', 'codec': 'subrip', 'title': 'English (SDH)', 'hearing_impaired': True},
+        ]
+        pref = {
+            'subtitle_track_index': 1,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': 'English',
+                'forced': False,
+                'hearing_impaired': False,
+                'source': 'embedded',
+            },
+        }
+        root = self._multi_english_detail(tracks, pref)
+        self.assertEqual(selected(root, '3'), ['0', '1', '0'])
+
+    def test_subtitles_match_signature_when_track_index_shifts_across_episodes(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+            {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': 'English (SDH)', 'hearing_impaired': True},
+            {'index': 4, 'language': 'en', 'codec': 'subrip', 'title': 'English'},
+        ]
+        pref = {
+            'subtitle_track_index': 1,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': 'English',
+                'forced': False,
+                'hearing_impaired': False,
+                'source': 'embedded',
+            },
+        }
+        root = self._multi_english_detail(tracks, pref)
+        self.assertEqual(selected(root, '3'), ['0', '0', '1'])
+
+    def test_subtitles_preserve_explicit_forced_and_external_choices(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English'},
+            {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+            {'language': 'en', 'codec': 'subrip', 'title': 'English', 'external': True},
+        ]
+        forced_pref = {
+            'subtitle_track_index': 1,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': 'English (Forced)',
+                'forced': True,
+                'hearing_impaired': False,
+                'source': 'embedded',
+            },
+        }
+        self.assertEqual(selected(self._multi_english_detail(tracks, forced_pref), '3'), ['0', '1', '0'])
+
+        external_pref = {
+            'subtitle_track_index': 2,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': 'English',
+                'forced': False,
+                'hearing_impaired': False,
+                'source': 'external',
+            },
+        }
+        self.assertEqual(selected(self._multi_english_detail(tracks, external_pref), '3'), ['0', '0', '1'])
+
+    def test_subtitles_keep_non_forced_choice_even_when_index_only_pref_lacks_signature(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+            {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': 'English'},
+        ]
+        pref = {'subtitle_track_index': 1, 'subtitle_language': 'eng', 'subtitle_mode': 'always'}
+        root = self._multi_english_detail(tracks, pref)
+        self.assertEqual(selected(root, '3'), ['0', '1'])
+
+    def test_subtitles_preserve_forced_flag_before_relaxing_to_source_only_fallback(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+            {'language': 'en', 'codec': 'subrip', 'title': 'English', 'external': True},
+        ]
+        pref = {
+            'subtitle_track_index': 0,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': 'English (SDH)',
+                'forced': False,
+                'hearing_impaired': True,
+                'source': 'embedded',
+            },
+        }
+        root = self._multi_english_detail(tracks, pref)
+        self.assertEqual(selected(root, '3'), ['0', '1'])
+
+    def test_subtitles_match_saved_codec_when_tracks_have_no_title(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'ass', 'title': ''},
+            {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': ''},
+        ]
+        pref = {
+            'subtitle_track_index': 0,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': '',
+                'forced': False,
+                'hearing_impaired': False,
+                'source': 'embedded',
+            },
+        }
+        root = self._multi_english_detail(tracks, pref)
+        self.assertEqual(selected(root, '3'), ['0', '1'])
+
+    def test_untagged_subtitles_do_not_revert_to_forced_when_positions_swap(self):
+        tracks = [
+            {'index': 2, 'language': '', 'codec': 'subrip', 'title': 'Forced', 'forced': True},
+            {'index': 3, 'language': '', 'codec': 'subrip', 'title': 'Full'},
+        ]
+        pref = {
+            'subtitle_track_index': 0,
+            'subtitle_language': '',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': '',
+                'label': 'Full',
+                'forced': False,
+                'hearing_impaired': False,
+                'source': 'embedded',
+            },
+        }
+        root = self._multi_english_detail(tracks, pref)
+        self.assertEqual(selected(root, '3'), ['0', '1'])
+
+    def test_show_forced_subtitles_beats_stale_index_pointing_to_full_track(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English'},
+            {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+        ]
+        for pref in (
+            {
+                'subtitle_track_index': 0,
+                'subtitle_language': 'eng',
+                'subtitle_mode': 'auto',
+                'show_forced_subtitles': True,
+            },
+            {'subtitle_track_index': 0, 'subtitle_language': 'eng', 'subtitle_mode': 'forced'},
+        ):
+            with self.subTest(pref=pref):
+                root = self._multi_english_detail(tracks, pref)
+                self.assertEqual(selected(root, '3'), ['0', '1'])
+
+        # Forced mode must not fall back to a full track when no forced track exists
+        full_only = [{'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English'}]
+        root = self._multi_english_detail(
+            full_only,
+            {'subtitle_track_index': 0, 'subtitle_language': 'eng', 'subtitle_mode': 'forced'},
+        )
+        self.assertEqual(selected(root, '3'), [None])
+
+    def test_signature_without_forced_key_prefers_non_forced_track(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+            {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': 'English'},
+        ]
+        pref = {
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {'source': 'embedded'},
+        }
+        root = self._multi_english_detail(tracks, pref)
+        self.assertEqual(selected(root, '3'), ['0', '1'])
+
     def test_a_failed_answer_counts_as_none_and_is_logged(self):
         root = self.detail(audio=problem(500, 'internal_error'))
 

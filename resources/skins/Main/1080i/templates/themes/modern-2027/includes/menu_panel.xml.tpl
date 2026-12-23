@@ -6,7 +6,7 @@
     <width>{{ width }}</width>
     <height>{{ height }}</height>
     <texture border="16">script.plex/menu/panel-fill-15.png</texture>
-    <colordiffuse>$INFO[Window.Property(menu.surface)]</colordiffuse>
+    <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.surface)]</colordiffuse>
 </control>
 <control type="image"{% if border_id %} id="{{ border_id }}"{% endif %}>
     <posx>{{ x }}</posx>
@@ -14,5 +14,5 @@
     <width>{{ width }}</width>
     <height>{{ height }}</height>
     <texture border="16">script.plex/menu/panel-border-15.png</texture>
-    <colordiffuse>$INFO[Window.Property(menu.border)]</colordiffuse>
+    <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.border)]</colordiffuse>
 </control>

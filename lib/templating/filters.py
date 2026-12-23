@@ -6,7 +6,7 @@ import operator
 import six
 
 from .util import register_builtin
-from lib.aspectratio import v_ar_ratio
+from lib.aspectratio import needs_v_scaling, v_ar_ratio
 from lib.logging import log as LOG
 from ibis.context import Undefined
 
@@ -35,15 +35,10 @@ def calc(a, b, op="add"):
 @register_builtin
 def vscale(value, up=1, negpos=False, context=None):
     """
-    scale integer based on the aspect ratio difference between the current resolution and our default resolution
+    Scale a vertical coordinate/size by the aspect-ratio difference for displays narrower than 16:9.
 
-    up is there to optionally apply a factor on top of the scaled value. this is important for buttons without a set
-    width, as they tend to get crushed
-
-    negpos is used when we use negative absolute window position animations to position controls greater than our
-    screen size, e.g. "scrolling" them. In this case we subtract the resulting scaled value from the original one,
-    shifting it further into negativeness
-    fixme: Not sure if this is universal
+    up optionally applies an extra multiplier on top of the scaled value.
+    negpos is kept for template compatibility; negative slide offsets scale proportionally just like positive ones.
     """
     if not context.core.needs_scaling:
         return value
@@ -51,11 +46,11 @@ def vscale(value, up=1, negpos=False, context=None):
     cached_scale = context.get('cached_scale', None)
     if cached_scale is None:
         w, h = context.core.resolution
-        cached_scale = v_ar_ratio(w, h)
+        cached_scale = v_ar_ratio(w, h) if needs_v_scaling(w, h) else 1.0
         context.set_global("cached_scale", cached_scale)
 
-    if negpos and value < 0:
-        return value + round(cached_scale * value, 2) * up
+    if cached_scale == 1.0:
+        return value
     return round(cached_scale * value, 2) * up
 
 

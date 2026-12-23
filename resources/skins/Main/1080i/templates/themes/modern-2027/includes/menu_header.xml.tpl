@@ -13,7 +13,7 @@
     <posx>-20</posx>
     <posy>{{ vscale(-66) }}</posy>
     {% include "includes/menu_panel.xml.tpl" with fill_id=111 & border_id=112 & x=0 & y=0 & width=640 & height=vscale(132) %}
-    {% include "includes/menu_label.xml.tpl" with visible="" & x=label_x & y=0 & width=label_width & height=vscale(66) & font=font & align="left" & color=color & scroll=15 & info="Window.Property(header)" %}
+    {% include "includes/menu_label.xml.tpl" with visible="" & x=label_x & y=0 & width=label_width & height=vscale(66) & font=font & align="left" & color=color & scroll=45 & info="Window.Property(header)" %}
     {% if divider %}
     {% include "includes/menu_rule.xml.tpl" with visible="" & x=20 & y=vscale(65) & width=600 %}
     {% endif %}

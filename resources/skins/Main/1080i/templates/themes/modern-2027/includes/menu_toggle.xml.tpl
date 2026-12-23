@@ -34,7 +34,7 @@
     <width>36</width>
     <height>{{ vscale(20) }}</height>
     <texture>script.plex/menu/toggle-track.png</texture>
-    <colordiffuse>$INFO[Window.Property({% if focused %}menu.accent_focus{% else %}menu.accent{% endif %})]</colordiffuse>
+    <colordiffuse>$INFO[Window(10000).Property(script.plex.{% if focused %}menu.accent_focus{% else %}menu.accent{% endif %})]</colordiffuse>
 </control>
 <control type="image">
     <visible>{{ prefix }}!String.IsEmpty(ListItem.Property(toggle)) + !String.IsEmpty(ListItem.Property(checked))</visible>

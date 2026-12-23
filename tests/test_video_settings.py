@@ -339,6 +339,19 @@ class StreamInfoTest(SettingsTestCase):
                 self.assertFalse(osd._playerDebugActive or osd._playerNativePPIActive)
                 self.assertEqual(self.closed[-1], self.dlg)
 
+    def test_elec_builds_open_playerprocessinfo(self):
+        for flavor in ('CoreELEC', 'LibreELEC'):
+            with self.subTest(flavor=flavor), mock.patch.object(playersettings.util, 'platformFlavor', flavor):
+                ENV.builtins.clear()
+                osd = Osd()
+                self.dialog(via_osd=True, parent=osd)
+
+                self.choose('stream_info')
+
+                osd.showPPIDialog.assert_not_called()
+                self.assertEqual(ENV.builtins, ['ActivateWindow(playerprocessinfo)'])
+                self.assertEqual(self.closed[-1], self.dlg)
+
 
 class KeysTest(SettingsTestCase):
     def test_up_on_the_first_row_wraps_to_the_last(self):

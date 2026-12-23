@@ -35,9 +35,125 @@ def _language(code):
     return languageAttrs(code).get('languageCode') if code else None
 
 
+def _is_flag(stream, attr):
+    return str(stream.get(attr) or '').lower() in ('1', 'true', 'yes')
+
+
+def pick_subtitle(candidates, pref, lang_of, is_ext, is_forced, is_hi, title_of, codec_of):
+    """Select the best matching subtitle from candidates for a remembered preference record."""
+    if not pref or not candidates or pref.get('subtitle_mode') == 'off':
+        return None
+    sig = pref.get('track_signature')
+    if not isinstance(sig, dict):
+        sig = {}
+    language = _language(pref.get('subtitle_language') or sig.get('language'))
+    source = sig.get('source')  # 'external' or 'embedded'
+    has_forced = 'forced' in sig
+    mode_forced = (pref.get('subtitle_mode') == 'forced') or bool(pref.get('show_forced_subtitles'))
+    forced_explicit = has_forced or mode_forced
+    want_forced = bool(sig.get('forced')) if has_forced else mode_forced
+    has_hi = 'hearing_impaired' in sig
+    want_hi = bool(sig.get('hearing_impaired')) if has_hi else None
+    label = str(sig.get('label') or '')
+    codec = str(sig.get('codec') or '').lower()
+    index = pref.get('subtitle_track_index')
+    at_index = (
+        candidates[index]
+        if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(candidates)
+        else None
+    )
+
+    def source_matches(stream):
+        if source == 'external':
+            return bool(is_ext(stream))
+        if source == 'embedded':
+            return not bool(is_ext(stream))
+        return True
+
+    def forced_matches(stream):
+        return bool(is_forced(stream)) == want_forced
+
+    def flags_match(stream):
+        if not forced_matches(stream):
+            return False
+        if has_hi and bool(is_hi(stream)) != want_hi:
+            return False
+        return True
+
+    def lang_matches(stream):
+        return bool(language) and lang_of(stream) == language
+
+    def label_matches(stream):
+        return bool(label) and (title_of(stream) or '') == label
+
+    def codec_matches(stream):
+        return bool(codec) and (codec_of(stream) or '').lower() == codec
+
+    # Exact saved index when it still matches language and saved traits.
+    if at_index is not None:
+        lang_ok = (not language) or lang_matches(at_index)
+        forced_ok = (not forced_explicit) or forced_matches(at_index)
+        hi_ok = (not has_hi) or (bool(is_hi(at_index)) == want_hi)
+        label_ok = (not label) or label_matches(at_index)
+        codec_ok = (not codec) or codec_matches(at_index)
+        if lang_ok and source_matches(at_index) and forced_ok and hi_ok and label_ok and codec_ok:
+            return at_index
+
+    pool = [s for s in candidates if lang_matches(s)] if language else (list(candidates) if (sig or mode_forced) else [])
+    if pool:
+        checks = []
+        if label and codec:
+            checks.append(lambda s: source_matches(s) and flags_match(s) and label_matches(s) and codec_matches(s))
+        if label:
+            checks.append(lambda s: source_matches(s) and flags_match(s) and label_matches(s))
+        if codec:
+            checks.append(lambda s: source_matches(s) and flags_match(s) and codec_matches(s))
+        checks.append(lambda s: source_matches(s) and flags_match(s))
+        if label and codec:
+            checks.append(lambda s: flags_match(s) and label_matches(s) and codec_matches(s))
+        if label:
+            checks.append(lambda s: flags_match(s) and label_matches(s))
+        if codec:
+            checks.append(lambda s: flags_match(s) and codec_matches(s))
+        checks.append(flags_match)
+        checks.append(lambda s: source_matches(s) and forced_matches(s))
+        checks.append(forced_matches)
+        if language or not forced_explicit:
+            if not want_forced:
+                checks.append(source_matches)
+        for pred in checks:
+            hit = next((s for s in pool if pred(s)), None)
+            if hit is not None:
+                return hit
+        if language and not want_forced:
+            return pool[0]
+
+    if (
+        at_index is not None
+        and (not language or lang_matches(at_index))
+        and source_matches(at_index)
+        and (not forced_explicit or forced_matches(at_index))
+    ):
+        return at_index
+    return None
+
+
+def _pick_subtitle(subtitles, pref):
+    return pick_subtitle(
+        subtitles,
+        pref,
+        lang_of=lambda s: s.get('languageCode'),
+        is_ext=lambda s: bool(s.get('key')),
+        is_forced=lambda s: _is_flag(s, 'forced'),
+        is_hi=lambda s: _is_flag(s, 'hearingImpaired'),
+        title_of=lambda s: s.get('title') or '',
+        codec_of=lambda s: s.get('codec') or '',
+    )
+
+
 def apply(root, audio, subtitle):
     """Marks the remembered tracks selected in the detail's every version: the audio track by its index, else its
-    language; subtitles off, or the first in the remembered language."""
+    language; subtitles off, or matched by index/signature/language."""
     for part in root.iter('Part'):
         streams = list(part.iter('Stream'))
         audios = [s for s in streams if s.get('streamType') == AUDIO]
@@ -54,8 +170,7 @@ def apply(root, audio, subtitle):
             if subtitle.get('subtitle_mode') == 'off':
                 _select(subtitles, None)
             else:
-                language = _language(subtitle.get('subtitle_language'))
-                chosen = next((s for s in subtitles if language and s.get('languageCode') == language), None)
+                chosen = _pick_subtitle(subtitles, subtitle)
                 if chosen is not None:
                     _select(subtitles, chosen)
 

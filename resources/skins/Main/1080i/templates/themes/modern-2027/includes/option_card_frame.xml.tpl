@@ -2,16 +2,19 @@
      Zero full-screen dim; GPU-tinted static white 9-slice panel, border, focused row pill,
      visibility-gated On/Off toggle slider, radio circle, submenu chevron, and hairline divider.
      Shared by SelectDialog, WideSelectDialog, SidebarMenuDialog, UserMenuDialog,
-     SettingsPickerDialog, and VideoSettingsDialog (inline_values=True). -->
+     SettingsPickerDialog, and VideoSettingsDialog. -->
 <control type="group" id="200">
     {% if osd_settings %}
-    <visible>!Window.IsVisible(sliderdialog) + !Window.IsVisible(osdvideosettings) + !Window.IsVisible(osdaudiosettings) + !Window.IsVisible(osdsubtitlesettings) + !Window.IsVisible(subtitlesearch) + !Window.IsActive(selectdialog) + !Window.IsVisible(osdcmssettings)</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + String.IsEmpty(Window.Property(submenu.hidden)) + !Window.IsVisible(sliderdialog) + !Window.IsVisible(osdvideosettings) + !Window.IsVisible(osdaudiosettings) + !Window.IsVisible(osdsubtitlesettings) + !Window.IsVisible(subtitlesearch) + !Window.IsActive(selectdialog) + !Window.IsVisible(osdcmssettings)</visible>
     {% else %}
     <!-- out of the way of what its choices open: Kodi's subtitle search and the delay slider -->
-    <visible>!Window.IsVisible(subtitlesearch) + !Window.IsVisible(sliderdialog)</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + String.IsEmpty(Window.Property(submenu.hidden)) + !Window.IsVisible(subtitlesearch) + !Window.IsVisible(sliderdialog)</visible>
     <!-- A sidebar section's menu (SelectDialog's beside_sidebar): panel left edge at 325, list at 337,
          positioned on frame 0 so slower devices never flash at the right edge first. -->
     <animation effect="slide" end="{{ 337 - frame_x }},0" time="0" condition="!String.IsEmpty(Window.Property(beside_sidebar))">Conditional</animation>
+    {% endif %}
+    {% if core.panel_crossfade %}
+    <animation effect="fade" start="0" end="100" time="90">Visible</animation>
     {% endif %}
     <posx>{{ frame_x }}</posx>
     <posy>{{ frame_y|vscale }}</posy>
@@ -34,7 +37,7 @@
         <aligny>center</aligny>
         <textcolor>B8FFFFFF</textcolor>
         <scroll>true</scroll>
-        <scrollspeed>15</scrollspeed>
+        <scrollspeed>45</scrollspeed>
         <label>$INFO[Window.Property(heading)]</label>
     </control>
     <control type="list" id="100">
@@ -56,7 +59,7 @@
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
         {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
-        {% for focused, layout, text, value, detail, scroll, tick, chevron in ((False, 'itemlayout', 'E6FFFFFF', 'A6FFFFFF', '99FFFFFF', 0, '$INFO[Window.Property(menu.accent)]', '$INFO[Window.Property(menu.chevron)]'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF')) %}
+        {% for focused, layout, text, detail, scroll, tick, chevron, accent, status_tint, local_tint in ((False, 'itemlayout', 'E6FFFFFF', '99FFFFFF', 0, '$INFO[Window(10000).Property(script.plex.menu.accent)]', '$INFO[Window(10000).Property(script.plex.menu.chevron)]', '$INFO[Window(10000).Property(script.plex.menu.accent)]', 'CCFFFFFF', '99FFFFFF'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 45, 'FFFFFFFF', 'FFFFFFFF', '$INFO[Window(10000).Property(script.plex.menu.accent_focus)]', 'FFFFFFFF', 'FFFFFFFF')) %}
         <{{ layout }} height="{{ row_height|vscale }}">
             {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=list_width - 24 %}
             <control type="group">
@@ -64,33 +67,35 @@
                 {% if settings_tree %}
                 <animation effect="fade" end="45" time="0" condition="!String.IsEmpty(ListItem.Property(disabled))">Conditional</animation>
                 {% endif %}
+                <animation effect="fade" end="55" time="0" condition="!String.IsEmpty(ListItem.Property(server.unreachable))">Conditional</animation>
                 {% if focused %}
                 <!-- Single focused row pill + hairline border -->
-                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(100)" & x=0 & y=vscale(3) & width=list_width & height=card_height|vscale & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(100)" & x=0 & y=vscale(3) & width=list_width & height=card_height|vscale & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
                 {% endif %}
-                {% if inline_values %}
-                <!-- Key/value setting row (VideoSettingsDialog): title left, current value right -->
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))" & x=16 & y=0 & width=key_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))" & x=key_width + 24 & y=0 & width=list_width - key_width - 64 & height=row_height|vscale & font="font8" & align="right" & color=value & scroll=scroll & info="ListItem.Label2" %}
-                {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) | !String.IsEmpty(ListItem.Property(toggle))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% else %}
                 {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
                 {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(20) & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(20) & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2)" & x=16 & y=line2_y|vscale & width=text_width & height=vscale(18) & font="font8" & align="left" & color=detail & scroll=scroll & info="ListItem.Label2" %}
-                {% endif %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(24) & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(24) & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2)" & x=16 & y=line2_y|vscale & width=text_width & height=vscale(22) & font="font8" & align="left" & color=detail & scroll=scroll & info="ListItem.Label2" %}
                 <!-- On/Off toggle slider (visibility-gated, GPU-only) -->
-                {% include "includes/menu_toggle.xml.tpl" with x=list_width - 52 & y=16 & focused=focused & prefix="" %}
+                {% include "includes/menu_toggle.xml.tpl" with x=list_width - 52 & y=22 & focused=focused & prefix="" %}
                 <!-- Radio circle -->
-                {% include "includes/menu_radio.xml.tpl" with x=list_width - 34 & y=17 & focused=focused & check_current=True %}
-                <!-- Legacy tick (e.g. Watch Together readiness) when row is neither toggle nor radio -->
-                {% include "includes/menu_icon.xml.tpl" with visible="String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 36 & y=15 & size=22 & texture="script.plex/indicators/tick.png" & diffuse="" & tint=tick %}
+                {% include "includes/menu_radio.xml.tpl" with x=list_width - 34 & y=23 & focused=focused & check_current=True %}
+                <!-- Legacy tick (e.g. Watch Together readiness, active server) when row is neither toggle nor radio nor submenu -->
+                {% include "includes/menu_icon.xml.tpl" with visible="String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(more)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 36 & y=21 & size=22 & texture="script.plex/indicators/tick.png" & diffuse="" & tint=tick %}
+                <!-- Server status (secure / unreachable / refreshing) and local LAN icons for Plex server menu -->
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(server.status)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))" & x=list_width - 36 & y=22 & size=20 & texture="script.plex/home/device/$INFO[ListItem.Property(server.status)]" & diffuse="" & tint=status_tint %}
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(server.status)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 66 & y=22 & size=20 & texture="script.plex/home/device/$INFO[ListItem.Property(server.status)]" & diffuse="" & tint=status_tint %}
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(server.local)) + String.IsEmpty(ListItem.Property(server.status)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))" & x=list_width - 36 & y=23 & size=20 & texture="script.plex/home/device/home.png" & diffuse="" & tint=local_tint %}
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(server.local)) + [[!String.IsEmpty(ListItem.Property(server.status)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))] | [String.IsEmpty(ListItem.Property(server.status)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]]]" & x=list_width - 66 & y=23 & size=20 & texture="script.plex/home/device/home.png" & diffuse="" & tint=local_tint %}
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(server.local)) + !String.IsEmpty(ListItem.Property(server.status)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 96 & y=23 & size=20 & texture="script.plex/home/device/home.png" & diffuse="" & tint=local_tint %}
+                <!-- Active dot beside submenu chevron (e.g. active edition row in Versions) -->
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 54 & y=23 & size=18 & texture="script.plex/menu/radio-dot.png" & diffuse="" & tint=accent %}
                 <!-- Submenu chevron -->
-                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))" & x=list_width - 34 & y=17 & size=18 & texture="script.plex/indicators/angle-small-right.png" & diffuse="" & tint=chevron %}
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio))" & x=list_width - 34 & y=23 & size=18 & texture="script.plex/indicators/angle-small-right.png" & diffuse="" & tint=chevron %}
             </control>
             <!-- Section heading row (dialog.optionGroup()) -->
-            {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(group))" & x=16 & y=vscale(18) & width=list_width - 32 & height=vscale(30) & font="font20_title" & align="left" & color="A8FFFFFF" & scroll=0 & info="ListItem.Label" %}
+            {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(group))" & x=16 & y=vscale(24) & width=list_width - 32 & height=vscale(30) & font="font20_title" & align="left" & color="A8FFFFFF" & scroll=0 & info="ListItem.Label" %}
         </{{ layout }}>
         {% endfor %}
     </control>

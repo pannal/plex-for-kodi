@@ -19,7 +19,7 @@ from lib import util  # noqa: E402
 from .base import KodiTestCase  # noqa: E402
 from .modern2027_osd_fixture import PAUSED, Control, OsdTestMixin, Playlist, marker  # noqa: E402
 
-BAR = 1496  # px
+BAR = 1404  # px
 
 
 def chapter(start):
@@ -46,7 +46,7 @@ class StepTest(SeekTestCase):
         self.assertEqual((self.player.told, self.dialog._seekPaused), ([], None))
         self.assertEqual((self.dialog.selectedOffset, self.dialog._seeking, get('button.seek')), (130_000, True, '1'))
         self.assertEqual((get('time.seek.current'), get('time.seek.left')), ('2:10', '24:30'))
-        self.assertEqual(self.dialog.selectionIndicator.position, (232 + int(130_000 / 1_600_000 * BAR), 990))
+        self.assertEqual(self.dialog.selectionIndicator.position, (250 + int(130_000 / 1_600_000 * BAR), 990))
 
     def test_already_paused_stays_paused(self):
         self.player.playState = PAUSED
@@ -78,13 +78,17 @@ class StepTest(SeekTestCase):
 
         self.assertEqual((self.dialog.selectedOffset, self.dialog._forcedLastSkipAmount), (1, -9_999))
 
-    def test_the_skip_button_follows_the_seek_point(self):
+    def test_scrubbing_onto_a_marker_does_not_flash_the_skip_button(self):
+        self.dialog.autoSkipIntro = True
         self.player.video.markers = [marker('intro', 120_000, 150_000)]
         self.dialog.markers = None
 
         self.dialog.seekByOffset(30_000)
+        self.dialog.tick()
 
-        self.assertEqual(self.dialog.getProperty('show.markerSkip'), '1')
+        self.assertEqual(self.dialog.getProperty('show.markerSkip'), '')
+        self.assertEqual(self.dialog.getProperty('marker.countdown'), '')
+        self.assertIsNone(self.dialog._currentMarker)
 
     def test_the_alternate_seek_never_steps_less_than_its_window(self):
         self.patch(util.addonSettings, 'altseekValidSeekWindow', 2_000)
@@ -93,6 +97,222 @@ class StepTest(SeekTestCase):
         self.dialog.seekByOffset(-500)
 
         self.assertEqual(self.dialog.selectedOffset, 98_000)
+
+
+class PreviewScrubTest(SeekTestCase):
+    def setUp(self):
+        super().setUp()
+        self.dialog.hasBif = True
+        self.dialog.hidePreviews = False
+        self.bif_writes = []
+        orig_set = self.dialog.setProperty
+
+        def record_bif(key, value):
+            if key == 'bif.image':
+                self.bif_writes.append(value)
+            return orig_set(key, value)
+
+        self.dialog.setProperty = record_bif
+
+    def test_repeated_steps_never_blank_preview_and_throttle_updates(self):
+        clock = self.clock(1000.0)
+        self.dialog._schedulePreview = mock.Mock()
+
+        self.dialog.seekByOffset(10_000)
+        first = self.dialog.getProperty('bif.image')
+        self.assertTrue(first)
+
+        # Rapid held repeats within the remote throttle window keep the current preview visible
+        # without blanking bif.image or spamming new URLs; the latest offset is queued for a trailing update.
+        for _ in range(5):
+            clock.now += 0.05
+            self.dialog.seekByOffset(10_000)
+
+        self.assertNotIn('', self.bif_writes)
+        self.assertEqual(self.bif_writes, [first])
+        self.assertEqual(self.dialog._schedulePreview.call_args.args[0], 160_000)
+
+        # Leaving seek mode clears the preview once.
+        self.dialog.resetSeeking()
+        self.assertEqual(self.dialog.getProperty('bif.image'), '')
+
+    def test_held_local_previews_coalesce_and_deliver_trailing_frame(self):
+        import os
+        import shutil
+        import tempfile
+        import threading
+
+        from lib.windows import previews
+        from lib.windows.bif_index import BifIndex
+
+        from .test_bif_index import build, jpeg
+
+        tmpdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmpdir, ignore_errors=True)
+        store = previews.PreviewStore()
+        store.folder = os.path.join(tmpdir, previews.FOLDER)
+        os.makedirs(store.folder)
+        bif_path = os.path.join(store.folder, '5.bif')
+        with open(bif_path, 'wb') as f:
+            f.write(build([jpeg(i) for i in range(40)], interval=10_000))
+        store._indexes['5'] = BifIndex(bif_path)
+        self.patch(previews, 'store', store)
+
+        first_started = threading.Event()
+        release_first = threading.Event()
+        orig_picture = store.picture
+
+        def gated_picture(part_id, ms):
+            if not first_started.is_set():
+                first_started.set()
+                release_first.wait(timeout=2)
+            return orig_picture(part_id, ms)
+
+        store.picture = gated_picture
+
+        # Hold the first extraction so the remaining 7 steps deterministically overlap.
+        self.dialog.seekByOffset(10_000)
+        self.assertTrue(first_started.wait(timeout=2), 'first preview extraction did not start')
+        for _ in range(7):
+            self.dialog.seekByOffset(10_000)
+        release_first.set()
+
+        # Wait for the single coalesced background worker to finish delivering the trailing frame.
+        worker = self.dialog._previewThread
+        if worker is not None:
+            worker.join(timeout=2)
+
+        final_img = self.dialog.getProperty('bif.image')
+        self.assertEqual(final_img, 'special://temp/{0}/5/18.jpg'.format(previews.FOLDER))
+        self.assertNotIn('', self.bif_writes)
+        # Intermediate frames were coalesced: only the blocked first extraction and the trailing frame ran.
+        extracted = os.listdir(os.path.join(store.folder, '5'))
+        self.assertLessEqual(len(extracted), 2)
+
+    def test_cached_local_previews_update_at_most_once_per_interval_without_blanking(self):
+        import os
+        import shutil
+        import tempfile
+
+        from lib.windows import previews
+        from lib.windows.bif_index import BifIndex
+
+        from .test_bif_index import build, jpeg
+
+        tmpdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmpdir, ignore_errors=True)
+        store = previews.PreviewStore()
+        store.folder = os.path.join(tmpdir, previews.FOLDER)
+        os.makedirs(store.folder)
+        bif_path = os.path.join(store.folder, '5.bif')
+        with open(bif_path, 'wb') as f:
+            f.write(build([jpeg(i) for i in range(30)], interval=10_000))
+        store._indexes['5'] = BifIndex(bif_path)
+        for ms in (110_000, 120_000, 130_000):
+            store.picture(5, ms)
+        self.patch(previews, 'store', store)
+
+        clock = self.clock(1000.0)
+        self.dialog._schedulePreview = mock.Mock()
+
+        self.dialog.seekByOffset(10_000)
+        first = 'special://temp/{0}/5/11.jpg'.format(previews.FOLDER)
+        self.assertEqual(self.bif_writes, [first])
+
+        # Within PREVIEW_LOCAL_INTERVAL (0.1s), keep the current frame and queue the trailing one.
+        clock.now += 0.04
+        self.dialog.seekByOffset(10_000)
+        self.assertEqual(self.bif_writes, [first])
+        self.assertEqual(self.dialog._schedulePreview.call_args.args[0], 120_000)
+
+        # Once the interval has elapsed, an already-cached frame updates synchronously.
+        clock.now += 0.08
+        self.dialog.seekByOffset(10_000)
+        third = 'special://temp/{0}/5/13.jpg'.format(previews.FOLDER)
+        self.assertEqual(self.bif_writes, [first, third])
+        self.assertNotIn('', self.bif_writes)
+
+    def test_in_flight_extraction_does_not_overwrite_newer_cached_preview_after_reversing(self):
+        import os
+        import shutil
+        import tempfile
+        import threading
+
+        from lib.windows import previews
+        from lib.windows.bif_index import BifIndex
+
+        from .test_bif_index import build, jpeg
+
+        tmpdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmpdir, ignore_errors=True)
+        store = previews.PreviewStore()
+        store.folder = os.path.join(tmpdir, previews.FOLDER)
+        os.makedirs(store.folder)
+        bif_path = os.path.join(store.folder, '5.bif')
+        with open(bif_path, 'wb') as f:
+            f.write(build([jpeg(i) for i in range(30)], interval=10_000))
+        store._indexes['5'] = BifIndex(bif_path)
+        # Pre-populate 10s (110s after +10s from 100s) so reversing back hits the cached fast path.
+        cached_110 = store.picture(5, 110_000)
+        self.patch(previews, 'store', store)
+
+        started = threading.Event()
+        release = threading.Event()
+        orig_preview = self.dialog.previewImage
+
+        def slow_preview(offset, scanning=False):
+            if offset == 120_000:
+                started.set()
+                release.wait(timeout=2)
+            return orig_preview(offset, scanning=scanning)
+
+        self.dialog.previewImage = slow_preview
+
+        # Step to 110s (cached fast path), wait past local throttle, then step to 120s (uncached worker).
+        self.dialog.seekByOffset(10_000)
+        self.assertEqual(self.dialog.getProperty('bif.image'), cached_110)
+        self.dialog._bifUpdatedAt -= 1.0
+
+        self.dialog.seekByOffset(10_000)
+        self.assertTrue(started.wait(timeout=2), 'background extraction for 120s did not start')
+
+        # Reverse back to 110s while 120s extraction is still in flight.
+        self.dialog.seekByOffset(-10_000)
+        self.assertEqual(self.dialog.selectedOffset, 110_000)
+        self.assertEqual(self.dialog.getProperty('bif.image'), cached_110)
+
+        release.set()
+        worker = self.dialog._previewThread
+        if worker is not None:
+            worker.join(timeout=2)
+
+        self.assertEqual(self.dialog.getProperty('bif.image'), cached_110)
+
+    def test_crossing_into_part_without_previews_clears_stale_thumbnail(self):
+        # Part 1 (0..115s) has previews; part 2 (115s+) returns empty URL.
+        self.player.playerObject.getBifUrl = (
+            lambda offset: 'http://pms.invalid/bif/{0}'.format(offset) if offset < 115_000 else ''
+        )
+        self.dialog.PREVIEW_REMOTE_INTERVAL = 0.05
+
+        self.dialog.seekByOffset(10_000)  # 110s -> shows preview
+        self.assertEqual(self.dialog.getProperty('bif.image'), 'http://pms.invalid/bif/110000')
+
+        # Step into 120s within throttle window -> background worker delivers empty URL and clears stale thumbnail.
+        self.dialog.seekByOffset(10_000)
+        worker = self.dialog._previewThread
+        if worker is not None:
+            worker.join(timeout=2)
+
+        self.assertEqual(self.dialog.getProperty('bif.image'), '')
+
+    def test_reset_seeking_clears_bif_image_even_if_cached_url_is_already_empty(self):
+        self.dialog.setProperty('bif.image', 'http://pms.invalid/stale')
+        self.dialog._bifUrl = ''
+
+        self.dialog.resetSeeking()
+
+        self.assertEqual(self.dialog.getProperty('bif.image'), '')
 
 
 class ApplyTest(SeekTestCase):

@@ -37,7 +37,7 @@ class PlexSubtitleDownloadMixin(object):
         return language, lang_code_parse, lang_code
 
 
-    def downloadPlexSubtitles(self, video, non_playback=False):
+    def downloadPlexSubtitles(self, video, non_playback=False, anchor=None):
         """
 
         @param video:
@@ -77,7 +77,8 @@ class PlexSubtitleDownloadMixin(object):
                         subtitle_score=sub.score,
                         subtitle_info=info), sub.title)))
                 choice = showOptionsDialog(T(33700, "Download subtitles: {}").format(ensure_str(language.name)),
-                                                              options, trim=False, non_playback=non_playback)
+                                                              options, trim=False, non_playback=non_playback,
+                                                              anchor=anchor)
                 if choice is None:
                     return False
 

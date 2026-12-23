@@ -354,16 +354,16 @@ class DescriptionTest(KodiTestCase):
         border = desc_group.find(".//control[@id='304']")
         self.assertEqual(fill.findtext('width'), '500')
         self.assertEqual(fill.findtext('texture'), 'script.plex/menu/panel-fill-15.png')
-        self.assertEqual(fill.findtext('colordiffuse'), '$INFO[Window.Property(menu.surface)]')
+        self.assertEqual(fill.findtext('colordiffuse'), '$INFO[Window(10000).Property(script.plex.menu.surface)]')
         self.assertIsNotNone(border)
         self.assertEqual(border.findtext('texture'), 'script.plex/menu/panel-border-15.png')
-        self.assertEqual(border.findtext('colordiffuse'), '$INFO[Window.Property(menu.border)]')
+        self.assertEqual(border.findtext('colordiffuse'), '$INFO[Window(10000).Property(script.plex.menu.border)]')
 
         about_group = root.find(".//control[@id='310']")
         self.assertIsNotNone(about_group)
         about_textures = [(c.findtext('texture'), c.findtext('colordiffuse')) for c in about_group.findall("control[@type='image']")]
-        self.assertIn(('script.plex/menu/panel-fill-15.png', '$INFO[Window.Property(menu.surface)]'), about_textures)
-        self.assertIn(('script.plex/menu/panel-border-15.png', '$INFO[Window.Property(menu.border)]'), about_textures)
+        self.assertIn(('script.plex/menu/panel-fill-15.png', '$INFO[Window(10000).Property(script.plex.menu.surface)]'), about_textures)
+        self.assertIn(('script.plex/menu/panel-border-15.png', '$INFO[Window(10000).Property(script.plex.menu.border)]'), about_textures)
 
     def test_it_follows_focus_down_and_up_the_list(self):
         dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)

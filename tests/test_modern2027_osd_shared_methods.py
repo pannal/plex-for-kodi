@@ -382,3 +382,33 @@ class SetupTest(KodiTestCase):
     def test_a_video_under_an_hour_shows_no_hours(self):
         self.assertEqual(self.setup_dialog(duration=3_599_000)[0].timeFmtKodi, 'mm:ss')
         self.assertEqual(self.setup_dialog(duration=3_600_000)[0].timeFmtKodi, 'hh:mm:ss')
+
+
+class UpdateCurrentCacheTest(KodiTestCase):
+    def test_empty_progress_cache_label_does_not_raise(self):
+        ENV.infolabels['Player.ProgressCache'] = ''
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                pos_ctrl = mock.Mock(getWidth=mock.Mock(return_value=100))
+                cache_ctrl = mock.Mock()
+                dialog = bare(
+                    cls,
+                    _duration=1_000_000,
+                    trueOffset=lambda: 100_000,
+                    isDirectPlay=True,
+                    isTranscoded=False,
+                    lastFocusID=0,
+                    positionControl=pos_ctrl,
+                    cacheControl=cache_ctrl,
+                    _barWidths={},
+                    _barCaps={},
+                    setPlayed=mock.Mock(),
+                    setBarPercent=mock.Mock(),
+                )
+                with mock.patch.object(util.addonSettings, 'playerShowBuffer', True, create=True), \
+                        mock.patch.object(util, 'KODI_VERSION_MAJOR', 21):
+                    dialog.updateCurrent(update_position_control=True)
+                if cls is BASE:
+                    cache_ctrl.setWidth.assert_called_once()
+                else:
+                    dialog.setBarPercent.assert_called_once()

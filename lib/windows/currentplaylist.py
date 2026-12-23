@@ -370,6 +370,11 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         self.playlistListControl.addItems(items)
 
     def setupSeekbar(self):
+        cls = type(self)
+        self.BAR_X = util.hxi(cls.BAR_X)
+        self.BAR_RIGHT = util.hxi(cls.BAR_RIGHT)
+        self.SEEK_IMAGE_WIDTH = util.hscalei(cls.SEEK_IMAGE_WIDTH)
+        self.SELECTION_BOX_WIDTH = util.hscalei(cls.SELECTION_BOX_WIDTH)
         self.seekbarControl = self.getControl(self.SEEK_IMAGE_ID)
         self.selectionIndicator = self.getControl(self.SELECTION_INDICATOR)
         self.selectionBox = self.getControl(self.SELECTION_BOX)
@@ -447,11 +452,13 @@ class CurrentPlaylistWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         w = int(ratio * self.SEEK_IMAGE_WIDTH)
         self.seekbarControl.setWidth(w or 1)
 
-        self.selectionIndicator.setPosition(w, self.SELECTION_INDICATOR_Y)
-        if w < self.selectionBoxHalf - 3:
-            self.selectionBox.setPosition((-self.selectionBoxHalf + (self.selectionBoxHalf - w)) - 3, 0)
+        indicator_x = w if kodigui.themeShipsTemplates() else (self.BAR_X + w)
+        self.selectionIndicator.setPosition(indicator_x, self.SELECTION_INDICATOR_Y)
+        pad = util.hscalei(3)
+        if w < self.selectionBoxHalf - pad:
+            self.selectionBox.setPosition((-self.selectionBoxHalf + (self.selectionBoxHalf - w)) - pad, 0)
         elif w > self.selectionBoxMax:
-            self.selectionBox.setPosition((-self.SELECTION_BOX_WIDTH + (self.SEEK_IMAGE_WIDTH - w)) + 3, 0)
+            self.selectionBox.setPosition((-self.SELECTION_BOX_WIDTH + (self.SEEK_IMAGE_WIDTH - w)) + pad, 0)
         else:
             self.selectionBox.setPosition(-self.selectionBoxHalf, 0)
         self.setProperty('time.selection', util.simplifiedTimeDisplay(int(self.selectedOffset)))

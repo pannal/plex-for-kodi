@@ -16,6 +16,25 @@
          box and mask aspect ratios already match). -->
 {% endif %}
 <control type="image">
+    <visible>!String.IsEmpty(ListItem.Property(thumb.poster_fallback))</visible>
+    <posx>0</posx>
+    <posy>0</posy>
+    <width>512</width>
+    <height>{{ vscale(288) }}</height>
+    <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Property(thumb.poster_fallback)]</texture>
+    <aspectratio scalediffuse="false">scale</aspectratio>
+</control>
+<control type="image">
+    <visible>!String.IsEmpty(ListItem.Property(thumb.poster_fallback))</visible>
+    <posx>0</posx>
+    <posy>0</posy>
+    <width>512</width>
+    <height>{{ vscale(288) }}</height>
+    <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png">$INFO[ListItem.Thumb]</texture>
+    <aspectratio scalediffuse="false">scale</aspectratio>
+</control>
+<control type="image">
+    <visible>String.IsEmpty(ListItem.Property(thumb.poster_fallback))</visible>
     <posx>0</posx>
     <posy>0</posy>
     <width>512</width>

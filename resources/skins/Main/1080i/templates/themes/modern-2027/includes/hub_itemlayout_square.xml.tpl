@@ -20,11 +20,11 @@
         <control type="group">
             <visible>String.IsEmpty(ListItem.Property(is.end)) | !String.IsEmpty(ListItem.Property(is.placeholder))</visible>
             <posx>3</posx>
-            <posy>3</posy>
+            <posy>{{ vscale(3) }}</posy>
             <!-- The shadow starts three pixels outside the artwork, as in the focused layout. -->
             <control type="image">
                 <posx>-3</posx>
-                <posy>-3</posy>
+                <posy>{{ vscale(-3) }}</posy>
                 <width>264</width>
                 <height>{{ vscale(264) }}</height>
                 <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>

@@ -340,7 +340,7 @@ class ItemMenuTest(KodiTestCase):
         self.assertIs(captured['kwargs']['menu'], True)
         self.assertEqual(captured['kwargs']['dialog_props'], {'carried': '1'})
         self.assertIs(captured['dlg'].neutralPalette, False)
-        self.assertTrue(captured['dlg'].getProperty('menu.surface').startswith('E6'))
+        self.assertTrue(captured['dlg'].getProperty('menu.surface').startswith('F5'))
         self.assertNotEqual(captured['dlg'].getProperty('menu.surface'), menu_colors.NEUTRAL_PALETTE['menu.surface'])
 
 

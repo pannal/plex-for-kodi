@@ -196,6 +196,62 @@ class BlackoutCleanupTest(KodiTestCase):
         self.assertNotIn('1', [ENV.window_props[10000].get(GLOBAL_PROP_BASE.format('playback_started'), ''),
                                ENV.window_props[10000].get(GLOBAL_PROP_BASE.format('playback_started_event'), '')])
 
+    def test_pause_timeout_does_not_fire_twice_while_stop_callback_is_pending(self):
+        p, h = self.playback, self.handler
+        idle = IdleDialog(h)
+        h.dialog = idle
+        p.playerObject = object()
+        p.stopAndWait = MethodType(player.PlexPlayer.stopAndWait, p)
+        stop_called = threading.Event()
+        release_stop = threading.Event()
+        ended = threading.Event()
+        p.on('session.ended', lambda **kw: ended.set())
+
+        def stop():
+            p.running = False
+            stop_called.set()
+
+            def delayed_callback():
+                if release_stop.wait(2):
+                    p.onPlayBackStopped()
+
+            callback = threading.Thread(target=delayed_callback)
+            self.workers.append(callback)
+            callback.start()
+
+        p.stop = stop
+        ready = threading.Event()
+        errors = []
+
+        def tick():
+            try:
+                if not ready.wait(2):
+                    raise AssertionError('timer was not installed')
+                idle.onTimeKeeperCallback()
+            except Exception as exc:
+                errors.append(exc)
+                ended.set()
+
+        with patch.object(seekdialog.time, 'time', return_value=1202):
+            timer = player.plexapp.util.RepeatingCounterTimer(0.001, tick)
+            idle.timeKeeper = timer
+            ready.set()
+            try:
+                self.assertTrue(stop_called.wait(2), 'idle stop did not trigger')
+                # Before onPlayBackStopped runs killTimeKeeper(), the timer must stop itself
+                # instead of re-entering idle-stop and sending STATE_STOPPED again.
+                timer.join(0.5)
+                self.assertFalse(timer.is_alive(), 'timeKeeper kept firing while stop callback was pending')
+                release_stop.set()
+                self.assertTrue(ended.wait(2), 'idle stop did not complete')
+            finally:
+                release_stop.set()
+                timer.cancel()
+                timer.join(2)
+        self.assertEqual(errors, [])
+        self.assertIsNone(idle.timeKeeper)
+        idle.sendTimeline.assert_called_once_with(state=p.STATE_STOPPED)
+
     def test_pending_show_cannot_survive_session_end_or_mute_after_cleanup(self):
         worker = self.startBlockedShow()
         self.handler.sessionEnded()

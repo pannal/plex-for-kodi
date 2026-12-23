@@ -1,5 +1,5 @@
 <!-- ITEM LAYOUT ########################################## -->
-<itemlayout height="34">
+<itemlayout height="{{ vscale(34) }}">
     <control type="group">
         <posx>0</posx>
         <posy>0</posy>
@@ -35,7 +35,7 @@
 </itemlayout>
 
 <!-- FOCUSED LAYOUT ####################################### -->
-<focusedlayout height="34">
+<focusedlayout height="{{ vscale(34) }}">
     <control type="group">
         <posx>0</posx>
         <posy>0</posy>

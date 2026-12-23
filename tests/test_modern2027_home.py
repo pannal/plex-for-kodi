@@ -479,6 +479,44 @@ class RailTest(KodiTestCase):
             self.focus(win, control_id)
             self.assertEqual(util.getGlobalProperty('sidebar_focus'), expected)
 
+    @mock.patch('lib.windows.windowutils._SIDEBAR_FOCUS', [''])
+    def test_rail_vertical_entry_selects_top_or_bottom_while_content_entry_keeps_selection(self):
+        win = window()
+        win.bottomItem = 4
+        win.sectionList = mock.Mock()
+        events = []
+        win.sectionList.selectItem.side_effect = lambda pos: events.append(('select', pos))
+        win.tabList = None
+        win._goRootHoldUntil = 0
+        win.changingServer = win._checkingForExit = win._shuttingDown = False
+        win.movingSection = None
+        win.hubFocusIndexes = tuple(range(8))
+        win.hubControls = [mock.Mock(items=[]) for _ in win.hubFocusIndexes]
+        win.checkSectionItem = mock.Mock(side_effect=lambda: events.append(('check',)))
+
+        # Up from Server selects the last section before checkSectionItem
+        win._previousSidebarFocus = win.SERVER_BUTTON_ID
+        win.onFocus(win.SECTION_LIST_ID)
+        self.assertEqual(events, [('select', 4), ('check',)])
+
+        # Down from Search selects Home (0) before checkSectionItem
+        events.clear()
+        win._previousSidebarFocus = win.SEARCH_BUTTON_ID
+        win.onFocus(win.SECTION_LIST_ID)
+        self.assertEqual(events, [('select', 0), ('check',)])
+
+        # Down from User also selects Home (0) before checkSectionItem
+        events.clear()
+        win._previousSidebarFocus = win.USER_BUTTON_ID
+        win.onFocus(win.SECTION_LIST_ID)
+        self.assertEqual(events, [('select', 0), ('check',)])
+
+        # Left from a hub row leaves the section list's current selection intact
+        events.clear()
+        win._previousSidebarFocus = 400
+        win.onFocus(win.SECTION_LIST_ID)
+        self.assertEqual(events, [('check',)])
+
     def test_a_home_without_the_rail_leaves_it_alone(self):
         util.setGlobalProperty('sidebar_focus', 'kept')
         self.focus(window(rail=False), 101)

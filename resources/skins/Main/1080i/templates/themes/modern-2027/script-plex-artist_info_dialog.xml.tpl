@@ -2,32 +2,14 @@
 {% block window_animation %}{% include "includes/dialog_close_fade.xml.tpl" %}{% endblock %}
 {% block backgroundcolor %}{% endblock %}
 {% block controls %}
-<!-- SummaryDialog's own popup (info.py) - originally ArtistWindow's Info popup, now shared by
-     Seasons/Episodes/PrePlay's own summary-textbox click-targets too (on request) - forked off
-     script-plex-media_details_dialog.xml.tpl once this screen's own sizing (then 600x1000, centered) and
-     its separate title/summary font treatment diverged from that dialog's own technical-file-info
-     layout. Same drop-shadow/rounded-rect panel shell/scrollbar mechanism as that dialog (and
-     Settings' own "Settings" popup, playersettings.py, which they both originally copied) - see
-     that file's own comment for the shell's general reasoning.
-
-     The More settings dialog's box (includes/settings_card_frame.xml.tpl, playersettings.py): 640x876 from
-     (1270, 103), its right edge 10 from the screen's, the shadow 40 past it all round. The title, subtitle
-     and summary 25 in, at the same offsets from the top as before; the summary 20 clear of the bottom. -->
-<!-- The full-screen dim behind it: 30% black, as the settings and pickers' (includes/option_card_frame.xml.tpl) -->
-{% include "includes/dlg_dim.xml.tpl" %}
-<control type="group">
-    <posx>1270</posx>
-    <posy>{{ vscale(103) }}</posy>
-{% include "includes/dlg_panel.xml.tpl" with note="F2, 95%, one colour across the panel (on request, 2026-10-08) - was D3, 83%, with a 30000000 strip down its left 240" %}
-    <!-- Title: the settings and pickers' heading (includes/option_card_frame.xml.tpl) - font25_title,
-         FFEEEEEE, centred in the panel's top 66, 560 wide from 40 in, scrolling when it's longer. Was font13
-         made bold with [B], left-aligned, 20 down. -->
+<!-- Full-height right-edge translucent slide-out drawer for SummaryDialog (info.py).
+     Matches File info (script-plex-media_details_dialog.xml.tpl): active host menu.* palette
+     (menu.surface fill, 1px left-edge menu.border hairline, left-edge drop shadow), zero
+     full-screen dim, gated on initialized, and Visible/WindowClose slide animations gated on
+     core.panel_crossfade. -->
+<control type="group" id="200">
+{% include "includes/drawer_panel.xml.tpl" %}
     {% include "includes/dlg_title.xml.tpl" with prop="title" %}
-    <!-- Subtitle - Episodes' own use only (its episode name, under the show title in "title" above);
-         every other caller leaves Window.Property(subtitle) empty and this just doesn't render.
-         Smaller/dimmer than the title (font10, FFD2CCCE - matches the summary's own textcolor
-         below) so it reads as clearly secondary, on request; bold via [B] markup (on request).
-         Centred under the title, just inside its 66: the two read as one heading. -->
     <control type="label">
         <visible>!String.IsEmpty(Window.Property(subtitle))</visible>
         <posx>40</posx>
@@ -39,20 +21,18 @@
         <aligny>center</aligny>
         <textcolor>FFD2CCCE</textcolor>
         <scroll>true</scroll>
-        <scrollspeed>15</scrollspeed>
+        <scrollspeed>45</scrollspeed>
         <label>[B]$INFO[Window.Property(subtitle)][/B]</label>
     </control>
-    <!-- The summary from under the heading, whether that's one line or two: the title alone from 66, its
-         66's foot, as the settings' rows start; with Episodes' subtitle from 106, as far under that line
-         (~20 clear of its text). Two of it, each with its own scrollbar below (Kodi can't move a
-         scrollbar from Python), and SummaryDialog focuses the one showing. -->
+    {% include "includes/menu_rule.xml.tpl" with visible="String.IsEmpty(Window.Property(subtitle))" & x=24 & y=vscale(66) & width=592 %}
+    {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(Window.Property(subtitle))" & x=24 & y=vscale(96) & width=592 %}
     <control type="textbox">
         <visible>String.IsEmpty(Window.Property(subtitle))</visible>
         <posx>25</posx>
-        <posy>{{ vscale(66) }}</posy>
+        <posy>{{ vscale(82) }}</posy>
         <pagecontrol>102</pagecontrol>
-        <width>590</width>
-        <height>{{ vscale(790) }}</height>
+        <width>585</width>
+        <height>{{ vscale(970) }}</height>
         <font>font10</font>
         <align>left</align>
         <textcolor>FFDDDDDD</textcolor>
@@ -63,37 +43,22 @@
         <posx>25</posx>
         <posy>{{ vscale(106) }}</posy>
         <pagecontrol>101</pagecontrol>
-        <width>590</width>
-        <height>{{ vscale(750) }}</height>
+        <width>585</width>
+        <height>{{ vscale(946) }}</height>
         <font>font10</font>
         <align>left</align>
         <textcolor>FFDDDDDD</textcolor>
         <label>$INFO[Window.Property(info)]</label>
     </control>
-</control>
-<!-- The Libraries picker's scrollbar as it looks (script-plex-card_list.xml.tpl, on request
-     2026-10-08): 12 wide, rounded, a 40000000 track and a 77FFFFFF bar - and where the option pickers'
-     sits (includes/option_card_frame.xml.tpl): 1894-1906, 4 in from the panel's right edge, taking clicks
-     on the strip from 4 before it, 50 wide, over its own height. The bar keeps 77FFFFFF focused too, unlike the
-     library grids' (FFE5A00D, includes/scrollbar_style.xml.tpl): this scrollbar always has the
-     focus (SummaryDialog focuses it so the remote scrolls the text, info.py), so its focused bar is
-     the only one ever seen - the pickers' brighten when focused (DDFFFFFF), as this one has no need to. -->
-<control type="scrollbar" id="102">
-    <visible>String.IsEmpty(Window.Property(subtitle))</visible>
-    <left>1890</left>
-    <top>{{ vscale(169) }}</top>
-    <width>50</width>
-    <height>{{ vscale(790) }}</height>
-    <onleft>noop</onleft>
-    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=4 & track="40000000" & color="77FFFFFF" & focus="77FFFFFF" %}
-</control>
-<control type="scrollbar" id="101">
-    <visible>!String.IsEmpty(Window.Property(subtitle))</visible>
-    <left>1890</left>
-    <top>{{ vscale(209) }}</top>
-    <width>50</width>
-    <height>{{ vscale(750) }}</height>
-    <onleft>noop</onleft>
-    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=4 & track="40000000" & color="77FFFFFF" & focus="77FFFFFF" %}
+    <control type="group">
+        <posx>0</posx>
+        <posy>{{ vscale(82) }}</posy>
+        {% include "includes/menu_scrollbar.xml.tpl" with bar_id=102 & visible="String.IsEmpty(Window.Property(subtitle))" & x=616 & area=36 & inset=4 & height=vscale(970) & list_id="noop" %}
+    </control>
+    <control type="group">
+        <posx>0</posx>
+        <posy>{{ vscale(106) }}</posy>
+        {% include "includes/menu_scrollbar.xml.tpl" with bar_id=101 & visible="!String.IsEmpty(Window.Property(subtitle))" & x=616 & area=36 & inset=4 & height=vscale(946) & list_id="noop" %}
+    </control>
 </control>
 {% endblock controls %}

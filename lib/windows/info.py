@@ -6,7 +6,7 @@ import datetime
 from kodi_six import xbmcgui
 from plexnet.video import Episode, Movie, Clip
 
-from lib import util
+from lib import menu_colors, util
 from lib.util import T
 from . import kodigui
 from . import windowutils
@@ -175,6 +175,8 @@ class InfoWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         details = formatMediaDetails(self.video, leading_newlines=4, split_at=74)
         return "".join([self.info, details]) if details else self.info
     def onFirstInit(self):
+        if kodigui.themeShipsTemplates():
+            menu_colors.apply_palette(self, neutral=False)
         self.setProperty('is.poster', self.isPoster and '1' or '')
         self.setProperty('is.square', self.isSquare and '1' or '')
         self.setProperty('is.16x9', self.is16x9 and '1' or '')
@@ -212,8 +214,10 @@ class MediaDetailsDialog(kodigui.BaseDialog):
         kodigui.BaseDialog.onAction(self, action)
 
     def onFirstInit(self):
+        menu_colors.apply_palette(self, neutral=False)
         self.setProperty('heading', T(35059, 'File info'))
         self.setProperty('info', formatMediaDetails(self.video, hide_chapter_names=self.hideChapterNames))
+        self.setProperty('initialized', '1')
         # the text box isn't in Kodi's focus chain, its scrollbar (101) is: focused, so a long one scrolls
         self.setFocusId(101)
 
@@ -248,9 +252,11 @@ class SummaryDialog(kodigui.BaseDialog):
         kodigui.BaseDialog.onAction(self, action)
 
     def onFirstInit(self):
+        menu_colors.apply_palette(self, neutral=False)
         self.setProperty('title', self.title or '')
         self.setProperty('subtitle', self.subtitle or '')
         self.setProperty('info', util.widenParagraphBreaks(self.info) if self.info else '')
+        self.setProperty('initialized', '1')
         # the summary's scrollbar takes focus so a long one scrolls: under a one- or two-line heading (101 with a
         # subtitle, 102 without), shown by the subtitle property just set - focus is refused until it shows
         scrollbar = 101 if self.subtitle else 102

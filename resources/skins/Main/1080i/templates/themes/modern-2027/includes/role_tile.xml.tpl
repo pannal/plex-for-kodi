@@ -37,7 +37,7 @@
             </control>
             <control type="group">
                 <posx>3</posx>
-                <posy>3</posy>
+                <posy>{{ vscale(3) }}</posy>
                 <control type="image">
                     <posx>0</posx>
                     <posy>0</posy>

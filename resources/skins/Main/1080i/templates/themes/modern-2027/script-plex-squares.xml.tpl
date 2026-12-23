@@ -13,7 +13,7 @@
     <posx>105</posx>
     <posy>{{ vscale(127.5) }}</posy>
     <width>1000</width>
-    <height>65</height>
+    <height>{{ vscale(65) }}</height>
     <align>left</align>
     <itemgap>0</itemgap>
     <orientation>horizontal</orientation>
@@ -29,192 +29,7 @@
          library.xml.tpl's header_filteropts_onup block uses. -->
     <onup condition="Control.IsVisible(320)">320</onup>
     <onup condition="Player.HasAudio + String.IsEmpty(Window(10000).Property(script.plex.theme_playing))">204</onup>
-    <control type="button" id="311">
-        <!-- No genre/category filter concept for playlists - see 211's own comment. -->
-        <visible>!String.IsEqual(Window.Property(media),playlists)</visible>
-        <enable>false</enable>
-        <width max="300">auto</width>
-        <height>65</height>
-        <font>font12</font>
-        <textcolor>FFFFFFFF</textcolor>
-        <focusedcolor>FFFFFFFF</focusedcolor>
-        <disabledcolor>FFFFFFFF</disabledcolor>
-        <align>center</align>
-        <aligny>center</aligny>
-        <texturefocus>-</texturefocus>
-        <texturenofocus>-</texturenofocus>
-        <textoffsetx>0</textoffsetx>
-        <textoffsety>0</textoffsety>
-        <label>[CAPITALIZE]$INFO[Window.Property(filter2.display)][/CAPITALIZE]</label>
-    </control>
-    <control type="button" id="211">
-        <!-- Playlists port: playlists never populate filter1.display/self.filter (no genre/
-             category filter concept for playlists at all, unlike Artist/Movie/Show), so this
-             would otherwise show a stale/blank filter button. -->
-        <visible>!String.IsEqual(Window.Property(media),playlists)</visible>
-        <width max="500">auto</width>
-        <height>65</height>
-        <font>font12</font>
-        <textcolor>FFFFFFFF</textcolor>
-        <focusedcolor>FFFFFFFF</focusedcolor>
-        <align>center</align>
-        <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
-        <texturenofocus>-</texturenofocus>
-        <textoffsetx>20</textoffsetx>
-        <textoffsety>0</textoffsety>
-        <label>[CAPITALIZE]$INFO[Window.Property(filter1.display)][/CAPITALIZE]</label>
-    </control>
-    <control type="button" id="310">
-        <visible>!String.IsEqual(Window.Property(media),artist) + !String.IsEqual(Window.Property(media),playlists)</visible>
-        <enable>false</enable>
-        <width max="300">auto</width>
-        <height>65</height>
-        <font>font12</font>
-        <textcolor>FFFFFFFF</textcolor>
-        <focusedcolor>FFFFFFFF</focusedcolor>
-        <disabledcolor>FFFFFFFF</disabledcolor>
-        <align>center</align>
-        <aligny>center</aligny>
-        <texturenofocus>-</texturenofocus>
-        <textoffsetx>20</textoffsetx>
-        <textoffsety>0</textoffsety>
-        <label>[CAPITALIZE]$INFO[Window.Property(media.type)][/CAPITALIZE]</label>
-    </control>
-    <control type="button" id="312">
-        <!-- Artist/Album/Collection/Track item-type dropdown. Playlists used this too until the
-             user asked for Music/Video to be real tabList tabs (id 320) instead of a floating
-             dropdown button here - see buildTabList()/itemTypeButtonClicked() (library.py). -->
-        <visible>String.IsEqual(Window.Property(media),artist)</visible>
-        <width max="300">auto</width>
-        <height>65</height>
-        <font>font12</font>
-        <textcolor>FFFFFFFF</textcolor>
-        <focusedcolor>FFFFFFFF</focusedcolor>
-        <disabledcolor>FFFFFFFF</disabledcolor>
-        <align>center</align>
-        <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
-        <texturenofocus>-</texturenofocus>
-        <textoffsetx>20</textoffsetx>
-        <textoffsety>0</textoffsety>
-        <label>[CAPITALIZE]$INFO[Window.Property(media.type)][/CAPITALIZE]</label>
-    </control>
-    <control type="button" id="314">
-        <!-- Same disabled-button placeholder trick as 311/310 above: a plain <label> here
-             would sit mid-list rather than trailing, so it wouldn't break onright the way
-             the old trailing label below did, but it's kept as a button for consistency
-             with the rest of the row. -->
-        <!-- "by" only ever makes sense trailing a genre/category filter selection (211/311/310
-             above) - playlists has none of those, so on its own this just reads as a stray
-             floating word. -->
-        <visible>!String.IsEqual(Window.Property(media),playlists)</visible>
-        <enable>false</enable>
-        <width max="60">auto</width>
-        <height>65</height>
-        <font>font12</font>
-        <textcolor>gray</textcolor>
-        <disabledcolor>gray</disabledcolor>
-        <align>center</align>
-        <aligny>center</aligny>
-        <texturefocus>-</texturefocus>
-        <texturenofocus>-</texturenofocus>
-        <textoffsetx>0</textoffsetx>
-        <textoffsety>0</textoffsety>
-        <label>$ADDON[{{ core.addon_id }} 35052]</label>
-    </control>
-    <control type="button" id="215">
-        <!-- Blank 15px gap before the sort-direction icon, since itemgap above is 0 -
-             disabled button (not a plain image), matching the same nav-safe placeholder
-             pattern used elsewhere in this row. -->
-        <visible>!String.IsEqual(Window.Property(media),playlists)</visible>
-        <enable>false</enable>
-        <width>15</width>
-        <height>65</height>
-        <texturefocus>-</texturefocus>
-        <texturenofocus>-</texturenofocus>
-    </control>
-    <control type="button" id="212">
-        <!-- Ascending/descending indicator for the sort button below - see sortButtonClicked()/
-             updateSortIcon() (library.py). type=button + enable=false, not type=image: a plain
-             image here isn't a focusable-eligible control type, which breaks the grouplist's
-             internal navigation - same class of issue as the plain-label case 313 already
-             documents below. Direct grouplist child at the row's own full height (not a shorter
-             box + <posy>, and not wrapped in a group): a shorter box with an explicit posy
-             offset - even nested one level inside a group - measurably broke this row's
-             right-navigation out to the play button when this sat after 210 instead of before
-             it, for reasons that didn't trace back to any onright value. Matching every
-             sibling's plain full-height footprint is what's proven not to disturb it, so the
-             vertical offset is baked into the sort-asc/desc.png canvas's own transparent padding
-             instead of a posy tag. Sits before 210 (between 314 and it), not after: 314 is
-             already a proven-safe disabled placeholder ahead of a real focusable control, so
-             this just extends that same already-working internal-flow skip rather than
-             recreating the boundary-exit case 210's own onright comment covers. Two
-             mutually-exclusive static-texture buttons, not one dynamic $INFO path -
-             $INFO[Window.Property(...)] isn't evaluated inside <texturenofocus> the way it is
-             inside an image control's <texture>, so that only rendered an empty box. Same
-             swap-on-a-property pattern 310/312 already use above for the media-type button's
-             artist variant. -->
-        <visible>!String.IsEqual(Window.Property(media),playlists) + !String.IsEqual(Window.Property(sort.icon),desc)</visible>
-        <enable>false</enable>
-        <width>30</width>
-        <height>65</height>
-        <texturefocus>-</texturefocus>
-        <texturenofocus>script.plex/indicators/sort-asc.png</texturenofocus>
-    </control>
-    <control type="button" id="213">
-        <visible>!String.IsEqual(Window.Property(media),playlists) + String.IsEqual(Window.Property(sort.icon),desc)</visible>
-        <enable>false</enable>
-        <width>30</width>
-        <height>65</height>
-        <texturefocus>-</texturefocus>
-        <texturenofocus>script.plex/indicators/sort-desc.png</texturenofocus>
-    </control>
-    <control type="button" id="210">
-        <!-- Explicit, not relying on the grouplist's own onright: the trailing item-count
-             label below is non-focusable, which stops the grouplist from falling through to
-             its container-level onright when 210 is the last focusable (but not last
-             declared) child. -->
-        <!-- No sort concept for playlists (SORT_KEYS['playlists'] is empty, library.py) -
-             same treatment 211/311/310 above already give the genre/category filter buttons. -->
-        <!-- Targets 301 (the play button) directly, not container 300. -->
-        <visible>!String.IsEqual(Window.Property(media),playlists)</visible>
-        <onright>301</onright>
-        <width max="300">auto</width>
-        <height>65</height>
-        <font>font12</font>
-        <textcolor>FFFFFFFF</textcolor>
-        <focusedcolor>FFFFFFFF</focusedcolor>
-        <align>center</align>
-        <aligny>center</aligny>
-        <texturefocus colordiffuse="33FFFFFF" border="10">script.plex/white-square-rounded.png</texturefocus>
-        <texturenofocus>-</texturenofocus>
-        <textoffsetx>20</textoffsetx>
-        <textoffsety>0</textoffsety>
-        <label>[CAPITALIZE]$INFO[Window.Property(sort.display)][/CAPITALIZE]</label>
-    </control>
-    <control type="button" id="313">
-        <!-- type=button + enable=false, not a plain label: a trailing plain <label> as the
-             grouplist's last child breaks the list's onright boundary-fallback for whichever
-             button precedes it (210 couldn't reach 300 on the right with a label here) - a
-             disabled button matches the already-working 311/310 placeholder pattern above.
-             Explicit onright of its own (previously relied only on being unreachable since
-             disabled): belt-and-suspenders alongside 210/212/213's own onright, in case Kodi's
-             right-navigation ever lands focus attempts here instead of falling through. -->
-        <visible>!String.IsEqual(Window.Property(media),playlists)</visible>
-        <enable>false</enable>
-        <onright>301</onright>
-        <width max="400">auto</width>
-        <height>65</height>
-        <font>font10</font>
-        <textcolor>gray</textcolor>
-        <disabledcolor>gray</disabledcolor>
-        <align>left</align>
-        <aligny>center</aligny>
-        <texturefocus>-</texturefocus>
-        <texturenofocus>-</texturenofocus>
-        <label>($INFO[Window.Property(items.count)] [LOWERCASE]$INFO[Window.Property(media.type)][/LOWERCASE])</label>
-    </control>
+    {% include "includes/filteropts_buttons.xml.tpl" with mode="squares" & hide_playlists=True %}
 </control>
 {% endblock filteropts_grouplist %}
 {% block content %}
@@ -273,7 +88,7 @@
                     <posy>{{ vscale(97) }}</posy>
                     <control type="group">
                         <posx>5</posx>
-                        <posy>5</posy>
+                        <posy>{{ vscale(5) }}</posy>
                         <!-- ON THE is.folder PAIRS THROUGHOUT THIS TEMPLATE - read this once and
                              the rest follow. This one grid template serves all four square section
                              types (library.py's own TYPE test: artist, photo, photodirectory,
@@ -400,25 +215,9 @@
                         </control>
                         <control type="group">
                             <posx>5</posx>
-                            <posy>5</posy>
+                            <posy>{{ vscale(5) }}</posy>
                             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>240</width>
-                                <height>{{ vscale(240) }}</height>
-                                <texture diffuse="script.plex/masks/square-mask.png">script.plex/white-square.png</texture>
-                                <aspectratio>scale</aspectratio>
-                                <colordiffuse>0AFFFFFF</colordiffuse>
-                            </control>
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>240</width>
-                                <height>{{ vscale(240) }}</height>
-                                <texture background="true" diffuse="script.plex/masks/square-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                                <aspectratio>scale</aspectratio>
-                            </control>
+                            {% include "includes/square_card_art.xml.tpl" %}
                             <!-- Photo subfolder only (see the note up top): the label band that makes
                                  a folder tile read as a folder. Flush with the art's bottom edge, not
                                  offset to the caption's own 9px, so it stays attached to the art. -->
@@ -664,15 +463,15 @@
      position and drag-to-scroll, and that works wherever 152 sits in the tree. -->
 <control type="scrollbar" id="152">
     <visible>Integer.IsGreater(Container(101).NumItems,0) + String.IsEmpty(Window.Property(drawing))</visible>
-    <left>1870</left>
+    <left>1882</left>
     <top>{{ vscale(150) }}</top>
-    <width>75</width>
+    <width>38</width>
     <height>910</height>
     <!-- Slide, not the old zoom-to-fill-the-vacated-header-space: the same -69 the scrubber
          beside it uses, so the two stay level now that they show together (they rest level, both
          at 150). Zooming this one instead left it growing past a scrubber that had merely moved. -->
     <animation effect="slide" end="0,{{ vscale(-69, negpos=True) }}" time="200" tween="quadratic" easing="out" condition="[Integer.IsGreater(Container(101).CurrentItem,6) + String.IsEmpty(Window.Property(content.filling))] | Integer.IsGreater(Window.Property(restore.item),6)">Conditional</animation>
-    {% include "includes/scrollbar_style.xml.tpl" with bar=12 & cap=5 & inset=15 & track="40000000" & color="77FFFFFF" & focus="FFE5A00D" %}
+    {% include "includes/scrollbar_style.xml.tpl" with bar=8 & cap=4 & inset=4 & track="30000000" & color="66FFFFFF" & focus="DDFFFFFF" %}
     <!-- Back to the scrubber when it's showing too (alpha orderings); otherwise mirror the
          scrubber's own two-tier routing - the grid once the header has scrolled away, the button
          row while it's still up - since the scrubber isn't there to make that hop. -->

@@ -62,7 +62,7 @@ class MusicPlayerWindow(currentplaylist.CurrentPlaylistWindow):
         if self.playlist and self.playlist.isRemote:
             self.playlist.on('change', self.updateProperties)
         self.setupSeekbar()
-        self.selectionBoxMax = self.SEEK_IMAGE_WIDTH - (self.selectionBoxHalf - 3)
+        self.selectionBoxMax = self.SEEK_IMAGE_WIDTH - (self.selectionBoxHalf - util.hscalei(3))
 
         self.commonInit()
         self.updateProperties()

@@ -50,9 +50,16 @@ class OkAfterClickTest(KodiTestCase):
         KodiTestCase.setUp(self)
         d = self.dialog = SeekDialog.__new__(SeekDialog)
         marker = mock.Mock(final=True, type='credits')
-        d.__dict__.update(_ignoreInput=False, _focusArrived=None, _clickAppliedSeekAt=None, idleTime=None,
-                          _playerNativePPIActive=False, _applyingSeek=False, _seeking=True,
-                          _currentMarker={'marker': marker})
+        d.__dict__.update(
+            _ignoreInput=False,
+            _focusArrived=None,
+            _handledClickAt=None,
+            idleTime=None,
+            _playerNativePPIActive=False,
+            _applyingSeek=False,
+            _seeking=True,
+            _currentMarker={'marker': marker},
+        )
         for name in ('resetTimeout', 'resetAutoSeekTimer', 'doSeek', 'hideOSD', 'handleFinalMarker'):
             setattr(d, name, mock.Mock())
         d.scanAction = mock.Mock(return_value=False)
@@ -71,6 +78,29 @@ class OkAfterClickTest(KodiTestCase):
         self.dialog.doSeek.assert_called_once_with()
         self.dialog.onAction(Action(xbmcgui.ACTION_SELECT_ITEM))
         self.dialog.handleFinalMarker.assert_not_called()
+
+    def test_an_ok_delivered_while_the_seek_waits_leaves_the_next_ok_free(self):
+        # A seek can wait in waitForAbort(), which runs Kodi's queued callbacks: the paired OK can arrive before
+        # onClick() returns. That OK is still dropped, and the next one still presses the skip button.
+        ok = Action(xbmcgui.ACTION_SELECT_ITEM)
+        d = self.dialog
+        # the stubs' window has no onAction() for an OK the OSD passes on to Kodi
+        windowOnAction = mock.patch.object(xbmcgui.WindowXMLDialog, 'onAction', create=True)
+        windowOnAction.start()
+        self.addCleanup(windowOnAction.stop)
+        for control in (SeekDialog.MAIN_BUTTON_ID, SeekDialog.NO_OSD_BUTTON_ID):
+            with self.subTest(control=control):
+                d._seeking, d._handledClickAt = True, None
+                d.handleFinalMarker.reset_mock()
+                d.getFocusId.return_value = control
+                d.doSeek.side_effect = lambda: d.onAction(ok)
+                d.onClick(control)
+                d.handleFinalMarker.assert_not_called()
+
+                d._seeking = False
+                d.getFocusId.return_value = SeekDialog.SKIP_MARKER_BUTTON_ID
+                d.onAction(ok)
+                d.handleFinalMarker.assert_called_once()
 
     def test_the_next_ok_presses_it(self):
         self.dialog.onClick(SeekDialog.MAIN_BUTTON_ID)

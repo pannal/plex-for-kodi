@@ -40,7 +40,7 @@
     {% endfor %}
     <control type="image">
         <visible>!String.IsEmpty({{ source }}(rating.stars))</visible>
-        <posy>6</posy>
+        <posy>{{ vscale(6) }}</posy>
         <width>134</width>
         <height>{{ vscale(22) }}</height>
         <texture>script.plex/stars/$INFO[{{ source }}(rating.stars)].png</texture>

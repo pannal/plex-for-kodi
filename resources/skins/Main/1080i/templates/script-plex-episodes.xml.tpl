@@ -207,7 +207,7 @@
             <align>left</align>
             <aligny>bottom</aligny>
             <scroll>true</scroll>
-            <scrollspeed>25</scrollspeed>
+            <scrollspeed>35</scrollspeed>
             <textcolor>FFFFFFFF</textcolor>
             <label>$INFO[Container(400).ListItem.Property(show.title)]</label>
         </control>
@@ -319,7 +319,7 @@
                 <font>font12</font>
                 <align>left</align>
                 <scroll>true</scroll>
-                <scrollspeed>25</scrollspeed>
+                <scrollspeed>35</scrollspeed>
                 <textcolor>FFFFFFFF</textcolor>
                 <label>$INFO[Container(400).ListItem.Property(duration)]$INFO[Container(400).ListItem.Property(genre), &#8226; ]$INFO[Container(400).ListItem.Property(year), &#8226; ]$INFO[Container(400).ListItem.Property(content.rating), &#8226; ]</label>
             </control>
@@ -349,7 +349,7 @@
             <font>font12</font>
             <align>left</align>
             <scroll>true</scroll>
-            <scrollspeed>25</scrollspeed>
+            <scrollspeed>35</scrollspeed>
             <textcolor>99FFFFFF</textcolor>
             <label>$INFO[Container(400).ListItem.Property(directors)]$INFO[Container(400).ListItem.Property(writers)]</label>
         </control>
@@ -383,7 +383,7 @@
                 <font>font12</font>
                 <align>left</align>
                 <scroll>true</scroll>
-                <scrollspeed>25</scrollspeed>
+                <scrollspeed>35</scrollspeed>
                 <aligny>top</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <label>$INFO[Container(400).ListItem.Property(audio)]</label>
@@ -412,7 +412,7 @@
                 <aligny>top</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>15</scrollspeed>
+                <scrollspeed>35</scrollspeed>
                 <label>$INFO[Container(400).ListItem.Property(subtitles)]</label>
             </control>
         </control>

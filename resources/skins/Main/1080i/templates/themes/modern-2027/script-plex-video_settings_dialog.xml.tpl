@@ -6,5 +6,5 @@
 <zorder>101</zorder>
 {% endblock %}
 {% block controls %}
-{% include "includes/settings_card_frame.xml.tpl" with list_height=624 & row_height=52 & card_height=46 & frame_x=1484 & frame_y=149 & backdrop_height=680 & shadow_height=760 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
+{% include "includes/settings_card_frame.xml.tpl" with list_height=640 & row_height=64 & card_height=58 & frame_x=1484 & frame_y=149 & backdrop_height=696 & shadow_height=776 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
 {% endblock controls %}

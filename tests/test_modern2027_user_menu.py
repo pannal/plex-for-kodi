@@ -49,9 +49,7 @@ class UserMenuTest(KodiTestCase):
             kodigui.ManagedListItem('Switch User', data_source='switch'),
             kodigui.ManagedListItem('Refresh Users', data_source='refresh_users'),
             kodigui.ManagedListItem('Watch together', data_source='watch_together'),
-            kodigui.ManagedListItem('Switch server', data_source='switch_server'),
             kodigui.ManagedListItem('Local users', data_source='local_users'),
-            kodigui.ManagedListItem('Switch server', data_source='server_selector'),
             kodigui.ManagedListItem('Settings', data_source='settings'),
             kodigui.ManagedListItem('Sign Out', data_source='signout'),
             kodigui.ManagedListItem('Minimize', data_source='minimize'),
@@ -61,7 +59,7 @@ class UserMenuTest(KodiTestCase):
             win.pickUserOption()
         rows = shown.call_args[0][1]
         by_key = {row[0]: (row[3] if len(row) > 3 else {}) for row in rows}
-        for key in ('switch', 'watch_together', 'switch_server', 'local_users', 'server_selector', 'settings'):
+        for key in ('switch', 'watch_together', 'local_users', 'settings'):
             self.assertEqual(by_key[key].get('more'), '1', key)
         for key in ('refresh_users', 'signout', 'minimize', 'exit'):
             self.assertEqual(by_key[key].get('more', ''), '', key)

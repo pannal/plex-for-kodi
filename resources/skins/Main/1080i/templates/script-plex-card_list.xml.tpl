@@ -67,7 +67,7 @@
             <aligny>center</aligny>
             <textcolor>FFEEEEEE</textcolor>
             <scroll>true</scroll>
-            <scrollspeed>15</scrollspeed>
+            <scrollspeed>45</scrollspeed>
             <label>$INFO[Window.Property(header)]</label>
         </control>
     </control>
@@ -143,7 +143,7 @@
                 <aligny>center</aligny>
                 <textcolor>DDFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>20</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="label">
@@ -157,7 +157,7 @@
                 <aligny>center</aligny>
                 <textcolor>DDFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>20</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="label">
@@ -361,7 +361,7 @@
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>20</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="label">
@@ -375,7 +375,7 @@
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>20</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="label">

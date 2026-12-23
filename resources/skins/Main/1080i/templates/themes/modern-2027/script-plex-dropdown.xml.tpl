@@ -18,12 +18,12 @@
         <height>{{ vscale(924) }}</height>
         {% include "includes/menu_list_nav.xml.tpl" %}
         {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
-        {% for focused, layout, text, scroll, chevron, thumb, accent in ((False, 'itemlayout', 'E6FFFFFF', 0, '$INFO[Window.Property(menu.chevron)]', 'E6FFFFFF', '$INFO[Window.Property(menu.accent)]'), (True, 'focusedlayout', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF', 'FFFFFFFF')) %}
+        {% for focused, layout, text, scroll, chevron, thumb, accent in ((False, 'itemlayout', 'E6FFFFFF', 0, '$INFO[Window(10000).Property(script.plex.menu.chevron)]', 'E6FFFFFF', '$INFO[Window(10000).Property(script.plex.menu.accent)]'), (True, 'focusedlayout', 'FFFFFFFF', 45, 'FFFFFFFF', 'FFFFFFFF', 'FFFFFFFF')) %}
         <{{ layout }} height="{{ vscale(66) }}">
             {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=276 %}
             {% include "includes/menu_rule.xml.tpl" with visible="String.IsEmpty(ListItem.Label)" & x=12 & y=vscale(33) & width=276 %}
             {% if focused %}
-            {% include "includes/menu_pill.xml.tpl" with visible="!String.IsEmpty(ListItem.Label)" & x=0 & y=vscale(4) & width=300 & height=vscale(58) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+            {% include "includes/menu_pill.xml.tpl" with visible="!String.IsEmpty(ListItem.Label)" & x=0 & y=vscale(4) & width=300 & height=vscale(58) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
             {% endif %}
             {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label) + String.IsEmpty(ListItem.Property(with.indicator)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(has.submenu))" & x=16 & y=0 & width=268 & height=vscale(66) & font="font12" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
             {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label) + [!String.IsEmpty(ListItem.Property(with.indicator)) | !String.IsEmpty(ListItem.Property(toggle)) | !String.IsEmpty(ListItem.Property(radio)) | !String.IsEmpty(ListItem.Property(has.submenu))]" & x=16 & y=0 & width=220 & height=vscale(66) & font="font12" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}

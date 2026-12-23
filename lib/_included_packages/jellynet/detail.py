@@ -540,16 +540,19 @@ def _studioPairs(item):
 
 def _mediaSourcesFor(item):
     sources = [s for s in (item.get('MediaSources') or ()) if isinstance(s, dict)]
+    top_streams = item.get('MediaStreams')
     if sources:
+        if len(sources) == 1 and not sources[0].get('MediaStreams') and top_streams:
+            return [dict(sources[0], MediaStreams=top_streams)]
         return sources
-    if item.get('MediaStreams'):
+    if top_streams:
         return [
             {
                 'Id': item.get('Id'),
                 'Path': item.get('Path'),
                 'Container': item.get('Container'),
                 'RunTimeTicks': item.get('RunTimeTicks'),
-                'MediaStreams': item.get('MediaStreams'),
+                'MediaStreams': top_streams,
             }
         ]
     return []

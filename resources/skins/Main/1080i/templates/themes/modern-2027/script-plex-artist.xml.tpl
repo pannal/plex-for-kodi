@@ -248,15 +248,7 @@
         <!-- Focus highlight for 350 above, kept as its own image rather than that button's own
              texturefocus so it can extend 5px past the button's own hit area on every side (on
              request) without changing what's actually clickable/focusable. -->
-        <control type="image">
-            <visible>Control.HasFocus(350)</visible>
-            <posx>56</posx>
-            <posy>{{ vscale(272) }}</posy>
-            <width>823</width>
-            <height>{{ vscale(100) }}</height>
-            <colordiffuse>33FFFFFF</colordiffuse>
-            <texture border="10">script.plex/white-square-rounded.png</texture>
-        </control>
+        {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(350)" & x=56 & y=vscale(272) & width=823 & height=vscale(100) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
     </control>
 
     <!-- One grouplist for the whole hub-row stack, matching Seasons'/Episodes'/Pre-play's own
@@ -455,14 +447,7 @@
                              rather than one, because a texture's colordiffuse can't be switched on
                              a condition; identical geometry, so nothing moves or resizes as focus
                              arrives and the swap reads as a pure colour change. -->
-                        <control type="image">
-                            <visible>Control.HasFocus(402)</visible>
-                            <posx>0</posx>
-                            <posy>{{ vscale(4) }}</posy>
-                            <width>1694</width>
-                            <height>{{ vscale(92) }}</height>
-                            <texture border="10" colordiffuse="33FFFFFF">script.plex/white-square-rounded.png</texture>
-                        </control>
+                        {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(402)" & x=0 & y=vscale(4) & width=1694 & height=vscale(92) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
                         <control type="image">
                             <visible>!Control.HasFocus(402)</visible>
                             <posx>0</posx>
@@ -640,7 +625,7 @@
                     {% include "includes/square_card_shadow.xml.tpl" %}
                     <control type="group">
                         <posx>3</posx>
-                        <posy>3</posy>
+                        <posy>{{ vscale(3) }}</posy>
                         <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                         {% include "includes/square_card_art.xml.tpl" %}
                         <!-- Single caption line, flat (no wrapper group): the second line this row
@@ -724,7 +709,7 @@
                         </control>
                         <control type="group">
                             <posx>3</posx>
-                            <posy>3</posy>
+                            <posy>{{ vscale(3) }}</posy>
                             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                             {% include "includes/square_card_art.xml.tpl" %}
                             <!-- See the itemlayout's own copy above for why there's only one line. -->

@@ -376,8 +376,8 @@ class JellyfinStartupTest(KodiTestCase):
             'u1',
         )
 
-        # The user menu offers Switch server on Jellyfin and closes Home with {'switch_server': <the server left>}.
-        # (UM4K keeps PM4K's Home, so it is home.HomeWindow's menu here, not PM4K's library.LibraryWindow.)
+        # The sidebar server button opens Switch server on Jellyfin (retired from user menu) and closes Home with {'switch_server': <the server left>}.
+        # (UM4K keeps PM4K's Home, so it is home.HomeWindow's server button here, not PM4K's library.LibraryWindow.)
         from lib import util as lib_util
         from lib.windows import home
         from .test_provider_user_menu import menuOptions, userMenuHome
@@ -390,8 +390,8 @@ class JellyfinStartupTest(KodiTestCase):
         ):
             win = userMenuHome()
             win.showUserMenu(mouse=True)
-            self.assertIn(('switch_server', 'Switch server'), menuOptions(win))
-            win.doUserOption('switch_server')
+            self.assertNotIn(('switch_server', 'Switch server'), menuOptions(win))
+            win.showServers()
             self.assertEqual(win.closeOption, {'switch_server': 'srv-1'})
             win.doClose.assert_called_once_with()
 

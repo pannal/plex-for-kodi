@@ -11,10 +11,10 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from plexnet import video  # noqa: E402
-from lib import seamless_branching  # noqa: E402
+from lib import menu_colors, seamless_branching  # noqa: E402
 from lib.windows import episodes, info, kodigui, preplay  # noqa: E402
 
-from .base import KodiTestCase, ensure_plex_interface, fixture  # noqa: E402
+from .base import KodiTestCase, ensure_plex_interface, fixture, make_engine  # noqa: E402
 
 
 def movie():
@@ -51,9 +51,61 @@ class DetailsTest(KodiTestCase):
         dlg.props = {}
         dlg.setProperty = lambda key, value: dlg.props.__setitem__(key, value)
         dlg.setFocusId = mock.Mock()
-        dlg.onFirstInit()
+        with mock.patch.object(
+            info.menu_colors, 'apply_palette', wraps=menu_colors.apply_palette
+        ) as applied:
+            dlg.onFirstInit()
+        applied.assert_called_once_with(dlg, neutral=False)
+        for key in menu_colors.KEYS:
+            self.assertIn(key, dlg.props)
+        self.assertEqual(dlg.props.get('initialized'), '1')
         self.assertTrue(dlg.props['info'].startswith('Media'))
         dlg.setFocusId.assert_called_once_with(101)
+
+    def test_right_slide_out_drawer_template(self):
+        import os
+
+        for crossfade in (True, False):
+            target = self.mktemp()
+            engine = make_engine(target)
+            engine.context.setdefault('core', {})['panel_crossfade'] = crossfade
+            engine.apply('modern-2027', lambda *args: None)
+            root = ET.parse(
+                os.path.join(target, 'script-plex-media_details_dialog.xml')
+            ).getroot()
+            controls = root.find('controls')
+            drawer = controls.find("control[@type='group']")
+            self.assertIsNotNone(drawer)
+            self.assertEqual(drawer.get('id'), '200')
+            self.assertEqual(
+                drawer.findtext('visible'),
+                '!String.IsEmpty(Window.Property(initialized))',
+            )
+            self.assertEqual(drawer.findtext('posx'), '1280')
+            self.assertEqual(drawer.findtext('posy'), '0')
+            self.assertEqual(drawer.findtext('width'), '640')
+            self.assertEqual(drawer.findtext('height'), '1080')
+            slides = [
+                a for a in drawer.findall('animation') if a.get('effect') == 'slide'
+            ]
+            if crossfade:
+                self.assertEqual(
+                    [(a.text.strip(), a.get('start'), a.get('end')) for a in slides],
+                    [('Visible', '640,0', '0,0'), ('WindowClose', '0,0', '640,0')],
+                )
+            else:
+                self.assertEqual(slides, [])
+            border_imgs = [
+                img
+                for img in drawer.findall("control[@type='image']")
+                if img.findtext('colordiffuse') == '$INFO[Window(10000).Property(script.plex.menu.border)]'
+            ]
+            self.assertEqual(len(border_imgs), 1)
+            self.assertEqual(border_imgs[0].findtext('posx'), '0')
+            self.assertEqual(border_imgs[0].findtext('width'), '1')
+            diffuses = [el.text for el in drawer.iter('colordiffuse')]
+            self.assertIn('$INFO[Window(10000).Property(script.plex.menu.surface)]', diffuses)
+            self.assertIn('$INFO[Window(10000).Property(script.plex.menu.border)]', diffuses)
 
 
 class InfoButtonTest(KodiTestCase):

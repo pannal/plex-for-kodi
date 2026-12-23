@@ -53,6 +53,7 @@ class PreviewStore(object):
         # bumped by clear(): a download from before it is dropped when it finishes
         self._generation = 0
         self._indexes = {}  # part id -> BifIndex
+        self._written = {}  # part id -> set of extracted picture indexes on disk
         self._swept = False
 
     def _sweepOnce(self):
@@ -140,13 +141,41 @@ class PreviewStore(object):
             except Exception:
                 util.ERROR()
 
+    def peek(self, part_id, ms):
+        """
+        Non-blocking lookup for the picture at or before ms into the part: returns (special_path, has_index).
+        Avoids reading or extracting from the BIF file on the caller's thread.
+        """
+        part_id = str(part_id)
+        with self._lock:
+            index = self._indexes.get(part_id)
+            written = self._written.get(part_id)
+            generation = self._generation
+        if index is None:
+            return None, False
+        i = index.index_at(ms)
+        if i is None:
+            return None, False
+        name = '{0}/{1}.jpg'.format(part_id, i)
+        if written and i in written:
+            return self.special + name, True
+        path = os.path.join(self.folder, part_id, '{0}.jpg'.format(i))
+        if os.path.exists(path):
+            with self._lock:
+                if self._generation == generation:
+                    self._written.setdefault(part_id, set()).add(i)
+            return self.special + name, True
+        return None, True
+
     def picture(self, part_id, ms):
         """
         The special:// path of the picture at or before ms into the part, written to disk the first time it's
         asked for; None while the part's index isn't ready (or the picture can't be had).
         """
         part_id = str(part_id)
-        index = self._indexes.get(part_id)
+        with self._lock:
+            index = self._indexes.get(part_id)
+            generation = self._generation
         if index is None:
             return None
         i = index.index_at(ms)
@@ -155,8 +184,14 @@ class PreviewStore(object):
         name = '{0}/{1}.jpg'.format(part_id, i)
         path = os.path.join(self.folder, part_id, '{0}.jpg'.format(i))
         if os.path.exists(path):
+            with self._lock:
+                if self._generation == generation:
+                    self._written.setdefault(part_id, set()).add(i)
             return self.special + name
         with self._writeLock:
+            with self._lock:
+                if self._generation != generation:
+                    return None
             if not os.path.exists(path):
                 partial = path + '.part'
                 try:
@@ -174,9 +209,14 @@ class PreviewStore(object):
                     if not os.path.exists(path):
                         util.ERROR()
                         return None
+            with self._lock:
+                if self._generation == generation:
+                    self._written.setdefault(part_id, set()).add(i)
         return self.special + name
 
     def _remove(self, part_id):
+        with self._lock:
+            self._written.pop(part_id, None)
         for p in (os.path.join(self.folder, '{0}.bif'.format(part_id)),
                   os.path.join(self.folder, '{0}.bif.part'.format(part_id))):
             try:
@@ -192,6 +232,7 @@ class PreviewStore(object):
             self._generation += 1
             parts = list(self._indexes)
             self._indexes = {}
+            self._written = {}
         for part_id in parts:
             self._remove(part_id)
 

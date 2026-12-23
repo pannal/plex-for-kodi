@@ -413,6 +413,11 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="cw_use_posters" type="boolean" label="35630" help="35631">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
                 <setting id="episode_no_spoiler_blur" type="integer" label="33009">
                     <level>0</level>
                     <default>16</default>

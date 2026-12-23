@@ -59,46 +59,19 @@ def _pick_audio(candidates, pref, lang_of, title_of):
     return at_index
 
 
-def _pick_subtitle(candidates, pref, lang_of, is_ext, is_forced, is_hi):
-    if not pref or not candidates:
-        return None
-    if pref.get('subtitle_mode') == 'off':
-        return None
-    language = _language(pref.get('subtitle_language'))
-    sig = pref.get('track_signature') or {}
-    source = sig.get('source')  # 'external' or 'embedded'
-    want_forced = bool(sig.get('forced'))
-    want_hi = bool(sig.get('hearing_impaired'))
+def _pick_subtitle(candidates, pref, lang_of, is_ext, is_forced, is_hi, title_of=None, codec_of=None):
+    from silonet.trackprefs import pick_subtitle
 
-    def source_matches(stream):
-        if source == 'external':
-            return is_ext(stream)
-        if source == 'embedded':
-            return not is_ext(stream)
-        return True
-
-    if language:
-        exact = next(
-            (
-                s
-                for s in candidates
-                if lang_of(s) == language and source_matches(s) and is_forced(s) == want_forced and is_hi(s) == want_hi
-            ),
-            None,
-        )
-        if exact is not None:
-            return exact
-        by_source = next((s for s in candidates if lang_of(s) == language and source_matches(s)), None)
-        if by_source is not None:
-            return by_source
-        by_lang = next((s for s in candidates if lang_of(s) == language), None)
-        if by_lang is not None:
-            return by_lang
-
-    index = pref.get('subtitle_track_index')
-    if isinstance(index, int) and 0 <= index < len(candidates) and source_matches(candidates[index]):
-        return candidates[index]
-    return None
+    return pick_subtitle(
+        candidates,
+        pref,
+        lang_of=lang_of,
+        is_ext=is_ext,
+        is_forced=is_forced,
+        is_hi=is_hi,
+        title_of=title_of or (lambda s: ''),
+        codec_of=codec_of or (lambda s: ''),
+    )
 
 
 def apply(root, audio, subtitle):
@@ -131,6 +104,8 @@ def apply(root, audio, subtitle):
                     is_ext=lambda s: bool(s.get('key')),
                     is_forced=lambda s: _as_bool(s.get('forced')),
                     is_hi=lambda s: _as_bool(s.get('hearingImpaired')),
+                    title_of=lambda s: s.get('title') or '',
+                    codec_of=lambda s: s.get('codec') or '',
                 )
                 if chosen is not None:
                     _select(subtitles, chosen)
@@ -157,6 +132,8 @@ def select_media_source_indices(media_source, audio, subtitle):
         is_ext=lambda s: bool(s.get('IsExternal')),
         is_forced=lambda s: bool(s.get('IsForced')),
         is_hi=lambda s: bool(s.get('IsHearingImpaired')),
+        title_of=lambda s: str(s.get('Title') or ''),
+        codec_of=lambda s: str(s.get('Codec') or ''),
     )
     audio_idx = chosen_audio.get('Index') if chosen_audio is not None else None
     sub_idx = chosen_sub.get('Index') if chosen_sub is not None else None

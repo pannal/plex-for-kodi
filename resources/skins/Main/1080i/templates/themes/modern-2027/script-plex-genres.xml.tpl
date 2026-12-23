@@ -117,7 +117,7 @@
         <itemlayout width="442" height="{{ vscale(287) }}">
             <control type="group">
                 <posx>60</posx>
-                <posy>15</posy>
+                <posy>{{ vscale(15) }}</posy>
                 <!-- Genre art -->
                 <control type="image">
                     <posx>0</posx>
@@ -156,7 +156,7 @@
         <focusedlayout width="442" height="{{ vscale(287) }}">
             <control type="group">
                 <posx>60</posx>
-                <posy>15</posy>
+                <posy>{{ vscale(15) }}</posy>
                 <control type="group">
                     <!-- center=art midpoint (399/2, 226/2). 104%, the 16:9 card's own (hub_focusedlayout_
                          ar16x9.xml.tpl), on request (2026-10-09) - was 105. -->

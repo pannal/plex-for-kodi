@@ -15,7 +15,7 @@
 <control type="group">
     {% if gate %}<visible>{{ gate }}</visible>{% endif %}
     <posx>3</posx>
-    <posy>3</posy>
+    <posy>{{ vscale(3) }}</posy>
     <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
     <control type="image">
         <posx>0</posx>

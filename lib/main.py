@@ -266,7 +266,7 @@ def _main():
                     try:
                         selectedServer = plexapp.SERVERMANAGER.selectedServer
 
-                        if not selectedServer:
+                        if not selectedServer and not (not plexapp.util.LOCAL_MODE and getattr(plexapp.ACCOUNT, 'isExpired', False)):
                             background.setBusy()
                             base_timeout = max(
                                 util.addonSettings.plextvTimeoutConnect * util.addonSettings.maxRetries1 +
@@ -276,6 +276,9 @@ def _main():
                             try:
                                 for timeout, skip_preferred, skip_owned in ((base_timeout, True, False), (base_timeout, True, True)):
                                     plex.CallbackEvent(plexapp.util.APP, 'change:selectedServer', timeout=timeout).wait()
+
+                                    if not plexapp.util.LOCAL_MODE and getattr(plexapp.ACCOUNT, 'isExpired', False):
+                                        break
 
                                     selectedServer = plexapp.SERVERMANAGER.checkSelectedServerSearch(
                                         skip_preferred=skip_preferred, skip_owned=skip_owned)
@@ -297,6 +300,13 @@ def _main():
                                     skip_preferred=True, skip_owned=True)
                             finally:
                                 background.setBusy(False)
+
+                        # A late 401/403/422 from account verification can expire the session while waiting for
+                        # servers, before Home has hooked account:session_ended.
+                        if not plexapp.util.LOCAL_MODE and getattr(plexapp.ACCOUNT, 'isExpired', False):
+                            util.LOG('Main: Account session expired before Home opened; re-authenticating')
+                            closeOption = 'session_ended'
+                            break
 
                         util.DEBUG_LOG('Main: STARTING WITH SERVER: {0}', selectedServer)
 

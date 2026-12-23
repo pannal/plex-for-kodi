@@ -8,13 +8,13 @@
         <height>{{ vscale(528) }}</height>
         {% include "includes/menu_list_nav.xml.tpl" %}
         {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
-        {% for focused, layout, text, scroll, chevron, thumb, heading in ((False, 'itemlayout', 'E6FFFFFF', 0, '$INFO[Window.Property(menu.chevron)]', 'E6FFFFFF', '99FFFFFF'), (True, 'focusedlayout', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF', 'B8FFFFFF')) %}
+        {% for focused, layout, text, scroll, chevron, thumb, heading in ((False, 'itemlayout', 'E6FFFFFF', 0, '$INFO[Window(10000).Property(script.plex.menu.chevron)]', 'E6FFFFFF', '99FFFFFF'), (True, 'focusedlayout', 'FFFFFFFF', 45, 'FFFFFFFF', 'FFFFFFFF', 'B8FFFFFF')) %}
         <{{ layout }} height="{{ vscale(66) }}">
             {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=576 %}
             {% include "includes/menu_rule.xml.tpl" with visible="String.IsEmpty(ListItem.Label)" & x=12 & y=vscale(33) & width=576 %}
             {% if focused %}
             <!-- Normal focused pill -->
-            {% include "includes/menu_pill.xml.tpl" with visible="!String.IsEmpty(ListItem.Label) + String.IsEmpty(ListItem.Property(moving))" & x=0 & y=vscale(4) & width=600 & height=vscale(58) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+            {% include "includes/menu_pill.xml.tpl" with visible="!String.IsEmpty(ListItem.Label) + String.IsEmpty(ListItem.Property(moving))" & x=0 & y=vscale(4) & width=600 & height=vscale(58) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
             <!-- Moving state pill -->
             {% include "includes/menu_pill.xml.tpl" with visible="!String.IsEmpty(ListItem.Label) + !String.IsEmpty(ListItem.Property(moving))" & x=0 & y=vscale(4) & width=600 & height=vscale(58) & fill="CC555555" & border="66FFFFFF" %}
             {% endif %}

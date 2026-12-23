@@ -10,7 +10,7 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib import util  # noqa: E402
+from lib import menu_colors, util  # noqa: E402
 from lib.windows import home, kodigui, optionsdialog  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
@@ -31,6 +31,7 @@ class ConfirmBoxTest(KodiTestCase):
         self.controls[dlg.MESSAGE_ID].setHeight.assert_called_once_with(util.vscalei(message + dlg.DESCENDER_ROOM))
         height = dlg.HEADING + message + dlg.GAP + dlg.BUTTONS + dlg.GAP
         self.controls[dlg.FRAME_BACKDROP_ID].setHeight.assert_called_once_with(util.vscalei(height))
+        self.controls[dlg.FRAME_BORDER_ID].setHeight.assert_called_once_with(util.vscalei(height))
         self.controls[dlg.FRAME_GROUP_ID].setPosition.assert_called_once_with(
             (1920 - dlg.FRAME_WIDTH) // 2, util.vscalei((1080 - height) // 2))
 
@@ -56,9 +57,16 @@ class ConfirmBoxTest(KodiTestCase):
             dlg.button1 = dlg.button2 = None
             dlg.delayButtons = dlg.closeTimeout = None
             dlg.setup_buttons = mock.Mock()
-            with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=modern2027):
+            with mock.patch.object(
+                kodigui, 'themeShipsTemplates', return_value=modern2027
+            ), mock.patch.object(
+                optionsdialog.menu_colors, 'apply_palette', wraps=menu_colors.apply_palette
+            ) as applied:
                 dlg.onFirstInit()
             self.assertEqual(dlg.fitFrame.called, modern2027)
+            self.assertEqual(applied.called, modern2027)
+            if modern2027:
+                applied.assert_called_once_with(dlg, neutral=False)
 
 
 class HomeExitTest(KodiTestCase):

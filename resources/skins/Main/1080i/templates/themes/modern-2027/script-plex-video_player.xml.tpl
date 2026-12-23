@@ -60,7 +60,7 @@
                         {% include "includes/ar16x9_card_shadow.xml.tpl" %}
                         <control type="group">
                             <posx>3</posx>
-                            <posy>3</posy>
+                            <posy>{{ vscale(3) }}</posy>
                             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                             <control type="image">
                                 <posx>0</posx>
@@ -92,7 +92,7 @@
                            conditional, hence the pair) #}
                         <control type="group">
                             <posx>3</posx>
-                            <posy>3</posy>
+                            <posy>{{ vscale(3) }}</posy>
                             <control type="label">
                                 <visible>!Control.HasFocus(101)</visible>
                                 <scroll>false</scroll>
@@ -132,7 +132,7 @@
                         <control type="image">
                             <visible>Control.HasFocus(101)</visible>
                             <posx>0</posx>
-                            <posy>0.5</posy>
+                            <posy>{{ vscale(0.5) }}</posy>
                             <width>518</width>
                             <height>{{ vscale(294) }}</height>
                             <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
@@ -177,7 +177,7 @@
                             {% include "includes/ar16x9_card_shadow.xml.tpl" %}
                             <control type="group">
                                 <posx>3</posx>
-                                <posy>3</posy>
+                                <posy>{{ vscale(3) }}</posy>
                                 <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                                 <control type="image">
                                     <posx>0</posx>
@@ -205,7 +205,7 @@
                             {# same caption treatment as Just watched's #}
                             <control type="group">
                                 <posx>3</posx>
-                                <posy>3</posy>
+                                <posy>{{ vscale(3) }}</posy>
                                 <control type="label">
                                     <visible>!Control.HasFocus(102)</visible>
                                     <scroll>false</scroll>
@@ -245,7 +245,7 @@
                             <control type="image">
                                 <visible>Control.HasFocus(102)</visible>
                                 <posx>0</posx>
-                                <posy>0.5</posy>
+                                <posy>{{ vscale(0.5) }}</posy>
                                 <width>518</width>
                                 <height>{{ vscale(294) }}</height>
                                 <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
@@ -362,7 +362,7 @@
                             {% include "includes/ar16x9_card_shadow.xml.tpl" %}
                             <control type="group">
                                 <posx>3</posx>
-                                <posy>3</posy>
+                                <posy>{{ vscale(3) }}</posy>
                                 <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                                 {% include "includes/ar16x9_card_art.xml.tpl" %}
                                 {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
@@ -405,7 +405,7 @@
                                 {% include "includes/ar16x9_card_shadow.xml.tpl" %}
                                 <control type="group">
                                     <posx>3</posx>
-                                    <posy>3</posy>
+                                    <posy>{{ vscale(3) }}</posy>
                                     <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                                     {% include "includes/ar16x9_card_art.xml.tpl" %}
                                     {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
@@ -437,7 +437,7 @@
                                 <control type="image">
                                     <visible>Control.HasFocus(400)</visible>
                                     <posx>0</posx>
-                                    <posy>0.5</posy>
+                                    <posy>{{ vscale(0.5) }}</posy>
                                     <width>518</width>
                                     <height>{{ vscale(294) }}</height>
                                     <texture>script.plex/masks/ring-mask-ar16x9.png</texture>

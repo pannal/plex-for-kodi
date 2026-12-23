@@ -10,6 +10,6 @@
         <aligny>center</aligny>
         <textcolor>FFEEEEEE</textcolor>
         <scroll>true</scroll>
-        <scrollspeed>15</scrollspeed>
+        <scrollspeed>45</scrollspeed>
         <label>$INFO[Window.Property({{ prop }})]</label>
     </control>

@@ -51,7 +51,7 @@
         <posx>640</posx>
         <posy>0</posy>
         <width>1280</width>
-        <height>720</height>
+        <height>{{ vscale(720) }}</height>
         <!-- One layer: Kodi's own <fadetime> crossfade fades the old art out and the new in, the colour
              panel showing through the shared transparent moments. Upstream held the previous art solid
              on a second layer (background_static) under this one; the previous item's art should be gone

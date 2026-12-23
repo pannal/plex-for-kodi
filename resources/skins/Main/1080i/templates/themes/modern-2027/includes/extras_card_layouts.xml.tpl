@@ -27,7 +27,7 @@
         {% include "includes/ar16x9_card_shadow.xml.tpl" %}
         <control type="group">
             <posx>3</posx>
-            <posy>3</posy>
+            <posy>{{ vscale(3) }}</posy>
             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
 {% if screen == "pre_play" %}            {% include "includes/ar16x9_card_art.xml.tpl" with art_note=True %}{% else %}            {% include "includes/ar16x9_card_art.xml.tpl" %}{% endif %}
             <control type="group">
@@ -37,18 +37,18 @@
                 <height>{{ vscale(288) }}</height>
                 <control type="image">
                     <right>10</right>
-                    <bottom>10</bottom>
+                    <bottom>{{ vscale(10) }}</bottom>
                     <width>64</width>
-                    <height>26</height>
+                    <height>{{ vscale(26) }}</height>
                     <texture>script.plex/white-square-rounded.png</texture>
                     <colordiffuse>99000000</colordiffuse>
                 </control>
                 <control type="label">
                     <animation effect="zoom" start="60" end="60" time="0" reversible="false" center="auto" condition="true">Conditional</animation>
                     <right>42</right>
-                    <bottom>10</bottom>
+                    <bottom>{{ vscale(10) }}</bottom>
                     <width>auto</width>
-                    <height>26</height>
+                    <height>{{ vscale(26) }}</height>
                     <font>font32</font>
                     <align>center</align>
                     <aligny>center</aligny>
@@ -116,7 +116,7 @@
             </control>
             <control type="group">
                 <posx>3</posx>
-                <posy>3</posy>
+                <posy>{{ vscale(3) }}</posy>
                 <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                 {% include "includes/ar16x9_card_art.xml.tpl" %}
                 <control type="group">
@@ -126,18 +126,18 @@
                     <height>{{ vscale(288) }}</height>
                     <control type="image">
                         <right>10</right>
-                        <bottom>10</bottom>
+                        <bottom>{{ vscale(10) }}</bottom>
                         <width>64</width>
-                        <height>26</height>
+                        <height>{{ vscale(26) }}</height>
                         <texture>script.plex/white-square-rounded.png</texture>
                         <colordiffuse>99000000</colordiffuse>
                     </control>
                     <control type="label">
                         <animation effect="zoom" start="60" end="60" time="0" reversible="false" center="auto" condition="true">Conditional</animation>
                         <right>42</right>
-                        <bottom>10</bottom>
+                        <bottom>{{ vscale(10) }}</bottom>
                         <width>auto</width>
-                        <height>26</height>
+                        <height>{{ vscale(26) }}</height>
                         <font>font32</font>
                         <align>center</align>
                         <aligny>center</aligny>

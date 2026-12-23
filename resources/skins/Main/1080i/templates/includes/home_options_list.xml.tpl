@@ -1,10 +1,10 @@
 {#- Home's options menu list (250). Param: list_onleft. -#}
 <control type="list" id="250">
-    <hitrect x="0" y="-10" w="300" h="422" />
+    <hitrect x="0" y="-10" w="300" h="600" />
     <posx>0</posx>
     <posy>0</posy>
     <width>300</width>
-    <height>{{ vscale(422) }}</height>
+    <height>{{ vscale(600) }}</height>
     <onleft>{{ list_onleft }}</onleft>
     <onunfocus>SetProperty(show.options,)</onunfocus>
     <scrolltime>200</scrolltime>

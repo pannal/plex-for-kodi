@@ -38,6 +38,7 @@ class MyPlexManager(object):
         request = myplexrequest.MyPlexRequest("/pms/resources")
         context = request.createRequestContext("resources", callback.Callable(self.onResourcesResponse),
                                                timeout=util.PLEXTV_TIMEOUT)
+        context.requestToken = request.session.headers.get("X-Plex-Token")
 
         if plexapp.ACCOUNT.isSecure:
             request.addParam("includeHttps", "1")
@@ -45,6 +46,10 @@ class MyPlexManager(object):
         util.APP.startRequest(request, context)
 
     def onResourcesResponse(self, request, response, context):
+        if context is not None and 'requestToken' in context and context.requestToken != plexapp.ACCOUNT.authToken:
+            util.DEBUG_LOG("Ignoring stale plex.tv resources response after account change")
+            return
+
         servers = []
 
         response.parseResponse()
@@ -54,6 +59,16 @@ class MyPlexManager(object):
             # the text, not bytes: a setting holds bytes as their repr (cachedResources())
             util.INTERFACE.setRegistry("mpaResources", response.event.text, "xml_cache")
             util.DEBUG_LOG("Saved resources response to registry")
+        elif (response.getStatus() in (401, 403) and not util.LOCAL_MODE
+              and plexapp.ACCOUNT.authToken
+              and getattr(context, 'requestToken', None) == plexapp.ACCOUNT.authToken
+              and (not getattr(plexapp.ACCOUNT, 'isOffline', False)
+                   or not plexapp.SERVERMANAGER.selectedServer)):
+            # plex.tv rejected the saved token; sign out so Home prompts to sign in again instead of
+            # looping on stale cached servers or "No Servers Found".
+            util.WARN_LOG("Resources: plex.tv refused the token ({0}), signing out", response.getStatus())
+            plexapp.ACCOUNT.signOut(True)
+            return
         # Load the last successful response from cache
         else:
             data = cachedResources()

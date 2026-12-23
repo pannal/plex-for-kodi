@@ -143,59 +143,7 @@
             </control>
             <!-- the edition pill (includes/pp_meta_row.xml.tpl's): a show's edition, which Plex gives its seasons
                  and episodes too -->
-            <control type="button">
-                <enable>false</enable>
-                <visible>!String.IsEmpty(Container(400).ListItem.Property(edition)) + String.IsEmpty(Container(400).ListItem.Property(unavailable))</visible>
-                <posx>23</posx>
-                <width>auto</width>
-                <height>{{ vscale(30) }}</height>
-                <font>font20</font>
-                <align>center</align>
-                <aligny>top</aligny>
-                <focusedcolor>FFD2CCCE</focusedcolor>
-                <textcolor>FFD2CCCE</textcolor>
-                <disabledcolor>FFD2CCCE</disabledcolor>
-                <textoffsetx>10</textoffsetx>
-                <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturefocus>
-                <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturenofocus>
-                <label>$INFO[Container(400).ListItem.Property(edition)]</label>
-            </control>
-            <control type="button">
-                <enable>false</enable>
-                <visible>!String.IsEmpty(Container(400).ListItem.Property(remainingTime)) + String.IsEmpty(Container(400).ListItem.Property(unavailable))</visible>
-                <posx>23</posx>
-                <posy>{{ vscale(2) }}</posy>
-                <width>auto</width>
-                <height>{{ vscale(30) }}</height>
-                <font>font20</font>
-                <align>center</align>
-                <aligny>top</aligny>
-                <textoffsety>{{ vscale(-2) }}</textoffsety>
-                <focusedcolor>FFE5A00D</focusedcolor>
-                <textcolor>FFE5A00D</textcolor>
-                <disabledcolor>FFE5A00D</disabledcolor>
-                <textoffsetx>10</textoffsetx>
-                <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturefocus>
-                <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded.png</texturenofocus>
-                <label>$INFO[Container(400).ListItem.Property(remainingTime)]</label>
-            </control>
-            <control type="button">
-                <enable>false</enable>
-                <visible>!String.IsEmpty(Container(400).ListItem.Property(unavailable))</visible>
-                <posx>0</posx>
-                <width>auto</width>
-                <height>{{ vscale(30) }}</height>
-                <font>font20</font>
-                <align>center</align>
-                <aligny>top</aligny>
-                <focusedcolor>FFFFFFFF</focusedcolor>
-                <textcolor>FFFFFFFF</textcolor>
-                <disabledcolor>FFFFFFFF</disabledcolor>
-                <textoffsetx>10</textoffsetx>
-                <texturefocus colordiffuse="FFAC3223" border="8">script.plex/white-square-rounded.png</texturefocus>
-                <texturenofocus colordiffuse="FFAC3223" border="8">script.plex/white-square-rounded.png</texturenofocus>
-                <label>$ADDON[{{ core.addon_id }} 32312]</label>
-            </control>
+            {% include "includes/meta_row_pills.xml.tpl" with source="Container(400).ListItem.Property" %}
         </control>
 
         {% include "includes/critic_audience_row.xml.tpl" with source="Container(400).ListItem.Property" & x=53 & y=210 & ratings_id=7850 %}
@@ -344,7 +292,7 @@
                         {% include "includes/ar16x9_card_shadow.xml.tpl" %}
                         <control type="group">
                             <posx>3</posx>
-                            <posy>3</posy>
+                            <posy>{{ vscale(3) }}</posy>
                             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                             <control type="image">
                                 <posx>0</posx>
@@ -402,7 +350,7 @@
                             {% include "includes/ar16x9_card_shadow.xml.tpl" %}
                             <control type="group">
                                 <posx>3</posx>
-                                <posy>3</posy>
+                                <posy>{{ vscale(3) }}</posy>
                                 <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                                 {% include "includes/ar16x9_card_art.xml.tpl" %}
                                 <!-- Inset pill, matching itemlayout's own copy above - see that control's own
@@ -418,7 +366,7 @@
                             <control type="image">
                                 <visible>Control.HasFocus(400) + !Window.IsVisible(script-plex-settings_select_dialog.xml)</visible>
                                 <posx>3</posx>
-                                <posy>0.5</posy>
+                                <posy>{{ vscale(0.5) }}</posy>
                                 <width>512</width>
                                 <height>{{ vscale(294) }}</height>
                                 <texture>script.plex/masks/ring-mask-ar16x9.png</texture>

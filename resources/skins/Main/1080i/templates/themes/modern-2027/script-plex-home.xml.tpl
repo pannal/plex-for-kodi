@@ -20,7 +20,7 @@
     <posy>{{ vscale(486) }}</posy>
     {% endif %}
     <width>1920</width>
-    <height>{{ vscale(1080) }}</height>
+    <height>1080</height>
     <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
     {% for i in range(core.hub_count) %}
     {% with group_id = i + 500 & hub_id = i + 400 %}

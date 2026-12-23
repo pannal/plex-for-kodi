@@ -220,7 +220,7 @@
                         <posy>0</posy>
                         <width>400</width>
                         <scroll>true</scroll>
-                        <scrollspeed>25</scrollspeed>
+                        <scrollspeed>35</scrollspeed>
                         <height>{{ vscale(75) }}</height>
                         <font>font12</font>
                         <align>right</align>

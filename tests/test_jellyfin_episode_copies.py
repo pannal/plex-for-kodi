@@ -9,7 +9,7 @@ from jellynet import detail, home
 from plexnet import video
 from lib import version_groups, version_progress, version_sources, version_state
 from .base import KodiTestCase, ensure_plex_interface
-from .jellynet_items import episode, jid, make_server, media_source, page, series, view
+from .jellynet_items import episode, jid, make_server, media_source, page, series, video_stream, view
 
 
 class JellyfinCopiesTest(KodiTestCase):
@@ -28,7 +28,7 @@ class JellyfinCopiesTest(KodiTestCase):
                 jid(i + 2),
                 1,
                 ProviderIds={'Tvdb': '101'},
-                MediaSources=[media_source(str(i), [])],
+                MediaSources=[media_source(str(i), [video_stream(0)])],
             )
             for i in (10, 20)
         ]

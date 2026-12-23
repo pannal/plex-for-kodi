@@ -30,10 +30,22 @@ Master branch is based off of the official plex-for-kodi master branch.
 
 ### Manual
 * This version requires Kodi 21 (Omega) or newer.
-* Checkout any branch of this GitHub repository, rename to `script.plexmod` and use as an addon (for it to work with "Install from zip", the contents of the zip should be the folder `script.plexmod`.
+* Checkout any branch of this GitHub repository, rename to `script.plexmod` and use as an addon (for it to work with "Install from zip", the contents of the zip should be the folder `script.plexmod`).
 
 ### Installing to a read-only or write-protected location
 Set the environment variable `INSTALLATION_DIR_AVOID_WRITE` to any value before starting Kodi to prevent the addon from trying to write to its installation directory. Useful for package managers.
+
+## Playback controls in Modern (2027) and Compact
+
+The controls open on **Play/Pause**. Use **Left** and **Right** to move across
+the timeline to VS10, Subtitles and Settings. Press **Down** for chapters or the play queue.
+
+The timeline glows when you highlight it. Press **OK** to start seeking.
+Use **Left** or **Right** to choose a position. Press **OK** to jump there
+or **Back** to cancel a pending jump.
+If auto-seek is on, the jump also happens after your chosen delay.
+On the highlighted timeline, **Step Forward** or **Step Back** starts seeking directly.
+With the controls hidden, **Left** and **Right** still seek directly.
 
 ## Choose a version
 Open **Versions** beside Play or hold Play and select **Choose Version**.

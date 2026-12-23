@@ -204,16 +204,26 @@ class SourcesTest(KodiTestCase):
     def test_jellyfin_episode_discovery_queries_matching_series_not_all_episodes(self):
         from jellynet import detail
         from lib.version_sources import discover
-        from .jellynet_items import episode, jid, make_server, media_source, page, series, view
+        from .jellynet_items import episode, jid, make_server, media_source, page, series, video_stream, view
 
         show_a = series(jid(10), Name='Show', ProviderIds={'Tvdb': '100'})
         show_b = series(jid(20), Name='Show', ProviderIds={'Tvdb': '100'})
         unrelated = series(jid(30), Name='Other', ProviderIds={'Tvdb': '999'})
         ep_a = episode(
-            jid(11), jid(10), jid(12), 1, ProviderIds={'Tvdb': '1001'}, MediaSources=[media_source('hd', [])]
+            jid(11),
+            jid(10),
+            jid(12),
+            1,
+            ProviderIds={'Tvdb': '1001'},
+            MediaSources=[media_source('hd', [video_stream(0)])],
         )
         ep_b = episode(
-            jid(21), jid(20), jid(22), 1, ProviderIds={'Tvdb': '1001'}, MediaSources=[media_source('uhd', [])]
+            jid(21),
+            jid(20),
+            jid(22),
+            1,
+            ProviderIds={'Tvdb': '1001'},
+            MediaSources=[media_source('uhd', [video_stream(0)])],
         )
 
         def items(params):

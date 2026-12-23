@@ -24,15 +24,22 @@
      Uses: group_id, list_id, label_prop (the header's window property), enable_prop (set while the row has items),
      onup, ondown, letterbox. -->
 <control type="group" id="{{ group_id }}">
-    <animation effect="fade" start="100" end="0" time="200" reversible="true" condition="!Control.HasFocus({{ list_id }})">Conditional</animation>
+    {% if core.panel_crossfade %}
+    <animation type="Conditional" condition="!Control.HasFocus({{ list_id }})" reversible="true">
+        <effect type="fade" start="100" end="0" time="180" />
+        <effect type="slide" start="0,0" end="0,{{ vscale(301) }}" time="180" tween="cubic" easing="out" />
+    </animation>
+    {% else %}
+    <animation effect="fade" start="100" end="0" time="0" reversible="true" condition="!Control.HasFocus({{ list_id }})">Conditional</animation>
+    {% endif %}
     <posx>0</posx>
     <posy>{{ vscale(779) }}</posy>
-    <!-- The header. A 30 box at -5 keeps the text's centre where an older 20 box at 0 had it, the 25 font growing
-         round it rather than down into the row. -->
+    <width>1920</width>
+    <!-- Header aligned to the 60px safe-zone grid, paired with right-aligned drawer tab pills. -->
     <control type="label">
-        <posx>40</posx>
+        <posx>60</posx>
         <posy>{{ vscale(-5) }}</posy>
-        <width>1800</width>
+        <width>1400</width>
         <height>{{ vscale(30) }}</height>
         <font>font25_title</font>
         <align>left</align>
@@ -41,6 +48,68 @@
         <!-- the row titles' shadow elsewhere (Recommended's, album_track_row.xml.tpl's) -->
         <shadowcolor>66000000</shadowcolor>
         <label>$INFO[Window.Property({{ label_prop }})]</label>
+    </control>
+    <!-- Right-aligned localized drawer tab pills at right=60, highlighting the active drawer with a gold dot. -->
+    <control type="grouplist">
+        <right>60</right>
+        <posy>{{ vscale(-6) }}</posy>
+        <width>400</width>
+        <height>{{ vscale(32) }}</height>
+        <align>right</align>
+        <orientation>horizontal</orientation>
+        <itemgap>8</itemgap>
+        {% for prop, label_prop, active_id, pill_w in (("has.chapters", "chapters.label", 501, 148), ("has.queue", "queue.label", 511, 176)) %}
+        <control type="group">
+            <visible>!String.IsEmpty(Window.Property({{ prop }}))</visible>
+            <width>{{ pill_w }}</width>
+            <height>{{ vscale(32) }}</height>
+            <control type="image">
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>{{ pill_w }}</width>
+                <height>{{ vscale(32) }}</height>
+                <texture border="10">script.plex/menu/row-focus-10.png</texture>
+                <colordiffuse>{% if list_id == active_id %}E03A3A40{% else %}CC1E1E22{% endif %}</colordiffuse>
+            </control>
+            <control type="image">
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>{{ pill_w }}</width>
+                <height>{{ vscale(32) }}</height>
+                <texture border="10">script.plex/menu/row-border-10.png</texture>
+                <colordiffuse>{% if list_id == active_id %}55FFFFFF{% else %}26FFFFFF{% endif %}</colordiffuse>
+            </control>
+            <control type="grouplist">
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>{{ pill_w }}</width>
+                <height>{{ vscale(32) }}</height>
+                <align>center</align>
+                <orientation>horizontal</orientation>
+                <itemgap>6</itemgap>
+                <usecontrolcoords>true</usecontrolcoords>
+                {% if list_id == active_id %}
+                <control type="image">
+                    <posy>{{ vscale(12) }}</posy>
+                    <width>8</width>
+                    <height>{{ vscale(8) }}</height>
+                    <aspectratio>keep</aspectratio>
+                    <texture>script.plex/menu/radio-dot.png</texture>
+                    <colordiffuse>FFE5A00D</colordiffuse>
+                </control>
+                {% endif %}
+                <control type="label">
+                    <width min="1" max="{{ pill_w - 30 }}">auto</width>
+                    <height>{{ vscale(32) }}</height>
+                    <font>font8</font>
+                    <aligny>center</aligny>
+                    <scroll>false</scroll>
+                    <textcolor>{% if list_id == active_id %}FFFFFFFF{% else %}99E9E6E7{% endif %}</textcolor>
+                    <label>$INFO[Window.Property({{ label_prop }})]</label>
+                </control>
+            </control>
+        </control>
+        {% endfor %}
     </control>
     <control type="fixedlist" id="{{ list_id }}">
         <enable>!String.IsEmpty(Window.Property({{ enable_prop }}))</enable>
@@ -68,11 +137,9 @@
              mask and box, so their corners can't disagree. -->
         <itemlayout width="340">
             <control type="group">
-                <!-- A dark card under the placeholder: these rows sit over the video, where the semi-transparent
-                     placeholder on a light picture reads as a gap. The art covers it once it's in; FF262626 is the
-                     spoiler card's fill, so the two differ only by their icon. -->
+                <!-- A dark card under the placeholder: aligned to the 60px safe-zone grid under the header. -->
                 <control type="image">
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(12) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(168) }}</height>
@@ -81,7 +148,7 @@
                 </control>
                 <control type="image">
                     <visible>String.IsEmpty(ListItem.Property(spoiler))</visible>
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(12) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(168) }}</height>
@@ -90,21 +157,18 @@
                     <colordiffuse>FFAAAAAA</colordiffuse>
                 </control>
                 {% if letterbox %}
-                <!-- No picture: the dark card and a film strip (home/type/movie.png, Search's movie icon), built as
-                     the spoiler card is, so the two differ only by their icon. -->
                 <control type="image">
                     <visible>String.IsEmpty(ListItem.Thumb) + String.IsEmpty(ListItem.Property(spoiler))</visible>
-                    <posx>166</posx>
+                    <posx>186</posx>
                     <posy>{{ vscale(72) }}</posy>
                     <width>48</width>
                     <height>{{ vscale(48) }}</height>
                     <texture>script.plex/modern-2027/home/type/movie.png</texture>
                     <colordiffuse>66FFFFFF</colordiffuse>
                 </control>
-                <!-- A picture: black, as the screen is - while it loads, then as its bars. -->
                 <control type="image">
                     <visible>!String.IsEmpty(ListItem.Thumb)</visible>
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(12) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(168) }}</height>
@@ -113,7 +177,7 @@
                 </control>
                 {% endif %}
                 <control type="image">
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(12) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(168) }}</height>
@@ -121,12 +185,10 @@
                     <aspectratio scalediffuse="false">{% if letterbox %}keep{% else %}scale{% endif %}</aspectratio>
                     <colordiffuse>FFAAAAAA</colordiffuse>
                 </control>
-                <!-- Spoilers (SeekDialog.spoilerHiding()): pictures hidden, so the card's dark fill and the eye-slash
-                     (indicators/hidden.png, as for hidden hubs) - not the film placeholder, which means "no picture". -->
                 <control type="group">
                     <visible>!String.IsEmpty(ListItem.Property(spoiler))</visible>
                     <control type="image">
-                        <posx>40</posx>
+                        <posx>60</posx>
                         <posy>{{ vscale(12) }}</posy>
                         <width>300</width>
                         <height>{{ vscale(168) }}</height>
@@ -134,7 +196,7 @@
                         <colordiffuse>FF262626</colordiffuse>
                     </control>
                     <control type="image">
-                        <posx>166</posx>
+                        <posx>186</posx>
                         <posy>{{ vscale(72) }}</posy>
                         <width>48</width>
                         <height>{{ vscale(48) }}</height>
@@ -142,46 +204,71 @@
                         <colordiffuse>66FFFFFF</colordiffuse>
                     </control>
                 </control>
-                <!-- The playing item: post-play's play overlay (script-plex-video_player.xml.tpl, the next item's art) -
-                     a 64 dark circle centred on the art (190,96) with the 38.75 play glyph in it - the glyph gold, as this
-                     item's second line is. -->
+                <!-- Currently playing item: bottom-left NOW pill matching now-playing-final-drawer.png -->
                 <control type="group">
                     <visible>!String.IsEmpty(ListItem.Property(playing))</visible>
-                    <posx>158</posx>
-                    <posy>{{ vscale(64) }}</posy>
-                    {% include "includes/tile_play_badge.xml.tpl" with tile_icon="tile-play.png" & tile_icon_color="CCE5A00D" %}
+                    <posx>72</posx>
+                    <posy>{{ vscale(142) }}</posy>
+                    <control type="image">
+                        <posx>0</posx>
+                        <posy>0</posy>
+                        <width>76</width>
+                        <height>{{ vscale(24) }}</height>
+                        <texture border="8">script.plex/menu/row-focus-10.png</texture>
+                        <colordiffuse>CC141416</colordiffuse>
+                    </control>
+                    <control type="image">
+                        <posx>0</posx>
+                        <posy>0</posy>
+                        <width>76</width>
+                        <height>{{ vscale(24) }}</height>
+                        <texture border="8">script.plex/menu/row-border-10.png</texture>
+                        <colordiffuse>99E5A00D</colordiffuse>
+                    </control>
+                    <control type="label">
+                        <posx>4</posx>
+                        <posy>0</posy>
+                        <width>68</width>
+                        <height>{{ vscale(24) }}</height>
+                        <font>font8</font>
+                        <align>center</align>
+                        <aligny>center</aligny>
+                        <scroll>true</scroll>
+                        <textcolor>FFE5A00D</textcolor>
+                        <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 35222][/UPPERCASE]</label>
+                    </control>
                 </control>
                 <control type="label">
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(188) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(24) }}</height>
                     <font>font20_title</font>
-                    <align>center</align>
+                    <align>left</align>
                     <aligny>center</aligny>
-                    <textcolor>FFAAAAAA</textcolor>
+                    <textcolor>CCFFFFFF</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
                     <visible>String.IsEmpty(ListItem.Property(playing))</visible>
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(212) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(24) }}</height>
                     <font>font8</font>
-                    <align>center</align>
+                    <align>left</align>
                     <aligny>center</aligny>
-                    <textcolor>99AAAAAA</textcolor>
+                    <textcolor>99FFFFFF</textcolor>
                     <label>$INFO[ListItem.Property(sub)]</label>
                 </control>
                 <control type="label">
                     <visible>!String.IsEmpty(ListItem.Property(playing))</visible>
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(212) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(24) }}</height>
                     <font>font8</font>
-                    <align>center</align>
+                    <align>left</align>
                     <aligny>center</aligny>
                     <textcolor>CCE5A00D</textcolor>
                     <label>$INFO[ListItem.Property(sub)]</label>
@@ -191,14 +278,11 @@
         <focusedlayout width="340">
             <control type="group">
                 <control type="group">
-                    <!-- 190,96 = the art's centre (40 + 300/2, 12 + 168/2) -->
-                    <animation effect="zoom" start="100" end="104" time="100" center="190,{{ vscale(96) }}" reversible="false">Focus</animation>
-                    <animation effect="zoom" start="104" end="100" time="100" center="190,{{ vscale(96) }}" reversible="false">UnFocus</animation>
-                    <!-- A dark card under the placeholder: these rows sit over the video, where the semi-transparent
-                         placeholder on a light picture reads as a gap. The art covers it once it's in; FF262626 is the
-                         spoiler card's fill, so the two differ only by their icon. -->
+                    <!-- 210,96 = the art's centre (60 + 300/2, 12 + 168/2) -->
+                    <animation effect="zoom" start="100" end="104" time="100" center="210,{{ vscale(96) }}" reversible="false">Focus</animation>
+                    <animation effect="zoom" start="104" end="100" time="100" center="210,{{ vscale(96) }}" reversible="false">UnFocus</animation>
                     <control type="image">
-                        <posx>40</posx>
+                        <posx>60</posx>
                         <posy>{{ vscale(12) }}</posy>
                         <width>300</width>
                         <height>{{ vscale(168) }}</height>
@@ -207,7 +291,7 @@
                     </control>
                     <control type="image">
                         <visible>String.IsEmpty(ListItem.Property(spoiler))</visible>
-                        <posx>40</posx>
+                        <posx>60</posx>
                         <posy>{{ vscale(12) }}</posy>
                         <width>300</width>
                         <height>{{ vscale(168) }}</height>
@@ -217,7 +301,7 @@
                     {% if letterbox %}
                     <control type="image">
                         <visible>String.IsEmpty(ListItem.Thumb) + String.IsEmpty(ListItem.Property(spoiler))</visible>
-                        <posx>166</posx>
+                        <posx>186</posx>
                         <posy>{{ vscale(72) }}</posy>
                         <width>48</width>
                         <height>{{ vscale(48) }}</height>
@@ -226,7 +310,7 @@
                     </control>
                     <control type="image">
                         <visible>!String.IsEmpty(ListItem.Thumb)</visible>
-                        <posx>40</posx>
+                        <posx>60</posx>
                         <posy>{{ vscale(12) }}</posy>
                         <width>300</width>
                         <height>{{ vscale(168) }}</height>
@@ -235,19 +319,17 @@
                     </control>
                     {% endif %}
                     <control type="image">
-                        <posx>40</posx>
+                        <posx>60</posx>
                         <posy>{{ vscale(12) }}</posy>
                         <width>300</width>
                         <height>{{ vscale(168) }}</height>
                         <texture background="true" diffuse="script.plex/masks/ar16x9-mask-300.png">$INFO[ListItem.Thumb]</texture>
                         <aspectratio scalediffuse="false">{% if letterbox %}keep{% else %}scale{% endif %}</aspectratio>
                     </control>
-                    <!-- Spoilers (SeekDialog.spoilerHiding()): pictures hidden, so the card's dark fill and the eye-slash
-                         (indicators/hidden.png, as for hidden hubs) - not the film placeholder, which means "no picture". -->
                     <control type="group">
                         <visible>!String.IsEmpty(ListItem.Property(spoiler))</visible>
                         <control type="image">
-                            <posx>40</posx>
+                            <posx>60</posx>
                             <posy>{{ vscale(12) }}</posy>
                             <width>300</width>
                             <height>{{ vscale(168) }}</height>
@@ -255,7 +337,7 @@
                             <colordiffuse>FF262626</colordiffuse>
                         </control>
                         <control type="image">
-                            <posx>166</posx>
+                            <posx>186</posx>
                             <posy>{{ vscale(72) }}</posy>
                             <width>48</width>
                             <height>{{ vscale(48) }}</height>
@@ -263,18 +345,42 @@
                             <colordiffuse>B3FFFFFF</colordiffuse>
                         </control>
                     </control>
-                    <!-- The playing item: post-play's play overlay (script-plex-video_player.xml.tpl, the next item's art) -
-                         a 64 dark circle centred on the art (190,96) with the 38.75 play glyph in it - the glyph gold, as this
-                         item's second line is. -->
                     <control type="group">
                         <visible>!String.IsEmpty(ListItem.Property(playing))</visible>
-                        <posx>158</posx>
-                        <posy>{{ vscale(64) }}</posy>
-                        {% include "includes/tile_play_badge.xml.tpl" with tile_icon="tile-play.png" & tile_icon_color="FFE5A00D" %}
+                        <posx>72</posx>
+                        <posy>{{ vscale(142) }}</posy>
+                        <control type="image">
+                            <posx>0</posx>
+                            <posy>0</posy>
+                            <width>76</width>
+                            <height>{{ vscale(24) }}</height>
+                            <texture border="8">script.plex/menu/row-focus-10.png</texture>
+                            <colordiffuse>CC141416</colordiffuse>
+                        </control>
+                        <control type="image">
+                            <posx>0</posx>
+                            <posy>0</posy>
+                            <width>76</width>
+                            <height>{{ vscale(24) }}</height>
+                            <texture border="8">script.plex/menu/row-border-10.png</texture>
+                            <colordiffuse>B3E5A00D</colordiffuse>
+                        </control>
+                        <control type="label">
+                            <posx>4</posx>
+                            <posy>0</posy>
+                            <width>68</width>
+                            <height>{{ vscale(24) }}</height>
+                            <font>font8</font>
+                            <align>center</align>
+                            <aligny>center</aligny>
+                            <scroll>true</scroll>
+                            <textcolor>FFE5A00D</textcolor>
+                            <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 35222][/UPPERCASE]</label>
+                        </control>
                     </control>
                     <control type="image">
                         <visible>Control.HasFocus({{ list_id }})</visible>
-                        <posx>37</posx>
+                        <posx>57</posx>
                         <posy>{{ vscale(9) }}</posy>
                         <width>306</width>
                         <height>{{ vscale(174) }}</height>
@@ -283,39 +389,39 @@
                     </control>
                 </control>
                 <control type="label">
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(188) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(24) }}</height>
                     <font>font20_title</font>
-                    <align>center</align>
+                    <align>left</align>
                     <aligny>center</aligny>
                     <scroll>true</scroll>
-                    <textcolor>FFD2CCCE</textcolor>
+                    <textcolor>FFFFFFFF</textcolor>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
                     <scroll>true</scroll>
                     <visible>String.IsEmpty(ListItem.Property(playing))</visible>
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(212) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(24) }}</height>
                     <font>font8</font>
-                    <align>center</align>
+                    <align>left</align>
                     <aligny>center</aligny>
-                    <textcolor>CCD2CCCE</textcolor>
+                    <textcolor>CCFFFFFF</textcolor>
                     <label>$INFO[ListItem.Property(sub)]</label>
                 </control>
                 <control type="label">
                     <scroll>true</scroll>
                     <visible>!String.IsEmpty(ListItem.Property(playing))</visible>
-                    <posx>40</posx>
+                    <posx>60</posx>
                     <posy>{{ vscale(212) }}</posy>
                     <width>300</width>
                     <height>{{ vscale(24) }}</height>
                     <font>font8</font>
-                    <align>center</align>
+                    <align>left</align>
                     <aligny>center</aligny>
                     <textcolor>FFE5A00D</textcolor>
                     <label>$INFO[ListItem.Property(sub)]</label>

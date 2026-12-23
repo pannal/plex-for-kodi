@@ -83,7 +83,7 @@
             <align>left</align>
             <aligny>bottom</aligny>
             <scroll>true</scroll>
-            <scrollspeed>25</scrollspeed>
+            <scrollspeed>35</scrollspeed>
             <textcolor>FFFFFFFF</textcolor>
             <label>$INFO[Window.Property(title)]</label>
         </control>
@@ -230,7 +230,7 @@
                 <align>left</align>
                 <aligny>center</aligny>
                 <scroll>true</scroll>
-                <scrollspeed>25</scrollspeed>
+                <scrollspeed>35</scrollspeed>
                 <textcolor>FFFFFFFF</textcolor>
                 <label>$INFO[Window.Property(audio)]</label>
             </control>

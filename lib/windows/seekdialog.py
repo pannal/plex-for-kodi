@@ -16,7 +16,7 @@ from plexnet.videosession import VideoSessionInfo, ATTRIBUTE_TYPES as SESSION_AT
 from six.moves import range
 
 import lib.cache
-from lib import util
+from lib import menu_colors, util
 from lib.kodijsonrpc import builtin
 from lib.util import T
 from lib.language_util import getNativeLanguages
@@ -560,6 +560,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.selectionBox = self.getControl(203)
         self.bigSeekControl = kodigui.ManagedControlList(self, self.BIG_SEEK_LIST_ID, 12)
         self.bigSeekGroupControl = self.getControl(self.BIG_SEEK_GROUP_ID)
+        cls = type(self)
+        self.BAR_X = util.hxi(cls.BAR_X)
+        self.BAR_RIGHT = util.hxi(cls.BAR_RIGHT)
+        self.SEEK_IMAGE_WIDTH = util.hscalei(cls.SEEK_IMAGE_WIDTH)
         self.initialized = True
 
         button_defaults = ['subtitle_downloads', 'skip_intro', 'skip_credits'] + \
@@ -1850,10 +1854,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             return
 
         self.bigSeekOffset = self.selectedOffset - closest.dataSource
-        pxOffset = int(self.bigSeekOffset / float(self.duration) * 1920)
+        pxOffset = int(self.bigSeekOffset / float(self.duration) * self.SEEK_IMAGE_WIDTH)
 
         if not self.showChapters:
-            self.bigSeekGroupControl.setPosition(-8 + pxOffset, 917)
+            self.bigSeekGroupControl.setPosition(util.hscalei(-8) + pxOffset, 917)
         self.bigSeekControl.selectItem(closest.pos())
 
         self._seeking = True
@@ -1939,11 +1943,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         if not self.getProperty('nav.playlist') and self.getProperty('nav.quick_subtitles'):
             # offset the subtitle button
-            self.getControl(self.SUBTITLE_BUTTON_ID).setPosition(30, 0)
+            self.getControl(self.SUBTITLE_BUTTON_ID).setPosition(util.hscalei(30), 0)
 
         if not self.getProperty('nav.prevnext'):
             if self.getProperty('nav.ffwdrwd'):
-                self.getControl(self.SKIP_BACK_BUTTON_ID).setPosition(30, 0)
+                self.getControl(self.SKIP_BACK_BUTTON_ID).setPosition(util.hscalei(30), 0)
 
         pq = self.handler.playlist
         if pq:
@@ -2067,7 +2071,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         # update cache/buffer bar
         if util.addonSettings.playerShowBuffer and self.isDirectPlay and util.KODI_VERSION_MAJOR > 18:
-            cache_w = int(xbmc.getInfoLabel("Player.ProgressCache")) * self.SEEK_IMAGE_WIDTH // 100
+            try:
+                cache_pct = int(xbmc.getInfoLabel("Player.ProgressCache"))
+            except ValueError:
+                cache_pct = 0
+            cache_w = cache_pct * self.SEEK_IMAGE_WIDTH // 100
             w = w or self.positionControl.getWidth()
             self.cacheControl.setWidth(max(cache_w, w+5))
 
@@ -2158,6 +2166,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self._seeking = True
         self._seekingWithoutOSD = without_osd
 
+        if preview:
+            # Disarm any pending keyboard auto-seek before mouse hover overwrites selectedOffset.
+            self.resetAutoSeekTimer(None)
+            self._delayedSeekTimeout = None
+
         self.selectedOffset = int((x - self.BAR_X) / float(self.SEEK_IMAGE_WIDTH) * self.duration)
         if not preview:
             self.doSeek()
@@ -2194,15 +2207,17 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         current_w = int(self.offset / float(self.duration) * self.SEEK_IMAGE_WIDTH)
 
-        bifx = (w - int(ratio * 324)) + self.BAR_X
+        bifx = (w - int(ratio * util.hscalei(324))) + self.BAR_X
         # bifx = w
-        self.selectionIndicator.setPosition(w, 896)
-        if w < 51:
-            self.selectionBox.setPosition(-50 + (50 - w), 0)
-        elif w > 1869:
-            self.selectionBox.setPosition(-100 + (1920 - w), 0)
+        self.selectionIndicator.setPosition(self.BAR_X + w, 896)
+        half_box = util.hscalei(50)
+        full_box = util.hscalei(100)
+        if w < half_box + 1:
+            self.selectionBox.setPosition(-half_box + (half_box - w), 0)
+        elif w > self.SEEK_IMAGE_WIDTH - (half_box + 1):
+            self.selectionBox.setPosition(-full_box + (self.SEEK_IMAGE_WIDTH - w), 0)
         else:
-            self.selectionBox.setPosition(-50, 0)
+            self.selectionBox.setPosition(-half_box, 0)
 
         if self.forceNextTimeAsChapter:
             self.setProperty('time.selection', self.forceNextTimeAsChapter)
@@ -2212,7 +2227,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.forceNextTimeAsChapter = False
         else:
             self.setProperty('time.selection', util.simplifiedTimeDisplay(offset))
-            self.selectionIndicatorImage.setWidth(101)
+            self.selectionIndicatorImage.setWidth(util.hscalei(101))
 
         self.setProperty('bif.image', "")
         if onlyTimeIndicator:
@@ -2228,7 +2243,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 self.setProperty('bif.image', bifUrl)
                 self.bifImageControl.setPosition(bifx, 752)
 
-        self.seekbarControl.setPosition(0, self.seekbarControl.getPosition()[1])
+        self.seekbarControl.setPosition(self.BAR_X, self.seekbarControl.getPosition()[1])
         if set_to_current:
             self.seekbarControl.setWidth(w)
             self.positionControl.setWidth(w)
@@ -2246,7 +2261,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             # current seek position ahead of current offset? set the position bar's width to the current position of the
             # video and the seek bar to the current position of the seek, to visually indicate the forwards-seeking
             elif self.selectedOffset > self.offset:
-                self.seekbarControl.setPosition(current_w, self.seekbarControl.getPosition()[1])
+                self.seekbarControl.setPosition(self.BAR_X + current_w, self.seekbarControl.getPosition()[1])
                 self.seekbarControl.setWidth(w - current_w)
                 # we may have "shortened" the width before, by seeking negatively, reset the position bar's width to
                 # the current video's position if that's the case
@@ -2474,9 +2489,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.timeKeeper.reset()
 
     def killTimeKeeper(self):
-        if self.timeKeeper:
+        keeper = self.timeKeeper
+        if keeper:
             try:
-                self.timeKeeper.stop()
+                keeper.stop()
                 self.timeKeeper = None
             except:
                 util.ERROR("Couldn't stop timeKeeper")
@@ -2499,6 +2515,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             if self.stopPlaybackOnIdle:
                 if self.idleTime and time.time() - self.idleTime >= self.stopPlaybackOnIdle:
                     util.LOG("Player has been idle for {}s, stopping.", int(time.time() - self.idleTime))
+                    self.idleTime = None
+                    keeper = self.timeKeeper
+                    if keeper:
+                        keeper.cancel()
                     self.handler.stoppedManually = True
                     self.sendTimeline(state=self.player.STATE_STOPPED)
                     self.handler.player.stopAndWait()
@@ -3094,6 +3114,8 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
         self.playlist = self.handler.playlist
 
     def onFirstInit(self):
+        if kodigui.themeShipsTemplates():
+            menu_colors.apply_palette(self, neutral=True)
         self.handler.player.on('playlist.changed', self.playQueueCallback)
         self.handler.player.on('session.ended', self.sessionEnded)
         self.playlistListControl = kodigui.ManagedControlList(self, self.PLAYLIST_LIST_ID, 6)
@@ -3158,10 +3180,16 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
                     title = T(33008, '')
                 thumbnail_opts = self.getThumbnailOpts(episode, hide_spoilers=hide_spoilers)
 
+        blur = thumbnail_opts.get('blur') or 0
+        deferred = []
+        thumb = self.episodeThumbURL(
+            episode, *self.LI_AR16X9_THUMB_DIM, blur=blur,
+            on_blurred=(lambda path, d=deferred: d[0].setThumbnailImage(path) if d and not getattr(self, '_closing', False) else None) if blur else None,
+        )
         mli = kodigui.ManagedListItem(title, label2,
-                                      thumbnailImage=episode.thumb.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM,
-                                                                                        **thumbnail_opts),
+                                      thumbnailImage=thumb,
                                       data_source=episode)
+        deferred.append(mli)
         mli.setProperty('track.duration', util.durationToShortText(episode.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('unwatched', not episode.isWatched and '1' or '')

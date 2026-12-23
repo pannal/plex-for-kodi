@@ -58,10 +58,14 @@ def relocate(stored, identity=None, session=None):
     return None
 
 
-def pickServer(identity=None, session=None, dialog_props=None):
-    """The user menu's Switch server (ServerList.pick()), Add server opening Connect to Server. Returns the previous
+def pickServer(identity=None, session=None, dialog_props=None, anchor=None, beside_sidebar=False):
+    """Switch server picker (ServerList.pick()), Add server opening Connect to Server. Returns the previous
     server's ID when the user switched to or added another server, else None."""
-    return SERVERS.pick(lambda: connectToServer(identity, session=session))
+    return SERVERS.pick(
+        lambda: connectToServer(identity, session=session),
+        anchor=anchor,
+        beside_sidebar=beside_sidebar,
+    )
 
 
 def connectToServer(identity=None, session=None, address='', error='', changeType=False):

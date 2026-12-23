@@ -7,5 +7,5 @@
     <width>{{ width }}</width>
     <height>1</height>
     <texture>script.plex/white-square.png</texture>
-    <colordiffuse>$INFO[Window.Property(menu.divider)]</colordiffuse>
+    <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.divider)]</colordiffuse>
 </control>

@@ -28,6 +28,18 @@ def num(element, tag):
     return float(element.findtext(tag) or 0)
 
 
+def rendered_height(element):
+    """Visual height on screen, accounting for non-16:9 conditional text zoom."""
+    h = num(element, "height")
+    for anim in element.findall("animation"):
+        if anim.get("effect") == "zoom" and anim.text == "Conditional" and anim.get("condition") == "true":
+            end = (anim.get("end") or "").strip()
+            parts = [p.strip() for p in end.split(",")]
+            scale_y = float(parts[-1]) / 100.0 if parts and parts[-1] else 1.0
+            h *= scale_y
+    return h
+
+
 class HomeHeroPositionTest(KodiTestCase):
     @classmethod
     def setUpClass(cls):
@@ -102,7 +114,7 @@ class HomeHeroPositionTest(KodiTestCase):
             self.hide_tabs_slide_y(rows) if tabs_hidden else 0.0
         )
         block = max(
-            num(child, "posy") + num(child, "height")
+            num(child, "posy") + rendered_height(child)
             for child in hero.findall("control")
         )
         return hero_top, hero_top + block, rows_top

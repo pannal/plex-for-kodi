@@ -16,7 +16,7 @@
     <ondown condition="!String.IsEmpty(Window.Property(disable_playback)) + String.IsEmpty(Window.Property(watchlist_enabled))">400</ondown>
     <ondown>300</ondown>
     {% endif %}
-    <itemlayout width="100" height="48"/>
-    <focusedlayout width="100" height="48"/>
+    <itemlayout width="100" height="{{ vscale(48) }}"/>
+    <focusedlayout width="100" height="{{ vscale(48) }}"/>
 </control>
 {% include "includes/tab_layout.xml.tpl" with tab_id=205 & slots=7 %}

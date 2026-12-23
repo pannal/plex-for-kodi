@@ -198,15 +198,7 @@
                     <texturenofocus>-</texturenofocus>
                     <texturefocus>-</texturefocus>
                 </control>
-                <control type="image">
-                    <visible>Control.HasFocus(310)</visible>
-                    <posx>-5</posx>
-                    <posy>{{ vscale(20) }}</posy>
-                    <width>823</width>
-                    <height>{{ vscale(100) }}</height>
-                    <colordiffuse>33FFFFFF</colordiffuse>
-                    <texture border="10">script.plex/white-square-rounded.png</texture>
-                </control>
+                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(310)" & x=-5 & y=vscale(20) & width=823 & height=vscale(100) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
             </control>
 
             <!-- Social links (PersonWindow.setSocialLinks()): the network's icon
@@ -297,7 +289,7 @@
             <usecontrolcoords>true</usecontrolcoords>
             <onleft>9000</onleft>
             <onright>noop</onright>
-            <control type="label">
+            <control type="label" id="301">
                 <width>auto</width>
                 <height>{{ vscale(80) }}</height>
                 <font>font30_title</font>

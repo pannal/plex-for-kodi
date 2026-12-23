@@ -28,7 +28,7 @@
             {% include "includes/square_card_shadow.xml.tpl" %}
             <control type="group">
                 <posx>3</posx>
-                <posy>3</posy>
+                <posy>{{ vscale(3) }}</posy>
                 <control type="image">
                     <!-- See hub_itemlayout_square.xml.tpl's own copy of this control for the full
                          reasoning. -->

@@ -20,7 +20,7 @@
         {% include "includes/square_card_shadow.xml.tpl" %}
         <control type="group">
             <posx>3</posx>
-            <posy>3</posy>
+            <posy>{{ vscale(3) }}</posy>
             <control type="image">
                 <!-- the fill a letterboxed photo shows on (is.photo) -->
                 <visible>!String.IsEmpty(ListItem.Property(is.photo))</visible>

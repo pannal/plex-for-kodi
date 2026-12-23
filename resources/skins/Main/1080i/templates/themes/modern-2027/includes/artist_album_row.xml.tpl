@@ -60,7 +60,7 @@
                 {% include "includes/square_card_shadow.xml.tpl" %}
                 <control type="group">
                     <posx>3</posx>
-                    <posy>3</posy>
+                    <posy>{{ vscale(3) }}</posy>
                     <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                     {% include "includes/square_card_art.xml.tpl" %}
                     <control type="label">
@@ -114,7 +114,7 @@
                     </control>
                     <control type="group">
                         <posx>3</posx>
-                        <posy>3</posy>
+                        <posy>{{ vscale(3) }}</posy>
                         <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                         {% include "includes/square_card_art.xml.tpl" %}
                         <control type="label">

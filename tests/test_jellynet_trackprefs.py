@@ -189,3 +189,53 @@ class MediaSourceIndicesTest(KodiTestCase):
 
     def test_no_choice_picks_nothing(self):
         self.assertEqual(trackprefs.select_media_source_indices(self.SOURCE, None, None), (None, None))
+
+    def test_subtitles_honor_saved_index_label_and_codec_when_language_matches(self):
+        source = media_source(
+            'src-multi',
+            [
+                video_stream(0),
+                audio_stream(1, 'eng'),
+                subtitle_stream(10, 'eng', Title='Commentary', Codec='ass'),
+                subtitle_stream(11, 'eng', Title='English', Codec='subrip'),
+            ],
+        )
+        pref_label = {
+            'subtitle_track_index': 1,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': 'English',
+                'forced': False,
+                'hearing_impaired': False,
+                'source': 'embedded',
+            },
+        }
+        self.assertEqual(trackprefs.select_media_source_indices(source, None, pref_label), (None, 11))
+
+        # Reversed order with untitled tracks matches saved codec
+        source_untitled = media_source(
+            'src-codec',
+            [
+                video_stream(0),
+                audio_stream(1, 'eng'),
+                subtitle_stream(20, 'eng', Title='', Codec='ass'),
+                subtitle_stream(21, 'eng', Title='', Codec='subrip'),
+            ],
+        )
+        pref_codec = {
+            'subtitle_track_index': 0,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': '',
+                'forced': False,
+                'hearing_impaired': False,
+                'source': 'embedded',
+            },
+        }
+        self.assertEqual(trackprefs.select_media_source_indices(source_untitled, None, pref_codec), (None, 21))
