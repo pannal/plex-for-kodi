@@ -137,6 +137,30 @@ class WindowLifetimeTest(KodiTestCase):
         self.assertIs(win.episode, original_episode)
         self.assertNoSubscribers(self.bus)
 
+    def test_season_redirect_keeps_hooks_owned_until_close(self):
+        self.patch(busy.BusyWindow, 'create', lambda **kw: SimpleNamespace(doClose=noop, show=noop))
+        win = self.episodeWindow()
+        win.tasks = None
+        win.episodeListControl = win.relatedListControl = SimpleNamespace(reset=noop)
+        win._setup = win.postSetup = noop
+        win._setup_hooks()
+        show = win.show_
+        season = SimpleNamespace(show=lambda: SimpleNamespace(reload=lambda **kw: show))
+
+        def redirect(_, **kwargs):
+            raise episodes.RedirectToEpisode(None, season=season, select_episode=False)
+
+        with patch.object(episodes.EpisodesWindow, 'selectEpisode', redirect):
+            win.onReInit()
+        self.assertIs(win.season, season)
+        self.assertTrue(self.bus.has_signal('new.video', win.onNewVideo))
+        self.assertTrue(self.bus.has_signal('video.progress', win.onVideoProgress))
+        win.doClose()
+        self.assertNoSubscribers(self.bus)
+        ref = weakref.ref(win)
+        del win
+        self.assertCollected([ref])
+
     def test_blind_autoplay_failure_also_removes_hooks(self):
         self.patch(episodes, 'autoRemoveFromWatchlist', noop)
         self.patch(util, 'ERROR', noop)
