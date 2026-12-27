@@ -38,6 +38,7 @@
             {% with attr = theme.seasons.buttons & template = "includes/themed_button.xml.tpl" & hitrect = None %} {# fixme: should hitrect be None? #}
                 {% include template with name="info" & id=301 %}
                 {% include template with name="play" & id=302 & visible="String.IsEmpty(Window.Property(disable_playback))" %}
+                {% include template with name="media" & id=326 & visible="!String.IsEmpty(Window.Property(show.versions))" %}
                 {% include "includes/wl_dynamic_buttons.xml.tpl" %}
                 {% include "includes/wl_add_remove_buttons.xml.tpl" %}
                 {% include template with name="shuffle" & id=303 & visible="String.IsEmpty(Window.Property(disable_playback))" %}
@@ -82,7 +83,7 @@
             <align>left</align>
             <aligny>bottom</aligny>
             <scroll>true</scroll>
-            <scrollspeed>25</scrollspeed>
+            <scrollspeed>35</scrollspeed>
             <textcolor>FFFFFFFF</textcolor>
             <label>$INFO[Window.Property(title)]</label>
         </control>
@@ -229,7 +230,7 @@
                 <align>left</align>
                 <aligny>center</aligny>
                 <scroll>true</scroll>
-                <scrollspeed>25</scrollspeed>
+                <scrollspeed>35</scrollspeed>
                 <textcolor>FFFFFFFF</textcolor>
                 <label>$INFO[Window.Property(audio)]</label>
             </control>
@@ -478,7 +479,7 @@
                 <align>left</align>
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
-                <label>[UPPERCASE]$ADDON[script.plexmod 32419][/UPPERCASE]</label>
+                <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32419][/UPPERCASE]</label>
             </control>
             <control type="list" id="401">
                 <posx>0</posx>

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
-       name="Plex"
+       name="PM4K"
        version="1.14.1-beta1"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
+        <import addon="xbmc.gui" version="5.17.0"/>
         <import addon="script.module.requests" version="2.27.1+matrix.1"/>
         <import addon="script.module.six" version="1.15.0+matrix.1"/>
         <import addon="script.module.kodi-six" version="0.1.3.1" />
@@ -18,12 +19,12 @@
     <extension point="xbmc.ui.screensaver" library="screensaver.py"/>
     <extension point="xbmc.service" library="service.py" />
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">PlexMod for Kodi</summary>
-        <summary lang="es_ES">PlexMod para Kodi</summary>
-        <summary lang="de_DE">PlexMod für Kodi</summary>
-        <description lang="en_GB">Unofficial Plex for Kodi add-on</description>
-        <description lang="es_ES">Complemento no oficial de Plex para Kodi</description>
-        <description lang="de_DE">Inoffizielles Plex für Kodi add-on</description>
+        <summary lang="en_GB">Pendulum for Kodi</summary>
+        <summary lang="es_ES">Pendulum para Kodi</summary>
+        <summary lang="de_DE">Pendulum für Kodi</summary>
+        <description lang="en_GB">Unofficial Plex for Kodi add-on. Based in part on Plex Uno by FilHarr, but not endorsed by FilHarr.</description>
+        <description lang="es_ES">Complemento no oficial de Plex para Kodi. Basado en parte en Plex Uno de FilHarr, pero sin el respaldo de FilHarr.</description>
+        <description lang="de_DE">Inoffizielles Plex für Kodi add-on. Teilweise basierend auf Plex Uno von FilHarr, aber nicht von FilHarr unterstützt.</description>
         <disclaimer lang="en">This add-on is not supported by Plex</disclaimer>
         <disclaimer lang="es">Este add-on no está respaldado por Plex</disclaimer>
         <disclaimer lang="de">Dieses Addon wird nicht von der Firma Plex Inc. unterstützt</disclaimer>
@@ -40,7 +41,7 @@
 - Theme music: stop superseded fades from fighting over the volume
         </news>
         <assets>
-            <icon>icon2.png</icon>
+            <icon>pendulum-soft-tips.png</icon>
             <fanart>fanart.png</fanart>
         </assets>
     </extension>

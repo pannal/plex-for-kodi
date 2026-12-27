@@ -136,6 +136,7 @@
             <textcolor>FFDDDDDD</textcolor>
             <label>$INFO[Window.Property(info)]</label>
         </control>
+        {% block scrollbar %}
         <control type="scrollbar" id="152">
             <hitrect x="1754" y="157" w="126" h="718" />
             <left>1794</left>
@@ -153,6 +154,7 @@
             <showonepage>false</showonepage>
             <onleft>204</onleft>
         </control>
+        {% endblock scrollbar %}
     </control>
 </control>
 {% endblock content %}

@@ -125,9 +125,17 @@ class HttpRequest(object):
             util.LOG("[LOCAL] blocked request to {0}", util.cleanToken(self.url))
             return False
 
-        self.thread = threadutils.KillableThread(target=self._startAsync, args=args, kwargs=kwargs, name='HTTP-ASYNC:{0}'.format(self.url))
+        self.thread = threadutils.KillableThread(
+            target=self._runAsync, args=args, kwargs=kwargs, name=f'HTTP-ASYNC:{util.cleanToken(self.url)}'
+        )
         self.thread.start()
         return True
+
+    def _runAsync(self, *args, **kwargs):
+        try:
+            self._startAsync(*args, **kwargs)
+        finally:
+            self.removeAsPending()
 
     def _startAsync(self, body=None, contentType=None, context=None):
         timeout = context and context.timeout or DEFAULT_TIMEOUT
@@ -159,22 +167,17 @@ class HttpRequest(object):
         except asyncadapter.TimeoutException:
             from . import plexapp
             plexapp.util.APP.onRequestTimeout(context)
-            self.removeAsPending()
             return
         except asyncadapter.CanceledException:
             return
         except (urllib3.exceptions.ProtocolError, requests.exceptions.ConnectionError):
-            self.removeAsPending()
-            return
+            res = None
         except Exception as e:
             util.ERROR('Request failed {0}'.format(util.cleanToken(self.url)))
-            if not hasattr(e, 'response'):
-                return
-            res = e.response
+            res = getattr(e, 'response', None)
 
-        self.onResponse(res, context)
-
-        self.removeAsPending()
+        if not self._cancel:
+            self.onResponse(res, context)
 
     def getWithTimeout(self, timeout=DEFAULT_TIMEOUT):
         return HttpObjectResponse(self.getPostWithTimeout(timeout), self.path, self.server)
@@ -193,7 +196,7 @@ class HttpRequest(object):
         self.method = 'POST'
         res = self.getPostWithTimeout(timeout, body)
         if not res:
-            if return_on_status_code:
+            if return_on_status_code and res is not None:
                 return res.status_code
             return ''
         return res.text.encode('utf8')

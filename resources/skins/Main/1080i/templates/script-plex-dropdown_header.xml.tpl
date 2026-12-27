@@ -47,7 +47,7 @@
             <aligny>center</aligny>
             <textcolor>FFEEEEEE</textcolor>
             <scroll>true</scroll>
-            <scrollspeed>15</scrollspeed>
+            <scrollspeed>45</scrollspeed>
             <label>[B]$INFO[Window.Property(header)][/B]</label>
         </control>
     </control>
@@ -111,7 +111,7 @@
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>20</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="label">
@@ -125,7 +125,7 @@
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>20</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="group">
@@ -142,7 +142,7 @@
                     <aligny>center</aligny>
                     <textcolor>FFFFFFFF</textcolor>
                     <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
+                    <scrollspeed>45</scrollspeed>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
@@ -156,7 +156,7 @@
                     <aligny>center</aligny>
                     <textcolor>FFFFFFFF</textcolor>
                     <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
+                    <scrollspeed>45</scrollspeed>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <!-- Submenu chevron -->
@@ -265,7 +265,7 @@
                 <aligny>center</aligny>
                 <textcolor>FF000000</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>20</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="label">
@@ -279,7 +279,7 @@
                 <aligny>center</aligny>
                 <textcolor>FF000000</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>20</scrollspeed>
+                <scrollspeed>45</scrollspeed>
                 <label>$INFO[ListItem.Label]</label>
             </control>
             <control type="group">
@@ -296,7 +296,7 @@
                     <aligny>center</aligny>
                     <textcolor>FF000000</textcolor>
                     <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
+                    <scrollspeed>45</scrollspeed>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <control type="label">
@@ -310,7 +310,7 @@
                     <aligny>center</aligny>
                     <textcolor>FF000000</textcolor>
                     <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
+                    <scrollspeed>45</scrollspeed>
                     <label>$INFO[ListItem.Label]</label>
                 </control>
                 <!-- Submenu chevron -->

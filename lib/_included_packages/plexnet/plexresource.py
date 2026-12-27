@@ -83,9 +83,8 @@ class PlexResource(object):
                 continue
 
             address = "http://" + ip + ":" + str(port)
-            for conn in self.connections:
-                if conn.address == address:
-                    continue
+            if any(conn.address == address for conn in self.connections):
+                continue
 
             util.DEBUG_LOG(
                 "Secure connection {0} has a locally reachable IP, add it to the checklist".format(origAddress))

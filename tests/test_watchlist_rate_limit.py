@@ -223,6 +223,7 @@ class WatchlistRecoveryTest(KodiTestCase):
         win.sort = 'watchlistedAt'
         win.refill = True
         win._listGeneration = 0
+        win.sidebarList = None  # legacy library template, with a Home button
         win.fill.return_value = False
         win.setBoolProperty = Mock()
         win.setFocusId = Mock()

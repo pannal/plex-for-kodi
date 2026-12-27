@@ -175,7 +175,7 @@
             <align>left</align>
             <aligny>center</aligny>
             <textcolor>FFFFFFFF</textcolor>
-            <label>[UPPERCASE]$ADDON[script.plexmod 32476][/UPPERCASE]</label>
+            <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32476][/UPPERCASE]</label>
         </control>
         <control type="button" id="300">
             <posx>560</posx>
@@ -500,7 +500,7 @@
             <align>center</align>
             <aligny>center</aligny>
             <textcolor>99FFFFFF</textcolor>
-            <label>$ADDON[script.plexmod 32478]</label>
+            <label>$ADDON[{{ core.addon_id }} 32478]</label>
         </control>
     </control>
 </control>

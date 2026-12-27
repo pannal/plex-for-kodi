@@ -10,6 +10,7 @@ from plexnet import plexapp
 from lib.kodijsonrpc import rpc
 from lib.util import ADDON, translatePath, KODI_BUILD_NUMBER, DEBUG_LOG, LOG, FROM_KODI_REPOSITORY
 from lib.advancedsettings import adv
+from lib.kodi_util import ADDON_ID
 
 
 ADV_MSIZE_RE = re.compile(r'<memorysize>(\d+)</memorysize>')
@@ -92,12 +93,12 @@ class KodiCacheManager(object):
             try:
                 self.memorySize = int(ADV_MSIZE_RE.search(cachexml).group(1)) // 1024 // 1024
             except:
-                DEBUG_LOG("script.plexmod: invalid or not found memorysize in advancedsettings.xml")
+                DEBUG_LOG("{}: invalid or not found memorysize in advancedsettings.xml", ADDON_ID)
 
             try:
                 self.readFactor = int(ADV_RFACT_RE.search(cachexml).group(1))
             except:
-                DEBUG_LOG("script.plexmod: invalid or not found readfactor in advancedsettings.xml")
+                DEBUG_LOG("{}: invalid or not found readfactor in advancedsettings.xml", ADDON_ID)
 
         #    self._cleanData = data.replace(cachexml, "")
         #else:

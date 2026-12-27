@@ -9,6 +9,7 @@
         <posy>{{ vscale(140) }}</posy>
         <width>1170</width>
         <height>{{ vscale(800) }}</height>
+        {% block panel_bg %}
         <control type="image">
             <posx>0</posx>
             <posy>0</posy>
@@ -17,6 +18,7 @@
             <texture>script.plex/white-square.png</texture>
             <colordiffuse>B3111111</colordiffuse>
         </control>
+        {% endblock panel_bg %}
         <control type="list" id="101">
             <posx>0</posx>
             <posy>0</posy>
@@ -171,7 +173,7 @@
                         <width>930</width>
                         <height>{{ vscale(2) }}</height>
                         <texture>script.plex/white-square.png</texture>
-                        <colordiffuse>40000000</colordiffuse>
+                        <colordiffuse>{% block item_divider_color %}40000000{% endblock item_divider_color %}</colordiffuse>
                     </control>
                 </control>
             </itemlayout>
@@ -301,7 +303,7 @@
                             <width>930</width>
                             <height>{{ vscale(2) }}</height>
                             <texture>script.plex/white-square.png</texture>
-                            <colordiffuse>40000000</colordiffuse>
+                            <colordiffuse>{% block focused_divider_color %}40000000{% endblock focused_divider_color %}</colordiffuse>
                         </control>
                     </control>
 
@@ -480,6 +482,7 @@
             </focusedlayout>
         </control>
 
+        {% block scrollbar %}
         <control type="scrollbar" id="152">
             <hitrect x="1108" y="33" w="90" h="734" />
             <left>1128</left>
@@ -496,6 +499,7 @@
             <orientation>vertical</orientation>
             <showonepage>false</showonepage>
         </control>
+        {% endblock scrollbar %}
     </control>
 </control>
 {% endblock controls %}

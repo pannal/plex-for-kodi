@@ -192,6 +192,18 @@ class PlaybackReturnTest(KodiTestCase):
         self.assertTrue(reload_.call_args.kwargs['skip_cache'])
         self.assertEqual(self.jobs, [])
 
+    def test_selected_episode_reloads_without_request_cache(self):
+        # its resume point must be the server's, not a cached copy up to requests_cache_expiry old
+        # (pannal/plex-for-kodi PR #310 by x9sim9)
+        screen = EpisodeScreen(self.server)
+        screen._playbackReturning = False
+        screen.applyPlaybackProgress = Mock()
+        screen.tasks = set()
+        selected = screen.episodeListControl.getSelectedItem().dataSource
+        with patch.object(selected, 'reload') as reload_, patch.object(episodes.backgroundthread, 'BGThreader'):
+            screen.reloadItems([screen.episodeListControl[0]])
+        self.assertTrue(reload_.call_args.kwargs.get('skip_cache'))
+
     def test_episode_return_uses_local_completion_and_selects_next_without_network(self):
         screen = EpisodeScreen(self.server)
         episodes.VIDEO_PROGRESS['show'] = OrderedDict([('season', OrderedDict([('e1', True)]))])
@@ -631,7 +643,7 @@ class PlaybackReturnTest(KodiTestCase):
                                  query=lambda *a, **kw: calls.append(('fetch',)) or None)
         with patch.object(job, 'client', return_value=client):
             job.run()
-        self.assertEqual([c[0] for c in calls], ['delete', 'delete', 'vacuum', 'fetch'])
+        self.assertEqual([c[0] for c in calls], ['delete', 'delete', 'fetch'])
         self.assertEqual(len(self.screen.refreshed), 1)
 
     def test_real_dedicated_worker_serializes_jobs_and_is_reused(self):
@@ -663,6 +675,26 @@ class PlaybackReturnTest(KodiTestCase):
                 stop.set()
                 worker.join(1)
             self.assertFalse(worker.is_alive())
+
+    def test_shutdown_ends_the_worker_once_its_queued_jobs_ran(self):
+        # the add-on's exit waits for every thread: a worker still waiting for jobs made it hard-exit, which skipped
+        # realExit() and with it any restart of the add-on
+        release, ran, abort = threading.Event(), threading.Event(), threading.Event()
+        with patch.object(playback_sync, '_JOBS', Queue()), patch.object(playback_sync, '_WORKER', None), \
+                patch.object(playback_sync, '_STOP', threading.Event()), \
+                patch.object(playback_sync.util, 'MONITOR', SimpleNamespace(abortRequested=abort.is_set)):
+            playback_sync.submit(SimpleNamespace(run=lambda: release.wait(1)))
+            playback_sync.submit(SimpleNamespace(run=ran.set))
+            worker = playback_sync._WORKER
+            try:
+                playback_sync.shutdown()
+                release.set()
+                worker.join(2)
+                self.assertFalse(worker.is_alive())
+                self.assertTrue(ran.is_set())
+            finally:
+                abort.set()
+                worker.join(1)
 
 
 class CacheSnapshotTest(KodiTestCase):

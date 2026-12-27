@@ -4,7 +4,7 @@
 from __future__ import absolute_import
 
 from kodienv import (ENV, LOGDEBUG, LOGINFO, LOGWARNING, LOGERROR, LOGFATAL,  # noqa: F401
-                      LOGNONE)
+                      LOGNONE, SwigType, kodi_string)
 
 PLAYLIST_MUSIC = 0
 PLAYLIST_VIDEO = 1
@@ -16,11 +16,11 @@ TRAY_CLOSED_MEDIA_PRESENT = 96
 
 
 def log(msg, level=LOGDEBUG):
-    ENV.log(msg, level)
+    ENV.log(kodi_string(msg, 'log', 1), level)
 
 
 def executebuiltin(function, wait=False):
-    ENV.builtins.append(function)
+    ENV.builtins.append(kodi_string(function, 'executebuiltin', 1))
 
 
 def executeJSONRPC(jsonrpccommand):
@@ -32,6 +32,7 @@ def sleep(timemillis):
 
 
 def getInfoLabel(cLine):
+    cLine = kodi_string(cLine, 'getInfoLabel', 1)
     # Window(<id>).Property(<key>) is how PM4K reads its own global properties
     if cLine.startswith("Window(") and ").Property(" in cLine:
         win, _, prop = cLine.partition(").Property(")
@@ -44,6 +45,7 @@ def getInfoLabel(cLine):
 
 
 def getCondVisibility(condition):
+    condition = kodi_string(condition, 'getCondVisibility', 1)
     value = ENV.cond_visibility.get(condition, False)
     return bool(value(condition)) if callable(value) else bool(value)
 
@@ -70,7 +72,7 @@ def getLocalizedString(id):
 
 def translatePath(path):
     """Kodi <= 18 location of translatePath; PM4K only uses it as a fallback."""
-    return ENV.translate_path(path)
+    return ENV.translate_path(kodi_string(path, 'translatePath', 1))
 
 
 def getSupportedMedia(mediaType):
@@ -85,7 +87,7 @@ def restart():
     ENV.power_calls.append("restart")
 
 
-class Monitor(object):
+class Monitor(object, metaclass=SwigType):
     def __init__(self, *args, **kwargs):
         pass
 
@@ -127,7 +129,7 @@ class Monitor(object):
         pass
 
 
-class Player(object):
+class Player(object, metaclass=SwigType):
     """
     Minimal player stand-in. Playback state lives on the class so that code
     which constructs a throwaway `xbmc.Player()` still observes it.
@@ -196,7 +198,7 @@ class Player(object):
         Player.calls.append(("showSubtitles", bVisible))
 
 
-class InfoTagVideo(object):
+class InfoTagVideo(object, metaclass=SwigType):
     def getDuration(self):
         return 0
 
@@ -204,7 +206,7 @@ class InfoTagVideo(object):
         return ""
 
 
-class PlayList(object):
+class PlayList(object, metaclass=SwigType):
     lists = {}
 
     def __init__(self, playList):
@@ -237,7 +239,7 @@ class PlayList(object):
         return 0
 
 
-class Keyboard(object):
+class Keyboard(object, metaclass=SwigType):
     def __init__(self, line="", heading="", hidden=False):
         self._text = line
         self._confirmed = True
