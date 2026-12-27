@@ -2,8 +2,10 @@ from __future__ import absolute_import
 from . import mediachoice
 from . import serverdecision
 from . import util
+from . import versions
 import six
 from six.moves import range
+from lib.i18n import T
 
 
 class MediaDecisionEngine(object):
@@ -22,6 +24,27 @@ class MediaDecisionEngine(object):
     # both.
 
     def chooseMedia(self, item, forceUpdate=False):
+        if isinstance(getattr(item, 'versionScope', None), tuple) and item.versionScope != versions.scope(item):
+            raise serverdecision.DecisionFailure('profile', T(35571, 'Please reopen this title for the current profile.'))
+        requested = versions.requested(item)
+        automatic = getattr(item, 'automaticVersion', None)
+        if isinstance(automatic, dict):
+            # the choice committed for this copy outranks an older request kept on it (remember() clears this one)
+            media = versions.resolve(item, automatic)
+            if media:
+                item.mediaChoice = self.evaluateMediaVideo(item, media)
+                return item.mediaChoice
+            if not requested:
+                item.mediaChoice = None
+                # the rejected file must not stay selected: the candidate loop below would take it again
+                for candidate in item.media or ():
+                    if str(candidate.id) == automatic.get('media'):
+                        candidate.set('selected', '')
+        if requested:
+            media = versions.resolve(item, requested, required=True)
+            item.mediaChoice = self.evaluateMediaVideo(item, media)
+            return item.mediaChoice
+
         # If we've already evaluated this item, use our previous choice.
         if not forceUpdate and item.mediaChoice is not None and item.mediaChoice.media is not None and \
                 not item.mediaChoice.media.isIndirect():

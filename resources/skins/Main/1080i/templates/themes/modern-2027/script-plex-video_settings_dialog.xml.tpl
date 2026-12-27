@@ -1,0 +1,10 @@
+{% extends "base.xml.tpl" %}
+{% block window_animation %}{% include "includes/dialog_close_fade.xml.tpl" %}{% endblock %}
+{% block backgroundcolor %}{% endblock %}
+{% block headers %}
+<!-- above the video player's OSD (script-plex-seek_dialog's 100) -->
+<zorder>101</zorder>
+{% endblock %}
+{% block controls %}
+{% include "includes/settings_card_frame.xml.tpl" with list_height=640 & row_height=64 & card_height=58 & frame_x=1484 & frame_y=149 & backdrop_height=696 & shadow_height=776 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
+{% endblock controls %}

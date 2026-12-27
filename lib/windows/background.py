@@ -10,6 +10,7 @@ util.setGlobalProperty('background.splash', '')
 
 class BackgroundWindow(kodigui.BaseWindow):
     xmlFile = 'script-plex-background.xml'
+    isRootWindow = True
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
     res = '1080i'

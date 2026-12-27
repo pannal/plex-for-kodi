@@ -2,11 +2,13 @@
 
 from kodi_six import xbmc, xbmcgui
 
-def _getGlobalProperty(key, base='script.plex.{0}'):
+from lib.kodi_util import GLOBAL_PROP_BASE
+
+def _getGlobalProperty(key, base=GLOBAL_PROP_BASE):
     return xbmc.getInfoLabel('Window(10000).Property({0})'.format(base.format(key)))
 
-def _setGlobalProperty(key, val, base='script.plex.{0}'):
+def _setGlobalProperty(key, val, base=GLOBAL_PROP_BASE):
     xbmcgui.Window(10000).setProperty(base.format(key), val)
 
-def _setGlobalBoolProperty(key, boolean, base='script.plex.{0}'):
+def _setGlobalBoolProperty(key, boolean, base=GLOBAL_PROP_BASE):
     xbmcgui.Window(10000).setProperty(base.format(key), boolean and '1' or '')

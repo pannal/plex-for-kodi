@@ -161,7 +161,7 @@ def ensureInsecureConnectionsAllowed(warn=True):
 
 def bootstrap():
     """
-    Account-less local mode entry from the pre-signin screen.
+    Account-less local mode entry from Plex's sign-in screen (Use a local server).
     """
     if not addServerDialog():
         return False

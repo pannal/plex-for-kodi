@@ -83,7 +83,7 @@
 
             {% with attr = theme.episodes.buttons_1300 & template = "includes/themed_button.xml.tpl" %}
                 {% include template with name="info" & id=1304 %}
-                {% include template with name="play" & id=1301 & onleft=1304 & onright=1305 &
+                {% include template with name="play" & id=1301 & onleft=1304 & onright=1307 &
                     enable="!String.IsEmpty(Window.Property(current_item.loaded))" & visible="!String.IsEmpty(Window.Property(current_item.loaded))" &
                     allowhiddenfocus=True
                 %}
@@ -179,7 +179,7 @@
                 <textoffsetx>15</textoffsetx>
                 <texturefocus colordiffuse="FFAC3223" border="12">script.plex/white-square-rounded.png</texturefocus>
                 <texturenofocus colordiffuse="FFAC3223" border="12">script.plex/white-square-rounded.png</texturenofocus>
-                <label>$ADDON[script.plexmod 32312]</label>
+                <label>$ADDON[{{ core.addon_id }} 32312]</label>
             </control>
         </control>
         <control type="image">
@@ -207,7 +207,7 @@
             <align>left</align>
             <aligny>bottom</aligny>
             <scroll>true</scroll>
-            <scrollspeed>25</scrollspeed>
+            <scrollspeed>35</scrollspeed>
             <textcolor>FFFFFFFF</textcolor>
             <label>$INFO[Container(400).ListItem.Property(show.title)]</label>
         </control>
@@ -319,7 +319,7 @@
                 <font>font12</font>
                 <align>left</align>
                 <scroll>true</scroll>
-                <scrollspeed>25</scrollspeed>
+                <scrollspeed>35</scrollspeed>
                 <textcolor>FFFFFFFF</textcolor>
                 <label>$INFO[Container(400).ListItem.Property(duration)]$INFO[Container(400).ListItem.Property(genre), &#8226; ]$INFO[Container(400).ListItem.Property(year), &#8226; ]$INFO[Container(400).ListItem.Property(content.rating), &#8226; ]</label>
             </control>
@@ -349,7 +349,7 @@
             <font>font12</font>
             <align>left</align>
             <scroll>true</scroll>
-            <scrollspeed>25</scrollspeed>
+            <scrollspeed>35</scrollspeed>
             <textcolor>99FFFFFF</textcolor>
             <label>$INFO[Container(400).ListItem.Property(directors)]$INFO[Container(400).ListItem.Property(writers)]</label>
         </control>
@@ -375,7 +375,7 @@
                 <textoffsetx>15</textoffsetx>
                 <texturefocus colordiffuse="40000000" border="8">script.plex/white-square-rounded-top-padded.png</texturefocus>
                 <texturenofocus colordiffuse="40000000" border="8">script.plex/white-square-rounded-top-padded.png</texturenofocus>
-                <label>[UPPERCASE]$ADDON[script.plexmod 32395][/UPPERCASE]</label>
+                <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32395][/UPPERCASE]</label>
             </control>
             <control type="label">
                 <width max="1084">auto</width>
@@ -383,7 +383,7 @@
                 <font>font12</font>
                 <align>left</align>
                 <scroll>true</scroll>
-                <scrollspeed>25</scrollspeed>
+                <scrollspeed>35</scrollspeed>
                 <aligny>top</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <label>$INFO[Container(400).ListItem.Property(audio)]</label>
@@ -401,7 +401,7 @@
                 <textoffsetx>15</textoffsetx>
                 <texturefocus colordiffuse="40000000" border="12">script.plex/white-square-rounded-top-padded.png</texturefocus>
                 <texturenofocus colordiffuse="40000000" border="12">script.plex/white-square-rounded-top-padded.png</texturenofocus>
-                <label>[UPPERCASE]$ADDON[script.plexmod 32396][/UPPERCASE]</label>
+                <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32396][/UPPERCASE]</label>
             </control>
             <control type="label">
                 <visible>!String.IsEmpty(Container(400).ListItem.Property(subtitles))</visible>
@@ -412,7 +412,7 @@
                 <aligny>top</aligny>
                 <textcolor>FFFFFFFF</textcolor>
                 <scroll>true</scroll>
-                <scrollspeed>15</scrollspeed>
+                <scrollspeed>35</scrollspeed>
                 <label>$INFO[Container(400).ListItem.Property(subtitles)]</label>
             </control>
         </control>
@@ -938,7 +938,7 @@
                 <align>left</align>
                 <aligny>center</aligny>
                 <textcolor>FFFFFFFF</textcolor>
-                <label>[UPPERCASE]$ADDON[script.plexmod 32419][/UPPERCASE]</label>
+                <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 32419][/UPPERCASE]</label>
             </control>
             <control type="list" id="402">
                 <posx>0</posx>

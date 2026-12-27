@@ -216,9 +216,10 @@ class ScalingTest(KodiTestCase):
     def test_v_ar_ratio_is_one_for_16_9(self):
         from lib import aspectratio
         self.assertAlmostEqual(1.0, aspectratio.v_ar_ratio(1920, 1080))
-        # taller than 16:9 -> shrink; wider (ultrawide) -> grow
+        # taller than 16:9 -> shrink vertically; wider (ultrawide) -> keep vertical at 1.0 and shrink horizontally
         self.assertLess(aspectratio.v_ar_ratio(1280, 1024), 1.0)
-        self.assertGreater(aspectratio.v_ar_ratio(2560, 1080), 1.0)
+        self.assertAlmostEqual(1.0, aspectratio.v_ar_ratio(2560, 1080))
+        self.assertLess(aspectratio.h_ar_ratio(2560, 1080), 1.0)
 
 
 class ProgressImageTest(KodiTestCase):
@@ -421,3 +422,116 @@ class KodiSourcesTest(KodiTestCase):
     def tearDown(self):
         del util.KODI_SOURCES[:]
         KodiTestCase.tearDown(self)
+
+
+class PlatformFlavorTest(KodiTestCase):
+    def test_libreelec_detected_from_os_release(self):
+        os_release = 'NAME="LibreELEC"\nID="libreelec"\nVERSION="12.2.1"\n'
+        with mock.patch("builtins.open", mock.mock_open(read_data=os_release)), \
+                mock.patch.object(util.subprocess, "check_output") as run_cmd:
+            self.assertTrue(util.getLibreELEC())
+        run_cmd.assert_not_called()
+
+    def test_libreelec_does_not_spawn_subprocess_when_os_release_missing(self):
+        with mock.patch("builtins.open", side_effect=OSError), \
+                mock.patch.object(util.subprocess, "check_output") as run_cmd:
+            self.assertFalse(util.getLibreELEC())
+        run_cmd.assert_not_called()
+
+    def test_non_libreelec_returns_false(self):
+        os_release = 'NAME="Debian GNU/Linux"\nID=debian\n'
+        with mock.patch("builtins.open", mock.mock_open(read_data=os_release)), \
+                mock.patch.object(util.subprocess, "check_output") as run_cmd:
+            self.assertFalse(util.getLibreELEC())
+        run_cmd.assert_not_called()
+
+    def test_platform_flavor_and_elec_helpers(self):
+        cases = (
+            (True, False, False, "CoreELEC", True, True),
+            (False, True, False, "LibreELEC", True, False),
+            (False, False, True, "LG WebOS", False, True),
+            (False, False, False, "default", False, False),
+        )
+        for ce, le, webos, expected_flavor, expected_elec, expected_alt in cases:
+            with self.subTest(expected=expected_flavor), \
+                    mock.patch.object(util, "platform", "Linux"), \
+                    mock.patch.object(util, "getCoreELEC", return_value=ce), \
+                    mock.patch.object(util, "getLibreELEC", return_value=le), \
+                    mock.patch.object(util, "getWebOS", return_value=webos):
+                flavor = util.getPlatformFlavor()
+                self.assertEqual(flavor, expected_flavor)
+                with mock.patch.object(util, "platformFlavor", flavor):
+                    self.assertEqual(util.isELEC(), expected_elec)
+                self.assertEqual(util.isAltSeekRecommended(flavor), expected_alt)
+
+    def _run_get_coreelec(self, lsb_output):
+        def fake_check_output(cmd, *args, **kwargs):
+            if cmd == 'lsb_release':
+                return lsb_output.encode('utf-8')
+            raise OSError("no device-tree")
+
+        with mock.patch.object(util.subprocess, "check_output", side_effect=fake_check_output), \
+                mock.patch.object(util, "platform", "Linux"), \
+                mock.patch.object(util, "platform_version", None), \
+                mock.patch.object(util, "device", None), \
+                mock.patch.object(util, "vendor", None), \
+                mock.patch.object(util, "model", None), \
+                mock.patch.object(util, "CE_VS10", False), \
+                mock.patch.object(util, "CE_SB_LAV_SWITCH", False), \
+                mock.patch.object(util, "CE_NEEDS_EMBEDDED_SEEKBACK", True), \
+                mock.patch.object(util, "CE_NEEDS_HOME_ON_SCREENSAVER", True):
+            detected = util.getCoreELEC()
+            return {
+                "detected": detected,
+                "platform_version": util.platform_version,
+                "vs10": util.CE_VS10,
+                "sb_lav_switch": util.CE_SB_LAV_SWITCH,
+                "needs_embedded_seekback": util.CE_NEEDS_EMBEDDED_SEEKBACK,
+                "needs_home_on_screensaver": util.CE_NEEDS_HOME_ON_SCREENSAVER,
+            }
+
+    def test_samurihl_rc5_and_later_enables_vs10_and_disables_embedded_seekback(self):
+        for ts in ("20261223223935", "20261226120000"):
+            with self.subTest(timestamp=ts):
+                result = self._run_get_coreelec(
+                    f"CoreELEC (samurihl): 22.0-Piers-samurihl_{ts}\n"
+                )
+                self.assertTrue(result["detected"])
+                self.assertEqual(result["platform_version"], f"22.0-Piers-samurihl_{ts}")
+                self.assertTrue(result["vs10"])
+                self.assertFalse(result["needs_embedded_seekback"])
+                self.assertFalse(result["sb_lav_switch"])
+                self.assertTrue(result["needs_home_on_screensaver"])
+
+    def test_samurihl_rc1_through_rc4_disables_embedded_seekback_without_vs10(self):
+        for ts in ("20261214203339", "20261223223934"):
+            with self.subTest(timestamp=ts):
+                result = self._run_get_coreelec(
+                    f"CoreELEC (samurihl): 22.0-Piers-samurihl_{ts}\n"
+                )
+                self.assertTrue(result["detected"])
+                self.assertEqual(result["platform_version"], f"22.0-Piers-samurihl_{ts}")
+                self.assertFalse(result["vs10"])
+                self.assertFalse(result["needs_embedded_seekback"])
+                self.assertFalse(result["sb_lav_switch"])
+                self.assertTrue(result["needs_home_on_screensaver"])
+
+    def test_samurihl_pre_rc1_keeps_embedded_seekback_and_disables_vs10(self):
+        result = self._run_get_coreelec(
+            "CoreELEC (samurihl): 22.0-Piers-samurihl_20261214203338\n"
+        )
+        self.assertTrue(result["detected"])
+        self.assertFalse(result["vs10"])
+        self.assertTrue(result["needs_embedded_seekback"])
+        self.assertFalse(result["sb_lav_switch"])
+        self.assertTrue(result["needs_home_on_screensaver"])
+
+    def test_samurihl_without_numeric_timestamp_keeps_safe_defaults(self):
+        result = self._run_get_coreelec(
+            "CoreELEC (samurihl): 22.0-Piers-samurihl-dev\n"
+        )
+        self.assertTrue(result["detected"])
+        self.assertFalse(result["vs10"])
+        self.assertTrue(result["needs_embedded_seekback"])
+        self.assertFalse(result["sb_lav_switch"])
+        self.assertTrue(result["needs_home_on_screensaver"])

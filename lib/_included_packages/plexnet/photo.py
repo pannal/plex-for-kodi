@@ -11,6 +11,7 @@ class Photo(media.MediaItem):
     def _setData(self, data):
         self.art = plexobjects.PlexValue('')
         media.MediaItem._setData(self, data)
+        self.ultraBlurColors = self._findUltraBlurColors(data)
 
         if self.isFullObject():
             self.media = plexobjects.PlexMediaItemList(data, plexmedia.PlexMedia, media.Media.TYPE,
@@ -49,6 +50,10 @@ class PhotoDirectory(media.MediaItem):
     ALLOWED_SORT = ()
     DEFAULT_SORT = 'titleSort'
     DEFAULT_SORT_DESC = False
+
+    def _setData(self, data):
+        media.MediaItem._setData(self, data)
+        self.ultraBlurColors = self._findUltraBlurColors(data)
 
     def all(self, *args, **kwargs):
         path = self.key
