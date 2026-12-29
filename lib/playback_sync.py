@@ -12,6 +12,7 @@ from lib import util
 _JOBS = Queue()
 _WORKER = None
 _WORKER_LOCK = threading.Lock()
+_SHUTDOWN = threading.Event()
 _PENDING = []
 _PENDING_LOCK = threading.RLock()
 _READ_REVISIONS = {}
@@ -35,6 +36,8 @@ def _work():
         try:
             job = _JOBS.get(timeout=0.2)
         except Empty:
+            if _SHUTDOWN.is_set():
+                return
             continue
         try:
             job.run()
@@ -58,6 +61,17 @@ def submit(job):
             _WORKER.daemon = True
             _WORKER.start()
         _JOBS.put(job)
+
+
+def shutdown():
+    """
+    Let the worker end once its queue is empty. Kodi waits for this thread before it runs our atexit handlers.
+    Queued watched-state writes are still sent, nobody is left to read the refreshed metadata.
+    """
+    with _PENDING_LOCK:
+        for job in _PENDING:
+            job.discard.set()
+    _SHUTDOWN.set()
 
 
 def supersedeWrites(item):
