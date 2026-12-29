@@ -664,6 +664,37 @@ class PlaybackReturnTest(KodiTestCase):
                 worker.join(1)
             self.assertFalse(worker.is_alive())
 
+    def test_shutdown_ends_the_worker_after_the_queued_jobs(self):
+        entered, release, abort = (threading.Event() for _ in range(3))
+        ran = []
+
+        def first():
+            entered.set()
+            release.wait(2)
+            ran.append('first')
+
+        jobs = [SimpleNamespace(run=first, discard=threading.Event()),
+                SimpleNamespace(run=lambda: ran.append('second'), discard=threading.Event())]
+        # Kodi itself is not exiting, so abortRequested() stays False.
+        with patch.object(playback_sync, '_JOBS', Queue()), patch.object(playback_sync, '_WORKER', None), \
+                patch.object(playback_sync, '_SHUTDOWN', threading.Event()), \
+                patch.object(playback_sync.util, 'MONITOR', SimpleNamespace(abortRequested=abort.is_set)):
+            for job in jobs:
+                playback_sync.submit(job)
+            worker = playback_sync._WORKER
+            try:
+                self.assertTrue(entered.wait(1))
+                playback_sync.shutdown()
+                release.set()
+                worker.join(2)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(ran, ['first', 'second'])
+                self.assertTrue(all(job.discard.is_set() for job in jobs))
+            finally:
+                release.set()
+                abort.set()
+                worker.join(1)
+
 
 class CacheSnapshotTest(KodiTestCase):
     def test_collecting_urls_does_not_modify_live_invalidation_lists(self):
