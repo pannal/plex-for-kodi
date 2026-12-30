@@ -2334,10 +2334,9 @@ class BGMPlayerHandler(BasePlayerHandler):
         self.initData = init_data
         self.currentlyPlaying = init_data[2]
         self.abort = False
-        self.fading = False
         self.generation = player.bgmGeneration
         self.fadeSeq = 0
-        self._fadesActive = 0
+        self._fadeThreads = []
         self._fadeLock = threading.Lock()
         util.setGlobalProperty('track.ID', '')
 
@@ -2358,6 +2357,17 @@ class BGMPlayerHandler(BasePlayerHandler):
         if self.generation != self.player.bgmGeneration:
             return False
         return fade_seq is None or fade_seq == self.fadeSeq
+
+    def _fadingElsewhere(self):
+        """
+        True while a fade runs on a thread other than the calling one.
+
+        Kodi delivers player callbacks on the thread that is inside waitForAbort(), so a stop event can run on
+        top of fade()'s own wait. That fade only continues once the callback returns, so it can't be waited for.
+        """
+        me = threading.current_thread().ident
+        with self._fadeLock:
+            return any(ident != me for ident in self._fadeThreads)
 
     def onPlayBackStarted(self):
         self.player.bgmStarting = False
@@ -2383,11 +2393,11 @@ class BGMPlayerHandler(BasePlayerHandler):
         self.setVolume(reset=True)
 
     def fade(self, to, fast=False, stop=False, fade_time=1.0):
+        me = threading.current_thread().ident
         with self._fadeLock:
             self.fadeSeq += 1
             my_seq = self.fadeSeq
-            self._fadesActive += 1
-            self.fading = True
+            self._fadeThreads.append(me)
 
         superseded = False
         try:
@@ -2415,9 +2425,6 @@ class BGMPlayerHandler(BasePlayerHandler):
 
                 # Stop immediately if system requests abort
                 if util.MONITOR.abortRequested() or self.abort:
-                    util.LOG("BGM: Abort requested, cancelling fade {}",
-                             "out" if is_out else "in")
-                    self.resetVolume()
                     break
 
                 # Compute new volume
@@ -2431,14 +2438,19 @@ class BGMPlayerHandler(BasePlayerHandler):
                 self._setVolume(vol, wait=False)
                 util.MONITOR.waitFor(step_delay)
 
-            # Guarantee final target (but still not below 1). Skipped when superseded: this write lands after
-            # the new owner's, so it would undo them.
-            if not superseded:
-                self._setVolume(max(1, int(to)))
+            # Skipped when superseded: this write lands after the new owner's, so it would undo them.
+            if not superseded and self.owns(my_seq):
+                if util.MONITOR.abortRequested() or self.abort:
+                    # checked after the loop, as the abort can also arrive during the last step's wait
+                    util.LOG("BGM: Abort requested, cancelling fade {}",
+                             "out" if is_out else "in")
+                    self.resetVolume()
+                else:
+                    # Guarantee final target (but still not below 1)
+                    self._setVolume(max(1, int(to)))
         finally:
             with self._fadeLock:
-                self._fadesActive -= 1
-                self.fading = self._fadesActive > 0
+                self._fadeThreads.remove(me)
 
         # stop() acts on the player, not on us. A superseded fade reaching it would stop the theme that
         # replaced ours, which is what killed themes on fast navigation.
@@ -2471,7 +2483,7 @@ class BGMPlayerHandler(BasePlayerHandler):
         util.DEBUG_LOG("BGM: stopped theme for {}", self.currentlyPlaying)
         util.setGlobalProperty('theme_playing', '')
         self.abort = True
-        while self.fading:
+        while self._fadingElsewhere():
             util.MONITOR.waitFor()
 
         if self.owns():

@@ -15,6 +15,8 @@ first lets it exit immediately.
 
 from __future__ import absolute_import
 
+import threading
+
 from kodienv import ENV
 
 ENV.abort_requested = True
@@ -167,3 +169,78 @@ class BGMFadeOwnershipTest(KodiTestCase):
                         "the theme that replaced ours is still playing")
         self.assertEqual(h.volumes, [],
                          "restoring the pre-BGM volume here would drop the live theme mid-playback")
+
+    # stop events arriving during a fade. Kodi delivers player callbacks on whichever thread is inside
+    # waitForAbort(), so a fade on the UI thread can have the stop event run on top of it.
+
+    def limitWaits(self, limit=50):
+        """Turn a wait that would never end into a failure instead of a hung test run."""
+        calls = []
+        real = player.util.MONITOR.waitFor
+
+        def waitFor(*args, **kwargs):
+            calls.append(1)
+            if len(calls) > limit:
+                raise AssertionError("still waiting after {} rounds".format(limit))
+
+        player.util.MONITOR.waitFor = waitFor
+        self.addCleanup(setattr, player.util.MONITOR, 'waitFor', real)
+
+    def test_stop_event_inside_our_own_fade_does_not_wait_for_it(self):
+        self.limitWaits()
+        h = self.handler(old_volume=55)
+
+        def stopOnSecondWrite(n):
+            if n == 2:
+                h.onPlayBackStopped(rm=False)
+
+        h.onWrite = stopOnSecondWrite
+        h.fade(0)
+
+        self.assertFalse(self.player.bgmPlaying)
+        self.assertEqual(h.volumes[-1], 55, "the fade must not leave the volume at its own target")
+
+    def test_stop_event_on_the_last_fade_step_keeps_the_restored_volume(self):
+        self.limitWaits()
+        h = self.handler(old_volume=55)
+
+        def stopOnLastStep(n):
+            if n == 6:  # a fast fade writes six steps, then its final target
+                h.onPlayBackStopped(rm=False)
+
+        h.onWrite = stopOnLastStep
+        h.fade(0, fast=True)
+
+        self.assertFalse(self.player.bgmPlaying)
+        self.assertEqual(h.volumes[-1], 55)
+
+    def test_stop_event_still_waits_for_a_fade_on_another_thread(self):
+        h = self.handler(old_volume=55)
+        inFade, release = threading.Event(), threading.Event()
+        real = player.util.MONITOR.waitFor
+
+        def holdOnSecondWrite(n):
+            if n == 2:
+                inFade.set()
+                release.wait(5)
+
+        def waitFor(*args, **kwargs):
+            if threading.current_thread() is not fade:
+                release.set()  # only reached if the stop event really waits
+            return real(*args, **kwargs)
+
+        h.onWrite = holdOnSecondWrite
+        fade = threading.Thread(target=h.fade, args=(0,))
+        player.util.MONITOR.waitFor = waitFor
+        self.addCleanup(setattr, player.util.MONITOR, 'waitFor', real)
+
+        fade.start()
+        self.assertTrue(inFade.wait(5))
+        h.onPlayBackStopped(rm=False)
+        waited = release.is_set()
+        release.set()
+        fade.join(5)
+
+        self.assertTrue(waited, "the restored volume could be overwritten by the fade")
+        self.assertFalse(fade.is_alive())
+        self.assertEqual(h.volumes[-1], 55)
