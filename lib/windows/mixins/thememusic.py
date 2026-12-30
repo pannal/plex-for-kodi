@@ -110,4 +110,6 @@ class ThemeMusicMixin(object):
         else:
             from lib import player
             if player.PLAYER.bgmPlaying:
-                player.PLAYER.stopAndWait(fade=True)
+                # deferred: this runs on the UI thread while the window is still loading
+                player.PLAYER.stopAndWait(fade=util.addonSettings.themeMusicFade, fade_fast=fade_fast,
+                                          deferred=True)

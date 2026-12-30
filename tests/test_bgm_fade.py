@@ -21,6 +21,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from lib import player  # noqa: E402
+from lib.windows.mixins import thememusic  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 
@@ -244,3 +245,47 @@ class BGMFadeOwnershipTest(KodiTestCase):
         self.assertTrue(waited, "the restored volume could be overwritten by the fade")
         self.assertFalse(fade.is_alive())
         self.assertEqual(h.volumes[-1], 55)
+
+    def test_deferred_fade_does_not_stop_the_player_once_the_theme_has_stopped(self):
+        # by the time the fade notices, playVideo() may already be starting the next item
+        self.limitWaits()
+        h = self.handler(old_volume=55)
+
+        def stopOnSecondWrite(n):
+            if n == 2:
+                h.onPlayBackStopped(rm=False)
+
+        h.onWrite = stopOnSecondWrite
+        h.fade(0, stop=True)
+
+        self.assertEqual(self.player.stopCalls, 0)
+
+
+class ThemelessScreenTest(KodiTestCase):
+    def test_opening_a_screen_without_a_theme_does_not_fade_on_the_ui_thread(self):
+        calls = []
+
+        class Player(object):
+            bgmPlaying = True
+
+            def stopAndWait(self, **kwargs):
+                calls.append(kwargs)
+
+        class Interface(object):
+            def getThemeMusicValue(self):
+                return 50
+
+        class PathMapping(object):
+            mapping = {}
+
+        for owner, name, value in ((player, 'PLAYER', Player()),
+                                   (thememusic.pnUtil, 'INTERFACE', Interface()),
+                                   (thememusic, 'pmm', PathMapping())):
+            self.addCleanup(setattr, owner, name, getattr(owner, name))
+            setattr(owner, name, value)
+
+        thememusic.ThemeMusicMixin().playThemeMusic(None, "2", [], None, fade_fast=True)
+
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].get('deferred'), "the fade would block the window from loading")
+        self.assertTrue(calls[0].get('fade_fast'))

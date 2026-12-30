@@ -2455,7 +2455,8 @@ class BGMPlayerHandler(BasePlayerHandler):
         # stop() acts on the player, not on us. A superseded fade reaching it would stop the theme that
         # replaced ours, which is what killed themes on fast navigation.
         if stop:
-            if superseded or not self.owns():
+            # self.abort: the theme has already stopped, whatever plays now isn't ours
+            if superseded or self.abort or not self.owns():
                 util.DEBUG_LOG("BGM: not stopping player, theme {} is no longer current", self.currentlyPlaying)
             else:
                 self.player.stop()
