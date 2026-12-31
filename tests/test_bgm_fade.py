@@ -289,3 +289,117 @@ class ThemelessScreenTest(KodiTestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0].get('deferred'), "the fade would block the window from loading")
         self.assertTrue(calls[0].get('fade_fast'))
+
+
+class BGMPlayer(player.PlexPlayer):
+    """A real PlexPlayer with a theme playing, minus Kodi's side of it."""
+
+    def __init__(self):
+        player.PlexPlayer.__init__(self)
+        self.playing = True
+        self.startingVideoPlayback = False
+        self.lastPlayWasBGM = True
+        self.BGMTask = None
+        self.bgmStarting = False
+        self.bgmPlaying = True
+        self.sessionID = "BGM1"
+        self.handler = RecordingHandler(self, [None, 20, "1"], old_volume=55)
+
+    def isPlaying(self):
+        return self.playing
+
+    isPlayingAudio = isPlaying
+
+    def stop(self):
+        self.playing = False
+
+
+class ReenterSameShowTest(KodiTestCase):
+    """Going back and straight into the same show again, while its theme is still being faded out."""
+
+    def setUp(self):
+        KodiTestCase.setUp(self)
+        ENV.abort_requested = False
+        self.player = BGMPlayer()
+        self.queued = []
+        for owner, name, value in ((player, 'PLAYER', self.player),
+                                   (player.backgroundthread.BGThreader, 'addTask', self.queued.append)):
+            self.addCleanup(setattr, owner, name, getattr(owner, name))
+            setattr(owner, name, value)
+
+    def openShow(self):
+        started = []
+
+        class Item(object):
+            ratingKey = "1"
+            theme = None
+            locations = []
+            server = None
+
+        class Screen(thememusic.ThemeMusicMixin):
+            wl_ref = None
+            wl_item_children = []
+
+            def playThemeMusic(self, *args, **kwargs):
+                started.append(kwargs)
+
+        Screen().themeMusicInit(Item())
+        return started
+
+    def fadingOut(self):
+        real = threading.Thread
+        self.addCleanup(setattr, player.threading, 'Thread', real)
+
+        class HeldThread(object):
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def start(self):
+                pass
+
+        player.threading.Thread = HeldThread
+        self.player.stopAndWait(fade=True, deferred=True)
+        player.threading.Thread = real
+
+    def test_a_playing_theme_is_left_alone(self):
+        self.assertEqual(self.openShow(), [])
+        self.player.playBackgroundMusic("theme.mp3", 20, "1")
+        self.assertEqual(self.queued, [])
+        self.assertTrue(self.player.playing)
+
+    def test_a_theme_being_faded_out_is_started_again(self):
+        self.fadingOut()
+        self.assertEqual(self.openShow(), [{'fade_fast': True}])
+
+        outgoing = self.player.handler
+        realStop = self.player.stop
+
+        def stop():
+            realStop()
+            outgoing.onPlayBackStopped(rm=False)
+
+        self.player.stop = stop
+        self.player.playBackgroundMusic("theme.mp3", 20, "1")
+
+        self.assertEqual(len(self.queued), 1)
+        self.assertIsNot(self.player.handler, outgoing)
+        self.assertEqual(self.player.handler.oldVolume, 55)
+
+    def test_a_pending_stop_event_reaches_the_outgoing_theme(self):
+        # Kodi already stopped, but its event hasn't been delivered yet
+        self.fadingOut()
+        self.player.playing = False
+        outgoing = self.player.handler
+        real = player.util.MONITOR.waitFor
+        self.addCleanup(setattr, player.util.MONITOR, 'waitFor', real)
+
+        def waitFor(*args, **kwargs):
+            if self.player.bgmPlaying:
+                self.player.handler.onPlayBackStopped(rm=False)
+
+        player.util.MONITOR.waitFor = waitFor
+        self.player.playBackgroundMusic("theme.mp3", 20, "1")
+
+        self.assertTrue(outgoing.abort)
+        self.assertFalse(self.player.handler.abort, "the new theme must not take the old one's stop event")
+        self.assertEqual(len(self.queued), 1)
