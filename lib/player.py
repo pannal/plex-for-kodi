@@ -127,6 +127,7 @@ class BasePlayerHandler(object):
         self.playbackID = None
         self.isMapped = False
         self.currentlyPlaying = None
+        self.stopping = False
         self.reused = False
         self._exitMonitor = None
 
@@ -2334,10 +2335,9 @@ class BGMPlayerHandler(BasePlayerHandler):
         self.initData = init_data
         self.currentlyPlaying = init_data[2]
         self.abort = False
-        self.fading = False
         self.generation = player.bgmGeneration
         self.fadeSeq = 0
-        self._fadesActive = 0
+        self._fadeThreads = []
         self._fadeLock = threading.Lock()
         util.setGlobalProperty('track.ID', '')
 
@@ -2358,6 +2358,17 @@ class BGMPlayerHandler(BasePlayerHandler):
         if self.generation != self.player.bgmGeneration:
             return False
         return fade_seq is None or fade_seq == self.fadeSeq
+
+    def _fadingElsewhere(self):
+        """
+        True while a fade runs on a thread other than the calling one.
+
+        Kodi delivers player callbacks on the thread that is inside waitForAbort(), so a stop event can run on
+        top of fade()'s own wait. That fade only continues once the callback returns, so it can't be waited for.
+        """
+        me = threading.current_thread().ident
+        with self._fadeLock:
+            return any(ident != me for ident in self._fadeThreads)
 
     def onPlayBackStarted(self):
         self.player.bgmStarting = False
@@ -2383,11 +2394,11 @@ class BGMPlayerHandler(BasePlayerHandler):
         self.setVolume(reset=True)
 
     def fade(self, to, fast=False, stop=False, fade_time=1.0):
+        me = threading.current_thread().ident
         with self._fadeLock:
             self.fadeSeq += 1
             my_seq = self.fadeSeq
-            self._fadesActive += 1
-            self.fading = True
+            self._fadeThreads.append(me)
 
         superseded = False
         try:
@@ -2415,9 +2426,6 @@ class BGMPlayerHandler(BasePlayerHandler):
 
                 # Stop immediately if system requests abort
                 if util.MONITOR.abortRequested() or self.abort:
-                    util.LOG("BGM: Abort requested, cancelling fade {}",
-                             "out" if is_out else "in")
-                    self.resetVolume()
                     break
 
                 # Compute new volume
@@ -2431,19 +2439,25 @@ class BGMPlayerHandler(BasePlayerHandler):
                 self._setVolume(vol, wait=False)
                 util.MONITOR.waitFor(step_delay)
 
-            # Guarantee final target (but still not below 1). Skipped when superseded: this write lands after
-            # the new owner's, so it would undo them.
-            if not superseded:
-                self._setVolume(max(1, int(to)))
+            # Skipped when superseded: this write lands after the new owner's, so it would undo them.
+            if not superseded and self.owns(my_seq):
+                if util.MONITOR.abortRequested() or self.abort:
+                    # checked after the loop, as the abort can also arrive during the last step's wait
+                    util.LOG("BGM: Abort requested, cancelling fade {}",
+                             "out" if is_out else "in")
+                    self.resetVolume()
+                else:
+                    # Guarantee final target (but still not below 1)
+                    self._setVolume(max(1, int(to)))
         finally:
             with self._fadeLock:
-                self._fadesActive -= 1
-                self.fading = self._fadesActive > 0
+                self._fadeThreads.remove(me)
 
         # stop() acts on the player, not on us. A superseded fade reaching it would stop the theme that
         # replaced ours, which is what killed themes on fast navigation.
         if stop:
-            if superseded or not self.owns():
+            # self.abort: the theme has already stopped, whatever plays now isn't ours
+            if superseded or self.abort or not self.owns():
                 util.DEBUG_LOG("BGM: not stopping player, theme {} is no longer current", self.currentlyPlaying)
             else:
                 self.player.stop()
@@ -2471,7 +2485,7 @@ class BGMPlayerHandler(BasePlayerHandler):
         util.DEBUG_LOG("BGM: stopped theme for {}", self.currentlyPlaying)
         util.setGlobalProperty('theme_playing', '')
         self.abort = True
-        while self.fading:
+        while self._fadingElsewhere():
             util.MONITOR.waitFor()
 
         if self.owns():
@@ -2757,7 +2771,8 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
 
                 else:
                     # don't re-queue the currently playing theme
-                    if isinstance(self.handler, BGMPlayerHandler) and self.handler.currentlyPlaying == rating_key:
+                    if isinstance(self.handler, BGMPlayerHandler) and self.handler.currentlyPlaying == rating_key \
+                            and not self.handler.stopping:
                         return
 
                     # cancel any currently playing theme before starting the new one
@@ -2765,6 +2780,14 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                         self.stopAndWait(fade=self.bgmPlaying and kwargs.get("fade", True), fade_fast=self.bgmPlaying)
                         if self.startingVideoPlayback:
                             return
+
+            # the outgoing theme's stop event can still be on its way. Let its own handler have it, the new one
+            # would take it for the end of its own theme.
+            waited = 0
+            while self.bgmPlaying and self.handler.stopping and waited < util.MONITOR.waitAmount(1.0):
+                if util.MONITOR.waitFor() or self.startingVideoPlayback:
+                    return
+                waited += 1
 
             self.sessionID = "BGM{}".format(rating_key)
             curVol = self.handler.getVolume()
@@ -3530,6 +3553,8 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         if self.isPlaying():
             util.DEBUG_LOG('Player: Stopping and waiting...')
             self.dontRequeueBGM = True
+            if isinstance(self.handler, BGMPlayerHandler):
+                self.handler.stopping = True
             if fade and self.isPlayingAudio() and self.bgmPlaying and isinstance(self.handler, BGMPlayerHandler):
                 # bind the handler now. The deferred lambda used to re-read self.handler when the thread got
                 # around to running, by which point a new theme could own it - so closing one screen faded out

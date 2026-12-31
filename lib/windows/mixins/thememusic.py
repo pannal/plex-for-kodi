@@ -59,7 +59,8 @@ class ThemeMusicMixin(object):
                          [self.wl_ref, item.ratingKey]+self.wl_item_children)
 
     def themeMusicInit(self, item, locations=None):
-        isPlayingOurs = self.isPlayingOurs(item)
+        # a theme that's already being stopped won't stay around for us
+        isPlayingOurs = self.isPlayingOurs(item) and not player.PLAYER.handler.stopping
         playBGM = False
         fadeFast = False
         if not isPlayingOurs:
@@ -110,4 +111,6 @@ class ThemeMusicMixin(object):
         else:
             from lib import player
             if player.PLAYER.bgmPlaying:
-                player.PLAYER.stopAndWait(fade=True)
+                # deferred: this runs on the UI thread while the window is still loading
+                player.PLAYER.stopAndWait(fade=util.addonSettings.themeMusicFade, fade_fast=fade_fast,
+                                          deferred=True)
